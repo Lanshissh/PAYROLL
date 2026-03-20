@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+
+$sessionName = $_ENV['SESSION_NAME'] ?? 'PAYROLLSESS';
+session_name($sessionName);
+session_start();
+
+date_default_timezone_set('Asia/Manila');
+
+$root = dirname(__DIR__);
+
+// Load .env (simple)
+$envFile = $root . '/.env';
+if (file_exists($envFile)) {
+  foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+    $line = trim($line);
+    if ($line === '' || str_starts_with($line, '#')) continue;
+    if (!str_contains($line, '=')) continue;
+    [$k, $v] = array_map('trim', explode('=', $line, 2));
+    $_ENV[$k] = $v;
+  }
+}
+
+// Basic PSR-4 autoloader (no composer required)
+spl_autoload_register(function($class){
+  $prefix = 'App\\';
+  $baseDir = __DIR__ . '/';
+  if (strncmp($prefix, $class, strlen($prefix)) !== 0) return;
+  $relative = substr($class, strlen($prefix));
+  $file = $baseDir . str_replace('\\', '/', $relative) . '.php';
+  if (file_exists($file)) require $file;
+});
+
+use App\Core\Config;
+Config::load($root . '/config');
+
+require __DIR__ . '/Helpers/helpers.php';

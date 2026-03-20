@@ -1,0 +1,138 @@
+<?php
+use App\Core\CSRF;
+use App\Core\Response;
+
+$u = current_user();
+$agencies = $agencies ?? [];
+$runs = $runs ?? [];
+?>
+<h1>Payroll</h1>
+
+<?php if (is_role('admin','operator')): ?>
+  <div class="actions page-top-actions">
+    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Run</button>
+  </div>
+<?php endif; ?>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="table responsive-table">
+      <thead>
+        <tr>
+          <th style="width:80px;">ID</th>
+          <th style="min-width:180px;">Agency</th>
+          <th style="min-width:180px;">Building</th>
+          <th style="min-width:220px;">Cutoff</th>
+          <th style="width:140px;">Status</th>
+          <th style="width:180px;">Actions</th>
+        </tr>
+      </thead>
+
+      <tbody>
+      <?php foreach ($runs as $r): ?>
+        <tr>
+          <td data-label="ID"><?= e((string)$r['id']) ?></td>
+          <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
+          <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
+          <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '').' → '.($r['cutoff_end'] ?? '')) ?></td>
+          <td data-label="Status"><span class="badge"><?= e($r['status'] ?? '') ?></span></td>
+          <td data-label="Actions" class="actions row-actions">
+            <a class="btn" href="<?= e(Response::url('/payroll/show')) ?>?id=<?= e((string)$r['id']) ?>">View</a>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<?php if (is_role('admin','operator')): ?>
+<!-- CREATE MODAL -->
+<div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Create Payroll Run</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/payroll/store')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <label>Agency</label>
+        <select class="input" name="agency_id" required>
+          <option value="" disabled selected>-- Select Agency --</option>
+          <?php foreach ($agencies as $a): ?>
+            <option value="<?= e((string)$a['id']) ?>"><?= e($a['name']) ?></option>
+          <?php endforeach; ?>
+        </select>
+
+        <div class="grid grid-2">
+          <div>
+            <label>Cutoff Start</label>
+            <input class="input" type="date" name="cutoff_start" required>
+          </div>
+          <div>
+            <label>Cutoff End</label>
+            <input class="input" type="date" name="cutoff_end" required>
+          </div>
+        </div>
+
+        <div class="small" style="opacity:.8; margin-top:10px">
+          This will generate payroll items automatically from attendance for the selected cutoff.
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close-modal>Cancel</button>
+        <button class="btn primary" type="submit">Create</button>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
+<script>
+(function(){
+  function openModal(id){
+    var overlay = document.getElementById(id);
+    if(!overlay) return;
+    overlay.classList.add('is-open');
+    overlay.setAttribute('aria-hidden','false');
+    var first = overlay.querySelector('input,select,textarea,button');
+    if(first) setTimeout(function(){ first.focus(); }, 0);
+  }
+
+  function closeModal(overlay){
+    if(!overlay) return;
+    overlay.classList.remove('is-open');
+    overlay.setAttribute('aria-hidden','true');
+  }
+
+  document.addEventListener('click', function(e){
+    var openBtn = e.target.closest('[data-open-modal]');
+    if(openBtn){
+      openModal(openBtn.getAttribute('data-open-modal'));
+      return;
+    }
+
+    if(e.target.matches('[data-close-modal]')){
+      closeModal(e.target.closest('.modal-overlay'));
+      return;
+    }
+
+    if(e.target.classList.contains('modal-overlay')){
+      closeModal(e.target);
+      return;
+    }
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape'){
+      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
+        closeModal(overlay);
+      });
+    }
+  });
+})();
+</script>
