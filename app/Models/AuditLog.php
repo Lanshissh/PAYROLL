@@ -126,7 +126,7 @@ final class AuditLog
         $stmt = $pdo->prepare($sql);
 
         return $stmt->execute([
-            ':user_id' => $data['user_id'] ?? null,
+            ':user_id' => array_key_exists('user_id', $data) && $data['user_id'] !== null ? (int)$data['user_id'] : null,
             ':action' => $data['action'] ?? 'unknown',
             ':description' => $data['description'] ?? null,
             ':ip_address' => $data['ip_address'] ?? ($_SERVER['REMOTE_ADDR'] ?? null),
@@ -140,7 +140,7 @@ final class AuditLog
     public static function log($userId, string $action, ?string $description = null): bool
     {
         return self::create([
-            'user_id' => $userId ?: null,
+            'user_id' => $userId !== null ? (int)$userId : null,
             'action' => $action,
             'description' => $description,
         ]);

@@ -5,11 +5,13 @@ use App\Core\Response;
 
 $u = Auth::user();
 
-// Current request path (normalize for subfolder installs)
+// Current request path (works even for subfolder installs like /JDN-PAYROLL/public/login)
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 
-// If login page or auth pages: don't render layout
-if (str_starts_with($path, '/login') || str_starts_with($path, '/auth')) {
+// Normalize auth-page detection so layout does not render on login/auth screens
+$isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false;
+
+if ($isAuthPage) {
   return;
 }
 
@@ -65,7 +67,6 @@ $emp_open = str_starts_with($path, '/employee');
 
     .layout-shell{ position:relative; min-height:100vh; }
 
-    /* Sidebar fixed so it never pushes content */
     .sb{
       position:fixed; top:0; left:0;
       height:100vh;
@@ -83,10 +84,9 @@ $emp_open = str_starts_with($path, '/employee');
       box-shadow: 0 20px 60px rgba(15,23,42,.10);
     }
 
-    /* ✅ IMPORTANT: content always starts after collapsed sidebar and below fixed topbar */
     .content{
       margin-left: var(--sb-w);
-      padding: calc(var(--top-h) + 34px) 22px 26px; /* leave room for fixed header */
+      padding: calc(var(--top-h) + 34px) 22px 26px;
       min-width:0;
     }
 
@@ -204,7 +204,6 @@ $emp_open = str_starts_with($path, '/employee');
     }
     .sb:not(:hover) .navitem:hover .tip{ opacity:1; }
 
-    /* Dropdown (keeps same design) */
     .navdrop{ margin-top: 2px; }
     .navdrop-toggle{
       width:100%;
@@ -321,7 +320,6 @@ $emp_open = str_starts_with($path, '/employee');
     }
     .memenu button:hover{ background:#f1f5f9; }
 
-    /* ✅ FIX: Topbar is fixed and aligned after sidebar */
     .topbar{
       position:fixed;
       top: 14px;
@@ -514,11 +512,7 @@ $emp_open = str_starts_with($path, '/employee');
 
           <div class="memenu" id="meMenu" role="menu" aria-label="User menu">
             <form method="post" action="<?= e(Response::url('/logout')) ?>" style="margin:0;">
-              <?php if (class_exists(CSRF::class) && method_exists(CSRF::class, 'field')): ?>
-                <?= CSRF::field() ?>
-              <?php elseif (class_exists(CSRF::class) && method_exists(CSRF::class, 'token')): ?>
-                <input type="hidden" name="_token" value="<?= e(CSRF::token()) ?>">
-              <?php endif; ?>
+              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <button type="submit">
                 <?= icon_svg('logout') ?>
                 Logout
