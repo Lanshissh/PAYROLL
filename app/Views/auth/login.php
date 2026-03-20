@@ -113,8 +113,6 @@ body{
   text-shadow:0 2px 8px rgba(0,0,0,.25);
 }
 
-/* ================= RIGHT PANEL ================= */
-
 .auth-right{
   flex:0 0 650px;
   display:flex;
