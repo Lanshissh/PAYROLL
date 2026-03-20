@@ -1,0 +1,13 @@
+{
+  "name": "payroll/standard",
+  "description": "Standard multi-building, multi-agency payroll (PH) in PHP + MySQL",
+  "type": "project",
+  "require": {
+    "php": ">=8.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+RewriteEngine On
+
+# IMPORTANT: because project is in a subfolder
+RewriteBase /JDN-PAYROLL/public/
+
+# If the request is a real file/folder, serve it directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Otherwise route everything to index.php (front controller)
+RewriteRule ^ index.php [QSA,L]

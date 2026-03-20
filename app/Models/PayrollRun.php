@@ -1,0 +1,81 @@
+<?php
+namespace App\Models;
+
+final class PayrollRun extends BaseModel {
+
+  public static function all(?int $agencyId=null, ?string $role=null): array {
+    $pdo = self::pdo();
+
+    if ($role === 'agency' && $agencyId) {
+      $st = $pdo->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
+        FROM payroll_runs pr
+        JOIN agencies a ON a.id=pr.agency_id
+        JOIN buildings b ON b.id=a.building_id
+        WHERE pr.agency_id=?
+        ORDER BY pr.id DESC");
+      $st->execute([$agencyId]);
+      return $st->fetchAll();
+    }
+
+    return $pdo->query("SELECT pr.*, a.name AS agency_name, b.name AS building_name
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id=pr.agency_id
+      JOIN buildings b ON b.id=a.building_id
+      ORDER BY pr.id DESC")->fetchAll();
+  }
+
+  /**
+   * ✅ NEW: For Employee Portal - list payroll runs where employee has payroll items.
+   * By default, employees only see finalized runs.
+   */
+  public static function byEmployee(int $employeeId, bool $onlyFinalized = true): array {
+    $pdo = self::pdo();
+
+    $sql = "SELECT DISTINCT pr.*, a.name AS agency_name, b.name AS building_name
+      FROM payroll_runs pr
+      JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE pi.employee_id = ?";
+
+    if ($onlyFinalized) {
+      $sql .= " AND pr.status = 'finalized'";
+    }
+
+    $sql .= " ORDER BY pr.id DESC";
+
+    $st = $pdo->prepare($sql);
+    $st->execute([$employeeId]);
+    return $st->fetchAll();
+  }
+
+  public static function create(array $d): int {
+    $st = self::pdo()->prepare("INSERT INTO payroll_runs
+      (agency_id, cutoff_start, cutoff_end, status, created_by, created_at)
+      VALUES (?,?,?,?,?,NOW())");
+    $st->execute([
+      $d['agency_id'],
+      $d['cutoff_start'],
+      $d['cutoff_end'],
+      'draft',
+      $d['created_by']
+    ]);
+    return (int)self::pdo()->lastInsertId();
+  }
+
+  public static function find(int $id): ?array {
+    $st = self::pdo()->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id=pr.agency_id
+      JOIN buildings b ON b.id=a.building_id
+      WHERE pr.id=?");
+    $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  public static function setStatus(int $id, string $status): void {
+    $st = self::pdo()->prepare("UPDATE payroll_runs SET status=?, updated_at=NOW() WHERE id=?");
+    $st->execute([$status, $id]);
+  }
+}
