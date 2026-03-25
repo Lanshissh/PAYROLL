@@ -18,12 +18,11 @@ final class EmployeesController extends BaseController {
 
     $this->view('employees/index', [
       'employees' => Employee::all($agencyId),
-      'agencies'  => Agency::all(), // needed for modal dropdown (admin/operator)
-      'lockedAgencyId' => $agencyId, // agency role = locked
+      'agencies'  => Agency::all(),
+      'lockedAgencyId' => $agencyId,
     ]);
   }
 
-  // MODAL-BASED UX: no separate create page anymore
   public function create(): void {
     Auth::requireRole('admin','operator','agency');
     $this->redirect('/employees');
@@ -58,7 +57,6 @@ final class EmployeesController extends BaseController {
     $bioUidRaw = trim($_POST['biometrics_uid'] ?? '');
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
-    // ✅ Biometrics UID policy (Option A)
     if ($bioUid !== null) {
       $st = DB::pdo()->prepare("SELECT id, status FROM employees WHERE agency_id=? AND biometrics_uid=? LIMIT 1");
       $st->execute([$agencyId, $bioUid]);
@@ -72,16 +70,13 @@ final class EmployeesController extends BaseController {
           return;
         }
 
-        // Free UID from inactive employee so UNIQUE index won't block the insert
         $st2 = DB::pdo()->prepare("UPDATE employees SET biometrics_uid=NULL WHERE id=?");
         $st2->execute([(int)$row['id']]);
       }
     }
 
-    // Auto-generate employee number per agency: EMP-001, EMP-002, ...
     $employeeNo = Employee::nextEmployeeNo($agencyId);
 
-    // Create employee
     $newEmpId = Employee::create([
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
@@ -90,11 +85,10 @@ final class EmployeesController extends BaseController {
       'position' => $position,
       'daily_rate' => (float)($_POST['daily_rate'] ?? 0),
       'hourly_rate' => (float)($_POST['hourly_rate'] ?? 0),
-      'biometrics_uid' => $bioUid, // can be NULL
+      'biometrics_uid' => $bioUid,
       'status' => $_POST['status'] ?? 'active',
     ]);
 
-    // shift fields
     $st = DB::pdo()->prepare("UPDATE employees SET shift_start=?, shift_end=?, rest_days=? WHERE id=?");
     $st->execute([
       $_POST['shift_start'] ?? '08:00',
@@ -103,21 +97,17 @@ final class EmployeesController extends BaseController {
       $newEmpId
     ]);
 
-    // ✅ AUTO CREATE EMPLOYEE PORTAL USER (if not exists)
     $existingPortal = User::findByEmployeeId($newEmpId);
     $autoCreated = false;
     $autoUsername = $employeeNo;
     $autoPasswordPlain = '';
 
     if (!$existingPortal) {
-      // Ensure username unique (employee_no should be unique, but keep a safe fallback)
       if (User::findByUsername($autoUsername)) {
         $autoUsername = $employeeNo . '-' . $newEmpId;
       }
 
       $fullName = trim($first . ' ' . $last);
-
-      // password format: lowercase(no spaces) + employee_no(no dash)
       $cleanName = strtolower(preg_replace('/\s+/', '', $fullName));
       $cleanEmpNo = str_replace('-', '', $employeeNo);
       $autoPasswordPlain = $cleanName . $cleanEmpNo;
@@ -148,7 +138,6 @@ final class EmployeesController extends BaseController {
       ]);
     }
 
-    // ✅ AUDIT LOG (employee creation)
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'create',
@@ -169,7 +158,6 @@ final class EmployeesController extends BaseController {
     $this->redirect('/employees');
   }
 
-  // MODAL-BASED UX: no separate edit page anymore
   public function edit(): void {
     Auth::requireRole('admin','operator','agency');
     $this->redirect('/employees');
@@ -192,7 +180,6 @@ final class EmployeesController extends BaseController {
       http_response_code(403); echo "Forbidden"; exit;
     }
 
-    // Keep employee_no immutable; if old record has none, generate one.
     $employeeNo = trim((string)($emp['employee_no'] ?? ''));
     if ($employeeNo === '') {
       $employeeNo = Employee::nextEmployeeNo((int)$emp['agency_id']);
@@ -201,7 +188,6 @@ final class EmployeesController extends BaseController {
     $bioUidRaw = trim($_POST['biometrics_uid'] ?? '');
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
-    // ✅ Biometrics UID policy (Option A) on UPDATE
     if ($bioUid !== null) {
       $st = DB::pdo()->prepare("SELECT id, status FROM employees WHERE agency_id=? AND biometrics_uid=? AND id<>? LIMIT 1");
       $st->execute([$agencyId, $bioUid, $id]);
@@ -215,7 +201,6 @@ final class EmployeesController extends BaseController {
           return;
         }
 
-        // free UID from inactive employee
         $st2 = DB::pdo()->prepare("UPDATE employees SET biometrics_uid=NULL WHERE id=?");
         $st2->execute([(int)$row['id']]);
       }
@@ -270,7 +255,6 @@ final class EmployeesController extends BaseController {
 
     Employee::deactivate($id);
 
-    // Deactivate employee portal account (if any)
     $stU = DB::pdo()->prepare("UPDATE users SET is_active=0 WHERE employee_id=? AND role='employee'");
     $stU->execute([$id]);
 

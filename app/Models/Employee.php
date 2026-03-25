@@ -51,7 +51,11 @@ final class Employee extends BaseModel {
   }
 
   public static function find(int $id): ?array {
-    $st = self::pdo()->prepare("SELECT * FROM employees WHERE id=?");
+    $st = self::pdo()->prepare("SELECT e.*, a.name AS agency_name, b.name AS building_name
+      FROM employees e
+      JOIN agencies a ON a.id=e.agency_id
+      JOIN buildings b ON b.id=a.building_id
+      WHERE e.id=?");
     $st->execute([$id]);
     $row = $st->fetch();
     return $row ?: null;
@@ -76,9 +80,21 @@ final class Employee extends BaseModel {
     $bio = $d['biometrics_uid'] ?? null;
     if (is_string($bio) && trim($bio) === '') $bio = null;
 
+    $shiftStart = $d['shift_start'] ?? null;
+    if (is_string($shiftStart) && trim($shiftStart) === '') $shiftStart = null;
+
+    $shiftEnd = $d['shift_end'] ?? null;
+    if (is_string($shiftEnd) && trim($shiftEnd) === '') $shiftEnd = null;
+
+    $restDays = $d['rest_days'] ?? null;
+    if (is_array($restDays)) {
+      $restDays = implode(',', array_map('trim', $restDays));
+    }
+    if (is_string($restDays) && trim($restDays) === '') $restDays = null;
+
     $st = self::pdo()->prepare("INSERT INTO employees
-      (agency_id, employee_no, first_name, last_name, position, daily_rate, hourly_rate, biometrics_uid, status, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,NOW())");
+      (agency_id, employee_no, first_name, last_name, position, daily_rate, hourly_rate, biometrics_uid, shift_start, shift_end, rest_days, status, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
     $st->execute([
       $d['agency_id'],
       $d['employee_no'],
@@ -88,6 +104,9 @@ final class Employee extends BaseModel {
       $d['daily_rate'],
       $d['hourly_rate'],
       $bio,
+      $shiftStart,
+      $shiftEnd,
+      $restDays,
       $d['status']
     ]);
     return (int)self::pdo()->lastInsertId();
@@ -97,8 +116,20 @@ final class Employee extends BaseModel {
     $bio = $d['biometrics_uid'] ?? null;
     if (is_string($bio) && trim($bio) === '') $bio = null;
 
+    $shiftStart = $d['shift_start'] ?? null;
+    if (is_string($shiftStart) && trim($shiftStart) === '') $shiftStart = null;
+
+    $shiftEnd = $d['shift_end'] ?? null;
+    if (is_string($shiftEnd) && trim($shiftEnd) === '') $shiftEnd = null;
+
+    $restDays = $d['rest_days'] ?? null;
+    if (is_array($restDays)) {
+      $restDays = implode(',', array_map('trim', $restDays));
+    }
+    if (is_string($restDays) && trim($restDays) === '') $restDays = null;
+
     $st = self::pdo()->prepare("UPDATE employees SET
-      agency_id=?, employee_no=?, first_name=?, last_name=?, position=?, daily_rate=?, hourly_rate=?, biometrics_uid=?, status=?
+      agency_id=?, employee_no=?, first_name=?, last_name=?, position=?, daily_rate=?, hourly_rate=?, biometrics_uid=?, shift_start=?, shift_end=?, rest_days=?, status=?
       WHERE id=?");
     $st->execute([
       $d['agency_id'],
@@ -109,6 +140,9 @@ final class Employee extends BaseModel {
       $d['daily_rate'],
       $d['hourly_rate'],
       $bio,
+      $shiftStart,
+      $shiftEnd,
+      $restDays,
       $d['status'],
       $id
     ]);

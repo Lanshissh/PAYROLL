@@ -3,29 +3,48 @@ namespace App\Models;
 
 final class PayrollRun extends BaseModel {
 
-  public static function all(?int $agencyId=null, ?string $role=null): array {
+  public static function all(?int $agencyId = null, ?string $role = null, array $buildingIds = []): array {
     $pdo = self::pdo();
 
     if ($role === 'agency' && $agencyId) {
       $st = $pdo->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
         FROM payroll_runs pr
-        JOIN agencies a ON a.id=pr.agency_id
-        JOIN buildings b ON b.id=a.building_id
-        WHERE pr.agency_id=?
+        JOIN agencies a ON a.id = pr.agency_id
+        JOIN buildings b ON b.id = a.building_id
+        WHERE pr.agency_id = ?
         ORDER BY pr.id DESC");
       $st->execute([$agencyId]);
       return $st->fetchAll();
     }
 
+    if (in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+      $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+
+      if (empty($buildingIds)) {
+        return [];
+      }
+
+      $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
+
+      $st = $pdo->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
+        FROM payroll_runs pr
+        JOIN agencies a ON a.id = pr.agency_id
+        JOIN buildings b ON b.id = a.building_id
+        WHERE a.building_id IN ($placeholders)
+        ORDER BY pr.id DESC");
+      $st->execute($buildingIds);
+      return $st->fetchAll();
+    }
+
     return $pdo->query("SELECT pr.*, a.name AS agency_name, b.name AS building_name
       FROM payroll_runs pr
-      JOIN agencies a ON a.id=pr.agency_id
-      JOIN buildings b ON b.id=a.building_id
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
       ORDER BY pr.id DESC")->fetchAll();
   }
 
   /**
-   * ✅ NEW: For Employee Portal - list payroll runs where employee has payroll items.
+   * For Employee Portal - list payroll runs where employee has payroll items.
    * By default, employees only see finalized runs.
    */
   public static function byEmployee(int $employeeId, bool $onlyFinalized = true): array {
@@ -66,16 +85,16 @@ final class PayrollRun extends BaseModel {
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
       FROM payroll_runs pr
-      JOIN agencies a ON a.id=pr.agency_id
-      JOIN buildings b ON b.id=a.building_id
-      WHERE pr.id=?");
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE pr.id = ?");
     $st->execute([$id]);
     $row = $st->fetch();
     return $row ?: null;
   }
 
   public static function setStatus(int $id, string $status): void {
-    $st = self::pdo()->prepare("UPDATE payroll_runs SET status=?, updated_at=NOW() WHERE id=?");
+    $st = self::pdo()->prepare("UPDATE payroll_runs SET status = ?, updated_at = NOW() WHERE id = ?");
     $st->execute([$status, $id]);
   }
 }

@@ -11,16 +11,16 @@ use App\Models\AuditLog;
 final class UsersController extends BaseController {
 
   public function index(): void {
-    // ✅ Admin-only: employee accounts are now managed in Employees page
+    // Admin-only: employee accounts are now managed in Employees page
     Auth::requireRole('admin');
 
     $this->view('users/index', [
       'users'     => User::all(),
       'agencies'  => Agency::all(),
       'buildings' => Building::all(),
-      // no need to pass employees now for account creation
       'employees' => [],
       'lockedAgencyId' => null,
+      'roles'     => User::roles(),
     ]);
   }
 
@@ -39,9 +39,16 @@ final class UsersController extends BaseController {
 
     $agencyId = ($_POST['agency_id'] ?? '') !== '' ? (int)$_POST['agency_id'] : null;
     $buildingId = ($_POST['building_id'] ?? '') !== '' ? (int)$_POST['building_id'] : null;
+    $buildingIds = $this->extractBuildingIds($_POST);
 
     if ($name === '' || $username === '' || $password === '') {
       flash_set('error', 'Please fill in required fields.');
+      $this->redirect('/users');
+      return;
+    }
+
+    if (!in_array($role, User::roles(), true)) {
+      flash_set('error', 'Invalid user role selected.');
       $this->redirect('/users');
       return;
     }
@@ -52,34 +59,49 @@ final class UsersController extends BaseController {
       return;
     }
 
-    // ✅ Employee accounts moved to Employees page
+    // Employee accounts moved to Employees page
     if ($role === 'employee') {
       flash_set('error', 'Employee accounts are created in Employees page.');
       $this->redirect('/users');
       return;
     }
 
-    // Role rules
     if ($role === 'agency') {
       if (!$agencyId) {
         flash_set('error', 'Agency user must be assigned an agency.');
         $this->redirect('/users');
         return;
       }
-      $buildingId = null;
 
-    } elseif ($role === 'finance') {
-      if (!$buildingId) {
-        flash_set('error', 'Finance user must be assigned a building to manage.');
+      $buildingId = null;
+      $buildingIds = [];
+
+    } elseif (in_array($role, ['finance', 'bu_head', 'operator'], true)) {
+      if (empty($buildingIds) && $buildingId) {
+        $buildingIds = [$buildingId];
+      }
+
+      if (empty($buildingIds)) {
+        flash_set(
+          'error',
+          $role === 'finance'
+            ? 'Finance user must be assigned at least one building.'
+            : ($role === 'bu_head'
+              ? 'BU Head user must be assigned at least one building.'
+              : 'Operator user must be assigned at least one building.')
+        );
         $this->redirect('/users');
         return;
       }
+
       $agencyId = null;
+      $buildingId = $buildingIds[0] ?? null;
 
     } else {
-      // admin/operator
+      // admin
       $agencyId = null;
       $buildingId = null;
+      $buildingIds = [];
     }
 
     $newId = User::create([
@@ -89,6 +111,7 @@ final class UsersController extends BaseController {
       'role' => $role,
       'agency_id' => $agencyId,
       'building_id' => $buildingId,
+      'building_ids' => $buildingIds,
       'employee_id' => null,
       'is_active' => (int)($_POST['is_active'] ?? 1),
     ]);
@@ -99,7 +122,8 @@ final class UsersController extends BaseController {
       "Username: {$username}\n".
       "Role: {$role}\n".
       "Agency ID: ".($agencyId ?? 'NULL')."\n".
-      "Building ID: ".($buildingId ?? 'NULL')
+      "Building ID: ".($buildingId ?? 'NULL')."\n".
+      "Building IDs: ".(!empty($buildingIds) ? implode(',', $buildingIds) : 'NULL')
     );
 
     flash_set('success', 'User created.');
@@ -117,7 +141,7 @@ final class UsersController extends BaseController {
     $id = (int)($_POST['id'] ?? 0);
     $user = User::find($id);
     if (!$user) {
-      flash_set('error','User not found.');
+      flash_set('error', 'User not found.');
       $this->redirect('/users');
       return;
     }
@@ -128,9 +152,16 @@ final class UsersController extends BaseController {
 
     $agencyId = ($_POST['agency_id'] ?? '') !== '' ? (int)$_POST['agency_id'] : null;
     $buildingId = ($_POST['building_id'] ?? '') !== '' ? (int)$_POST['building_id'] : null;
+    $buildingIds = $this->extractBuildingIds($_POST);
 
     if ($name === '' || $username === '') {
       flash_set('error', 'Please fill in required fields.');
+      $this->redirect('/users');
+      return;
+    }
+
+    if (!in_array($role, User::roles(), true)) {
+      flash_set('error', 'Invalid user role selected.');
       $this->redirect('/users');
       return;
     }
@@ -141,7 +172,7 @@ final class UsersController extends BaseController {
       return;
     }
 
-    // ✅ Employee accounts moved to Employees page
+    // Employee accounts moved to Employees page
     if ($role === 'employee') {
       flash_set('error', 'Employee accounts are managed in Employees page.');
       $this->redirect('/users');
@@ -154,19 +185,36 @@ final class UsersController extends BaseController {
         $this->redirect('/users');
         return;
       }
-      $buildingId = null;
 
-    } elseif ($role === 'finance') {
-      if (!$buildingId) {
-        flash_set('error', 'Finance user must be assigned a building to manage.');
+      $buildingId = null;
+      $buildingIds = [];
+
+    } elseif (in_array($role, ['finance', 'bu_head', 'operator'], true)) {
+      if (empty($buildingIds) && $buildingId) {
+        $buildingIds = [$buildingId];
+      }
+
+      if (empty($buildingIds)) {
+        flash_set(
+          'error',
+          $role === 'finance'
+            ? 'Finance user must be assigned at least one building.'
+            : ($role === 'bu_head'
+              ? 'BU Head user must be assigned at least one building.'
+              : 'Operator user must be assigned at least one building.')
+        );
         $this->redirect('/users');
         return;
       }
+
       $agencyId = null;
+      $buildingId = $buildingIds[0] ?? null;
 
     } else {
+      // admin
       $agencyId = null;
       $buildingId = null;
+      $buildingIds = [];
     }
 
     User::update($id, [
@@ -175,6 +223,7 @@ final class UsersController extends BaseController {
       'role' => $role,
       'agency_id' => $agencyId,
       'building_id' => $buildingId,
+      'building_ids' => $buildingIds,
       'employee_id' => null,
       'is_active' => (int)($_POST['is_active'] ?? ($user['is_active'] ?? 1)),
     ]);
@@ -190,7 +239,8 @@ final class UsersController extends BaseController {
       "Username: {$username}\n".
       "Role: {$role}\n".
       "Agency ID: ".($agencyId ?? 'NULL')."\n".
-      "Building ID: ".($buildingId ?? 'NULL')
+      "Building ID: ".($buildingId ?? 'NULL')."\n".
+      "Building IDs: ".(!empty($buildingIds) ? implode(',', $buildingIds) : 'NULL')
     );
 
     flash_set('success', 'User updated.');
@@ -204,7 +254,7 @@ final class UsersController extends BaseController {
     $user = User::find($id);
 
     if (!$user) {
-      flash_set('error','User not found.');
+      flash_set('error', 'User not found.');
       $this->redirect('/users');
       return;
     }
@@ -216,7 +266,7 @@ final class UsersController extends BaseController {
     $st->execute([$new, $id]);
 
     AuditLog::log((int)Auth::id(), $new === 1 ? 'activate' : 'deactivate',
-      "User ".($new===1?'Activated':'Deactivated')."\n".
+      "User ".($new === 1 ? 'Activated' : 'Deactivated')."\n".
       "User ID: {$id}\n".
       "Username: ".($user['username'] ?? '-')."\n".
       "Role: ".($user['role'] ?? '-')
@@ -224,5 +274,26 @@ final class UsersController extends BaseController {
 
     flash_set('success', $new === 1 ? 'User activated.' : 'User deactivated.');
     $this->redirect('/users');
+  }
+
+  private function extractBuildingIds(array $post): array {
+    $ids = $post['building_ids'] ?? [];
+
+    if (!is_array($ids)) {
+      $ids = $ids !== '' ? [$ids] : [];
+    }
+
+    $result = [];
+    foreach ($ids as $id) {
+      $id = (int)$id;
+      if ($id > 0) {
+        $result[] = $id;
+      }
+    }
+
+    $result = array_values(array_unique($result));
+    sort($result);
+
+    return $result;
   }
 }
