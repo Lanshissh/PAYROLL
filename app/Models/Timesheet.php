@@ -52,9 +52,6 @@ final class Timesheet extends BaseModel {
     return $st->fetchAll();
   }
 
-  /**
-   * ✅ NEW: For Employee Portal (returns aliases like late_minutes, ut_minutes, etc.)
-   */
   public static function byEmployeeRange(int $employeeId, string $from, string $to): array {
     $st = self::pdo()->prepare("SELECT
         t.*,
@@ -69,11 +66,8 @@ final class Timesheet extends BaseModel {
     return $st->fetchAll();
   }
 
-  /**
-   * ✅ NEW: For Employee Portal dashboard (recent N days)
-   */
   public static function recentByEmployee(int $employeeId, int $days = 14): array {
-    $days = max(1, min($days, 90)); // safety bound
+    $days = max(1, min($days, 90));
     $st = self::pdo()->prepare("SELECT
         t.*,
         t.minutes_late AS late_minutes,
@@ -107,9 +101,26 @@ final class Timesheet extends BaseModel {
     return $st->fetchAll();
   }
 
-  /**
-   * Timesheets with missing IN/OUT for an agency.
-   */
+  public static function rangeForBuildingsWithEmployee(array $buildingIds, string $from, string $to): array {
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (empty($buildingIds)) {
+      return [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
+    $params = array_merge($buildingIds, [$from, $to]);
+
+    $st = self::pdo()->prepare("SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position, e.agency_id
+      FROM timesheets t
+      JOIN employees e ON e.id = t.employee_id
+      JOIN agencies a ON a.id = e.agency_id
+      WHERE a.building_id IN ($placeholders)
+        AND t.work_date BETWEEN ? AND ?
+      ORDER BY t.work_date ASC, e.last_name ASC");
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
   public static function exceptionsByAgency(int $agencyId, string $from, string $to): array {
     $st = self::pdo()->prepare("SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position
       FROM timesheets t
@@ -119,6 +130,28 @@ final class Timesheet extends BaseModel {
       ORDER BY t.work_date DESC, e.last_name ASC
       LIMIT 500");
     $st->execute([$agencyId, $from, $to]);
+    return $st->fetchAll();
+  }
+
+  public static function exceptionsByBuildings(array $buildingIds, string $from, string $to): array {
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (empty($buildingIds)) {
+      return [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
+    $params = array_merge($buildingIds, [$from, $to]);
+
+    $st = self::pdo()->prepare("SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position
+      FROM timesheets t
+      JOIN employees e ON e.id = t.employee_id
+      JOIN agencies a ON a.id = e.agency_id
+      WHERE a.building_id IN ($placeholders)
+        AND t.work_date BETWEEN ? AND ?
+        AND (t.time_in IS NULL OR t.time_out IS NULL)
+      ORDER BY t.work_date DESC, e.last_name ASC
+      LIMIT 500");
+    $st->execute($params);
     return $st->fetchAll();
   }
 

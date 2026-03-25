@@ -5,10 +5,8 @@ use App\Core\Response;
 
 $u = Auth::user();
 
-// Current request path (works even for subfolder installs like /JDN-PAYROLL/public/login)
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 
-// Normalize auth-page detection so layout does not render on login/auth screens
 $isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false;
 
 if ($isAuthPage) {
@@ -20,7 +18,6 @@ function nav_active(string $p, string $path): string {
   return str_starts_with($path, $p) ? 'active' : '';
 }
 
-// Minimal inline SVG icons (no deps)
 function icon_svg(string $name): string {
   $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
   switch ($name) {
@@ -41,9 +38,16 @@ function icon_svg(string $name): string {
 $role  = $u['role'] ?? 'user';
 $title = $title ?? 'Dashboard';
 
-// Dropdown open states
 $att_open = str_starts_with($path, '/attendance');
 $emp_open = str_starts_with($path, '/employee');
+
+$canManageEmployees = in_array($role, ['admin','agency'], true);
+$canSeeBuildings = $role === 'admin';
+$canSeeAgencies = $role === 'admin';
+$canSeeHolidays = in_array($role, ['admin','operator'], true);
+$canSeeLeaves = in_array($role, ['admin','agency'], true);
+$canSeeAttendance = in_array($role, ['admin','operator','agency','finance'], true);
+$canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head'], true);
 ?>
 <!doctype html>
 <html lang="en">
@@ -56,8 +60,8 @@ $emp_open = str_starts_with($path, '/employee');
   <style>
     :root{
       --top-h: 64px;
-      --sb-w: 72px;        /* collapsed */
-      --sb-w-open: 220px;  /* expanded */
+      --sb-w: 72px;
+      --sb-w-open: 220px;
       --sb-bg: var(--international-klein-blue);
       --sb-border: rgba(255,255,255,.14);
       --sb-text: rgba(255,255,255,.92);
@@ -381,7 +385,7 @@ $emp_open = str_starts_with($path, '/employee');
           <span class="tip">Dashboard</span>
         </a>
 
-        <?php if (($role ?? '') === 'employee'): ?>
+        <?php if ($role === 'employee'): ?>
           <div class="navdrop <?= $emp_open ? 'open' : '' ?>" data-navdrop="employee">
             <button type="button" class="navitem navdrop-toggle <?= $emp_open ? 'active' : '' ?>"
                     aria-expanded="<?= $emp_open ? 'true' : 'false' ?>" aria-controls="navsub-employee">
@@ -392,10 +396,15 @@ $emp_open = str_starts_with($path, '/employee');
             </button>
 
             <div class="navsub" id="navsub-employee">
-              <a class="navitem <?= nav_active('/employee', $path) ?>" href="<?= e(Response::url('/employee')) ?>">
+              <a class="navitem <?= $path === '/employee' ? 'active' : '' ?>" href="<?= e(Response::url('/employee')) ?>">
                 <span class="ico"><?= icon_svg('home') ?></span>
                 <span class="lbl">Dashboard</span>
                 <span class="tip">Employee Dashboard</span>
+              </a>
+              <a class="navitem <?= nav_active('/employee/schedule', $path) ?>" href="<?= e(Response::url('/employee/schedule')) ?>">
+                <span class="ico"><?= icon_svg('calendar') ?></span>
+                <span class="lbl">My Schedule</span>
+                <span class="tip">My Schedule</span>
               </a>
               <a class="navitem <?= nav_active('/employee/attendance', $path) ?>" href="<?= e(Response::url('/employee/attendance')) ?>">
                 <span class="ico"><?= icon_svg('clock') ?></span>
@@ -407,6 +416,11 @@ $emp_open = str_starts_with($path, '/employee');
                 <span class="lbl">My Leaves</span>
                 <span class="tip">My Leaves</span>
               </a>
+              <a class="navitem <?= nav_active('/employee/overtime', $path) ?>" href="<?= e(Response::url('/employee/overtime')) ?>">
+                <span class="ico"><?= icon_svg('money') ?></span>
+                <span class="lbl">My Overtime</span>
+                <span class="tip">My Overtime</span>
+              </a>
               <a class="navitem <?= nav_active('/employee/payslips', $path) ?>" href="<?= e(Response::url('/employee/payslips')) ?>">
                 <span class="ico"><?= icon_svg('money') ?></span>
                 <span class="lbl">My Payslips</span>
@@ -416,71 +430,92 @@ $emp_open = str_starts_with($path, '/employee');
           </div>
         <?php endif; ?>
 
-        <div class="navgrp-title">Management</div>
-        <a class="navitem <?= nav_active('/employees', $path) ?>" href="<?= e(Response::url('/employees')) ?>">
-          <span class="ico"><?= icon_svg('users') ?></span>
-          <span class="lbl">Employees</span>
-          <span class="tip">Employees</span>
-        </a>
-        <a class="navitem <?= nav_active('/buildings', $path) ?>" href="<?= e(Response::url('/buildings')) ?>">
-          <span class="ico"><?= icon_svg('building') ?></span>
-          <span class="lbl">Buildings</span>
-          <span class="tip">Buildings</span>
-        </a>
-        <a class="navitem <?= nav_active('/agencies', $path) ?>" href="<?= e(Response::url('/agencies')) ?>">
-          <span class="ico"><?= icon_svg('briefcase') ?></span>
-          <span class="lbl">Agencies</span>
-          <span class="tip">Agencies</span>
-        </a>
-        <a class="navitem <?= nav_active('/holidays', $path) ?>" href="<?= e(Response::url('/holidays')) ?>">
-          <span class="ico"><?= icon_svg('calendar') ?></span>
-          <span class="lbl">Holidays</span>
-          <span class="tip">Holidays</span>
-        </a>
-        <a class="navitem <?= nav_active('/leaves', $path) ?>" href="<?= e(Response::url('/leaves')) ?>">
-          <span class="ico"><?= icon_svg('calendar') ?></span>
-          <span class="lbl">Leaves</span>
-          <span class="tip">Leaves</span>
-        </a>
+        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeAttendance || $canSeePayroll): ?>
+          <div class="navgrp-title">Management</div>
 
-        <div class="navdrop <?= $att_open ? 'open' : '' ?>" data-navdrop="attendance">
-          <button type="button" class="navitem navdrop-toggle <?= $att_open ? 'active' : '' ?>"
-                  aria-expanded="<?= $att_open ? 'true' : 'false' ?>" aria-controls="navsub-attendance">
-            <span class="ico"><?= icon_svg('clock') ?></span>
-            <span class="lbl">Attendance</span>
-            <span class="tip">Attendance</span>
-            <span class="navcaret"><?= icon_svg('chevdown') ?></span>
-          </button>
+          <?php if ($canManageEmployees): ?>
+            <a class="navitem <?= nav_active('/employees', $path) ?>" href="<?= e(Response::url('/employees')) ?>">
+              <span class="ico"><?= icon_svg('users') ?></span>
+              <span class="lbl">Employees</span>
+              <span class="tip">Employees</span>
+            </a>
+          <?php endif; ?>
 
-          <div class="navsub" id="navsub-attendance">
-            <a class="navitem <?= nav_active('/attendance', $path) ?>" href="<?= e(Response::url('/attendance')) ?>">
-              <span class="ico"><?= icon_svg('clock') ?></span>
-              <span class="lbl">Overview</span>
-              <span class="tip">Attendance Overview</span>
+          <?php if ($canSeeBuildings): ?>
+            <a class="navitem <?= nav_active('/buildings', $path) ?>" href="<?= e(Response::url('/buildings')) ?>">
+              <span class="ico"><?= icon_svg('building') ?></span>
+              <span class="lbl">Buildings</span>
+              <span class="tip">Buildings</span>
             </a>
-            <a class="navitem <?= nav_active('/attendance/exceptions', $path) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
-              <span class="ico"><?= icon_svg('shield') ?></span>
-              <span class="lbl">Exceptions</span>
-              <span class="tip">Attendance Exceptions</span>
+          <?php endif; ?>
+
+          <?php if ($canSeeAgencies): ?>
+            <a class="navitem <?= nav_active('/agencies', $path) ?>" href="<?= e(Response::url('/agencies')) ?>">
+              <span class="ico"><?= icon_svg('briefcase') ?></span>
+              <span class="lbl">Agencies</span>
+              <span class="tip">Agencies</span>
             </a>
-            <a class="navitem <?= nav_active('/attendance/corrections', $path) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
+          <?php endif; ?>
+
+          <?php if ($canSeeHolidays): ?>
+            <a class="navitem <?= nav_active('/holidays', $path) ?>" href="<?= e(Response::url('/holidays')) ?>">
               <span class="ico"><?= icon_svg('calendar') ?></span>
-              <span class="lbl">Corrections</span>
-              <span class="tip">Attendance Corrections</span>
+              <span class="lbl">Holidays</span>
+              <span class="tip">Holidays</span>
             </a>
-            <a class="navitem <?= nav_active('/attendance/overtime', $path) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
-              <span class="ico"><?= icon_svg('money') ?></span>
-              <span class="lbl">Overtime</span>
-              <span class="tip">Overtime</span>
-            </a>
-          </div>
-        </div>
+          <?php endif; ?>
 
-        <a class="navitem <?= nav_active('/payroll', $path) ?>" href="<?= e(Response::url('/payroll')) ?>">
-          <span class="ico"><?= icon_svg('money') ?></span>
-          <span class="lbl">Payroll</span>
-          <span class="tip">Payroll</span>
-        </a>
+          <?php if ($canSeeLeaves): ?>
+            <a class="navitem <?= nav_active('/leaves', $path) ?>" href="<?= e(Response::url('/leaves')) ?>">
+              <span class="ico"><?= icon_svg('calendar') ?></span>
+              <span class="lbl">Leaves</span>
+              <span class="tip">Leaves</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeAttendance): ?>
+            <div class="navdrop <?= $att_open ? 'open' : '' ?>" data-navdrop="attendance">
+              <button type="button" class="navitem navdrop-toggle <?= $att_open ? 'active' : '' ?>"
+                      aria-expanded="<?= $att_open ? 'true' : 'false' ?>" aria-controls="navsub-attendance">
+                <span class="ico"><?= icon_svg('clock') ?></span>
+                <span class="lbl">Attendance</span>
+                <span class="tip">Attendance</span>
+                <span class="navcaret"><?= icon_svg('chevdown') ?></span>
+              </button>
+
+              <div class="navsub" id="navsub-attendance">
+                <a class="navitem <?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
+                  <span class="ico"><?= icon_svg('clock') ?></span>
+                  <span class="lbl">Overview</span>
+                  <span class="tip">Attendance Overview</span>
+                </a>
+                <a class="navitem <?= nav_active('/attendance/exceptions', $path) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
+                  <span class="ico"><?= icon_svg('shield') ?></span>
+                  <span class="lbl">Exceptions</span>
+                  <span class="tip">Attendance Exceptions</span>
+                </a>
+                <a class="navitem <?= nav_active('/attendance/corrections', $path) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
+                  <span class="ico"><?= icon_svg('calendar') ?></span>
+                  <span class="lbl">Corrections</span>
+                  <span class="tip">Attendance Corrections</span>
+                </a>
+                <a class="navitem <?= nav_active('/attendance/overtime', $path) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
+                  <span class="ico"><?= icon_svg('money') ?></span>
+                  <span class="lbl">Overtime</span>
+                  <span class="tip">Overtime</span>
+                </a>
+              </div>
+            </div>
+          <?php endif; ?>
+
+          <?php if ($canSeePayroll): ?>
+            <a class="navitem <?= nav_active('/payroll', $path) ?>" href="<?= e(Response::url('/payroll')) ?>">
+              <span class="ico"><?= icon_svg('money') ?></span>
+              <span class="lbl">Payroll</span>
+              <span class="tip">Payroll</span>
+            </a>
+          <?php endif; ?>
+        <?php endif; ?>
 
         <?php if (function_exists('is_role') && is_role('admin')): ?>
           <div class="navgrp-title">Admin</div>
@@ -553,7 +588,6 @@ $emp_open = str_starts_with($path, '/employee');
   }
 })();
 
-// Dropdown toggles (Attendance / Employee Portal)
 (function(){
   const btns = document.querySelectorAll('.navdrop[data-navdrop] .navdrop-toggle');
   btns.forEach(btn => {
@@ -565,5 +599,4 @@ $emp_open = str_starts_with($path, '/employee');
     });
   });
 })();
-
 </script>

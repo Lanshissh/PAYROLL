@@ -7,16 +7,17 @@ $run = $run ?? [];
 $approval = $approval ?? [];
 $items = $items ?? [];
 $summary = $summary ?? [];
+$isFinalized = ($run['status'] ?? '') === 'finalized';
 ?>
 <h1>Payroll Run #<?= e((string)$run['id']) ?></h1>
 
 <div class="grid grid-2">
   <div class="card">
     <h2>Details</h2>
-    <div class="small">Agency: <b><?= e($run['agency_name']) ?></b></div>
-    <div class="small">Building: <b><?= e($run['building_name']) ?></b></div>
-    <div class="small">Cutoff: <b><?= e($run['cutoff_start']) ?> → <?= e($run['cutoff_end']) ?></b></div>
-    <div class="small">Status: <span class="badge"><?= e($run['status']) ?></span></div>
+    <div class="small">Agency: <b><?= e($run['agency_name'] ?? '-') ?></b></div>
+    <div class="small">Building: <b><?= e($run['building_name'] ?? '-') ?></b></div>
+    <div class="small">Cutoff: <b><?= e($run['cutoff_start'] ?? '-') ?> → <?= e($run['cutoff_end'] ?? '-') ?></b></div>
+    <div class="small">Status: <span class="badge"><?= e($run['status'] ?? '-') ?></span></div>
     <div style="height:10px"></div>
     <div class="actions">
       <a class="btn" href="<?= e(Response::url('/payroll/export')) ?>?id=<?= e((string)$run['id']) ?>">Export CSV</a>
@@ -26,7 +27,8 @@ $summary = $summary ?? [];
 
   <div class="card">
     <h2>Workflow</h2>
-    <div class="small">Submitted: <?= e($approval['submitted_at'] ?? '-') ?></div>
+    <div class="small">Submitted by Operator/Admin: <?= e($approval['submitted_at'] ?? '-') ?></div>
+    <div class="small">BU Head received: <?= e($approval['bu_head_received_at'] ?? '-') ?></div>
     <div class="small">Agency received: <?= e($approval['agency_received_at'] ?? '-') ?></div>
     <div class="small">Finance acknowledged: <?= e($approval['finance_ack_at'] ?? '-') ?></div>
     <div class="small">Finalized: <?= e($approval['finalized_at'] ?? '-') ?></div>
@@ -37,11 +39,28 @@ $summary = $summary ?? [];
         <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <button class="btn primary" type="submit">Submit to Agency + Finance</button>
+          <button class="btn primary" type="submit">Submit to BU Head</button>
         </form>
       <?php endif; ?>
 
-      <?php if (is_role('agency','admin') && ($approval['agency_received_at'] ?? null) === null): ?>
+      <?php if (
+        is_role('bu_head','admin')
+        && ($run['status'] ?? '') === 'submitted'
+        && empty($approval['bu_head_received_at'])
+      ): ?>
+        <form method="post" action="<?= e(Response::url('/payroll/bu-head-receive')) ?>">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+          <button class="btn primary" type="submit">Mark as Received (BU Head)</button>
+        </form>
+      <?php endif; ?>
+
+      <?php if (
+        is_role('agency','admin')
+        && ($run['status'] ?? '') === 'submitted'
+        && !empty($approval['bu_head_received_at'])
+        && empty($approval['agency_received_at'])
+      ): ?>
         <form method="post" action="<?= e(Response::url('/payroll/agency-receive')) ?>">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
@@ -49,7 +68,12 @@ $summary = $summary ?? [];
         </form>
       <?php endif; ?>
 
-      <?php if (is_role('finance','admin') && ($approval['finance_ack_at'] ?? null) === null): ?>
+      <?php if (
+        is_role('finance','admin')
+        && ($run['status'] ?? '') === 'submitted'
+        && !empty($approval['agency_received_at'])
+        && empty($approval['finance_ack_at'])
+      ): ?>
         <form method="post" action="<?= e(Response::url('/payroll/finance-ack')) ?>">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
@@ -57,7 +81,12 @@ $summary = $summary ?? [];
         </form>
       <?php endif; ?>
 
-      <?php if (is_role('finance','admin') && ($run['status'] ?? '') !== 'finalized'): ?>
+      <?php if (
+        is_role('finance','admin')
+        && ($run['status'] ?? '') === 'submitted'
+        && !empty($approval['finance_ack_at'])
+        && empty($approval['finalized_at'])
+      ): ?>
         <form method="post" action="<?= e(Response::url('/payroll/finalize')) ?>" data-confirm="Finalize payroll?">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
@@ -148,6 +177,12 @@ $summary = $summary ?? [];
 <div class="card">
   <h2>Payroll Items</h2>
 
+  <?php if (!$isFinalized): ?>
+    <div class="small" style="margin-bottom:12px; opacity:.85">
+      Payslips become available after Finance finalizes this payroll run.
+    </div>
+  <?php endif; ?>
+
   <div class="table-wrap">
     <table class="table responsive-table">
       <thead>
@@ -188,7 +223,11 @@ $summary = $summary ?? [];
             <td data-label="Adj"><?= e((string)($it['adjustments'] ?? '0')) ?></td>
             <td data-label="Gross"><b><?= e((string)($it['gross_pay'] ?? '0')) ?></b></td>
             <td data-label="Action">
-              <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$run['id']) ?>&emp=<?= e((string)($it['employee_id'] ?? 0)) ?>">Payslip</a>
+              <?php if ($isFinalized): ?>
+                <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$run['id']) ?>&emp=<?= e((string)($it['employee_id'] ?? 0)) ?>">Payslip</a>
+              <?php else: ?>
+                <span class="small">Not available yet</span>
+              <?php endif; ?>
             </td>
           </tr>
         <?php endforeach; ?>

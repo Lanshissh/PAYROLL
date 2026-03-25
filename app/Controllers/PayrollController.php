@@ -14,14 +14,14 @@ use App\Services\PayrollCalculator;
 final class PayrollController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $u = Auth::user();
-    $agencyId = ($u['role']==='agency') ? (int)$u['agency_id'] : null;
+    $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
+    $buildingIds = $this->userBuildingIds($u);
 
-    $runs = PayrollRun::all($agencyId, $u['role']);
+    $runs = PayrollRun::all($agencyId, $u['role'], $buildingIds);
 
-    // ✅ Needed for Create modal dropdown (admin/operator only)
     $agencies = [];
     if (in_array($u['role'], ['admin','operator'], true)) {
       $agencies = Agency::all();
@@ -33,7 +33,6 @@ final class PayrollController extends BaseController {
     ]);
   }
 
-  // MODAL-BASED UX: no separate create page anymore
   public function create(): void {
     Auth::requireRole('admin','operator');
     $this->redirect('/payroll');
@@ -46,10 +45,17 @@ final class PayrollController extends BaseController {
     $from = $_POST['cutoff_start'] ?? '';
     $to   = $_POST['cutoff_end'] ?? '';
 
-    if ($agencyId<=0 || $from==='' || $to==='') {
+    if ($agencyId <= 0 || $from === '' || $to === '') {
       flash_set('error','Please fill required fields.');
       $this->redirect('/payroll');
       return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
     }
 
     $runId = PayrollRun::create([
@@ -59,12 +65,9 @@ final class PayrollController extends BaseController {
       'created_by'    => (int)Auth::id(),
     ]);
 
-    // compute items
     PayrollItem::deleteByRun($runId);
     $items = PayrollCalculator::computeForAgency($agencyId, $from, $to);
 
-    // ✅ OT Payment Control (Flow B): render OT first → agency approves for payment
-    // We keep the calculator’s OT rate logic by prorating OT pay based on approved minutes.
     $items = $this->applyApprovedOvertime($items, $from, $to);
 
     PayrollItem::insertMany($runId, $items);
@@ -78,7 +81,7 @@ final class PayrollController extends BaseController {
   }
 
   public function show(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $id = (int)($_GET['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -89,14 +92,15 @@ final class PayrollController extends BaseController {
     }
 
     $u = Auth::user();
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$run['agency_id']) {
-      http_response_code(403); echo "Forbidden"; exit;
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
     }
 
     $items = PayrollItem::byRun($id);
     $approval = PayrollApproval::findByRun($id);
 
-    // Summary totals for the run (Agency billing / quick verification)
     $summary = [
       'employees'   => 0,
       'days'        => 0,
@@ -129,27 +133,36 @@ final class PayrollController extends BaseController {
       $summary['gross']       += (float)($it['gross_pay'] ?? 0);
     }
 
-    // normalize rounding
     foreach (['hours','base','holiday','ot_pay','nd_pay','adjustments','gross'] as $k) {
       $summary[$k] = round((float)$summary[$k], 2);
     }
 
     $this->view('payroll/view', [
-      'run'=>$run,
-      'items'=>$items,
-      'approval'=>$approval,
-      'summary'=>$summary,
+      'run' => $run,
+      'items' => $items,
+      'approval' => $approval,
+      'summary' => $summary,
     ]);
   }
 
   public function submit(): void {
     Auth::requireRole('admin','operator');
 
-    $id=(int)($_POST['id']??0);
+    $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
-    if (!$run) { flash_set('error','Not found.'); $this->redirect('/payroll'); return; }
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
+    }
 
-    // ✅ enforce workflow
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
     if (($run['status'] ?? '') !== 'draft') {
       flash_set('error','Only draft payroll runs can be submitted.');
       $this->redirect('/payroll/show?id='.$id);
@@ -158,32 +171,82 @@ final class PayrollController extends BaseController {
 
     PayrollRun::setStatus($id,'submitted');
     PayrollApproval::upsert([
-      'payroll_run_id'=>$id,
-      'submitted_by'=>(int)Auth::id(),
-      'submitted_at'=>date('Y-m-d H:i:s'),
+      'payroll_run_id' => $id,
+      'submitted_by'   => (int)Auth::id(),
+      'submitted_at'   => date('Y-m-d H:i:s'),
     ]);
 
     AuditLog::log((int)Auth::id(), 'Payroll Submitted',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
-    flash_set('success','Submitted to Agency & Finance.');
+    flash_set('success','Submitted to BU Head for acknowledgment.');
+    $this->redirect('/payroll/show?id='.$id);
+  }
+
+  public function buHeadReceive(): void {
+    Auth::requireRole('bu_head','admin');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $run = PayrollRun::find($id);
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if (($run['status'] ?? '') !== 'submitted') {
+      flash_set('error','Only submitted payroll runs can be marked as received by BU Head.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    $approval = PayrollApproval::findByRun($id);
+    if ($approval && !empty($approval['bu_head_received_at'])) {
+      flash_set('error','This payroll run was already marked as received by BU Head.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    PayrollApproval::upsert([
+      'payroll_run_id'      => $id,
+      'bu_head_received_by' => (int)Auth::id(),
+      'bu_head_received_at' => date('Y-m-d H:i:s'),
+    ]);
+
+    AuditLog::log((int)Auth::id(), 'Payroll BU Head Received',
+      "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
+    );
+
+    flash_set('success','BU Head marked as received.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
   public function agencyReceive(): void {
     Auth::requireRole('agency','admin');
 
-    $id=(int)($_POST['id']??0);
+    $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
-    if (!$run) { flash_set('error','Not found.'); $this->redirect('/payroll'); return; }
-
-    $u = Auth::user();
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$run['agency_id']) {
-      http_response_code(403); echo "Forbidden"; exit;
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
     }
 
-    // ✅ enforce workflow
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
     if (($run['status'] ?? '') !== 'submitted') {
       flash_set('error','Only submitted payroll runs can be marked as received.');
       $this->redirect('/payroll/show?id='.$id);
@@ -191,16 +254,23 @@ final class PayrollController extends BaseController {
     }
 
     $approval = PayrollApproval::findByRun($id);
-    if ($approval && !empty($approval['agency_received_at'])) {
+
+    if (!$approval || empty($approval['bu_head_received_at'])) {
+      flash_set('error','Agency cannot acknowledge yet. BU Head must receive the payroll run first.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    if (!empty($approval['agency_received_at'])) {
       flash_set('error','This payroll run was already marked as received by agency.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     PayrollApproval::upsert([
-      'payroll_run_id'=>$id,
-      'agency_received_by'=>(int)Auth::id(),
-      'agency_received_at'=>date('Y-m-d H:i:s'),
+      'payroll_run_id'      => $id,
+      'agency_received_by'  => (int)Auth::id(),
+      'agency_received_at'  => date('Y-m-d H:i:s'),
     ]);
 
     AuditLog::log((int)Auth::id(), 'Payroll Agency Received',
@@ -214,11 +284,21 @@ final class PayrollController extends BaseController {
   public function financeAcknowledge(): void {
     Auth::requireRole('finance','admin');
 
-    $id=(int)($_POST['id']??0);
+    $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
-    if (!$run) { flash_set('error','Not found.'); $this->redirect('/payroll'); return; }
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
+    }
 
-    // ✅ enforce workflow
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
     if (($run['status'] ?? '') !== 'submitted') {
       flash_set('error','Only submitted payroll runs can be acknowledged by finance.');
       $this->redirect('/payroll/show?id='.$id);
@@ -239,9 +319,9 @@ final class PayrollController extends BaseController {
     }
 
     PayrollApproval::upsert([
-      'payroll_run_id'=>$id,
-      'finance_ack_by'=>(int)Auth::id(),
-      'finance_ack_at'=>date('Y-m-d H:i:s'),
+      'payroll_run_id' => $id,
+      'finance_ack_by' => (int)Auth::id(),
+      'finance_ack_at' => date('Y-m-d H:i:s'),
     ]);
 
     AuditLog::log((int)Auth::id(), 'Payroll Finance Acknowledged',
@@ -255,11 +335,21 @@ final class PayrollController extends BaseController {
   public function finalize(): void {
     Auth::requireRole('finance','admin');
 
-    $id=(int)($_POST['id']??0);
+    $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
-    if (!$run) { flash_set('error','Not found.'); $this->redirect('/payroll'); return; }
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
+    }
 
-    // ✅ enforce workflow
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
     if (($run['status'] ?? '') === 'finalized') {
       flash_set('error','This payroll run is already finalized.');
       $this->redirect('/payroll/show?id='.$id);
@@ -287,9 +377,9 @@ final class PayrollController extends BaseController {
 
     PayrollRun::setStatus($id,'finalized');
     PayrollApproval::upsert([
-      'payroll_run_id'=>$id,
-      'finalized_by'=>(int)Auth::id(),
-      'finalized_at'=>date('Y-m-d H:i:s'),
+      'payroll_run_id' => $id,
+      'finalized_by'   => (int)Auth::id(),
+      'finalized_at'   => date('Y-m-d H:i:s'),
     ]);
 
     AuditLog::log((int)Auth::id(), 'Payroll Finalized',
@@ -300,26 +390,18 @@ final class PayrollController extends BaseController {
     $this->redirect('/payroll/show?id='.$id);
   }
 
-  /**
-   * Replace OT minutes with APPROVED OT minutes (from overtime_requests),
-   * and prorate OT pay using the calculator’s computed OT rate for that employee.
-   *
-   * This ensures:
-   * - If OT is declined → OT pay becomes 0
-   * - If partially approved → OT pay reduces proportionally
-   * - If approved equals rendered → no change
-   */
   private function applyApprovedOvertime(array $items, string $from, string $to): array {
     foreach ($items as &$it) {
       $empId = (int)($it['employee_id'] ?? 0);
-      if ($empId <= 0) continue;
+      if ($empId <= 0) {
+        continue;
+      }
 
       $approved = OvertimeRequest::approvedMinutesForEmployeeRange($empId, $from, $to);
 
       $oldMinutes = (int)($it['ot_minutes'] ?? 0);
       $oldPay = (float)($it['ot_pay'] ?? 0);
 
-      // If calculator gave an OT rate, keep it.
       $perMinute = 0.0;
       if ($oldMinutes > 0) {
         $perMinute = $oldPay / $oldMinutes;
@@ -330,7 +412,6 @@ final class PayrollController extends BaseController {
       $it['ot_minutes'] = $approved;
       $it['ot_pay'] = $newPay;
 
-      // keep gross consistent
       $base = (float)($it['base_pay'] ?? 0);
       $hol  = (float)($it['holiday_pay'] ?? 0);
       $nd   = (float)($it['nd_pay'] ?? 0);
@@ -339,19 +420,26 @@ final class PayrollController extends BaseController {
       $it['gross_pay'] = round($base + $hol + $newPay + $nd + $adj, 2);
     }
     unset($it);
+
     return $items;
   }
 
   public function exportCsv(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $id = (int)($_GET['id'] ?? 0);
     $run = PayrollRun::find($id);
-    if (!$run) { http_response_code(404); echo "Not found"; exit; }
+    if (!$run) {
+      http_response_code(404);
+      echo "Not found";
+      exit;
+    }
 
     $u = Auth::user();
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$run['agency_id']) {
-      http_response_code(403); echo "Forbidden"; exit;
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
     }
 
     $items = PayrollItem::byRun($id);
@@ -391,15 +479,13 @@ final class PayrollController extends BaseController {
   }
 
   public function payslip(): void {
-    // ✅ ADDED 'employee'
-    Auth::requireRole('admin','operator','agency','finance','employee');
+    Auth::requireRole('admin','operator','agency','finance','employee','bu_head');
 
     $runId = (int)($_GET['id'] ?? 0);
 
     $u = Auth::user();
     $role = $u['role'] ?? '';
 
-    // ✅ Employee: force empId from session, ignore ?emp=
     if ($role === 'employee') {
       $empId = isset($u['employee_id']) && $u['employee_id'] !== null ? (int)$u['employee_id'] : 0;
 
@@ -425,8 +511,7 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    // Agency users can only view payslips for their own agency
-    if ($role === 'agency' && (int)$u['agency_id'] !== (int)$run['agency_id']) {
+    if (!$this->canAccessRun($u, $run)) {
       http_response_code(403);
       echo 'Forbidden';
       exit;
@@ -447,5 +532,61 @@ final class PayrollController extends BaseController {
       'run' => $run,
       'item' => $item,
     ]);
+  }
+
+  private function canAccessRun(array $user, array $run): bool {
+    $role = $user['role'] ?? '';
+
+    if ($role === 'admin') {
+      return true;
+    }
+
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === (int)($run['agency_id'] ?? 0);
+    }
+
+    if (in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+      $buildingIds = $this->userBuildingIds($user);
+      $runBuildingId = (int)($run['building_id'] ?? 0);
+      return $runBuildingId > 0 && in_array($runBuildingId, $buildingIds, true);
+    }
+
+    return false;
+  }
+
+  private function canAccessAgency(array $user, int $agencyId): bool {
+    $role = $user['role'] ?? '';
+
+    if ($role === 'admin') {
+      return true;
+    }
+
+    if (!in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+      return false;
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency) {
+      return false;
+    }
+
+    $buildingIds = $this->userBuildingIds($user);
+    $agencyBuildingId = (int)($agency['building_id'] ?? 0);
+
+    return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+  }
+
+  private function userBuildingIds(array $user): array {
+    $ids = $user['building_ids'] ?? [];
+
+    if (!is_array($ids) || empty($ids)) {
+      $single = (int)($user['building_id'] ?? 0);
+      $ids = $single > 0 ? [$single] : [];
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($id) => $id > 0)));
+    sort($ids);
+
+    return $ids;
   }
 }
