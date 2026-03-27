@@ -5,16 +5,31 @@ use App\Core\Response;
 $u = current_user();
 $agencies = $agencies ?? [];
 $runs = $runs ?? [];
+
+function payroll_stage_badge_class(string $stage): string {
+  return match ($stage) {
+    'draft' => 'badge',
+    'agency_submitted' => 'badge',
+    'finance_approved' => 'badge',
+    'bu_head_approved' => 'badge',
+    'treasury_released' => 'badge success',
+    default => 'badge',
+  };
+}
 ?>
 <h1>Payroll</h1>
 
-<?php if (is_role('admin','operator')): ?>
+<?php if (is_role('admin','operator','agency')): ?>
   <div class="actions page-top-actions">
     <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Run</button>
   </div>
 <?php endif; ?>
 
 <div class="card">
+  <div class="small" style="margin-bottom:12px; opacity:.85;">
+    Workflow: Draft → Submitted by Agency → Approved by Finance → Approved by BU Head → Released by Treasury / Ready for Payment
+  </div>
+
   <div class="table-wrap">
     <table class="table responsive-table">
       <thead>
@@ -23,31 +38,49 @@ $runs = $runs ?? [];
           <th style="min-width:180px;">Agency</th>
           <th style="min-width:180px;">Building</th>
           <th style="min-width:220px;">Cutoff</th>
-          <th style="width:140px;">Status</th>
+          <th style="min-width:170px;">System Status</th>
+          <th style="min-width:220px;">Workflow Stage</th>
           <th style="width:180px;">Actions</th>
         </tr>
       </thead>
 
       <tbody>
-      <?php foreach ($runs as $r): ?>
+      <?php if (!empty($runs)): ?>
+        <?php foreach ($runs as $r): ?>
+          <?php
+            $status = (string)($r['status'] ?? 'draft');
+            $workflowStage = (string)($r['workflow_stage'] ?? $status);
+            $workflowLabel = (string)($r['workflow_label'] ?? ucfirst(str_replace('_', ' ', $workflowStage)));
+          ?>
+          <tr>
+            <td data-label="ID"><?= e((string)$r['id']) ?></td>
+            <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
+            <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
+            <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '') . ' → ' . ($r['cutoff_end'] ?? '')) ?></td>
+            <td data-label="System Status">
+              <span class="badge"><?= e($status) ?></span>
+            </td>
+            <td data-label="Workflow Stage">
+              <span class="<?= e(payroll_stage_badge_class($workflowStage)) ?>"><?= e($workflowLabel) ?></span>
+            </td>
+            <td data-label="Actions" class="actions row-actions">
+              <a class="btn" href="<?= e(Response::url('/payroll/show')) ?>?id=<?= e((string)$r['id']) ?>">View</a>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
         <tr>
-          <td data-label="ID"><?= e((string)$r['id']) ?></td>
-          <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
-          <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
-          <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '').' → '.($r['cutoff_end'] ?? '')) ?></td>
-          <td data-label="Status"><span class="badge"><?= e($r['status'] ?? '') ?></span></td>
-          <td data-label="Actions" class="actions row-actions">
-            <a class="btn" href="<?= e(Response::url('/payroll/show')) ?>?id=<?= e((string)$r['id']) ?>">View</a>
+          <td colspan="7" style="text-align:center; padding:20px;">
+            <span class="small">No payroll runs found.</span>
           </td>
         </tr>
-      <?php endforeach; ?>
+      <?php endif; ?>
       </tbody>
     </table>
   </div>
 </div>
 
-<?php if (is_role('admin','operator')): ?>
-<!-- CREATE MODAL -->
+<?php if (is_role('admin','operator','agency')): ?>
 <div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
@@ -79,7 +112,7 @@ $runs = $runs ?? [];
         </div>
 
         <div class="small" style="opacity:.8; margin-top:10px">
-          This will generate payroll items automatically from attendance for the selected cutoff.
+          This creates a draft payroll voucher. Agency submits it, Finance reviews it, BU Head gives final approval, and Treasury releases payment.
         </div>
       </div>
 

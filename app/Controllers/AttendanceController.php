@@ -7,6 +7,9 @@ use App\Models\AttendanceLog;
 use App\Models\AttendanceCorrection;
 use App\Models\AuditLog;
 use App\Models\Agency;
+use App\Models\ChangeDayOffRequest;
+use App\Models\Employee;
+use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
 use App\Models\OvertimeRequest;
 use App\Services\AttendanceCorrectionService;
@@ -16,7 +19,7 @@ use App\Services\ZK\ZKService;
 final class AttendanceController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $u = Auth::user();
     $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
@@ -85,17 +88,16 @@ final class AttendanceController extends BaseController {
     }
 
     $res = TimesheetService::generateForAgency($agencyId, $from, $to);
-
     $syncedOt = OvertimeRequest::syncAgencyRange($agencyId, $from, $to);
 
     AuditLog::log((int)Auth::id(), 'Timesheets Generated', "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nGenerated: {$res['generated']}\nEmployees: {$res['employees']}\nOT Synced: {$syncedOt}");
 
-    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). OT synced: {$syncedOt}.");
+    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). OT routed for BU Head review: {$syncedOt}.");
     $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to));
   }
 
   public function exceptions(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $u = Auth::user();
     $from = $_GET['from'] ?? date('Y-m-01');
@@ -114,7 +116,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','operator','finance'], true)) {
+    if (in_array($u['role'], ['admin','operator','finance','bu_head'], true)) {
       $agencies = $this->agenciesForUser($u);
     }
 
@@ -126,7 +128,7 @@ final class AttendanceController extends BaseController {
         exit;
       }
       $exceptions = Timesheet::exceptionsByAgency($agencyId, $from, $to);
-    } elseif (in_array($u['role'], ['operator','finance'], true)) {
+    } elseif (in_array($u['role'], ['operator','finance','bu_head'], true)) {
       $exceptions = Timesheet::exceptionsByBuildings($buildingIds, $from, $to);
     }
 
@@ -140,12 +142,12 @@ final class AttendanceController extends BaseController {
   }
 
   public function overtime(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $u = Auth::user();
     $from = $_GET['from'] ?? date('Y-m-01');
     $to = $_GET['to'] ?? date('Y-m-d');
-    $status = $_GET['status'] ?? 'pending';
+    $status = $_GET['status'] ?? 'pending_bu_head';
 
     $opts = [
       'from' => $from,
@@ -175,7 +177,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','finance','operator'], true)) {
+    if (in_array($u['role'], ['admin','finance','operator','bu_head'], true)) {
       $agencies = $this->agenciesForUser($u);
     }
 
@@ -215,12 +217,12 @@ final class AttendanceController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Overtime Synced', "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nSynced: {$synced}");
 
-    flash_set('success', "OT synced from timesheets: {$synced}");
-    $this->redirect('/attendance/overtime?from='.urlencode($from).'&to='.urlencode($to).'&status=pending&agency_id='.urlencode((string)$agencyId));
+    flash_set('success', "OT synced from timesheets and routed to BU Head: {$synced}");
+    $this->redirect('/attendance/overtime?from='.urlencode($from).'&to='.urlencode($to).'&status=pending_bu_head&agency_id='.urlencode((string)$agencyId));
   }
 
   public function reviewOvertime(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('admin','agency','bu_head');
 
     $u = Auth::user();
 
@@ -230,10 +232,10 @@ final class AttendanceController extends BaseController {
 
     $from = $_POST['from'] ?? date('Y-m-01');
     $to = $_POST['to'] ?? date('Y-m-d');
-    $status = $_POST['status'] ?? 'pending';
+    $status = $_POST['status'] ?? 'pending_bu_head';
     $agencyIdParam = $_POST['agency_id'] ?? '';
 
-    if ($id <= 0 || !in_array($action, ['approve','decline'], true)) {
+    if ($id <= 0 || !in_array($action, ['submit','approve','decline'], true)) {
       flash_set('error','Invalid action.');
       $this->redirect('/attendance/overtime');
       return;
@@ -252,14 +254,62 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if ($action === 'approve') {
+    if ($u['role'] === 'bu_head' && !$this->canAccessAgency($u, (int)$row['agency_id'])) {
+      flash_set('error','Not allowed.');
+      $this->redirect('/attendance/overtime');
+      return;
+    }
+
+    $currentStatus = (string)($row['status'] ?? 'pending_bu_head');
+
+    if ($action === 'submit') {
+      if (!in_array($u['role'], ['agency','admin'], true)) {
+        flash_set('error','Only agency or admin can submit OT to BU Head.');
+        $this->redirect('/attendance/overtime');
+        return;
+      }
+
+      if ($currentStatus === 'approved') {
+        flash_set('error','Approved OT cannot be resubmitted.');
+        $this->redirect('/attendance/overtime');
+        return;
+      }
+
+      OvertimeRequest::submitToBuHead($id, $remarks);
+
+      AuditLog::log((int)Auth::id(), 'Overtime Submitted to BU Head',
+        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success','OT submitted to BU Head.');
+    } elseif ($action === 'approve') {
+      if (!in_array($u['role'], ['bu_head','admin'], true)) {
+        flash_set('error','Only BU Head or admin can approve OT.');
+        $this->redirect('/attendance/overtime');
+        return;
+      }
+
       OvertimeRequest::approve($id, (int)Auth::id(), $remarks);
-      AuditLog::log((int)Auth::id(), 'Overtime Approved', "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}");
-      flash_set('success','OT approved for payment.');
+
+      AuditLog::log((int)Auth::id(), 'Overtime Approved',
+        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success','OT approved by BU Head for payroll.');
     } else {
+      if (!in_array($u['role'], ['bu_head','admin'], true)) {
+        flash_set('error','Only BU Head or admin can decline OT.');
+        $this->redirect('/attendance/overtime');
+        return;
+      }
+
       OvertimeRequest::decline($id, (int)Auth::id(), $remarks);
-      AuditLog::log((int)Auth::id(), 'Overtime Declined', "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}");
-      flash_set('success','OT declined (not payable).');
+
+      AuditLog::log((int)Auth::id(), 'Overtime Declined',
+        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success','OT declined by BU Head.');
     }
 
     $redir = '/attendance/overtime?status='.urlencode($status).'&from='.urlencode($from).'&to='.urlencode($to);
@@ -269,8 +319,279 @@ final class AttendanceController extends BaseController {
     $this->redirect($redir);
   }
 
+  public function reliever(): void {
+    Auth::requireRole('admin','agency','finance','bu_head');
+
+    $u = Auth::user();
+    $status = $_GET['status'] ?? 'pending';
+    $agencyId = null;
+
+    $opts = [
+      'status' => $status ?: null,
+    ];
+
+    if ($u['role'] === 'agency') {
+      $agencyId = (int)$u['agency_id'];
+      $opts['agency_id'] = $agencyId;
+    } elseif ($u['role'] === 'admin') {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId > 0) {
+        $opts['agency_id'] = $agencyId;
+      }
+    } else {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId > 0) {
+        if (!$this->canAccessAgency($u, $agencyId)) {
+          http_response_code(403);
+          echo "Forbidden";
+          exit;
+        }
+        $opts['agency_id'] = $agencyId;
+      } else {
+        $opts['building_ids'] = $this->userBuildingIds($u);
+      }
+    }
+
+    $agencies = [];
+    if (in_array($u['role'], ['admin','finance','bu_head'], true)) {
+      $agencies = $this->agenciesForUser($u);
+    }
+
+    $rows = [];
+    if (class_exists(RelieverPostingRequest::class) && method_exists(RelieverPostingRequest::class, 'list')) {
+      $rows = RelieverPostingRequest::list($opts);
+      if (!is_array($rows)) {
+        $rows = [];
+      }
+    }
+
+    $this->view('attendance/reliever', [
+      'rows' => $rows,
+      'status' => $status,
+      'agencies' => $agencies,
+      'agencyId' => $opts['agency_id'] ?? null,
+    ]);
+  }
+
+  public function reviewReliever(): void {
+    Auth::requireRole('admin','bu_head');
+
+    $u = Auth::user();
+
+    $id = (int)($_POST['id'] ?? 0);
+    $action = trim((string)($_POST['action'] ?? ''));
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+    $status = $_POST['status'] ?? 'pending';
+    $agencyIdParam = $_POST['agency_id'] ?? '';
+
+    if ($id <= 0 || !in_array($action, ['approve','decline'], true)) {
+      flash_set('error', 'Invalid action.');
+      $this->redirect('/attendance/reliever');
+      return;
+    }
+
+    if (!class_exists(RelieverPostingRequest::class) || !method_exists(RelieverPostingRequest::class, 'find')) {
+      flash_set('error', 'Reliever Posting model support is missing.');
+      $this->redirect('/attendance/reliever');
+      return;
+    }
+
+    $row = RelieverPostingRequest::find($id);
+    if (!$row) {
+      flash_set('error', 'Request not found.');
+      $this->redirect('/attendance/reliever');
+      return;
+    }
+
+    if ($u['role'] === 'bu_head' && !$this->canAccessAgency($u, (int)$row['agency_id'])) {
+      flash_set('error', 'Not allowed.');
+      $this->redirect('/attendance/reliever');
+      return;
+    }
+
+    $currentStatus = (string)($row['status'] ?? 'pending');
+    if ($currentStatus !== 'pending') {
+      flash_set('error', 'This request was already reviewed.');
+      $redir = '/attendance/reliever?status='.urlencode($status);
+      if ($agencyIdParam !== '') {
+        $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
+      }
+      $this->redirect($redir);
+      return;
+    }
+
+    if ($action === 'approve') {
+      if (method_exists(RelieverPostingRequest::class, 'approve')) {
+        RelieverPostingRequest::approve($id, (int)Auth::id(), $remarks);
+      }
+
+      AuditLog::log((int)Auth::id(), 'Reliever Posting Approved',
+        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nReliever Name: {$row['reliever_name']}\nReliever Contact: {$row['reliever_contact']}\nDuty Date: {$row['duty_date']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success', 'Reliever posting request approved.');
+    } else {
+      if (method_exists(RelieverPostingRequest::class, 'decline')) {
+        RelieverPostingRequest::decline($id, (int)Auth::id(), $remarks);
+      }
+
+      AuditLog::log((int)Auth::id(), 'Reliever Posting Declined',
+        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nReliever Name: {$row['reliever_name']}\nReliever Contact: {$row['reliever_contact']}\nDuty Date: {$row['duty_date']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success', 'Reliever posting request declined.');
+    }
+
+    $redir = '/attendance/reliever?status='.urlencode($status);
+    if ($agencyIdParam !== '') {
+      $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
+    }
+    $this->redirect($redir);
+  }
+
+  public function dayoff(): void {
+    Auth::requireRole('admin','agency','finance','bu_head');
+
+    $u = Auth::user();
+    $status = $_GET['status'] ?? 'pending';
+    $agencyId = null;
+
+    $opts = [
+      'status' => $status ?: null,
+    ];
+
+    if ($u['role'] === 'agency') {
+      $agencyId = (int)$u['agency_id'];
+      $opts['agency_id'] = $agencyId;
+    } elseif ($u['role'] === 'admin') {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId > 0) {
+        $opts['agency_id'] = $agencyId;
+      }
+    } else {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId > 0) {
+        if (!$this->canAccessAgency($u, $agencyId)) {
+          http_response_code(403);
+          echo "Forbidden";
+          exit;
+        }
+        $opts['agency_id'] = $agencyId;
+      } else {
+        $opts['building_ids'] = $this->userBuildingIds($u);
+      }
+    }
+
+    $agencies = [];
+    if (in_array($u['role'], ['admin','finance','bu_head'], true)) {
+      $agencies = $this->agenciesForUser($u);
+    }
+
+    $rows = [];
+    if (class_exists(ChangeDayOffRequest::class) && method_exists(ChangeDayOffRequest::class, 'list')) {
+      $rows = ChangeDayOffRequest::list($opts);
+      if (!is_array($rows)) {
+        $rows = [];
+      }
+    }
+
+    $this->view('attendance/dayoff', [
+      'rows' => $rows,
+      'status' => $status,
+      'agencies' => $agencies,
+      'agencyId' => $opts['agency_id'] ?? null,
+    ]);
+  }
+
+  public function reviewDayoff(): void {
+    Auth::requireRole('admin','bu_head');
+
+    $u = Auth::user();
+
+    $id = (int)($_POST['id'] ?? 0);
+    $action = trim((string)($_POST['action'] ?? ''));
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+    $status = $_POST['status'] ?? 'pending';
+    $agencyIdParam = $_POST['agency_id'] ?? '';
+
+    if ($id <= 0 || !in_array($action, ['approve','decline'], true)) {
+      flash_set('error', 'Invalid action.');
+      $this->redirect('/attendance/dayoff');
+      return;
+    }
+
+    if (!class_exists(ChangeDayOffRequest::class) || !method_exists(ChangeDayOffRequest::class, 'find')) {
+      flash_set('error', 'Change Day-Off model support is missing.');
+      $this->redirect('/attendance/dayoff');
+      return;
+    }
+
+    $row = ChangeDayOffRequest::find($id);
+    if (!$row) {
+      flash_set('error', 'Request not found.');
+      $this->redirect('/attendance/dayoff');
+      return;
+    }
+
+    if ($u['role'] === 'bu_head' && !$this->canAccessAgency($u, (int)$row['agency_id'])) {
+      flash_set('error', 'Not allowed.');
+      $this->redirect('/attendance/dayoff');
+      return;
+    }
+
+    $currentStatus = (string)($row['status'] ?? 'pending');
+    if ($currentStatus !== 'pending') {
+      flash_set('error', 'This request was already reviewed.');
+      $redir = '/attendance/dayoff?status='.urlencode($status);
+      if ($agencyIdParam !== '') {
+        $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
+      }
+      $this->redirect($redir);
+      return;
+    }
+
+    if ($action === 'approve') {
+      if (!class_exists(Employee::class) || !method_exists(Employee::class, 'updateRestDays')) {
+        flash_set('error', 'Employee rest-day update support is missing.');
+        $this->redirect('/attendance/dayoff');
+        return;
+      }
+
+      Employee::updateRestDays(
+        (int)$row['employee_id'],
+        (string)$row['requested_rest_days']
+      );
+
+      if (method_exists(ChangeDayOffRequest::class, 'approve')) {
+        ChangeDayOffRequest::approve($id, (int)Auth::id(), $remarks);
+      }
+
+      AuditLog::log((int)Auth::id(), 'Change Day-Off Approved',
+        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nFrom: {$row['current_rest_days']}\nTo: {$row['requested_rest_days']}\nEffective Date: {$row['effective_date']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success', 'Change day-off request approved and employee schedule updated.');
+    } else {
+      if (method_exists(ChangeDayOffRequest::class, 'decline')) {
+        ChangeDayOffRequest::decline($id, (int)Auth::id(), $remarks);
+      }
+
+      AuditLog::log((int)Auth::id(), 'Change Day-Off Declined',
+        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nFrom: {$row['current_rest_days']}\nTo: {$row['requested_rest_days']}\nEffective Date: {$row['effective_date']}\nRemarks: {$remarks}"
+      );
+
+      flash_set('success', 'Change day-off request declined.');
+    }
+
+    $redir = '/attendance/dayoff?status='.urlencode($status);
+    if ($agencyIdParam !== '') {
+      $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
+    }
+    $this->redirect($redir);
+  }
+
   public function corrections(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $u = Auth::user();
     $from = $_GET['from'] ?? date('Y-m-01');
@@ -297,7 +618,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','finance'], true)) {
+    if (in_array($u['role'], ['admin','finance','bu_head'], true)) {
       $agencies = Agency::all();
     }
 
@@ -484,7 +805,7 @@ final class AttendanceController extends BaseController {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operator', 'finance'], true)) {
+    if (!in_array($role, ['operator', 'finance', 'bu_head'], true)) {
       return false;
     }
 
@@ -506,7 +827,7 @@ final class AttendanceController extends BaseController {
       return Agency::all();
     }
 
-    if (in_array($role, ['operator','finance'], true)) {
+    if (in_array($role, ['operator','finance','bu_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];

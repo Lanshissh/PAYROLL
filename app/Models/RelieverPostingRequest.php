@@ -1,0 +1,137 @@
+<?php
+namespace App\Models;
+
+final class RelieverPostingRequest extends BaseModel {
+
+  public static function createEmployeeRequest(array $data): int {
+    $employeeId = (int)($data['employee_id'] ?? 0);
+    $agencyId = (int)($data['agency_id'] ?? 0);
+    $dutyDate = trim((string)($data['duty_date'] ?? ''));
+    $relieverName = trim((string)($data['reliever_name'] ?? ''));
+    $relieverContact = trim((string)($data['reliever_contact'] ?? ''));
+    $reason = trim((string)($data['reason'] ?? ''));
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $dutyDate === '' || $relieverName === '' || $relieverContact === '' || $reason === '') {
+      return 0;
+    }
+
+    $st = self::pdo()->prepare("INSERT INTO reliever_posting_requests
+      (
+        employee_id,
+        agency_id,
+        duty_date,
+        reliever_name,
+        reliever_contact,
+        reason,
+        status,
+        remarks,
+        reviewed_by,
+        reviewed_at,
+        created_at,
+        updated_at
+      )
+      VALUES
+      (?,?,?,?,?,?,'pending',NULL,NULL,NULL,NOW(),NOW())");
+
+    $st->execute([
+      $employeeId,
+      $agencyId,
+      $dutyDate,
+      $relieverName,
+      $relieverContact,
+      $reason
+    ]);
+
+    return (int)self::pdo()->lastInsertId();
+  }
+
+  public static function byEmployee(int $employeeId): array {
+    $st = self::pdo()->prepare("SELECT rpr.*,
+        e.employee_no, e.first_name, e.last_name, e.position
+      FROM reliever_posting_requests rpr
+      JOIN employees e ON e.id = rpr.employee_id
+      WHERE rpr.employee_id = ?
+      ORDER BY rpr.id DESC
+      LIMIT 200");
+    $st->execute([$employeeId]);
+    return $st->fetchAll();
+  }
+
+  public static function list(array $opts = []): array {
+    $agencyId = $opts['agency_id'] ?? null;
+    $buildingIds = $opts['building_ids'] ?? [];
+    $status = $opts['status'] ?? null;
+
+    $sql = "SELECT rpr.*,
+        e.employee_no, e.first_name, e.last_name, e.position,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM reliever_posting_requests rpr
+      JOIN employees e ON e.id = rpr.employee_id
+      JOIN agencies a ON a.id = rpr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE 1=1";
+    $params = [];
+
+    if ($agencyId) {
+      $sql .= " AND rpr.agency_id = ?";
+      $params[] = (int)$agencyId;
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (!empty($buildingIds)) {
+      $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
+      $sql .= " AND a.building_id IN ($placeholders)";
+      $params = array_merge($params, $buildingIds);
+    }
+
+    if ($status) {
+      $sql .= " AND rpr.status = ?";
+      $params[] = $status;
+    }
+
+    $sql .= " ORDER BY rpr.id DESC LIMIT 500";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
+  public static function find(int $id): ?array {
+    $st = self::pdo()->prepare("SELECT rpr.*,
+        e.employee_no, e.first_name, e.last_name, e.position,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM reliever_posting_requests rpr
+      JOIN employees e ON e.id = rpr.employee_id
+      JOIN agencies a ON a.id = rpr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE rpr.id = ?
+      LIMIT 1");
+    $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  public static function approve(int $id, int $reviewedBy, ?string $remarks = null): void {
+    $st = self::pdo()->prepare("UPDATE reliever_posting_requests
+      SET status = 'approved',
+          reviewed_by = ?,
+          reviewed_at = NOW(),
+          remarks = ?,
+          updated_at = NOW()
+      WHERE id = ?");
+    $st->execute([$reviewedBy, $remarks, $id]);
+  }
+
+  public static function decline(int $id, int $reviewedBy, ?string $remarks = null): void {
+    $st = self::pdo()->prepare("UPDATE reliever_posting_requests
+      SET status = 'declined',
+          reviewed_by = ?,
+          reviewed_at = NOW(),
+          remarks = ?,
+          updated_at = NOW()
+      WHERE id = ?");
+    $st->execute([$reviewedBy, $remarks, $id]);
+  }
+}

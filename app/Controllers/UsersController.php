@@ -76,20 +76,13 @@ final class UsersController extends BaseController {
       $buildingId = null;
       $buildingIds = [];
 
-    } elseif (in_array($role, ['finance', 'bu_head', 'operator'], true)) {
+    } elseif (in_array($role, ['finance', 'bu_head', 'operator', 'treasury'], true)) {
       if (empty($buildingIds) && $buildingId) {
         $buildingIds = [$buildingId];
       }
 
       if (empty($buildingIds)) {
-        flash_set(
-          'error',
-          $role === 'finance'
-            ? 'Finance user must be assigned at least one building.'
-            : ($role === 'bu_head'
-              ? 'BU Head user must be assigned at least one building.'
-              : 'Operator user must be assigned at least one building.')
-        );
+        flash_set('error', $this->buildingRoleErrorMessage($role));
         $this->redirect('/users');
         return;
       }
@@ -189,20 +182,13 @@ final class UsersController extends BaseController {
       $buildingId = null;
       $buildingIds = [];
 
-    } elseif (in_array($role, ['finance', 'bu_head', 'operator'], true)) {
+    } elseif (in_array($role, ['finance', 'bu_head', 'operator', 'treasury'], true)) {
       if (empty($buildingIds) && $buildingId) {
         $buildingIds = [$buildingId];
       }
 
       if (empty($buildingIds)) {
-        flash_set(
-          'error',
-          $role === 'finance'
-            ? 'Finance user must be assigned at least one building.'
-            : ($role === 'bu_head'
-              ? 'BU Head user must be assigned at least one building.'
-              : 'Operator user must be assigned at least one building.')
-        );
+        flash_set('error', $this->buildingRoleErrorMessage($role));
         $this->redirect('/users');
         return;
       }
@@ -295,5 +281,15 @@ final class UsersController extends BaseController {
     sort($result);
 
     return $result;
+  }
+
+  private function buildingRoleErrorMessage(string $role): string {
+    return match ($role) {
+      'finance' => 'Finance user must be assigned at least one building.',
+      'bu_head' => 'BU Head user must be assigned at least one building.',
+      'operator' => 'Operator user must be assigned at least one building.',
+      'treasury' => 'Treasury user must be assigned at least one building.',
+      default => 'This role must be assigned at least one building.',
+    };
   }
 }

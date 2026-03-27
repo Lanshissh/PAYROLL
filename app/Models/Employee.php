@@ -148,6 +148,24 @@ final class Employee extends BaseModel {
     ]);
   }
 
+  public static function updateRestDays(int $id, string|array|null $restDays): void {
+    if (is_array($restDays)) {
+      $restDays = implode(',', array_map('trim', $restDays));
+    }
+
+    if (is_string($restDays)) {
+      $restDays = trim($restDays);
+      if ($restDays === '') {
+        $restDays = null;
+      }
+    }
+
+    $st = self::pdo()->prepare("UPDATE employees
+      SET rest_days=?
+      WHERE id=?");
+    $st->execute([$restDays, $id]);
+  }
+
   /**
    * Option A support:
    * When deactivating, free biometrics_uid so it can be reused by a future employee.

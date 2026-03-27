@@ -3,10 +3,12 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\AuditLog;
+use App\Models\ChangeDayOffRequest;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\OvertimeRequest;
 use App\Models\PayrollRun;
+use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
 
 final class EmployeePortalController extends BaseController {
@@ -195,6 +197,182 @@ final class EmployeePortalController extends BaseController {
 
     flash_set('success', 'Overtime request submitted.');
     $this->redirect('/employee/overtime');
+  }
+
+  public function dayoff(): void {
+    $empId = $this->requireEmployee();
+
+    $employee = null;
+    if (class_exists(Employee::class) && method_exists(Employee::class, 'find')) {
+      $employee = Employee::find($empId);
+    }
+
+    if (!$employee) {
+      flash_set('error', 'Employee record not found.');
+      $this->redirect('/employee');
+      return;
+    }
+
+    $rows = [];
+    if (class_exists(ChangeDayOffRequest::class) && method_exists(ChangeDayOffRequest::class, 'byEmployee')) {
+      $rows = ChangeDayOffRequest::byEmployee($empId);
+      if (!is_array($rows)) {
+        $rows = [];
+      }
+    }
+
+    $this->view('employee/dayoff', [
+      'employee' => $employee,
+      'rows' => $rows,
+    ]);
+  }
+
+  public function storeDayoff(): void {
+    $empId = $this->requireEmployee();
+
+    $requestedRestDays = trim((string)($_POST['requested_rest_days'] ?? ''));
+    $effectiveDate = trim((string)($_POST['effective_date'] ?? ''));
+    $reason = trim((string)($_POST['reason'] ?? ''));
+
+    if ($requestedRestDays === '' || $effectiveDate === '' || $reason === '') {
+      flash_set('error', 'Please fill all required fields.');
+      $this->redirect('/employee/dayoff');
+      return;
+    }
+
+    if (!class_exists(Employee::class) || !method_exists(Employee::class, 'find')) {
+      flash_set('error', 'Employee schedule is not available.');
+      $this->redirect('/employee/dayoff');
+      return;
+    }
+
+    $employee = Employee::find($empId);
+    if (!$employee) {
+      flash_set('error', 'Employee record not found.');
+      $this->redirect('/employee/dayoff');
+      return;
+    }
+
+    $currentRestDays = trim((string)($employee['rest_days'] ?? ''));
+    if ($currentRestDays !== '' && strcasecmp($currentRestDays, $requestedRestDays) === 0) {
+      flash_set('error', 'Requested rest days are the same as your current rest days.');
+      $this->redirect('/employee/dayoff');
+      return;
+    }
+
+    if ($effectiveDate < date('Y-m-d')) {
+      flash_set('error', 'Effective date must be today or a future date.');
+      $this->redirect('/employee/dayoff');
+      return;
+    }
+
+    if (!class_exists(ChangeDayOffRequest::class) || !method_exists(ChangeDayOffRequest::class, 'createEmployeeRequest')) {
+      flash_set('error', 'Change Day-Off feature is not ready yet. Missing model support.');
+      $this->redirect('/employee/dayoff');
+      return;
+    }
+
+    $requestId = ChangeDayOffRequest::createEmployeeRequest([
+      'employee_id' => $empId,
+      'agency_id' => (int)($employee['agency_id'] ?? 0),
+      'current_rest_days' => $currentRestDays,
+      'requested_rest_days' => $requestedRestDays,
+      'effective_date' => $effectiveDate,
+      'reason' => $reason,
+    ]);
+
+    AuditLog::log((int)Auth::id(), 'Employee Change Day-Off Requested',
+      "Request ID: {$requestId}\nEmployee ID: {$empId}\nCurrent Rest Days: {$currentRestDays}\nRequested Rest Days: {$requestedRestDays}\nEffective Date: {$effectiveDate}"
+    );
+
+    flash_set('success', 'Change day-off request submitted.');
+    $this->redirect('/employee/dayoff');
+  }
+
+  public function reliever(): void {
+    $empId = $this->requireEmployee();
+
+    if (!class_exists(Employee::class) || !method_exists(Employee::class, 'find')) {
+      flash_set('error', 'Employee schedule is not available.');
+      $this->redirect('/employee');
+      return;
+    }
+
+    $employee = Employee::find($empId);
+    if (!$employee) {
+      flash_set('error', 'Employee record not found.');
+      $this->redirect('/employee');
+      return;
+    }
+
+    $rows = [];
+    if (class_exists(RelieverPostingRequest::class) && method_exists(RelieverPostingRequest::class, 'byEmployee')) {
+      $rows = RelieverPostingRequest::byEmployee($empId);
+      if (!is_array($rows)) {
+        $rows = [];
+      }
+    }
+
+    $this->view('employee/reliever', [
+      'employee' => $employee,
+      'rows' => $rows,
+    ]);
+  }
+
+  public function storeReliever(): void {
+    $empId = $this->requireEmployee();
+
+    $dutyDate = trim((string)($_POST['duty_date'] ?? ''));
+    $relieverName = trim((string)($_POST['reliever_name'] ?? ''));
+    $relieverContact = trim((string)($_POST['reliever_contact'] ?? ''));
+    $reason = trim((string)($_POST['reason'] ?? ''));
+
+    if ($dutyDate === '' || $relieverName === '' || $relieverContact === '' || $reason === '') {
+      flash_set('error', 'Please fill all required fields.');
+      $this->redirect('/employee/reliever');
+      return;
+    }
+
+    if ($dutyDate < date('Y-m-d')) {
+      flash_set('error', 'Duty date must be today or a future date.');
+      $this->redirect('/employee/reliever');
+      return;
+    }
+
+    if (!class_exists(Employee::class) || !method_exists(Employee::class, 'find')) {
+      flash_set('error', 'Employee schedule is not available.');
+      $this->redirect('/employee/reliever');
+      return;
+    }
+
+    $employee = Employee::find($empId);
+    if (!$employee) {
+      flash_set('error', 'Employee record not found.');
+      $this->redirect('/employee/reliever');
+      return;
+    }
+
+    if (!class_exists(RelieverPostingRequest::class) || !method_exists(RelieverPostingRequest::class, 'createEmployeeRequest')) {
+      flash_set('error', 'Reliever posting feature is not ready yet. Missing model support.');
+      $this->redirect('/employee/reliever');
+      return;
+    }
+
+    $requestId = RelieverPostingRequest::createEmployeeRequest([
+      'employee_id' => $empId,
+      'agency_id' => (int)($employee['agency_id'] ?? 0),
+      'duty_date' => $dutyDate,
+      'reliever_name' => $relieverName,
+      'reliever_contact' => $relieverContact,
+      'reason' => $reason,
+    ]);
+
+    AuditLog::log((int)Auth::id(), 'Employee Reliever Posting Requested',
+      "Request ID: {$requestId}\nEmployee ID: {$empId}\nDuty Date: {$dutyDate}\nReliever: {$relieverName}\nContact: {$relieverContact}"
+    );
+
+    flash_set('success', 'Reliever posting request submitted.');
+    $this->redirect('/employee/reliever');
   }
 
   public function payslips(): void {

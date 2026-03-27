@@ -10,22 +10,13 @@ final class PayrollApproval extends BaseModel {
     return $row ?: null;
   }
 
-  /**
-   * Ensure an approval row exists for a payroll run.
-   * This is useful so dashboard queue counts don't miss runs that have no approvals row yet.
-   */
   public static function ensureForRun(int $runId): void {
     if ($runId <= 0) return;
 
-    // Insert minimal row if not exists (requires UNIQUE or PRIMARY KEY on payroll_run_id)
     $st = self::pdo()->prepare("INSERT IGNORE INTO payroll_approvals (payroll_run_id) VALUES (?)");
     $st->execute([$runId]);
   }
 
-  /**
-   * Upsert while preserving existing values when incoming values are null.
-   * (Nulls will NOT overwrite existing DB values.)
-   */
   public static function upsert(array $d): void {
     $runId = (int)($d['payroll_run_id'] ?? 0);
     if ($runId <= 0) {
@@ -78,7 +69,7 @@ final class PayrollApproval extends BaseModel {
     self::upsert([
       'payroll_run_id' => $runId,
       'submitted_by' => $userId,
-      'submitted_at' => $dt
+      'submitted_at' => $dt,
     ]);
   }
 
@@ -86,7 +77,7 @@ final class PayrollApproval extends BaseModel {
     self::upsert([
       'payroll_run_id' => $runId,
       'bu_head_received_by' => $userId,
-      'bu_head_received_at' => $dt
+      'bu_head_received_at' => $dt,
     ]);
   }
 
@@ -94,7 +85,7 @@ final class PayrollApproval extends BaseModel {
     self::upsert([
       'payroll_run_id' => $runId,
       'agency_received_by' => $userId,
-      'agency_received_at' => $dt
+      'agency_received_at' => $dt,
     ]);
   }
 
@@ -102,7 +93,7 @@ final class PayrollApproval extends BaseModel {
     self::upsert([
       'payroll_run_id' => $runId,
       'finance_ack_by' => $userId,
-      'finance_ack_at' => $dt
+      'finance_ack_at' => $dt,
     ]);
   }
 
@@ -110,7 +101,44 @@ final class PayrollApproval extends BaseModel {
     self::upsert([
       'payroll_run_id' => $runId,
       'finalized_by' => $userId,
-      'finalized_at' => $dt
+      'finalized_at' => $dt,
     ]);
+  }
+
+  public static function workflowStage(?array $approval): string {
+    if (!$approval) {
+      return 'draft';
+    }
+
+    if (!empty($approval['finalized_at'])) {
+      return 'treasury_released';
+    }
+
+    if (!empty($approval['bu_head_received_at'])) {
+      return 'bu_head_approved';
+    }
+
+    if (!empty($approval['finance_ack_at'])) {
+      return 'finance_approved';
+    }
+
+    if (!empty($approval['submitted_at'])) {
+      return 'agency_submitted';
+    }
+
+    return 'draft';
+  }
+
+  public static function stageLabel(?array $approval): string {
+    $stage = self::workflowStage($approval);
+
+    return match ($stage) {
+      'draft' => 'Draft',
+      'agency_submitted' => 'Submitted by Agency',
+      'finance_approved' => 'Approved by Finance',
+      'bu_head_approved' => 'Approved by BU Head',
+      'treasury_released' => 'Released by Treasury / Ready for Payment',
+      default => 'Draft',
+    };
   }
 }

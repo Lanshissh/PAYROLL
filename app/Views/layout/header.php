@@ -35,6 +35,19 @@ function icon_svg(string $name): string {
   }
 }
 
+function role_label(string $role): string {
+  return match ($role) {
+    'admin' => 'Admin',
+    'operator' => 'Operator',
+    'employee' => 'Employee',
+    'finance' => 'Finance',
+    'agency' => 'Agency',
+    'bu_head' => 'BU Head',
+    'treasury' => 'Treasury',
+    default => ucfirst(str_replace('_', ' ', $role)),
+  };
+}
+
 $role  = $u['role'] ?? 'user';
 $title = $title ?? 'Dashboard';
 
@@ -46,8 +59,8 @@ $canSeeBuildings = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
-$canSeeAttendance = in_array($role, ['admin','operator','agency','finance'], true);
-$canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head'], true);
+$canSeeAttendance = in_array($role, ['admin','operator','agency','finance','bu_head'], true);
+$canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
 ?>
 <!doctype html>
 <html lang="en">
@@ -372,7 +385,7 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
           <img src="<?= e(Response::url('/assets/images/logo.png')) ?>" alt="JDN">
           <span class="bt">
             <strong>JDN PAYROLL</strong>
-            <span><?= e($role) ?></span>
+            <span><?= e(role_label($role)) ?></span>
           </span>
         </a>
       </div>
@@ -420,6 +433,16 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
                 <span class="ico"><?= icon_svg('money') ?></span>
                 <span class="lbl">My Overtime</span>
                 <span class="tip">My Overtime</span>
+              </a>
+              <a class="navitem <?= nav_active('/employee/dayoff', $path) ?>" href="<?= e(Response::url('/employee/dayoff')) ?>">
+                <span class="ico"><?= icon_svg('calendar') ?></span>
+                <span class="lbl">Change Day-Off</span>
+                <span class="tip">Change Day-Off</span>
+              </a>
+              <a class="navitem <?= nav_active('/employee/reliever', $path) ?>" href="<?= e(Response::url('/employee/reliever')) ?>">
+                <span class="ico"><?= icon_svg('users') ?></span>
+                <span class="lbl">Reliever Posting</span>
+                <span class="tip">Reliever Posting</span>
               </a>
               <a class="navitem <?= nav_active('/employee/payslips', $path) ?>" href="<?= e(Response::url('/employee/payslips')) ?>">
                 <span class="ico"><?= icon_svg('money') ?></span>
@@ -504,6 +527,16 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
                   <span class="lbl">Overtime</span>
                   <span class="tip">Overtime</span>
                 </a>
+                <a class="navitem <?= nav_active('/attendance/dayoff', $path) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
+                  <span class="ico"><?= icon_svg('calendar') ?></span>
+                  <span class="lbl">Change Day-Off</span>
+                  <span class="tip">Change Day-Off</span>
+                </a>
+                <a class="navitem <?= nav_active('/attendance/reliever', $path) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
+                  <span class="ico"><?= icon_svg('users') ?></span>
+                  <span class="lbl">Reliever Posting</span>
+                  <span class="tip">Reliever Posting</span>
+                </a>
               </div>
             </div>
           <?php endif; ?>
@@ -537,7 +570,7 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
           <div class="avatar"><?= e(strtoupper(substr($u['name'] ?? 'U', 0, 1))) ?></div>
           <div class="meta">
             <strong><?= e($u['name'] ?? 'User') ?></strong>
-            <span><?= e($role) ?></span>
+            <span><?= e(role_label($role)) ?></span>
           </div>
 
           <button id="meBtn" type="button" aria-expanded="false" aria-controls="meMenu"
@@ -563,7 +596,7 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
         <div class="ptitle">
           <h1><?= e($title) ?></h1>
         </div>
-        <span class="chip"><?= e($role) ?></span>
+        <span class="chip"><?= e(role_label($role)) ?></span>
       </header>
 
 <script>
