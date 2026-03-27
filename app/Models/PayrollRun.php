@@ -3,6 +3,14 @@ namespace App\Models;
 
 final class PayrollRun extends BaseModel {
 
+  private const ALLOWED_STATUSES = [
+    'draft',
+    'agency_submitted',
+    'finance_approved',
+    'bu_head_approved',
+    'treasury_released',
+  ];
+
   public static function all(?int $agencyId = null, ?string $role = null, array $buildingIds = []): array {
     $pdo = self::pdo();
 
@@ -17,7 +25,7 @@ final class PayrollRun extends BaseModel {
       return $st->fetchAll();
     }
 
-    if (in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+    if (in_array($role, ['operator', 'finance', 'bu_head', 'treasury'], true)) {
       $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
 
       if (empty($buildingIds)) {
@@ -43,10 +51,6 @@ final class PayrollRun extends BaseModel {
       ORDER BY pr.id DESC")->fetchAll();
   }
 
-  /**
-   * For Employee Portal - list payroll runs where employee has payroll items.
-   * By default, employees only see finalized runs.
-   */
   public static function byEmployee(int $employeeId, bool $onlyFinalized = true): array {
     $pdo = self::pdo();
 
@@ -58,7 +62,7 @@ final class PayrollRun extends BaseModel {
       WHERE pi.employee_id = ?";
 
     if ($onlyFinalized) {
-      $sql .= " AND pr.status = 'finalized'";
+      $sql .= " AND pr.status = 'treasury_released'";
     }
 
     $sql .= " ORDER BY pr.id DESC";
@@ -70,8 +74,8 @@ final class PayrollRun extends BaseModel {
 
   public static function create(array $d): int {
     $st = self::pdo()->prepare("INSERT INTO payroll_runs
-      (agency_id, cutoff_start, cutoff_end, status, created_by, created_at)
-      VALUES (?,?,?,?,?,NOW())");
+      (agency_id, cutoff_start, cutoff_end, status, created_by, created_at, updated_at)
+      VALUES (?,?,?,?,?,NOW(),NOW())");
     $st->execute([
       $d['agency_id'],
       $d['cutoff_start'],
@@ -79,6 +83,7 @@ final class PayrollRun extends BaseModel {
       'draft',
       $d['created_by']
     ]);
+
     return (int)self::pdo()->lastInsertId();
   }
 
@@ -87,14 +92,29 @@ final class PayrollRun extends BaseModel {
       FROM payroll_runs pr
       JOIN agencies a ON a.id = pr.agency_id
       JOIN buildings b ON b.id = a.building_id
-      WHERE pr.id = ?");
+      WHERE pr.id = ?
+      LIMIT 1");
     $st->execute([$id]);
     $row = $st->fetch();
     return $row ?: null;
   }
 
   public static function setStatus(int $id, string $status): void {
-    $st = self::pdo()->prepare("UPDATE payroll_runs SET status = ?, updated_at = NOW() WHERE id = ?");
+    if (!self::isValidStatus($status)) {
+      $status = 'draft';
+    }
+
+    $st = self::pdo()->prepare("UPDATE payroll_runs
+      SET status = ?, updated_at = NOW()
+      WHERE id = ?");
     $st->execute([$status, $id]);
+  }
+
+  public static function isValidStatus(string $status): bool {
+    return in_array($status, self::ALLOWED_STATUSES, true);
+  }
+
+  public static function allowedStatuses(): array {
+    return self::ALLOWED_STATUSES;
   }
 }

@@ -44,6 +44,10 @@ use App\Core\Response;
   <div class="card">
     <h2>My Requests</h2>
 
+    <div class="small" style="margin-bottom:10px;">
+      Leave requests are tracked here so you can monitor their status.
+    </div>
+
     <div class="table-wrap">
       <table class="table">
         <thead>

@@ -13,6 +13,7 @@ final class User extends BaseModel {
       'finance',
       'agency',
       'bu_head',
+      'treasury',
     ];
   }
 
@@ -112,9 +113,6 @@ final class User extends BaseModel {
     return $rows;
   }
 
-  /**
-   * Employees portal accounts under a specific agency (used by Agency role).
-   */
   public static function allEmployeeAccountsByAgency(int $agencyId): array {
     $st = self::pdo()->prepare(
       "SELECT u.*,

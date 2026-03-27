@@ -224,7 +224,7 @@ $pageTitle = 'Users';
                 ? ($u['agency_name'] ?? '-')
                 : '-';
 
-              $buildingLabel = in_array($role, ['finance', 'bu_head', 'operator'], true)
+              $buildingLabel = in_array($role, ['finance', 'bu_head', 'operator', 'treasury'], true)
                 ? (($u['building_names'] ?? '') !== '' ? $u['building_names'] : ($u['building_name'] ?? '-'))
                 : '-';
 
@@ -314,6 +314,7 @@ $pageTitle = 'Users';
                 <option value="agency">agency</option>
                 <option value="finance">finance</option>
                 <option value="bu_head">bu_head</option>
+                <option value="treasury">treasury</option>
               </select>
             </div>
 
@@ -334,7 +335,7 @@ $pageTitle = 'Users';
                   <option value="<?= e($b['id']) ?>"><?= e($b['name']) ?></option>
                 <?php endforeach; ?>
               </select>
-              <p class="form-help">Required for operator, finance, and BU Head. Hold Ctrl (Windows) or Command (Mac) to select multiple.</p>
+              <p class="form-help">Required for operator, finance, BU Head, and Treasury. Hold Ctrl (Windows) or Command (Mac) to select multiple.</p>
             </div>
 
             <div class="form-group">
@@ -392,6 +393,7 @@ $pageTitle = 'Users';
                 <option value="agency">agency</option>
                 <option value="finance">finance</option>
                 <option value="bu_head">bu_head</option>
+                <option value="treasury">treasury</option>
               </select>
             </div>
 
@@ -412,7 +414,7 @@ $pageTitle = 'Users';
                   <option value="<?= e($b['id']) ?>"><?= e($b['name']) ?></option>
                 <?php endforeach; ?>
               </select>
-              <p class="form-help">Required for operator, finance, and BU Head. Hold Ctrl (Windows) or Command (Mac) to select multiple.</p>
+              <p class="form-help">Required for operator, finance, BU Head, and Treasury. Hold Ctrl (Windows) or Command (Mac) to select multiple.</p>
             </div>
 
             <div class="form-group">
@@ -441,7 +443,7 @@ function applyRoleUI(role, agencyWrap, buildingWrap) {
   if (role === 'agency') {
     agencyWrap.style.display = '';
     buildingWrap.style.display = 'none';
-  } else if (role === 'finance' || role === 'bu_head' || role === 'operator') {
+  } else if (role === 'finance' || role === 'bu_head' || role === 'operator' || role === 'treasury') {
     buildingWrap.style.display = '';
     agencyWrap.style.display = 'none';
   } else {

@@ -66,6 +66,19 @@ $employee = $employee ?? [];
       </div>
     </div>
 
+    <div style="height:16px"></div>
+
+    <div class="card" style="margin:0; background:#f8fafc; border:1px solid #e2e8f0;">
+      <h2 style="margin-top:0;">Reliever Posting</h2>
+      <div class="small" style="margin-bottom:10px;">
+        If you cannot report on a scheduled work date, you can file a reliever posting request for BU Head review.
+      </div>
+
+      <div class="actions">
+        <a class="btn primary" href="<?= e(Response::url('/employee/reliever')) ?>">Request Reliever</a>
+      </div>
+    </div>
+
   <?php endif; ?>
 </div>
 
