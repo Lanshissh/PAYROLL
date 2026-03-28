@@ -43,7 +43,12 @@ final class AttendanceController extends BaseController {
       exit;
     }
 
-    $logs = AttendanceLog::range($from, $to, $u['role'] === 'agency' ? $agencyId : null, $buildingIds);
+    $logs = AttendanceLog::range(
+      $from,
+      $to,
+      $agencyId,
+      $agencyId ? [] : $buildingIds
+    );
 
     $agencies = $this->agenciesForUser($u);
     $attendanceApproval = null;
@@ -78,18 +83,55 @@ final class AttendanceController extends BaseController {
   public function sync(): void {
     Auth::requireRole('admin','operator');
 
-    $ip = trim($_POST['device_ip'] ?? '');
+    $ip = trim((string)($_POST['device_ip'] ?? ''));
     $port = (int)($_POST['device_port'] ?? 4370);
+
+    $from = $_POST['from'] ?? date('Y-m-01');
+    $to = $_POST['to'] ?? date('Y-m-d');
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+
+    $redirect = '/attendance?from='.urlencode($from).'&to='.urlencode($to);
+    if ($agencyId > 0) {
+      $redirect .= '&agency_id='.urlencode((string)$agencyId);
+    }
+
     if ($ip === '') {
-      flash_set('error','Device IP required.');
-      $this->redirect('/attendance');
+      flash_set('error','Please enter the device IP address.');
+      $this->redirect($redirect);
       return;
     }
 
-    $logs = ZKService::fetchLogs($ip, $port);
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+      flash_set('error','Invalid device IP address.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($port <= 0 || $port > 65535) {
+      flash_set('error','Invalid device port.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    try {
+      $logs = ZKService::fetchLogs($ip, $port);
+    } catch (\Throwable $e) {
+      AuditLog::log((int)Auth::id(), 'Attendance Sync Failed', "Device: {$ip}:{$port}\nError: {$e->getMessage()}");
+      flash_set('error', 'Unable to connect to the ZKTeco device. Please check the IP address, port, power, and network connection.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if (!is_array($logs)) {
+      $logs = [];
+    }
 
     $rows = [];
     foreach ($logs as $l) {
+      if (!isset($l['uid'], $l['time'])) {
+        continue;
+      }
+
       $rows[] = [
         'biometrics_uid' => $l['uid'],
         'log_time' => $l['time'],
@@ -97,12 +139,21 @@ final class AttendanceController extends BaseController {
       ];
     }
 
+    if (empty($rows)) {
+      AuditLog::log((int)Auth::id(), 'Attendance Sync', "Device: {$ip}:{$port}\nInserted: 0\nFetched: 0");
+      flash_set('success', 'Sync completed. No new logs were found from the device.');
+      $this->redirect($redirect);
+      return;
+    }
+
     $inserted = AttendanceLog::insertMany($rows);
+    $fetched = count($rows);
+    $duplicates = max(0, $fetched - $inserted);
 
-    AuditLog::log((int)Auth::id(), 'Attendance Sync', "Device: {$ip}:{$port}\nInserted: {$inserted}");
+    AuditLog::log((int)Auth::id(), 'Attendance Sync', "Device: {$ip}:{$port}\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}");
 
-    flash_set('success', "Sync done. Inserted {$inserted} new logs.");
-    $this->redirect('/attendance');
+    flash_set('success', "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs.");
+    $this->redirect($redirect);
   }
 
   public function generateTimesheets(): void {

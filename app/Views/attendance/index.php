@@ -62,160 +62,309 @@ $currentStageRank = $stageOrder[$attendanceWorkflowStage] ?? 1;
 $fmtHours = static function (int $minutes): string {
   return number_format($minutes / 60, 2);
 };
+
+$selectedAgencyName = '-';
+foreach ($agencies as $a) {
+  if ((string)$agencyId === (string)$a['id']) {
+    $selectedAgencyName = $a['name'] . (!empty($a['building_name']) ? ' (' . $a['building_name'] . ')' : '');
+    break;
+  }
+}
+
+$periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
+  ? date('M d, Y', strtotime($from)) . ' to ' . date('M d, Y', strtotime($to))
+  : 'No period selected';
 ?>
-<h1>Attendance</h1>
 
-<div class="card" style="margin-bottom:14px;">
-  <h2 style="margin-bottom:8px;">Attendance Process</h2>
-  <div class="small" style="margin-bottom:12px;">
-    This module now follows the attendance workflow before payroll:
-  </div>
+<style>
+  .attendance-page{
+    display:grid;
+    gap:14px;
+  }
 
-  <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px;">
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">1. Sync Biometrics</div>
-      <div class="small">Pull raw logs from the ZKTeco device into attendance logs.</div>
-    </div>
+  .attendance-hero{
+    display:grid;
+    grid-template-columns:1.4fr .9fr;
+    gap:14px;
+  }
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">2. Generate Timesheets</div>
-      <div class="small">Build daily attendance records for the agency and date range.</div>
-    </div>
+  .attendance-process-grid{
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    gap:10px;
+  }
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">3. Agency Submits Attendance</div>
-      <div class="small">Agency sends attendance to Operator for checking.</div>
-    </div>
+  .attendance-process-step{
+    padding:14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:#f8fafc;
+  }
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#ecfdf5; border-color:#86efac;">
-      <div style="font-weight:700;">4. Operator Approves</div>
-      <div class="small">Approved attendance becomes ready for payroll preparation.</div>
-    </div>
-  </div>
-</div>
+  .attendance-process-step.is-final{
+    background:#ecfdf5;
+    border-color:#86efac;
+  }
 
-<div class="grid grid-2">
-  <div class="card">
-    <h2>Attendance Filter</h2>
-    <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-      <?php if (!is_role('agency')): ?>
-        <label>Agency</label>
-        <select class="input" name="agency_id">
-          <option value="">-- select --</option>
-          <?php foreach ($agencies as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
-              <?= e($a['name']) ?><?= !empty($a['building_name']) ? ' (' . e($a['building_name']) . ')' : '' ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-      <?php else: ?>
-        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-        <div class="small" style="margin-bottom:10px;">
-          Agency:
-          <b>
-            <?php
-              $agencyName = '-';
-              foreach ($agencies as $a) {
-                if ((string)$a['id'] === (string)$agencyId) {
-                  $agencyName = $a['name'];
-                  break;
-                }
-              }
-              echo e($agencyName);
-            ?>
-          </b>
-        </div>
-      <?php endif; ?>
+  .attendance-process-step-num{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:28px;
+    height:28px;
+    border-radius:999px;
+    background:#e2e8f0;
+    color:#0f172a;
+    font-size:12px;
+    font-weight:800;
+    margin-bottom:10px;
+  }
 
-      <div class="row">
-        <div>
-          <label>From</label>
-          <input class="input" type="date" name="from" value="<?= e($from) ?>">
-        </div>
-        <div>
-          <label>To</label>
-          <input class="input" type="date" name="to" value="<?= e($to) ?>">
-        </div>
+  .attendance-process-step.is-final .attendance-process-step-num{
+    background:#bbf7d0;
+  }
+
+  .attendance-kicker{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:6px 10px;
+    border-radius:999px;
+    background:#eff6ff;
+    color:#1d4ed8;
+    border:1px solid #dbeafe;
+    font-size:12px;
+    font-weight:800;
+    margin-bottom:10px;
+  }
+
+  .attendance-summary-grid{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0,1fr));
+    gap:10px;
+  }
+
+  .attendance-mini-stat{
+    padding:12px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:#f8fafc;
+  }
+
+  .attendance-mini-stat-value{
+    font-size:20px;
+    font-weight:800;
+    color:#0f172a;
+    margin-top:4px;
+  }
+
+  .attendance-section-title{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:14px;
+    margin-bottom:10px;
+  }
+
+  .attendance-guide{
+    padding:14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:#f8fafc;
+    margin-bottom:12px;
+  }
+
+  .attendance-guide-grid{
+    display:grid;
+    gap:8px;
+  }
+
+  .attendance-step-chip{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    padding:6px 10px;
+    border-radius:999px;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#1d4ed8;
+    font-size:12px;
+    font-weight:800;
+    white-space:nowrap;
+  }
+
+  .attendance-step-chip.gray{
+    border-color:var(--line);
+    background:#f8fafc;
+    color:var(--muted);
+  }
+
+  .attendance-tip-box{
+    margin-top:12px;
+    padding:12px 14px;
+    border:1px solid #fde68a;
+    border-radius:14px;
+    background:#fffbeb;
+  }
+
+  .attendance-period-bar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:12px 14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:#f8fafc;
+    flex-wrap:wrap;
+  }
+
+  .attendance-metric-grid{
+    display:grid;
+    grid-template-columns:repeat(6, minmax(0,1fr));
+    gap:12px;
+  }
+
+  .attendance-metric-card{
+    padding:14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:#fff;
+  }
+
+  .attendance-metric-card strong{
+    display:block;
+    font-size:24px;
+    line-height:1.1;
+    margin-top:6px;
+    color:#0f172a;
+  }
+
+  .attendance-tool-grid{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .attendance-empty{
+    padding:22px 16px;
+    text-align:center;
+    border:1px dashed var(--line);
+    border-radius:14px;
+    background:#fafafa;
+  }
+
+  .attendance-log-wrap{
+    border:1px solid var(--line);
+    border-radius:14px;
+    overflow:hidden;
+    background:#fff;
+  }
+
+  @media (max-width: 1100px){
+    .attendance-hero{
+      grid-template-columns:1fr;
+    }
+
+    .attendance-process-grid{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+
+    .attendance-summary-grid{
+      grid-template-columns:1fr;
+    }
+
+    .attendance-metric-grid{
+      grid-template-columns:repeat(3, minmax(0,1fr));
+    }
+  }
+
+  @media (max-width: 700px){
+    .attendance-process-grid,
+    .attendance-metric-grid{
+      grid-template-columns:1fr;
+    }
+
+    .attendance-section-title,
+    .attendance-period-bar{
+      flex-direction:column;
+      align-items:flex-start;
+    }
+  }
+</style>
+
+<div class="attendance-page">
+  <div class="attendance-hero">
+    <div class="card">
+      <div class="attendance-kicker">Attendance Workflow</div>
+      <h2 style="margin-bottom:8px;">Attendance Process</h2>
+      <div class="small" style="margin-bottom:12px;">
+        Follow this sequence before payroll preparation to keep attendance records complete and approved.
       </div>
 
-      <div style="height:10px"></div>
+      <div class="attendance-process-grid">
+        <div class="attendance-process-step">
+          <div class="attendance-process-step-num">1</div>
+          <div style="font-weight:800; margin-bottom:6px;">Sync Biometrics</div>
+          <div class="small">Pull raw logs from the ZKTeco device into attendance logs.</div>
+        </div>
 
-      <button class="btn primary" type="submit">Apply</button>
-    </form>
+        <div class="attendance-process-step">
+          <div class="attendance-process-step-num">2</div>
+          <div style="font-weight:800; margin-bottom:6px;">Generate Timesheets</div>
+          <div class="small">Build daily attendance records for the agency and date range.</div>
+        </div>
+
+        <div class="attendance-process-step">
+          <div class="attendance-process-step-num">3</div>
+          <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
+          <div class="small">Agency submits attendance to the Operator for review.</div>
+        </div>
+
+        <div class="attendance-process-step is-final">
+          <div class="attendance-process-step-num">4</div>
+          <div style="font-weight:800; margin-bottom:6px;">Operator Approval</div>
+          <div class="small">Approved attendance becomes ready for payroll preparation.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="attendance-section-title">
+        <div>
+          <h2 style="margin:0 0 6px;">Selected Period</h2>
+          <div class="small">Current working context for logs, timesheets, and approval.</div>
+        </div>
+        <span class="badge"><?= e($attendanceWorkflowLabel) ?></span>
+      </div>
+
+      <div class="attendance-summary-grid">
+        <div class="attendance-mini-stat">
+          <div class="small">Agency</div>
+          <div class="attendance-mini-stat-value" style="font-size:16px;"><?= e($selectedAgencyName) ?></div>
+        </div>
+
+        <div class="attendance-mini-stat">
+          <div class="small">Date Range</div>
+          <div class="attendance-mini-stat-value" style="font-size:16px;"><?= e($periodLabel) ?></div>
+        </div>
+
+        <div class="attendance-mini-stat">
+          <div class="small">Current Stage</div>
+          <div class="attendance-mini-stat-value" style="font-size:16px;"><?= e($attendanceWorkflowLabel) ?></div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>Attendance Workflow Status</h2>
-
-    <div class="small" style="margin-bottom:10px;">
-      Current Stage: <b><?= e($attendanceWorkflowLabel) ?></b>
-    </div>
-
-    <div style="display:grid; gap:10px;">
-      <?php foreach ($workflowSteps as $step): ?>
-        <?php
-          $rank = $stageOrder[$step['key']] ?? 1;
-          $isDone = !empty($step['time']);
-          $isActive = $currentStageRank === $rank;
-          $bg = $isDone ? '#ecfdf5' : ($isActive ? '#eff6ff' : '#f9fafb');
-          $border = $isDone ? '#86efac' : ($isActive ? '#93c5fd' : '#e5e7eb');
-        ?>
-        <div style="padding:10px 12px; border:1px solid <?= e($border) ?>; border-radius:10px; background:<?= e($bg) ?>;">
-          <div style="font-weight:700;"><?= e($step['label']) ?></div>
-          <div class="small">
-            <?= !empty($step['time']) ? 'Completed: ' . e((string)$step['time']) : ($isActive ? 'Current stage' : 'Waiting') ?>
-          </div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-</div>
-
-<div style="height:14px"></div>
-
-<div class="grid grid-2">
-  <?php if ($canSyncAttendance): ?>
+  <div class="grid grid-2">
     <div class="card">
-      <h2>Sync ZKTeco Device</h2>
-      <form method="post" action="<?= e(Response::url('/attendance/sync')) ?>">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+      <h2>Attendance Filter</h2>
 
-        <div class="row">
-          <div>
-            <label>Device IP</label>
-            <input class="input" name="device_ip" placeholder="e.g. 192.168.1.201" required>
-          </div>
-          <div>
-            <label>Port</label>
-            <input class="input" type="number" name="device_port" value="4370">
-          </div>
-        </div>
-
-        <div style="height:10px"></div>
-
-        <button class="btn primary" type="submit">Sync Logs</button>
-
-        <div class="small" style="margin-top:10px">
-          This pulls raw logs and stores them in <code>attendance_logs</code>. Duplicate logs are ignored automatically.
-        </div>
-      </form>
-    </div>
-  <?php else: ?>
-    <div class="card">
-      <h2>Attendance Summary</h2>
-      <div class="small">Use the selected range to submit attendance and monitor approval status.</div>
-    </div>
-  <?php endif; ?>
-
-  <?php if ($canGenerateAttendance): ?>
-    <div class="card">
-      <h2>Generate Timesheets</h2>
-      <form method="post" action="<?= e(Response::url('/attendance/generate-timesheets')) ?>">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-
+      <form method="get" action="<?= e(Response::url('/attendance')) ?>">
         <?php if (!is_role('agency')): ?>
           <label>Agency</label>
-          <select class="input" name="agency_id" required>
+          <select class="input" name="agency_id">
             <option value="">-- select --</option>
             <?php foreach ($agencies as $a): ?>
               <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
@@ -227,18 +376,7 @@ $fmtHours = static function (int $minutes): string {
           <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
           <div class="small" style="margin-bottom:10px;">
             Agency:
-            <b>
-              <?php
-                $agencyName = '-';
-                foreach ($agencies as $a) {
-                  if ((string)$a['id'] === (string)$agencyId) {
-                    $agencyName = $a['name'];
-                    break;
-                  }
-                }
-                echo e($agencyName);
-              ?>
-            </b>
+            <b><?= e($selectedAgencyName) ?></b>
           </div>
         <?php endif; ?>
 
@@ -255,31 +393,178 @@ $fmtHours = static function (int $minutes): string {
 
         <div style="height:10px"></div>
 
-        <button class="btn primary" type="submit">Generate Timesheets</button>
-
-        <div class="small" style="margin-top:10px">
-          This creates or refreshes attendance records for the selected period before agency submission.
-        </div>
+        <button class="btn primary" type="submit">Apply Filter</button>
       </form>
     </div>
-  <?php else: ?>
-    <div></div>
-  <?php endif; ?>
-</div>
 
-<div style="height:14px"></div>
+    <div class="card">
+      <h2>Attendance Workflow Status</h2>
 
-<div class="card">
-  <div class="row" style="align-items:flex-start;">
-    <div>
-      <h2 style="margin:0;">Attendance Approval Actions</h2>
-      <div class="small" style="margin-top:6px;">
-        Selected period summary for attendance approval workflow.
+      <div class="small" style="margin-bottom:10px;">
+        Current Stage: <b><?= e($attendanceWorkflowLabel) ?></b>
+      </div>
+
+      <div style="display:grid; gap:10px;">
+        <?php foreach ($workflowSteps as $step): ?>
+          <?php
+            $rank = $stageOrder[$step['key']] ?? 1;
+            $isDone = !empty($step['time']);
+            $isActive = $currentStageRank === $rank;
+            $bg = $isDone ? '#ecfdf5' : ($isActive ? '#eff6ff' : '#f8fafc');
+            $border = $isDone ? '#86efac' : ($isActive ? '#93c5fd' : '#e5e7eb');
+          ?>
+          <div style="padding:12px 14px; border:1px solid <?= e($border) ?>; border-radius:14px; background:<?= e($bg) ?>;">
+            <div style="font-weight:800;"><?= e($step['label']) ?></div>
+            <div class="small" style="margin-top:4px;">
+              <?= !empty($step['time']) ? 'Completed: ' . e((string)$step['time']) : ($isActive ? 'Current stage' : 'Waiting') ?>
+            </div>
+          </div>
+        <?php endforeach; ?>
       </div>
     </div>
+  </div>
 
-    <div style="text-align:right;">
-      <div class="actions" style="justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+  <div class="grid grid-2">
+    <?php if ($canSyncAttendance): ?>
+      <div class="card">
+        <div class="attendance-section-title">
+          <div>
+            <h2 style="margin:0 0 6px;">Sync ZKTeco Device</h2>
+            <div class="small">Import biometric logs from your ZKTeco device into the system.</div>
+          </div>
+          <span class="attendance-step-chip">Step 1 of 4</span>
+        </div>
+
+        <div class="attendance-guide">
+          <div style="font-weight:800; margin-bottom:8px;">Quick Guide</div>
+          <div class="attendance-guide-grid small">
+            <div>1. Make sure the device is powered on and connected to the same network.</div>
+            <div>2. Enter the correct device IP address and port.</div>
+            <div>3. Click <b>Sync Device Logs</b> to import new logs.</div>
+            <div>4. After syncing, go to <b>Generate Timesheets</b> for the selected period.</div>
+          </div>
+        </div>
+
+        <form method="post" action="<?= e(Response::url('/attendance/sync')) ?>">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="from" value="<?= e($from) ?>">
+          <input type="hidden" name="to" value="<?= e($to) ?>">
+          <?php if (!empty($agencyId)): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+          <?php endif; ?>
+
+          <div class="row">
+            <div>
+              <label>Device IP Address</label>
+              <input
+                class="input"
+                name="device_ip"
+                placeholder="e.g. 192.168.1.201"
+                inputmode="decimal"
+                required
+              >
+              <div class="small" style="margin-top:6px;">Example: 192.168.1.201</div>
+            </div>
+
+            <div>
+              <label>Device Port</label>
+              <input
+                class="input"
+                type="number"
+                name="device_port"
+                value="4370"
+                min="1"
+                max="65535"
+                required
+              >
+              <div class="small" style="margin-top:6px;">Default ZKTeco port is usually 4370.</div>
+            </div>
+          </div>
+
+          <div style="height:12px"></div>
+
+          <div class="actions">
+            <button class="btn primary" type="submit">Sync Device Logs</button>
+            <span class="small">Only new logs will be inserted. Duplicate logs are ignored automatically.</span>
+          </div>
+
+          <div class="attendance-tip-box">
+            <div class="small">
+              <b>Reminder:</b> Syncing only imports raw logs. You still need to generate timesheets for the selected date range.
+            </div>
+          </div>
+        </form>
+      </div>
+    <?php else: ?>
+      <div class="card">
+        <h2>Attendance Summary</h2>
+        <div class="small">Use the selected range to submit attendance and monitor approval status.</div>
+      </div>
+    <?php endif; ?>
+
+    <?php if ($canGenerateAttendance): ?>
+      <div class="card">
+        <div class="attendance-section-title">
+          <div>
+            <h2 style="margin:0 0 6px;">Generate Timesheets</h2>
+            <div class="small">Create attendance records from synced logs for the selected agency and period.</div>
+          </div>
+          <span class="attendance-step-chip gray">Step 2 of 4</span>
+        </div>
+
+        <form method="post" action="<?= e(Response::url('/attendance/generate-timesheets')) ?>">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+          <?php if (!is_role('agency')): ?>
+            <label>Agency</label>
+            <select class="input" name="agency_id" required>
+              <option value="">-- select --</option>
+              <?php foreach ($agencies as $a): ?>
+                <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
+                  <?= e($a['name']) ?><?= !empty($a['building_name']) ? ' (' . e($a['building_name']) . ')' : '' ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          <?php else: ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <div class="small" style="margin-bottom:10px;">
+              Agency:
+              <b><?= e($selectedAgencyName) ?></b>
+            </div>
+          <?php endif; ?>
+
+          <div class="row">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e($from) ?>">
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e($to) ?>">
+            </div>
+          </div>
+
+          <div style="height:10px"></div>
+
+          <button class="btn primary" type="submit">Generate Timesheets</button>
+
+          <div class="small" style="margin-top:10px">
+            This creates or refreshes attendance records for the selected period before agency submission.
+          </div>
+        </form>
+      </div>
+    <?php else: ?>
+      <div></div>
+    <?php endif; ?>
+  </div>
+
+  <div class="card">
+    <div class="attendance-section-title">
+      <div>
+        <h2 style="margin:0 0 6px;">Attendance Approval Actions</h2>
+        <div class="small">Selected period summary for attendance approval workflow.</div>
+      </div>
+      <div class="actions" style="justify-content:flex-end;">
         <?php if ($canSubmitNow): ?>
           <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to Operator?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
@@ -305,138 +590,154 @@ $fmtHours = static function (int $minutes): string {
         <?php endif; ?>
       </div>
     </div>
-  </div>
 
-  <div style="height:12px"></div>
-
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px;">
-    <div>
-      <div class="small">Timesheets</div>
-      <div style="font-size:22px; font-weight:700"><?= e((string)($attendanceSummary['rows_count'] ?? 0)) ?></div>
-    </div>
-    <div>
-      <div class="small">Employees</div>
-      <div style="font-size:22px; font-weight:700"><?= e((string)($attendanceSummary['employees_count'] ?? 0)) ?></div>
-    </div>
-    <div>
-      <div class="small">Worked Hours</div>
-      <div style="font-size:22px; font-weight:700"><?= e($fmtHours((int)($attendanceSummary['total_minutes_worked'] ?? 0))) ?></div>
-    </div>
-    <div>
-      <div class="small">Late Minutes</div>
-      <div style="font-size:22px; font-weight:700"><?= e((string)($attendanceSummary['total_minutes_late'] ?? 0)) ?></div>
-    </div>
-    <div>
-      <div class="small">UT Minutes</div>
-      <div style="font-size:22px; font-weight:700"><?= e((string)($attendanceSummary['total_minutes_ut'] ?? 0)) ?></div>
-    </div>
-    <div>
-      <div class="small">OT Minutes</div>
-      <div style="font-size:22px; font-weight:700"><?= e((string)($attendanceSummary['total_minutes_ot'] ?? 0)) ?></div>
-    </div>
-  </div>
-</div>
-
-<div style="height:14px"></div>
-
-<div class="card">
-  <div class="row" style="align-items:center;">
-    <div>
-      <h2 style="margin:0;">Attendance Tools</h2>
-      <div class="small">
-        Review attendance records, correction requests, and BU Head approval requests before payroll.
+    <div class="attendance-period-bar" style="margin-bottom:12px;">
+      <div>
+        <div class="small">Selected Agency</div>
+        <div style="font-weight:800; margin-top:2px;"><?= e($selectedAgencyName) ?></div>
+      </div>
+      <div>
+        <div class="small">Selected Period</div>
+        <div style="font-weight:800; margin-top:2px;"><?= e($periodLabel) ?></div>
+      </div>
+      <div>
+        <div class="small">Workflow Stage</div>
+        <div style="font-weight:800; margin-top:2px;"><?= e($attendanceWorkflowLabel) ?></div>
       </div>
     </div>
 
-    <div style="text-align:right;">
-      <div class="actions" style="justify-content:flex-end; gap:10px; flex-wrap:wrap;">
-        <?php if (is_role('admin','operator')): ?>
-          <a class="btn" href="<?= e(Response::url('/attendance/exceptions')) ?>">Attendance Exceptions</a>
-        <?php endif; ?>
+    <div class="attendance-metric-grid">
+      <div class="attendance-metric-card">
+        <div class="small">Timesheets</div>
+        <strong><?= e((string)($attendanceSummary['rows_count'] ?? 0)) ?></strong>
+      </div>
 
-        <?php if (is_role('admin','operator','agency','bu_head')): ?>
-          <a class="btn" href="<?= e(Response::url('/attendance/corrections')) ?>">Correction Requests</a>
-        <?php endif; ?>
+      <div class="attendance-metric-card">
+        <div class="small">Employees</div>
+        <strong><?= e((string)($attendanceSummary['employees_count'] ?? 0)) ?></strong>
+      </div>
 
-        <?php if (is_role('admin','operator','agency','bu_head')): ?>
-          <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Overtime Approvals</a>
-        <?php endif; ?>
+      <div class="attendance-metric-card">
+        <div class="small">Worked Hours</div>
+        <strong><?= e($fmtHours((int)($attendanceSummary['total_minutes_worked'] ?? 0))) ?></strong>
+      </div>
 
-        <?php if (is_role('admin','agency','bu_head')): ?>
-          <a class="btn" href="<?= e(Response::url('/attendance/dayoff')) ?>">Change Day-Off</a>
-        <?php endif; ?>
+      <div class="attendance-metric-card">
+        <div class="small">Late Minutes</div>
+        <strong><?= e((string)($attendanceSummary['total_minutes_late'] ?? 0)) ?></strong>
+      </div>
 
-        <?php if (is_role('admin','agency','bu_head')): ?>
-          <a class="btn" href="<?= e(Response::url('/attendance/reliever')) ?>">Reliever Posting</a>
-        <?php endif; ?>
+      <div class="attendance-metric-card">
+        <div class="small">UT Minutes</div>
+        <strong><?= e((string)($attendanceSummary['total_minutes_ut'] ?? 0)) ?></strong>
+      </div>
+
+      <div class="attendance-metric-card">
+        <div class="small">OT Minutes</div>
+        <strong><?= e((string)($attendanceSummary['total_minutes_ot'] ?? 0)) ?></strong>
       </div>
     </div>
   </div>
 
-  <div class="small muted" style="margin-top:10px;">
-    Tip: After syncing logs, generate timesheets first, then let the agency submit attendance, and finally let the operator approve it before payroll.
-  </div>
-</div>
-
-<div style="height:14px"></div>
-
-<div class="card">
-  <div class="row">
-    <div>
-      <h2>Recent Logs</h2>
-      <div class="small">Showing up to 500 logs within the selected date range.</div>
+  <div class="card">
+    <div class="attendance-section-title">
+      <div>
+        <h2 style="margin:0 0 6px;">Attendance Tools</h2>
+        <div class="small">
+          Review attendance records, correction requests, and BU Head approval requests before payroll.
+        </div>
+      </div>
     </div>
-    <div style="text-align:right">
-      <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-        <?php if (!empty($agencyId)): ?>
-          <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-        <?php endif; ?>
-        <input type="hidden" name="from" value="<?= e($from) ?>">
-        <input type="hidden" name="to" value="<?= e($to) ?>">
-        <button class="btn" type="submit">Refresh</button>
-      </form>
-    </div>
-  </div>
 
-  <table class="table responsive-table">
-    <thead>
-      <tr>
-        <th>Time</th>
-        <th>UID</th>
-        <th>Employee</th>
-        <th>Employee No</th>
-        <th>Device</th>
-      </tr>
-    </thead>
-    <tbody>
-      <?php if (!empty($logs)): ?>
-        <?php foreach ($logs as $l): ?>
-          <?php
-            $firstName = trim((string)($l['first_name'] ?? ''));
-            $lastName = trim((string)($l['last_name'] ?? ''));
-            $employeeName = '';
-
-            if ($lastName !== '' && $firstName !== '') {
-              $employeeName = $lastName . ', ' . $firstName;
-            } elseif ($lastName !== '') {
-              $employeeName = $lastName;
-            } elseif ($firstName !== '') {
-              $employeeName = $firstName;
-            }
-          ?>
-          <tr>
-            <td data-label="Time"><?= e($l['log_time']) ?></td>
-            <td data-label="UID"><?= e($l['biometrics_uid']) ?></td>
-            <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
-            <td data-label="Employee No"><?= e(($l['employee_no'] ?? '') !== '' ? $l['employee_no'] : '-') ?></td>
-            <td data-label="Device"><?= e($l['device_ip'] ?? '') ?></td>
-          </tr>
-        <?php endforeach; ?>
-      <?php else: ?>
-        <tr>
-          <td colspan="5" class="small" style="text-align:center; opacity:.8;">No attendance logs found for this date range.</td>
-        </tr>
+    <div class="attendance-tool-grid">
+      <?php if (is_role('admin','operator')): ?>
+        <a class="btn" href="<?= e(Response::url('/attendance/exceptions')) ?>">Attendance Exceptions</a>
       <?php endif; ?>
-    </tbody>
-  </table>
+
+      <?php if (is_role('admin','operator','agency','bu_head')): ?>
+        <a class="btn" href="<?= e(Response::url('/attendance/corrections')) ?>">Correction Requests</a>
+      <?php endif; ?>
+
+      <?php if (is_role('admin','operator','agency','bu_head')): ?>
+        <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Overtime Approvals</a>
+      <?php endif; ?>
+
+      <?php if (is_role('admin','agency','bu_head')): ?>
+        <a class="btn" href="<?= e(Response::url('/attendance/dayoff')) ?>">Change Day-Off</a>
+      <?php endif; ?>
+
+      <?php if (is_role('admin','agency','bu_head')): ?>
+        <a class="btn" href="<?= e(Response::url('/attendance/reliever')) ?>">Reliever Posting</a>
+      <?php endif; ?>
+    </div>
+
+    <div class="small muted" style="margin-top:12px;">
+      Tip: After syncing logs, generate timesheets first, then let the agency submit attendance, and finally let the operator approve it before payroll.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="attendance-section-title">
+      <div>
+        <h2 style="margin:0 0 6px;">Recent Logs</h2>
+        <div class="small">Showing up to 500 logs within the selected date range.</div>
+      </div>
+
+      <div style="text-align:right;">
+        <form method="get" action="<?= e(Response::url('/attendance')) ?>">
+          <?php if (!empty($agencyId)): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+          <?php endif; ?>
+          <input type="hidden" name="from" value="<?= e($from) ?>">
+          <input type="hidden" name="to" value="<?= e($to) ?>">
+          <button class="btn" type="submit">Refresh</button>
+        </form>
+      </div>
+    </div>
+
+    <?php if (!empty($logs)): ?>
+      <div class="attendance-log-wrap">
+        <table class="table responsive-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>UID</th>
+              <th>Employee</th>
+              <th>Employee No</th>
+              <th>Device</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($logs as $l): ?>
+              <?php
+                $firstName = trim((string)($l['first_name'] ?? ''));
+                $lastName = trim((string)($l['last_name'] ?? ''));
+                $employeeName = '';
+
+                if ($lastName !== '' && $firstName !== '') {
+                  $employeeName = $lastName . ', ' . $firstName;
+                } elseif ($lastName !== '') {
+                  $employeeName = $lastName;
+                } elseif ($firstName !== '') {
+                  $employeeName = $firstName;
+                }
+              ?>
+              <tr>
+                <td data-label="Time"><?= e($l['log_time']) ?></td>
+                <td data-label="UID"><?= e($l['biometrics_uid']) ?></td>
+                <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
+                <td data-label="Employee No"><?= e(($l['employee_no'] ?? '') !== '' ? $l['employee_no'] : '-') ?></td>
+                <td data-label="Device"><?= e($l['device_ip'] ?? '') ?></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="attendance-empty">
+        <div style="font-weight:800; margin-bottom:6px;">No attendance logs found</div>
+        <div class="small">Try syncing the ZKTeco device first or adjust the selected date range.</div>
+      </div>
+    <?php endif; ?>
+  </div>
 </div>

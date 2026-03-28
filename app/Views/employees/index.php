@@ -16,7 +16,50 @@ if (function_exists('is_role')) {
   $isAdmin = (strtolower((string)($u['role'] ?? '')) === 'admin');
 }
 ?>
+<style>
+  .uid-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:700;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+  .uid-badge.missing{
+    border-color:#fed7aa;
+    background:#fff7ed;
+    color:#c2410c;
+  }
+  .field-hint{
+    margin-top:6px;
+    font-size:12px;
+    line-height:1.45;
+    color:#64748b;
+  }
+  .field-hint strong{
+    color:#0f172a;
+  }
+  .section-note{
+    margin:0 0 14px 0;
+    padding:12px 14px;
+    border:1px solid #dbeafe;
+    background:#f8fbff;
+    border-radius:12px;
+    color:#334155;
+    font-size:13px;
+    line-height:1.55;
+  }
+</style>
+
 <h1>Employees</h1>
+
+<div class="section-note">
+  <strong>Biometrics UID Mapping:</strong> The <strong>Biometrics UID</strong> must match the exact UID from the ZKTeco device logs
+  (example: <strong>1</strong>, <strong>4</strong>). This is how attendance logs are linked to the correct employee.
+</div>
 
 <div class="actions page-top-actions">
   <button class="btn primary" type="button" data-open-modal="empCreateModal">+ Add Employee</button>
@@ -31,6 +74,7 @@ if (function_exists('is_role')) {
           <th>Name</th>
           <th>Agency</th>
           <th>Position</th>
+          <th>Biometrics UID</th>
           <th>Status</th>
           <th style="width:260px">Actions</th>
         </tr>
@@ -38,11 +82,17 @@ if (function_exists('is_role')) {
 
       <tbody>
       <?php foreach ($employees as $e): ?>
+        <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
         <tr>
           <td data-label="Employee No"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
           <td data-label="Name"><?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?></td>
           <td data-label="Agency"><?= e($e['agency_name'] ?? ($e['agency'] ?? '')) ?></td>
           <td data-label="Position"><?= e($e['position'] ?? '') ?></td>
+          <td data-label="Biometrics UID">
+            <span class="uid-badge <?= $bioUid === '' ? 'missing' : '' ?>">
+              <?= e($bioUid !== '' ? $bioUid : 'Not Mapped') ?>
+            </span>
+          </td>
           <td data-label="Status"><?= e($e['status'] ?? '') ?></td>
 
           <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
@@ -122,7 +172,10 @@ if (function_exists('is_role')) {
           </div>
           <div>
             <label>Biometrics UID</label>
-            <input class="input" name="biometrics_uid" placeholder="Optional">
+            <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
+            <div class="field-hint">
+              Use the exact UID shown by the ZKTeco device logs. This is <strong>not</strong> the Employee No.
+            </div>
           </div>
         </div>
 
@@ -208,7 +261,10 @@ if (function_exists('is_role')) {
           </div>
           <div>
             <label>Biometrics UID</label>
-            <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Optional">
+            <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Example: 1 or 4">
+            <div class="field-hint">
+              This must match the exact ZKTeco UID in Recent Logs, such as <strong>1</strong> or <strong>4</strong>.
+            </div>
           </div>
         </div>
 
