@@ -10,6 +10,7 @@ function payroll_stage_badge_class(string $stage): string {
   return match ($stage) {
     'draft' => 'badge',
     'agency_submitted' => 'badge',
+    'operator_approved' => 'badge',
     'finance_approved' => 'badge',
     'bu_head_approved' => 'badge',
     'treasury_released' => 'badge success',
@@ -25,9 +26,53 @@ function payroll_stage_badge_class(string $stage): string {
   </div>
 <?php endif; ?>
 
+<div class="card" style="margin-bottom:14px;">
+  <h2 style="margin-bottom:8px;">Payroll Process</h2>
+  <div class="small" style="margin-bottom:12px; opacity:.9;">
+    Payroll follows this workflow and now depends on approved attendance before draft creation:
+  </div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px;">
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700;">1. Attendance Approved</div>
+      <div class="small">Attendance for the selected agency and cutoff must already be approved by Operator.</div>
+    </div>
+
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700;">2. Draft Payroll Run</div>
+      <div class="small">Create payroll from the approved attendance period.</div>
+    </div>
+
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700;">3. Agency Submission</div>
+      <div class="small">Agency submits the payroll voucher for workflow processing.</div>
+    </div>
+
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700;">4. Operator Approval</div>
+      <div class="small">Operator checks the payroll voucher and approves it.</div>
+    </div>
+
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700;">5. Finance Approval</div>
+      <div class="small">Finance reviews and approves the payroll voucher.</div>
+    </div>
+
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700;">6. BU Head Approval</div>
+      <div class="small">BU Head gives final payroll approval before release.</div>
+    </div>
+
+    <div style="padding:12px; border:1px solid #86efac; border-radius:10px; background:#ecfdf5;">
+      <div style="font-weight:700;">7. Treasury Release</div>
+      <div class="small">Treasury releases the payroll and payment becomes ready.</div>
+    </div>
+  </div>
+</div>
+
 <div class="card">
   <div class="small" style="margin-bottom:12px; opacity:.85;">
-    Workflow: Draft → Submitted by Agency → Approved by Finance → Approved by BU Head → Released by Treasury / Ready for Payment
+    Workflow: Draft → Submitted by Agency → Approved by Operator → Approved by Finance → Approved by BU Head → Released by Treasury / Ready for Payment
   </div>
 
   <div class="table-wrap">
@@ -111,8 +156,17 @@ function payroll_stage_badge_class(string $stage): string {
           </div>
         </div>
 
+        <div style="margin-top:12px; padding:12px; border:1px solid #fde68a; background:#fffbeb; border-radius:10px;">
+          <div style="font-weight:700; margin-bottom:4px;">Before creating payroll</div>
+          <div class="small" style="opacity:.9;">
+            Payroll can be created only if attendance for the selected agency and cutoff is already
+            <b>approved by Operator</b>. If attendance is still in Draft or only Submitted by Agency,
+            payroll creation will be blocked and you will be redirected to Attendance.
+          </div>
+        </div>
+
         <div class="small" style="opacity:.8; margin-top:10px">
-          This creates a draft payroll voucher. Agency submits it, Finance reviews it, BU Head gives final approval, and Treasury releases payment.
+          This creates a draft payroll voucher from approved attendance. Agency submits it, Operator approves it, Finance reviews it, BU Head gives final approval, and Treasury releases payment.
         </div>
       </div>
 

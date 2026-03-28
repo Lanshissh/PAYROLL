@@ -59,7 +59,7 @@ $canSeeBuildings = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
-$canSeeAttendance = in_array($role, ['admin','operator','agency','finance','bu_head'], true);
+$canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
 ?>
 <!doctype html>
@@ -524,18 +524,18 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
                 </a>
                 <a class="navitem <?= nav_active('/attendance/overtime', $path) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
                   <span class="ico"><?= icon_svg('money') ?></span>
-                  <span class="lbl">Overtime</span>
-                  <span class="tip">Overtime</span>
+                  <span class="lbl">OT Approval</span>
+                  <span class="tip">Overtime Approval</span>
                 </a>
                 <a class="navitem <?= nav_active('/attendance/dayoff', $path) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
                   <span class="ico"><?= icon_svg('calendar') ?></span>
-                  <span class="lbl">Change Day-Off</span>
-                  <span class="tip">Change Day-Off</span>
+                  <span class="lbl">Day-Off Approval</span>
+                  <span class="tip">Change Day-Off Approval</span>
                 </a>
                 <a class="navitem <?= nav_active('/attendance/reliever', $path) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
                   <span class="ico"><?= icon_svg('users') ?></span>
-                  <span class="lbl">Reliever Posting</span>
-                  <span class="tip">Reliever Posting</span>
+                  <span class="lbl">Reliever Approval</span>
+                  <span class="tip">Reliever Posting Approval</span>
                 </a>
               </div>
             </div>

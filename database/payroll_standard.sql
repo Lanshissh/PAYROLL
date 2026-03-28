@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Mar 27, 2026 at 05:43 PM
+-- Generation Time: Mar 28, 2026 at 01:54 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -43,7 +43,30 @@ CREATE TABLE `agencies` (
 --
 
 INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `created_at`, `updated_at`) VALUES
-(2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', '2026-02-17 01:46:38', NULL);
+(2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', '2026-02-17 01:46:38', NULL),
+(7, 'AGY-TEST-PAY', 4, 'TEST AGENCY', 'SYSTEM', '00000000000', '2026-03-28 19:09:57', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `attendance_approvals`
+--
+
+CREATE TABLE `attendance_approvals` (
+  `id` bigint(20) NOT NULL,
+  `agency_id` int(11) NOT NULL,
+  `period_start` date NOT NULL,
+  `period_end` date NOT NULL,
+  `status` enum('draft','agency_submitted','operator_approved') NOT NULL DEFAULT 'draft',
+  `generated_by` int(11) DEFAULT NULL,
+  `generated_at` datetime DEFAULT NULL,
+  `submitted_by` int(11) DEFAULT NULL,
+  `submitted_at` datetime DEFAULT NULL,
+  `operator_approved_by` int(11) DEFAULT NULL,
+  `operator_approved_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -170,7 +193,32 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (111, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:51:19'),
 (112, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:51:25'),
 (113, 1, 'update', 'User updated\nUser ID: 13\nUsername: buhead\nRole: bu_head\nAgency ID: NULL\nBuilding ID: 2\nBuilding IDs: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 11:10:02'),
-(114, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-27 22:43:49');
+(114, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-27 22:43:49'),
+(115, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 14:32:49'),
+(116, 1, 'Payroll Run Created', 'Run ID: 2\nAgency ID: 7\nCutoff: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 19:11:24'),
+(117, 1, 'Payroll Export CSV', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 19:29:18'),
+(118, 1, 'Payroll Submitted by Agency', 'Run ID: 2\nAgency ID: 7\nCutoff: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:18'),
+(119, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:41'),
+(120, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:49'),
+(121, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:57'),
+(122, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:05'),
+(123, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:08'),
+(124, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 2\nBuilding IDs: 2,3', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:23'),
+(125, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:28'),
+(126, 2, 'login', 'User logged in\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:34'),
+(127, 2, 'logout', 'User logged out\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:45'),
+(128, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:54'),
+(129, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:33:07'),
+(130, 1, 'update', 'User updated\nUser ID: 4\nUsername: finance\nRole: finance\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:33:13'),
+(131, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:33'),
+(132, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:43'),
+(133, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:49'),
+(134, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:56'),
+(135, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:09'),
+(136, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:12'),
+(137, 2, 'login', 'User logged in\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:17'),
+(138, 2, 'logout', 'User logged out\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:26'),
+(139, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:29');
 
 -- --------------------------------------------------------
 
@@ -194,7 +242,8 @@ CREATE TABLE `buildings` (
 INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`, `updated_at`) VALUES
 (1, 'BLDG-001', 'Main Building', 'Sample address', '2026-02-15 00:31:47', NULL),
 (2, 'BLDG-002', 'Nepo Mall', 'Angeles', '2026-02-17 01:46:07', NULL),
-(3, 'BLDG-003', 'eNtec1', '', '2026-02-18 16:32:57', NULL);
+(3, 'BLDG-003', 'eNtec1', '', '2026-02-18 16:32:57', NULL),
+(4, 'BLDG-TEST-PAY', 'TEST BUILDING', 'Seeded for payroll computation test', '2026-03-28 19:09:57', NULL);
 
 -- --------------------------------------------------------
 
@@ -247,8 +296,16 @@ CREATE TABLE `employees` (
 --
 
 INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `shift_start`, `shift_end`, `rest_days`, `status`, `created_at`, `updated_at`) VALUES
-(5, 2, 'EMP-003', 'Sample', 'Guard', 'Guard', 80.00, 800.00, '123', '08:00', '17:00', '1', 'active', '2026-02-26 01:21:25', NULL),
-(6, 2, 'EMP-004', 'Lance', 'Cabe', 'Guard', 800.00, 80.00, '0231', '08:00', '17:00', '1', 'active', '2026-02-26 01:38:49', NULL);
+(47, 7, 'EMP001', 'REGULAR_ONLY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP001', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(48, 7, 'EMP002', 'REG_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP002', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(49, 7, 'EMP003', 'HOLIDAY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP003', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(50, 7, 'EMP004', 'HOLIDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP004', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(51, 7, 'EMP005', 'SPECIAL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP005', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(52, 7, 'EMP006', 'SPECIAL_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP006', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(53, 7, 'EMP007', 'SUNDAY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP007', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL),
+(54, 7, 'EMP008', 'SUNDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP008', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL),
+(55, 7, 'EMP009', 'ND_ONLY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP009', '22:00', '06:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(56, 7, 'EMP010', 'MIXED_ALL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP010', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL);
 
 -- --------------------------------------------------------
 
@@ -309,7 +366,7 @@ CREATE TABLE `overtime_requests` (
   `reason` text DEFAULT NULL,
   `minutes_ot` int(11) NOT NULL DEFAULT 0,
   `approved_minutes` int(11) NOT NULL DEFAULT 0,
-  `status` enum('pending','approved','declined') NOT NULL DEFAULT 'pending',
+  `status` enum('pending','pending_bu_head','approved','declined') NOT NULL DEFAULT 'pending_bu_head',
   `reviewed_by` int(11) DEFAULT NULL,
   `reviewed_at` datetime DEFAULT NULL,
   `remarks` text DEFAULT NULL,
@@ -328,6 +385,8 @@ CREATE TABLE `payroll_approvals` (
   `payroll_run_id` int(11) NOT NULL,
   `submitted_by` int(11) DEFAULT NULL,
   `submitted_at` datetime DEFAULT NULL,
+  `operator_approved_by` int(11) DEFAULT NULL,
+  `operator_approved_at` datetime DEFAULT NULL,
   `agency_received_by` int(11) DEFAULT NULL,
   `agency_received_at` datetime DEFAULT NULL,
   `finance_ack_by` int(11) DEFAULT NULL,
@@ -337,6 +396,13 @@ CREATE TABLE `payroll_approvals` (
   `bu_head_received_by` int(11) DEFAULT NULL,
   `bu_head_received_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `payroll_approvals`
+--
+
+INSERT INTO `payroll_approvals` (`payroll_run_id`, `submitted_by`, `submitted_at`, `operator_approved_by`, `operator_approved_at`, `agency_received_by`, `agency_received_at`, `finance_ack_by`, `finance_ack_at`, `finalized_by`, `finalized_at`, `bu_head_received_by`, `bu_head_received_at`) VALUES
+(2, 1, '2026-03-28 20:31:18', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -354,6 +420,18 @@ CREATE TABLE `payroll_items` (
   `ut_minutes` int(11) NOT NULL DEFAULT 0,
   `ot_minutes` int(11) NOT NULL DEFAULT 0,
   `nd_minutes` int(11) NOT NULL DEFAULT 0,
+  `regular_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `regular_ot_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `regular_holiday_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `regular_holiday_ot_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `special_holiday_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `special_holiday_ot_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `sunday_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `sunday_ot_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `night_diff_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `subtotal_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `admin_fee` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `base_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
   `holiday_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
   `ot_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -362,6 +440,22 @@ CREATE TABLE `payroll_items` (
   `gross_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
   `created_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `payroll_items`
+--
+
+INSERT INTO `payroll_items` (`id`, `payroll_run_id`, `employee_id`, `days_present`, `hours_worked`, `late_minutes`, `ut_minutes`, `ot_minutes`, `nd_minutes`, `regular_pay`, `regular_ot_pay`, `regular_holiday_pay`, `regular_holiday_ot_pay`, `special_holiday_pay`, `special_holiday_ot_pay`, `sunday_pay`, `sunday_ot_pay`, `night_diff_pay`, `subtotal_pay`, `admin_fee`, `total_amount`, `base_pay`, `holiday_pay`, `ot_pay`, `nd_pay`, `adjustments`, `gross_pay`, `created_at`) VALUES
+(2, 2, 47, 1, 104.00, 0, 0, 0, 0, 18500.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 18500.04, 2775.01, 21275.05, 18500.04, 0.00, 0.00, 0.00, 0.00, 21275.05, '2026-03-28 19:11:24'),
+(3, 2, 48, 1, 8.00, 0, 0, 0, 0, 1156.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1156.26, 173.44, 1329.70, 1156.26, 0.00, 0.00, 0.00, 0.00, 1329.70, '2026-03-28 19:11:24'),
+(4, 2, 49, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 1541.68, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1541.68, 231.25, 1772.93, 0.00, 1541.68, 0.00, 0.00, 0.00, 1772.93, '2026-03-28 19:11:24'),
+(5, 2, 50, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 1156.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1156.26, 173.44, 1329.70, 0.00, 1156.26, 0.00, 0.00, 0.00, 1329.70, '2026-03-28 19:11:24'),
+(6, 2, 51, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 2004.18, 0.00, 0.00, 0.00, 0.00, 2004.18, 300.63, 2304.81, 0.00, 2004.18, 0.00, 0.00, 0.00, 2304.81, '2026-03-28 19:11:24'),
+(7, 2, 52, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 1503.14, 0.00, 0.00, 0.00, 0.00, 1503.14, 225.47, 1728.61, 0.00, 1503.14, 0.00, 0.00, 0.00, 1728.61, '2026-03-28 19:11:24'),
+(8, 2, 53, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 2004.18, 0.00, 0.00, 2004.18, 300.63, 2304.81, 2004.18, 0.00, 0.00, 0.00, 0.00, 2304.81, '2026-03-28 19:11:24'),
+(9, 2, 54, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1503.14, 0.00, 0.00, 1503.14, 225.47, 1728.61, 1503.14, 0.00, 0.00, 0.00, 0.00, 1728.61, '2026-03-28 19:11:24'),
+(10, 2, 55, 1, 8.00, 0, 0, 0, 240, 1541.68, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 77.08, 1618.76, 242.81, 1861.57, 1541.68, 0.00, 0.00, 77.08, 0.00, 1861.57, '2026-03-28 19:11:24'),
+(11, 2, 56, 4, 32.00, 0, 0, 0, 120, 1156.26, 0.00, 1156.26, 0.00, 1503.14, 0.00, 1503.14, 0.00, 38.54, 5357.34, 803.60, 6160.94, 2659.40, 2659.40, 0.00, 38.54, 0.00, 6160.94, '2026-03-28 19:11:24');
 
 -- --------------------------------------------------------
 
@@ -374,13 +468,20 @@ CREATE TABLE `payroll_runs` (
   `agency_id` int(11) NOT NULL,
   `cutoff_start` date NOT NULL,
   `cutoff_end` date NOT NULL,
-  `status` enum('draft','agency_submitted','finance_approved','bu_head_approved','treasury_released') NOT NULL DEFAULT 'draft',
+  `status` enum('draft','agency_submitted','operator_approved','finance_approved','bu_head_approved','treasury_released') NOT NULL DEFAULT 'draft',
   `locked_at` datetime DEFAULT NULL,
   `locked_by` int(11) DEFAULT NULL,
   `created_by` int(11) NOT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `payroll_runs`
+--
+
+INSERT INTO `payroll_runs` (`id`, `agency_id`, `cutoff_start`, `cutoff_end`, `status`, `locked_at`, `locked_by`, `created_by`, `created_at`, `updated_at`) VALUES
+(2, 7, '2026-03-01', '2026-03-04', 'agency_submitted', NULL, NULL, 1, '2026-03-28 19:11:24', '2026-03-28 20:31:18');
 
 -- --------------------------------------------------------
 
@@ -427,6 +528,25 @@ CREATE TABLE `timesheets` (
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `timesheets`
+--
+
+INSERT INTO `timesheets` (`id`, `employee_id`, `work_date`, `time_in`, `time_out`, `minutes_worked`, `minutes_late`, `minutes_ut`, `minutes_ot`, `minutes_nd`, `is_rest_day`, `holiday_type`, `created_at`, `updated_at`) VALUES
+(1, 47, '2026-03-01', NULL, NULL, 6240, 0, 0, 0, 0, 0, NULL, '2026-03-28 19:09:57', NULL),
+(2, 48, '2026-03-01', NULL, NULL, 480, 0, 0, 120, 0, 0, NULL, '2026-03-28 19:09:57', NULL),
+(3, 49, '2026-03-01', NULL, NULL, 480, 0, 0, 0, 0, 0, 'regular', '2026-03-28 19:09:57', NULL),
+(4, 50, '2026-03-01', NULL, NULL, 480, 0, 0, 120, 0, 0, 'regular', '2026-03-28 19:09:57', NULL),
+(5, 51, '2026-03-01', NULL, NULL, 480, 0, 0, 0, 0, 0, 'special', '2026-03-28 19:09:57', NULL),
+(6, 52, '2026-03-01', NULL, NULL, 480, 0, 0, 120, 0, 0, 'special', '2026-03-28 19:09:57', NULL),
+(7, 53, '2026-03-01', NULL, NULL, 480, 0, 0, 0, 0, 1, NULL, '2026-03-28 19:09:57', NULL),
+(8, 54, '2026-03-01', NULL, NULL, 480, 0, 0, 120, 0, 1, NULL, '2026-03-28 19:09:57', NULL),
+(9, 55, '2026-03-01', NULL, NULL, 480, 0, 0, 0, 240, 0, NULL, '2026-03-28 19:09:57', NULL),
+(10, 56, '2026-03-01', NULL, NULL, 480, 0, 0, 120, 120, 0, NULL, '2026-03-28 19:09:57', NULL),
+(11, 56, '2026-03-02', NULL, NULL, 480, 0, 0, 120, 0, 0, 'regular', '2026-03-28 19:09:57', NULL),
+(12, 56, '2026-03-03', NULL, NULL, 480, 0, 0, 120, 0, 0, 'special', '2026-03-28 19:09:57', NULL),
+(13, 56, '2026-03-04', NULL, NULL, 480, 0, 0, 120, 0, 1, NULL, '2026-03-28 19:09:57', NULL);
+
 -- --------------------------------------------------------
 
 --
@@ -454,10 +574,10 @@ CREATE TABLE `users` (
 
 INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `employee_id`, `building_id`, `is_active`, `created_at`, `updated_at`) VALUES
 (1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, NULL, 1, '2026-02-15 00:31:47', NULL),
-(2, 'USR-002', 'Operator', 'operator', '$2y$10$qC2KdbEVNXUqqjfhUN7z1OUaYIbLxjMEM7tDb6il40DKR7b0/FIUO', 'operator', NULL, NULL, 2, 1, '2026-02-15 00:31:47', NULL),
-(4, 'USR-004', 'Finance', 'finance', '$2y$10$lrLQWhXrX3aaDO1LfwQFvOefGW2ZF5B.PpjfMYiY6HmAQtxNBrZsi', 'finance', NULL, NULL, 1, 1, '2026-02-15 00:31:47', NULL),
-(6, 'USR-005', 'Sample Guard', 'EMP-003', '$2y$10$uJO63Kxx/a9MrXXIlwPr7.NpfGx0as5Di/HVo.7CKaTGpEJfIxWZq', 'employee', 2, 5, NULL, 1, '2026-02-26 01:21:25', NULL),
-(7, 'USR-006', 'Lance Cabe', 'EMP-004', '$2y$10$lzZBo3aNC0BF5NriJ6mEXu22sjzddpUgXaucdglPUqZefps94GaKW', 'employee', 2, 6, NULL, 1, '2026-02-26 01:38:49', NULL),
+(2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, NULL, 4, 1, '2026-02-15 00:31:47', NULL),
+(4, 'USR-004', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, NULL, 4, 1, '2026-02-15 00:31:47', NULL),
+(6, 'USR-005', 'Sample Guard', 'EMP-003', '$2y$10$uJO63Kxx/a9MrXXIlwPr7.NpfGx0as5Di/HVo.7CKaTGpEJfIxWZq', 'employee', 2, NULL, NULL, 1, '2026-02-26 01:21:25', NULL),
+(7, 'USR-006', 'Lance Cabe', 'EMP-004', '$2y$10$lzZBo3aNC0BF5NriJ6mEXu22sjzddpUgXaucdglPUqZefps94GaKW', 'employee', 2, NULL, NULL, 1, '2026-02-26 01:38:49', NULL),
 (8, 'USR-007', 'cabelance30@gmail.com', 'GLOCKE', '$2y$10$P/oQyU12.k59X79mn0YSxe8fNBzwvQ.xV/zIU.xDpTiJhLxChiW/y', 'agency', 2, NULL, 2, 1, '2026-03-01 13:42:27', NULL),
 (13, NULL, 'bu head', 'buhead', '$2y$10$NjBnvUPaeuKawIyFm6xACeqldaM2Up2xRK9xjkWsMWhxqWutyv4ty', 'bu_head', NULL, NULL, 2, 1, '2026-03-25 09:50:19', NULL);
 
@@ -480,11 +600,9 @@ CREATE TABLE `user_buildings` (
 
 INSERT INTO `user_buildings` (`id`, `user_id`, `building_id`, `created_at`) VALUES
 (2, 8, 2, '2026-03-24 22:08:37'),
-(3, 4, 1, '2026-03-25 09:32:47'),
-(4, 4, 2, '2026-03-25 09:32:47'),
-(5, 2, 2, '2026-03-25 09:32:58'),
-(6, 2, 3, '2026-03-25 09:32:58'),
-(8, 13, 2, '2026-03-25 11:10:02');
+(8, 13, 2, '2026-03-25 11:10:02'),
+(12, 4, 4, '2026-03-28 20:33:13'),
+(13, 2, 4, '2026-03-28 20:35:09');
 
 --
 -- Indexes for dumped tables
@@ -497,6 +615,18 @@ ALTER TABLE `agencies`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_agencies_agency_code` (`agency_code`),
   ADD KEY `fk_agency_building` (`building_id`);
+
+--
+-- Indexes for table `attendance_approvals`
+--
+ALTER TABLE `attendance_approvals`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_attendance_approval_period` (`agency_id`,`period_start`,`period_end`),
+  ADD KEY `idx_attendance_approval_status` (`status`),
+  ADD KEY `idx_attendance_approval_agency` (`agency_id`),
+  ADD KEY `fk_aa_generated_by` (`generated_by`),
+  ADD KEY `fk_aa_submitted_by` (`submitted_by`),
+  ADD KEY `fk_aa_operator_by` (`operator_approved_by`);
 
 --
 -- Indexes for table `attendance_corrections`
@@ -582,7 +712,8 @@ ALTER TABLE `payroll_approvals`
   ADD KEY `fk_pa_ag` (`agency_received_by`),
   ADD KEY `fk_pa_fin` (`finance_ack_by`),
   ADD KEY `fk_pa_fin2` (`finalized_by`),
-  ADD KEY `fk_pa_bu_head` (`bu_head_received_by`);
+  ADD KEY `fk_pa_bu_head` (`bu_head_received_by`),
+  ADD KEY `fk_pa_operator` (`operator_approved_by`);
 
 --
 -- Indexes for table `payroll_items`
@@ -646,7 +777,13 @@ ALTER TABLE `user_buildings`
 -- AUTO_INCREMENT for table `agencies`
 --
 ALTER TABLE `agencies`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
+
+--
+-- AUTO_INCREMENT for table `attendance_approvals`
+--
+ALTER TABLE `attendance_approvals`
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `attendance_corrections`
@@ -664,13 +801,13 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=115;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=140;
 
 --
 -- AUTO_INCREMENT for table `buildings`
 --
 ALTER TABLE `buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `change_dayoff_requests`
@@ -682,7 +819,7 @@ ALTER TABLE `change_dayoff_requests`
 -- AUTO_INCREMENT for table `employees`
 --
 ALTER TABLE `employees`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=57;
 
 --
 -- AUTO_INCREMENT for table `holidays`
@@ -706,13 +843,13 @@ ALTER TABLE `overtime_requests`
 -- AUTO_INCREMENT for table `payroll_items`
 --
 ALTER TABLE `payroll_items`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- AUTO_INCREMENT for table `payroll_runs`
 --
 ALTER TABLE `payroll_runs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `reliever_posting_requests`
@@ -724,7 +861,7 @@ ALTER TABLE `reliever_posting_requests`
 -- AUTO_INCREMENT for table `timesheets`
 --
 ALTER TABLE `timesheets`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
 
 --
 -- AUTO_INCREMENT for table `users`
@@ -736,7 +873,7 @@ ALTER TABLE `users`
 -- AUTO_INCREMENT for table `user_buildings`
 --
 ALTER TABLE `user_buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
 
 --
 -- Constraints for dumped tables
@@ -747,6 +884,15 @@ ALTER TABLE `user_buildings`
 --
 ALTER TABLE `agencies`
   ADD CONSTRAINT `fk_agency_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`);
+
+--
+-- Constraints for table `attendance_approvals`
+--
+ALTER TABLE `attendance_approvals`
+  ADD CONSTRAINT `fk_aa_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_aa_generated_by` FOREIGN KEY (`generated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_aa_operator_by` FOREIGN KEY (`operator_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_aa_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `attendance_corrections`
@@ -784,6 +930,7 @@ ALTER TABLE `payroll_approvals`
   ADD CONSTRAINT `fk_pa_bu_head` FOREIGN KEY (`bu_head_received_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_pa_fin` FOREIGN KEY (`finance_ack_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_pa_fin2` FOREIGN KEY (`finalized_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_pa_operator` FOREIGN KEY (`operator_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_pa_run` FOREIGN KEY (`payroll_run_id`) REFERENCES `payroll_runs` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_pa_sub` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 

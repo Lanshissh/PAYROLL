@@ -6,6 +6,7 @@ final class PayrollRun extends BaseModel {
   private const ALLOWED_STATUSES = [
     'draft',
     'agency_submitted',
+    'operator_approved',
     'finance_approved',
     'bu_head_approved',
     'treasury_released',
@@ -116,5 +117,32 @@ final class PayrollRun extends BaseModel {
 
   public static function allowedStatuses(): array {
     return self::ALLOWED_STATUSES;
+  }
+
+  public static function nextStatus(string $status): ?string {
+    return match ($status) {
+      'draft' => 'agency_submitted',
+      'agency_submitted' => 'operator_approved',
+      'operator_approved' => 'finance_approved',
+      'finance_approved' => 'bu_head_approved',
+      'bu_head_approved' => 'treasury_released',
+      default => null,
+    };
+  }
+
+  public static function canTransition(string $from, string $to): bool {
+    return self::nextStatus($from) === $to;
+  }
+
+  public static function stageLabel(string $status): string {
+    return match ($status) {
+      'draft' => 'Draft',
+      'agency_submitted' => 'Submitted by Agency',
+      'operator_approved' => 'Approved by Operator',
+      'finance_approved' => 'Approved by Finance',
+      'bu_head_approved' => 'Approved by BU Head',
+      'treasury_released' => 'Released by Treasury / Ready for Payment',
+      default => 'Draft',
+    };
   }
 }
