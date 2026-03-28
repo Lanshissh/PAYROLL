@@ -411,11 +411,24 @@ $fmtHours = static function (int $minutes): string {
     <tbody>
       <?php if (!empty($logs)): ?>
         <?php foreach ($logs as $l): ?>
+          <?php
+            $firstName = trim((string)($l['first_name'] ?? ''));
+            $lastName = trim((string)($l['last_name'] ?? ''));
+            $employeeName = '';
+
+            if ($lastName !== '' && $firstName !== '') {
+              $employeeName = $lastName . ', ' . $firstName;
+            } elseif ($lastName !== '') {
+              $employeeName = $lastName;
+            } elseif ($firstName !== '') {
+              $employeeName = $firstName;
+            }
+          ?>
           <tr>
             <td data-label="Time"><?= e($l['log_time']) ?></td>
             <td data-label="UID"><?= e($l['biometrics_uid']) ?></td>
-            <td data-label="Employee"><?= e(trim(($l['last_name'] ?? '') . ', ' . ($l['first_name'] ?? ''))) ?: '-' ?></td>
-            <td data-label="Employee No"><?= e($l['employee_no'] ?? '-') ?></td>
+            <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
+            <td data-label="Employee No"><?= e(($l['employee_no'] ?? '') !== '' ? $l['employee_no'] : '-') ?></td>
             <td data-label="Device"><?= e($l['device_ip'] ?? '') ?></td>
           </tr>
         <?php endforeach; ?>
