@@ -23,11 +23,18 @@ $currentRestDays = trim((string)($employee['rest_days'] ?? ''));
   </div>
 </div>
 
-<?php if (flash_has('error')): ?>
-  <div class="alert error"><?= e(flash_get('error')) ?></div>
+<?php if (!empty($_SESSION['flash']['error'])): ?>
+  <div class="alert error">
+    <?= e($_SESSION['flash']['error']) ?>
+  </div>
+  <?php unset($_SESSION['flash']['error']); ?>
 <?php endif; ?>
-<?php if (flash_has('success')): ?>
-  <div class="alert success"><?= e(flash_get('success')) ?></div>
+
+<?php if (!empty($_SESSION['flash']['success'])): ?>
+  <div class="alert success">
+    <?= e($_SESSION['flash']['success']) ?>
+  </div>
+  <?php unset($_SESSION['flash']['success']); ?>
 <?php endif; ?>
 
 <div class="grid grid-2" style="align-items:start;">
