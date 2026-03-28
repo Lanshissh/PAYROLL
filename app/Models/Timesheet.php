@@ -155,6 +155,43 @@ final class Timesheet extends BaseModel {
     return $st->fetchAll();
   }
 
+  public static function countByAgencyRange(int $agencyId, string $from, string $to): int {
+    $st = self::pdo()->prepare("SELECT COUNT(*) AS cnt
+      FROM timesheets t
+      JOIN employees e ON e.id = t.employee_id
+      WHERE e.agency_id = ?
+        AND t.work_date BETWEEN ? AND ?");
+    $st->execute([$agencyId, $from, $to]);
+    return (int)($st->fetch()['cnt'] ?? 0);
+  }
+
+  public static function summaryByAgencyRange(int $agencyId, string $from, string $to): array {
+    $st = self::pdo()->prepare("SELECT
+        COUNT(*) AS rows_count,
+        COUNT(DISTINCT t.employee_id) AS employees_count,
+        SUM(t.minutes_worked) AS total_minutes_worked,
+        SUM(t.minutes_late) AS total_minutes_late,
+        SUM(t.minutes_ut) AS total_minutes_ut,
+        SUM(t.minutes_ot) AS total_minutes_ot,
+        SUM(t.minutes_nd) AS total_minutes_nd
+      FROM timesheets t
+      JOIN employees e ON e.id = t.employee_id
+      WHERE e.agency_id = ?
+        AND t.work_date BETWEEN ? AND ?");
+    $st->execute([$agencyId, $from, $to]);
+    $row = $st->fetch() ?: [];
+
+    return [
+      'rows_count' => (int)($row['rows_count'] ?? 0),
+      'employees_count' => (int)($row['employees_count'] ?? 0),
+      'total_minutes_worked' => (int)($row['total_minutes_worked'] ?? 0),
+      'total_minutes_late' => (int)($row['total_minutes_late'] ?? 0),
+      'total_minutes_ut' => (int)($row['total_minutes_ut'] ?? 0),
+      'total_minutes_ot' => (int)($row['total_minutes_ot'] ?? 0),
+      'total_minutes_nd' => (int)($row['total_minutes_nd'] ?? 0),
+    ];
+  }
+
   public static function updateComputed(int $timesheetId, array $d): void {
     $st = self::pdo()->prepare("UPDATE timesheets
       SET time_in=?, time_out=?,

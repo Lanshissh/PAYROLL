@@ -5,20 +5,31 @@ use App\Core\Config;
 $run  = $run ?? [];
 $item = $item ?? [];
 
-function peso($n): string {
-  return '₱' . number_format((float)$n, 2);
+if (!function_exists('peso')) {
+  function peso($n): string {
+    return '₱' . number_format((float)$n, 2);
+  }
 }
 
 $employeeName = trim(($item['last_name'] ?? '') . ', ' . ($item['first_name'] ?? ''));
 $cutoff = trim(($run['cutoff_start'] ?? '') . ' → ' . ($run['cutoff_end'] ?? ''));
 
 $earnings = [
-  ['label' => 'Base Pay',       'value' => (float)($item['base_pay'] ?? 0)],
-  ['label' => 'Holiday Pay',    'value' => (float)($item['holiday_pay'] ?? 0)],
-  ['label' => 'Overtime Pay',   'value' => (float)($item['ot_pay'] ?? 0)],
-  ['label' => 'Night Diff Pay', 'value' => (float)($item['nd_pay'] ?? 0)],
-  ['label' => 'Adjustments',    'value' => (float)($item['adjustments'] ?? 0)],
+  ['label' => 'Regular Pay',          'value' => (float)($item['regular_pay'] ?? 0)],
+  ['label' => 'OT Pay',               'value' => (float)($item['regular_ot_pay'] ?? 0)],
+  ['label' => 'Holiday',              'value' => (float)($item['regular_holiday_pay'] ?? 0)],
+  ['label' => 'OT Holiday',           'value' => (float)($item['regular_holiday_ot_pay'] ?? 0)],
+  ['label' => 'Special Holiday',      'value' => (float)($item['special_holiday_pay'] ?? 0)],
+  ['label' => 'OT Special Holiday',   'value' => (float)($item['special_holiday_ot_pay'] ?? 0)],
+  ['label' => 'Sunday',               'value' => (float)($item['sunday_pay'] ?? 0)],
+  ['label' => 'OT Sunday',            'value' => (float)($item['sunday_ot_pay'] ?? 0)],
+  ['label' => 'OT Night Differential','value' => (float)($item['night_diff_pay'] ?? 0)],
 ];
+
+$subtotal = (float)($item['subtotal_pay'] ?? 0);
+$adminFee = (float)($item['admin_fee'] ?? 0);
+$totalAmount = (float)($item['total_amount'] ?? 0);
+$adjustments = (float)($item['adjustments'] ?? 0);
 $gross = (float)($item['gross_pay'] ?? 0);
 ?>
 
@@ -31,7 +42,7 @@ $gross = (float)($item['gross_pay'] ?? 0);
   <div class="payslip-paper">
     <div class="payslip-head">
       <div class="payslip-brand">
-        <div class="payslip-title"><?= e(Config::get('app.name','Payroll')) ?></div>
+        <div class="payslip-title"><?= e(Config::get('app.name', 'Payroll')) ?></div>
         <div class="payslip-sub">Employee Payslip</div>
       </div>
       <div class="payslip-meta">
@@ -71,7 +82,7 @@ $gross = (float)($item['gross_pay'] ?? 0);
 
     <div class="payslip-split">
       <div class="payslip-box">
-        <div class="payslip-box-title">Earnings</div>
+        <div class="payslip-box-title">Payroll Breakdown</div>
         <table class="payslip-table">
           <thead>
             <tr>
@@ -86,6 +97,22 @@ $gross = (float)($item['gross_pay'] ?? 0);
                 <td style="text-align:right;"><?= e(peso($row['value'])) ?></td>
               </tr>
             <?php endforeach; ?>
+            <tr>
+              <td><b>Subtotal</b></td>
+              <td style="text-align:right;"><b><?= e(peso($subtotal)) ?></b></td>
+            </tr>
+            <tr>
+              <td>Administrative Fee</td>
+              <td style="text-align:right;"><?= e(peso($adminFee)) ?></td>
+            </tr>
+            <tr>
+              <td><b>Total Amount</b></td>
+              <td style="text-align:right;"><b><?= e(peso($totalAmount)) ?></b></td>
+            </tr>
+            <tr>
+              <td>Adjustments</td>
+              <td style="text-align:right;"><?= e(peso($adjustments)) ?></td>
+            </tr>
           </tbody>
           <tfoot>
             <tr>

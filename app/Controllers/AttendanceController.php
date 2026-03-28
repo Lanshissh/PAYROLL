@@ -19,21 +19,59 @@ use App\Services\ZK\ZKService;
 final class AttendanceController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','agency','finance','bu_head');
+    Auth::requireRole('admin','operator','agency','bu_head');
 
     $u = Auth::user();
-    $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
+    $agencyId = null;
     $buildingIds = $this->userBuildingIds($u);
 
     $from = $_GET['from'] ?? date('Y-m-01');
     $to = $_GET['to'] ?? date('Y-m-d');
 
-    $logs = AttendanceLog::range($from, $to, $agencyId, $buildingIds);
+    if ($u['role'] === 'agency') {
+      $agencyId = (int)$u['agency_id'];
+    } else {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        $agencyId = null;
+      }
+    }
+
+    if ($agencyId !== null && $agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $logs = AttendanceLog::range($from, $to, $u['role'] === 'agency' ? $agencyId : null, $buildingIds);
+
+    $agencies = $this->agenciesForUser($u);
+    $attendanceApproval = null;
+    $attendanceSummary = [
+      'rows_count' => 0,
+      'employees_count' => 0,
+      'total_minutes_worked' => 0,
+      'total_minutes_late' => 0,
+      'total_minutes_ut' => 0,
+      'total_minutes_ot' => 0,
+      'total_minutes_nd' => 0,
+    ];
+
+    if ($agencyId) {
+      $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
+      $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
+    }
 
     $this->view('attendance/index', [
       'logs' => $logs,
       'from' => $from,
       'to' => $to,
+      'agencies' => $agencies,
+      'agencyId' => $agencyId,
+      'attendanceApproval' => $attendanceApproval,
+      'attendanceWorkflowStage' => $this->attendanceWorkflowStage($attendanceApproval),
+      'attendanceWorkflowLabel' => $this->attendanceWorkflowLabel($attendanceApproval),
+      'attendanceSummary' => $attendanceSummary,
     ]);
   }
 
@@ -68,7 +106,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function generateTimesheets(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operator','agency');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $from = $_POST['from'] ?? date('Y-m-01');
@@ -90,14 +128,101 @@ final class AttendanceController extends BaseController {
     $res = TimesheetService::generateForAgency($agencyId, $from, $to);
     $syncedOt = OvertimeRequest::syncAgencyRange($agencyId, $from, $to);
 
+    $this->upsertAttendanceApprovalGenerated($agencyId, $from, $to, (int)Auth::id());
+
     AuditLog::log((int)Auth::id(), 'Timesheets Generated', "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nGenerated: {$res['generated']}\nEmployees: {$res['employees']}\nOT Synced: {$syncedOt}");
 
-    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). OT routed for BU Head review: {$syncedOt}.");
-    $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to));
+    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). OT routed for BU Head review: {$syncedOt}. Agency may now submit attendance to Operator for checking.");
+    $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+  }
+
+  public function submitAttendance(): void {
+    Auth::requireRole('agency','admin');
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $from = $_POST['from'] ?? date('Y-m-01');
+    $to = $_POST['to'] ?? date('Y-m-d');
+
+    if ($agencyId <= 0) {
+      flash_set('error', 'Select agency.');
+      $this->redirect('/attendance');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $timesheetCount = Timesheet::countByAgencyRange($agencyId, $from, $to);
+    if ($timesheetCount <= 0) {
+      flash_set('error', 'No timesheets found for this agency and date range.');
+      $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $approval = $this->findAttendanceApproval($agencyId, $from, $to);
+    $stage = $this->attendanceWorkflowStage($approval);
+
+    if ($stage !== 'draft') {
+      flash_set('error', 'Only draft attendance can be submitted.');
+      $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $this->markAttendanceSubmitted($agencyId, $from, $to, (int)Auth::id());
+
+    AuditLog::log((int)Auth::id(), 'Attendance Submitted by Agency',
+      "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nTimesheets: {$timesheetCount}"
+    );
+
+    flash_set('success', 'Attendance submitted by agency to Operator for checking.');
+    $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+  }
+
+  public function approveAttendance(): void {
+    Auth::requireRole('operator','admin');
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $from = $_POST['from'] ?? date('Y-m-01');
+    $to = $_POST['to'] ?? date('Y-m-d');
+
+    if ($agencyId <= 0) {
+      flash_set('error', 'Select agency.');
+      $this->redirect('/attendance');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $approval = $this->findAttendanceApproval($agencyId, $from, $to);
+    $stage = $this->attendanceWorkflowStage($approval);
+
+    if ($stage !== 'agency_submitted') {
+      flash_set('error', 'Operator can approve only submitted attendance.');
+      $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $this->markAttendanceOperatorApproved($agencyId, $from, $to, (int)Auth::id());
+
+    AuditLog::log((int)Auth::id(), 'Attendance Approved by Operator',
+      "Agency ID: {$agencyId}\nRange: {$from} to {$to}"
+    );
+
+    flash_set('success', 'Attendance approved by Operator and ready for payroll preparation.');
+    $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
   }
 
   public function exceptions(): void {
-    Auth::requireRole('admin','operator','agency','finance','bu_head');
+    Auth::requireRole('admin','operator','agency','bu_head');
 
     $u = Auth::user();
     $from = $_GET['from'] ?? date('Y-m-01');
@@ -116,7 +241,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','operator','finance','bu_head'], true)) {
+    if (in_array($u['role'], ['admin','operator','bu_head'], true)) {
       $agencies = $this->agenciesForUser($u);
     }
 
@@ -128,7 +253,7 @@ final class AttendanceController extends BaseController {
         exit;
       }
       $exceptions = Timesheet::exceptionsByAgency($agencyId, $from, $to);
-    } elseif (in_array($u['role'], ['operator','finance','bu_head'], true)) {
+    } elseif (in_array($u['role'], ['operator','bu_head'], true)) {
       $exceptions = Timesheet::exceptionsByBuildings($buildingIds, $from, $to);
     }
 
@@ -142,7 +267,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function overtime(): void {
-    Auth::requireRole('admin','operator','agency','finance','bu_head');
+    Auth::requireRole('admin','operator','agency','bu_head');
 
     $u = Auth::user();
     $from = $_GET['from'] ?? date('Y-m-01');
@@ -177,7 +302,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','finance','operator','bu_head'], true)) {
+    if (in_array($u['role'], ['admin','operator','bu_head'], true)) {
       $agencies = $this->agenciesForUser($u);
     }
 
@@ -320,7 +445,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reliever(): void {
-    Auth::requireRole('admin','agency','finance','bu_head');
+    Auth::requireRole('admin','agency','bu_head');
 
     $u = Auth::user();
     $status = $_GET['status'] ?? 'pending';
@@ -353,7 +478,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','finance','bu_head'], true)) {
+    if (in_array($u['role'], ['admin','bu_head'], true)) {
       $agencies = $this->agenciesForUser($u);
     }
 
@@ -450,7 +575,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function dayoff(): void {
-    Auth::requireRole('admin','agency','finance','bu_head');
+    Auth::requireRole('admin','agency','bu_head');
 
     $u = Auth::user();
     $status = $_GET['status'] ?? 'pending';
@@ -483,7 +608,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','finance','bu_head'], true)) {
+    if (in_array($u['role'], ['admin','bu_head'], true)) {
       $agencies = $this->agenciesForUser($u);
     }
 
@@ -591,7 +716,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function corrections(): void {
-    Auth::requireRole('admin','operator','agency','finance','bu_head');
+    Auth::requireRole('admin','operator','agency','bu_head');
 
     $u = Auth::user();
     $from = $_GET['from'] ?? date('Y-m-01');
@@ -618,7 +743,7 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','finance','bu_head'], true)) {
+    if (in_array($u['role'], ['admin','bu_head'], true)) {
       $agencies = Agency::all();
     }
 
@@ -805,7 +930,7 @@ final class AttendanceController extends BaseController {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+    if (!in_array($role, ['operator', 'bu_head'], true)) {
       return false;
     }
 
@@ -827,7 +952,16 @@ final class AttendanceController extends BaseController {
       return Agency::all();
     }
 
-    if (in_array($role, ['operator','finance','bu_head'], true)) {
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        return [];
+      }
+      $agency = Agency::find($agencyId);
+      return $agency ? [$agency] : [];
+    }
+
+    if (in_array($role, ['operator','bu_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
@@ -841,5 +975,88 @@ final class AttendanceController extends BaseController {
     }
 
     return [];
+  }
+
+  private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {
+    $st = DB::pdo()->prepare("SELECT *
+      FROM attendance_approvals
+      WHERE agency_id = ? AND period_start = ? AND period_end = ?
+      LIMIT 1");
+    $st->execute([$agencyId, $from, $to]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  private function upsertAttendanceApprovalGenerated(int $agencyId, string $from, string $to, int $userId): void {
+    $st = DB::pdo()->prepare("
+      INSERT INTO attendance_approvals
+        (agency_id, period_start, period_end, status, generated_by, generated_at, created_at, updated_at)
+      VALUES
+        (?, ?, ?, 'draft', ?, NOW(), NOW(), NOW())
+      ON DUPLICATE KEY UPDATE
+        generated_by = VALUES(generated_by),
+        generated_at = VALUES(generated_at),
+        updated_at = NOW(),
+        status = CASE
+          WHEN status = 'operator_approved' THEN status
+          WHEN status = 'agency_submitted' THEN status
+          ELSE 'draft'
+        END
+    ");
+    $st->execute([$agencyId, $from, $to, $userId]);
+  }
+
+  private function markAttendanceSubmitted(int $agencyId, string $from, string $to, int $userId): void {
+    $st = DB::pdo()->prepare("
+      INSERT INTO attendance_approvals
+        (agency_id, period_start, period_end, status, submitted_by, submitted_at, created_at, updated_at)
+      VALUES
+        (?, ?, ?, 'agency_submitted', ?, NOW(), NOW(), NOW())
+      ON DUPLICATE KEY UPDATE
+        status = 'agency_submitted',
+        submitted_by = VALUES(submitted_by),
+        submitted_at = VALUES(submitted_at),
+        updated_at = NOW()
+    ");
+    $st->execute([$agencyId, $from, $to, $userId]);
+  }
+
+  private function markAttendanceOperatorApproved(int $agencyId, string $from, string $to, int $userId): void {
+    $st = DB::pdo()->prepare("
+      INSERT INTO attendance_approvals
+        (agency_id, period_start, period_end, status, operator_approved_by, operator_approved_at, created_at, updated_at)
+      VALUES
+        (?, ?, ?, 'operator_approved', ?, NOW(), NOW(), NOW())
+      ON DUPLICATE KEY UPDATE
+        status = 'operator_approved',
+        operator_approved_by = VALUES(operator_approved_by),
+        operator_approved_at = VALUES(operator_approved_at),
+        updated_at = NOW()
+    ");
+    $st->execute([$agencyId, $from, $to, $userId]);
+  }
+
+  private function attendanceWorkflowStage(?array $approval): string {
+    if (!$approval) {
+      return 'draft';
+    }
+
+    if (!empty($approval['operator_approved_at'])) {
+      return 'operator_approved';
+    }
+
+    if (!empty($approval['submitted_at'])) {
+      return 'agency_submitted';
+    }
+
+    return 'draft';
+  }
+
+  private function attendanceWorkflowLabel(?array $approval): string {
+    return match ($this->attendanceWorkflowStage($approval)) {
+      'agency_submitted' => 'Submitted by Agency',
+      'operator_approved' => 'Approved by Operator / Ready for Payroll',
+      default => 'Draft',
+    };
   }
 }

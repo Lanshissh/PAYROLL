@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\DB;
 use App\Models\Agency;
 use App\Models\PayrollApproval;
 use App\Models\PayrollItem;
@@ -63,11 +64,30 @@ final class PayrollController extends BaseController {
       return;
     }
 
+    if ($from > $to) {
+      flash_set('error','Cutoff start must not be later than cutoff end.');
+      $this->redirect('/payroll');
+      return;
+    }
+
     $u = Auth::user();
     if (!$this->canAccessAgency($u, $agencyId)) {
       http_response_code(403);
       echo "Forbidden";
       exit;
+    }
+
+    $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
+    $attendanceStage = $this->attendanceWorkflowStage($attendanceApproval);
+
+    if ($attendanceStage !== 'operator_approved') {
+      $label = $this->attendanceWorkflowLabel($attendanceApproval);
+      flash_set(
+        'error',
+        'Payroll cannot be created yet. Attendance for this agency and cutoff must be approved by Operator first. Current attendance stage: ' . $label . '.'
+      );
+      $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+      return;
     }
 
     $runId = PayrollRun::create([
@@ -85,10 +105,10 @@ final class PayrollController extends BaseController {
     PayrollApproval::ensureForRun($runId);
 
     AuditLog::log((int)Auth::id(), 'Payroll Run Created',
-      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}"
+      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: operator_approved"
     );
 
-    flash_set('success','Payroll run created in draft status.');
+    flash_set('success','Payroll run created in draft status from operator-approved attendance.');
     $this->redirect('/payroll/show?id='.$runId);
   }
 
@@ -114,38 +134,86 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     $summary = [
-      'employees'   => 0,
-      'days'        => 0,
-      'hours'       => 0.0,
-      'late_min'    => 0,
-      'ut_min'      => 0,
-      'ot_min'      => 0,
-      'nd_min'      => 0,
-      'base'        => 0.0,
-      'holiday'     => 0.0,
-      'ot_pay'      => 0.0,
-      'nd_pay'      => 0.0,
-      'adjustments' => 0.0,
-      'gross'       => 0.0,
+      'employees'                 => 0,
+      'days'                      => 0,
+      'hours'                     => 0.0,
+      'late_min'                  => 0,
+      'ut_min'                    => 0,
+      'ot_min'                    => 0,
+      'nd_min'                    => 0,
+
+      'regular_pay'               => 0.0,
+      'regular_ot_pay'            => 0.0,
+      'regular_holiday_pay'       => 0.0,
+      'regular_holiday_ot_pay'    => 0.0,
+      'special_holiday_pay'       => 0.0,
+      'special_holiday_ot_pay'    => 0.0,
+      'sunday_pay'                => 0.0,
+      'sunday_ot_pay'             => 0.0,
+      'night_diff_pay'            => 0.0,
+      'subtotal_pay'              => 0.0,
+      'admin_fee'                 => 0.0,
+      'total_amount'              => 0.0,
+
+      'base'                      => 0.0,
+      'holiday'                   => 0.0,
+      'ot_pay'                    => 0.0,
+      'nd_pay'                    => 0.0,
+      'adjustments'               => 0.0,
+      'gross'                     => 0.0,
     ];
 
     foreach ($items as $it) {
-      $summary['employees']   += 1;
-      $summary['days']        += (int)($it['days_present'] ?? 0);
-      $summary['hours']       += (float)($it['hours_worked'] ?? 0);
-      $summary['late_min']    += (int)($it['late_minutes'] ?? 0);
-      $summary['ut_min']      += (int)($it['ut_minutes'] ?? 0);
-      $summary['ot_min']      += (int)($it['ot_minutes'] ?? 0);
-      $summary['nd_min']      += (int)($it['nd_minutes'] ?? 0);
-      $summary['base']        += (float)($it['base_pay'] ?? 0);
-      $summary['holiday']     += (float)($it['holiday_pay'] ?? 0);
-      $summary['ot_pay']      += (float)($it['ot_pay'] ?? 0);
-      $summary['nd_pay']      += (float)($it['nd_pay'] ?? 0);
-      $summary['adjustments'] += (float)($it['adjustments'] ?? 0);
-      $summary['gross']       += (float)($it['gross_pay'] ?? 0);
+      $summary['employees']              += 1;
+      $summary['days']                   += (int)($it['days_present'] ?? 0);
+      $summary['hours']                  += (float)($it['hours_worked'] ?? 0);
+      $summary['late_min']               += (int)($it['late_minutes'] ?? 0);
+      $summary['ut_min']                 += (int)($it['ut_minutes'] ?? 0);
+      $summary['ot_min']                 += (int)($it['ot_minutes'] ?? 0);
+      $summary['nd_min']                 += (int)($it['nd_minutes'] ?? 0);
+
+      $summary['regular_pay']            += (float)($it['regular_pay'] ?? 0);
+      $summary['regular_ot_pay']         += (float)($it['regular_ot_pay'] ?? 0);
+      $summary['regular_holiday_pay']    += (float)($it['regular_holiday_pay'] ?? 0);
+      $summary['regular_holiday_ot_pay'] += (float)($it['regular_holiday_ot_pay'] ?? 0);
+      $summary['special_holiday_pay']    += (float)($it['special_holiday_pay'] ?? 0);
+      $summary['special_holiday_ot_pay'] += (float)($it['special_holiday_ot_pay'] ?? 0);
+      $summary['sunday_pay']             += (float)($it['sunday_pay'] ?? 0);
+      $summary['sunday_ot_pay']          += (float)($it['sunday_ot_pay'] ?? 0);
+      $summary['night_diff_pay']         += (float)($it['night_diff_pay'] ?? 0);
+      $summary['subtotal_pay']           += (float)($it['subtotal_pay'] ?? 0);
+      $summary['admin_fee']              += (float)($it['admin_fee'] ?? 0);
+      $summary['total_amount']           += (float)($it['total_amount'] ?? 0);
+
+      $summary['base']                   += (float)($it['base_pay'] ?? 0);
+      $summary['holiday']                += (float)($it['holiday_pay'] ?? 0);
+      $summary['ot_pay']                 += (float)($it['ot_pay'] ?? 0);
+      $summary['nd_pay']                 += (float)($it['nd_pay'] ?? 0);
+      $summary['adjustments']            += (float)($it['adjustments'] ?? 0);
+      $summary['gross']                  += (float)($it['gross_pay'] ?? 0);
     }
 
-    foreach (['hours','base','holiday','ot_pay','nd_pay','adjustments','gross'] as $k) {
+    foreach ([
+      'hours',
+      'regular_pay',
+      'regular_ot_pay',
+      'regular_holiday_pay',
+      'regular_holiday_ot_pay',
+      'special_holiday_pay',
+      'special_holiday_ot_pay',
+      'sunday_pay',
+      'sunday_ot_pay',
+      'night_diff_pay',
+      'subtotal_pay',
+      'admin_fee',
+      'total_amount',
+      'base',
+      'holiday',
+      'ot_pay',
+      'nd_pay',
+      'adjustments',
+      'gross'
+    ] as $k) {
       $summary[$k] = round((float)$summary[$k], 2);
     }
 
@@ -157,6 +225,7 @@ final class PayrollController extends BaseController {
       'items' => $items,
       'approval' => $approval,
       'summary' => $summary,
+      'workflowTimeline' => PayrollApproval::timeline($approval),
     ]);
   }
 
@@ -178,7 +247,9 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    if (($run['status'] ?? '') !== 'draft') {
+    $approval = PayrollApproval::findByRun($id);
+
+    if (($run['status'] ?? '') !== 'draft' || !PayrollApproval::canSubmit($approval)) {
       flash_set('error','Only draft payroll runs can be submitted.');
       $this->redirect('/payroll/show?id='.$id);
       return;
@@ -191,7 +262,56 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
-    flash_set('success','Payroll voucher submitted by agency to Finance.');
+    flash_set('success','Payroll voucher submitted by agency to Operator for attendance checking.');
+    $this->redirect('/payroll/show?id='.$id);
+  }
+
+  public function operatorApprove(): void {
+    Auth::requireRole('operator','admin');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $run = PayrollRun::find($id);
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $approval = PayrollApproval::findByRun($id);
+
+    if (($run['status'] ?? '') !== 'agency_submitted' || !PayrollApproval::canOperatorApprove($approval)) {
+      flash_set('error','Operator can approve only submitted payroll runs.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    if (!$approval || empty($approval['submitted_at'])) {
+      flash_set('error','Operator cannot approve yet. Agency must submit the payroll first.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    if (!empty($approval['operator_approved_at'])) {
+      flash_set('error','This payroll run was already approved by Operator.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    PayrollApproval::markOperatorApproved($id, (int)Auth::id(), date('Y-m-d H:i:s'));
+    PayrollRun::setStatus($id, 'operator_approved');
+
+    AuditLog::log((int)Auth::id(), 'Payroll Approved by Operator',
+      "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
+    );
+
+    flash_set('success','Operator approved the attendance and forwarded the payroll voucher to Finance.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -213,14 +333,21 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    if (($run['status'] ?? '') !== 'agency_submitted') {
-      flash_set('error','Finance can approve only submitted payroll runs.');
+    $approval = PayrollApproval::findByRun($id);
+
+    if (($run['status'] ?? '') !== 'operator_approved' || !PayrollApproval::canFinanceApprove($approval)) {
+      flash_set('error','Finance can approve only after Operator approval.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
-    $approval = PayrollApproval::findByRun($id);
-    if ($approval && !empty($approval['finance_ack_at'])) {
+    if (!$approval || empty($approval['operator_approved_at'])) {
+      flash_set('error','Finance cannot approve yet. Operator must approve the payroll first.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    if (!empty($approval['finance_ack_at'])) {
       flash_set('error','This payroll run was already approved by Finance.');
       $this->redirect('/payroll/show?id='.$id);
       return;
@@ -233,7 +360,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    flash_set('success','Finance approved the payroll voucher.');
+    flash_set('success','Finance approved the payroll voucher and forwarded it to BU Head.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -255,13 +382,14 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    if (($run['status'] ?? '') !== 'finance_approved') {
+    $approval = PayrollApproval::findByRun($id);
+
+    if (($run['status'] ?? '') !== 'finance_approved' || !PayrollApproval::canBuHeadApprove($approval)) {
       flash_set('error','BU Head can approve only after Finance approval.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
-    $approval = PayrollApproval::findByRun($id);
     if (!$approval || empty($approval['finance_ack_at'])) {
       flash_set('error','BU Head cannot approve yet. Finance must approve the payroll first.');
       $this->redirect('/payroll/show?id='.$id);
@@ -281,7 +409,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    flash_set('success','BU Head approved the payroll voucher.');
+    flash_set('success','BU Head approved the payroll voucher and forwarded it to Treasury.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -303,19 +431,20 @@ final class PayrollController extends BaseController {
       exit;
     }
 
+    $approval = PayrollApproval::findByRun($id);
+
     if (($run['status'] ?? '') === 'treasury_released') {
       flash_set('error','This payroll run was already released by Treasury.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
-    if (($run['status'] ?? '') !== 'bu_head_approved') {
+    if (($run['status'] ?? '') !== 'bu_head_approved' || !PayrollApproval::canTreasuryRelease($approval)) {
       flash_set('error','Treasury can release payment only after BU Head approval.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
-    $approval = PayrollApproval::findByRun($id);
     if (!$approval || empty($approval['bu_head_received_at'])) {
       flash_set('error','Cannot release yet. BU Head must approve the payroll first.');
       $this->redirect('/payroll/show?id='.$id);
@@ -346,31 +475,168 @@ final class PayrollController extends BaseController {
         continue;
       }
 
-      $approved = OvertimeRequest::approvedMinutesForEmployeeRange($empId, $from, $to);
+      $approved = (int)OvertimeRequest::approvedMinutesForEmployeeRange($empId, $from, $to);
 
-      $oldMinutes = (int)($it['ot_minutes'] ?? 0);
-      $oldPay = (float)($it['ot_pay'] ?? 0);
+      $oldRegularOtMinutes         = (int)($it['regular_ot_minutes'] ?? 0);
+      $oldRegularHolidayOtMinutes  = (int)($it['regular_holiday_ot_minutes'] ?? 0);
+      $oldSpecialHolidayOtMinutes  = (int)($it['special_holiday_ot_minutes'] ?? 0);
+      $oldSundayOtMinutes          = (int)($it['sunday_ot_minutes'] ?? 0);
 
-      $perMinute = 0.0;
-      if ($oldMinutes > 0) {
-        $perMinute = $oldPay / $oldMinutes;
+      $fallbackOldMinutes = (int)($it['ot_minutes'] ?? 0);
+      $oldTotalOtMinutes = $oldRegularOtMinutes
+        + $oldRegularHolidayOtMinutes
+        + $oldSpecialHolidayOtMinutes
+        + $oldSundayOtMinutes;
+
+      if ($oldTotalOtMinutes <= 0) {
+        $oldTotalOtMinutes = $fallbackOldMinutes;
       }
 
-      $newPay = ($perMinute > 0 && $approved > 0) ? round($perMinute * $approved, 2) : 0.00;
+      if ($approved < 0) {
+        $approved = 0;
+      }
 
-      $it['ot_minutes'] = $approved;
-      $it['ot_pay'] = $newPay;
+      if ($oldTotalOtMinutes <= 0) {
+        $it['regular_ot_minutes'] = 0;
+        $it['regular_holiday_ot_minutes'] = 0;
+        $it['special_holiday_ot_minutes'] = 0;
+        $it['sunday_ot_minutes'] = 0;
+        $it['ot_minutes'] = 0;
 
-      $base = (float)($it['base_pay'] ?? 0);
-      $hol  = (float)($it['holiday_pay'] ?? 0);
-      $nd   = (float)($it['nd_pay'] ?? 0);
-      $adj  = (float)($it['adjustments'] ?? 0);
+        $it['regular_ot_pay'] = 0.00;
+        $it['regular_holiday_ot_pay'] = 0.00;
+        $it['special_holiday_ot_pay'] = 0.00;
+        $it['sunday_ot_pay'] = 0.00;
+      } else {
+        $ratios = [
+          'regular_ot'          => $oldRegularOtMinutes,
+          'regular_holiday_ot'  => $oldRegularHolidayOtMinutes,
+          'special_holiday_ot'  => $oldSpecialHolidayOtMinutes,
+          'sunday_ot'           => $oldSundayOtMinutes,
+        ];
 
-      $it['gross_pay'] = round($base + $hol + $newPay + $nd + $adj, 2);
+        if (array_sum($ratios) <= 0 && $fallbackOldMinutes > 0) {
+          $ratios['regular_ot'] = $fallbackOldMinutes;
+        }
+
+        $newMinutes = [
+          'regular_ot'          => 0,
+          'regular_holiday_ot'  => 0,
+          'special_holiday_ot'  => 0,
+          'sunday_ot'           => 0,
+        ];
+
+        $remainders = [];
+        $allocated = 0;
+
+        foreach ($ratios as $key => $oldMinutes) {
+          if ($oldTotalOtMinutes <= 0 || $oldMinutes <= 0 || $approved <= 0) {
+            $newMinutes[$key] = 0;
+            $remainders[$key] = 0;
+            continue;
+          }
+
+          $exact = ($approved * $oldMinutes) / $oldTotalOtMinutes;
+          $base = (int)floor($exact);
+          $newMinutes[$key] = $base;
+          $remainders[$key] = $exact - $base;
+          $allocated += $base;
+        }
+
+        $remaining = max(0, $approved - $allocated);
+        if ($remaining > 0) {
+          arsort($remainders);
+          foreach ($remainders as $key => $fraction) {
+            if ($remaining <= 0) {
+              break;
+            }
+            if (($ratios[$key] ?? 0) <= 0) {
+              continue;
+            }
+            $newMinutes[$key]++;
+            $remaining--;
+          }
+        }
+
+        $it['regular_ot_minutes'] = $newMinutes['regular_ot'];
+        $it['regular_holiday_ot_minutes'] = $newMinutes['regular_holiday_ot'];
+        $it['special_holiday_ot_minutes'] = $newMinutes['special_holiday_ot'];
+        $it['sunday_ot_minutes'] = $newMinutes['sunday_ot'];
+        $it['ot_minutes'] = array_sum($newMinutes);
+
+        $it['regular_ot_pay'] = $this->recomputePayFromMinuteRatio(
+          (float)($it['regular_ot_pay'] ?? 0),
+          $oldRegularOtMinutes,
+          $newMinutes['regular_ot']
+        );
+        $it['regular_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio(
+          (float)($it['regular_holiday_ot_pay'] ?? 0),
+          $oldRegularHolidayOtMinutes,
+          $newMinutes['regular_holiday_ot']
+        );
+        $it['special_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio(
+          (float)($it['special_holiday_ot_pay'] ?? 0),
+          $oldSpecialHolidayOtMinutes,
+          $newMinutes['special_holiday_ot']
+        );
+        $it['sunday_ot_pay'] = $this->recomputePayFromMinuteRatio(
+          (float)($it['sunday_ot_pay'] ?? 0),
+          $oldSundayOtMinutes,
+          $newMinutes['sunday_ot']
+        );
+      }
+
+      $it['ot_pay'] = round(
+        (float)($it['regular_ot_pay'] ?? 0)
+        + (float)($it['regular_holiday_ot_pay'] ?? 0)
+        + (float)($it['special_holiday_ot_pay'] ?? 0)
+        + (float)($it['sunday_ot_pay'] ?? 0),
+        2
+      );
+
+      $it['subtotal_pay'] = round(
+        (float)($it['regular_pay'] ?? 0)
+        + (float)($it['regular_ot_pay'] ?? 0)
+        + (float)($it['regular_holiday_pay'] ?? 0)
+        + (float)($it['regular_holiday_ot_pay'] ?? 0)
+        + (float)($it['special_holiday_pay'] ?? 0)
+        + (float)($it['special_holiday_ot_pay'] ?? 0)
+        + (float)($it['sunday_pay'] ?? 0)
+        + (float)($it['sunday_ot_pay'] ?? 0)
+        + (float)($it['night_diff_pay'] ?? 0),
+        2
+      );
+
+      $adminRate = 0.15;
+      $it['admin_fee'] = round((float)$it['subtotal_pay'] * $adminRate, 2);
+      $it['total_amount'] = round((float)$it['subtotal_pay'] + (float)$it['admin_fee'], 2);
+
+      $it['base_pay'] = round(
+        (float)($it['regular_pay'] ?? 0) + (float)($it['sunday_pay'] ?? 0),
+        2
+      );
+
+      $it['holiday_pay'] = round(
+        (float)($it['regular_holiday_pay'] ?? 0) + (float)($it['special_holiday_pay'] ?? 0),
+        2
+      );
+
+      $it['nd_pay'] = round((float)($it['night_diff_pay'] ?? 0), 2);
+
+      $adjustments = (float)($it['adjustments'] ?? 0);
+      $it['gross_pay'] = round((float)$it['total_amount'] + $adjustments, 2);
     }
     unset($it);
 
     return $items;
+  }
+
+  private function recomputePayFromMinuteRatio(float $oldPay, int $oldMinutes, int $newMinutes): float {
+    if ($oldPay <= 0 || $oldMinutes <= 0 || $newMinutes <= 0) {
+      return 0.00;
+    }
+
+    return round(($oldPay / $oldMinutes) * $newMinutes, 2);
   }
 
   public function exportCsv(): void {
@@ -397,7 +663,32 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    $header = ['Employee No','Name','Position','Days Present','Hours Worked','Late(min)','UT(min)','OT(min)','ND(min)','Base Pay','Holiday Pay','OT Pay','ND Pay','Adjustments','Gross Pay'];
+    $header = [
+      'Employee No',
+      'Name',
+      'Position',
+      'Days Present',
+      'Hours Worked',
+      'Late(min)',
+      'UT(min)',
+      'OT(min)',
+      'ND(min)',
+      'Regular Pay',
+      'OT Pay',
+      'Holiday',
+      'OT Holiday',
+      'Special Holiday',
+      'OT Special Holiday',
+      'Sunday',
+      'OT Sunday',
+      'OT ND',
+      'Subtotal',
+      'Admin Fee',
+      'Total Amount',
+      'Adjustments',
+      'Gross Pay'
+    ];
+
     $rows = [];
     foreach ($items as $it) {
       $rows[] = [
@@ -410,10 +701,18 @@ final class PayrollController extends BaseController {
         $it['ut_minutes'],
         $it['ot_minutes'],
         $it['nd_minutes'],
-        $it['base_pay'],
-        $it['holiday_pay'],
-        $it['ot_pay'],
-        $it['nd_pay'],
+        $it['regular_pay'] ?? 0,
+        $it['regular_ot_pay'] ?? 0,
+        $it['regular_holiday_pay'] ?? 0,
+        $it['regular_holiday_ot_pay'] ?? 0,
+        $it['special_holiday_pay'] ?? 0,
+        $it['special_holiday_ot_pay'] ?? 0,
+        $it['sunday_pay'] ?? 0,
+        $it['sunday_ot_pay'] ?? 0,
+        $it['night_diff_pay'] ?? 0,
+        $it['subtotal_pay'] ?? 0,
+        $it['admin_fee'] ?? 0,
+        $it['total_amount'] ?? 0,
         $it['adjustments'],
         $it['gross_pay'],
       ];
@@ -541,5 +840,39 @@ final class PayrollController extends BaseController {
     sort($ids);
 
     return $ids;
+  }
+
+  private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {
+    $st = DB::pdo()->prepare("SELECT *
+      FROM attendance_approvals
+      WHERE agency_id = ? AND period_start = ? AND period_end = ?
+      LIMIT 1");
+    $st->execute([$agencyId, $from, $to]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  private function attendanceWorkflowStage(?array $approval): string {
+    if (!$approval) {
+      return 'draft';
+    }
+
+    if (!empty($approval['operator_approved_at'])) {
+      return 'operator_approved';
+    }
+
+    if (!empty($approval['submitted_at'])) {
+      return 'agency_submitted';
+    }
+
+    return 'draft';
+  }
+
+  private function attendanceWorkflowLabel(?array $approval): string {
+    return match ($this->attendanceWorkflowStage($approval)) {
+      'agency_submitted' => 'Submitted by Agency',
+      'operator_approved' => 'Approved by Operator / Ready for Payroll',
+      default => 'Draft',
+    };
   }
 }
