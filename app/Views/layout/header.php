@@ -31,6 +31,7 @@ function icon_svg(string $name): string {
     case 'shield': return "<svg $common><path d='M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z'/></svg>";
     case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
     case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
+    case 'menu': return "<svg $common><path d='M4 7h16'/><path d='M4 12h16'/><path d='M4 17h16'/></svg>";
     default: return '';
   }
 }
@@ -72,65 +73,108 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
 
   <style>
     :root{
-      --top-h: 64px;
-      --sb-w: 72px;
-      --sb-w-open: 220px;
+      --top-h: 68px;
+      --sb-w: 78px;
+      --sb-w-open: 246px;
       --sb-bg: var(--international-klein-blue);
       --sb-border: rgba(255,255,255,.14);
-      --sb-text: rgba(255,255,255,.92);
+      --sb-text: rgba(255,255,255,.94);
       --sb-muted: rgba(255,255,255,.72);
       --accent: var(--international-klein-blue);
+      --shell-bg: #f3f4f6;
+      --surface: #ffffff;
+      --surface-soft: rgba(255,255,255,.88);
+      --surface-border: rgba(15,23,42,.08);
+      --surface-shadow: 0 12px 28px rgba(15,23,42,.06);
     }
 
-    .layout-shell{ position:relative; min-height:100vh; }
+    html, body{
+      min-height:100%;
+      background: var(--shell-bg);
+    }
+
+    body{
+      margin:0;
+      background:
+        radial-gradient(circle at top right, rgba(59,130,246,.06), transparent 28%),
+        linear-gradient(180deg, #f6f7fb 0%, #f3f4f6 100%);
+    }
+
+    .layout-shell{
+      position:relative;
+      min-height:100vh;
+      background: transparent;
+    }
 
     .sb{
-      position:fixed; top:0; left:0;
+      position:fixed;
+      top:0;
+      left:0;
       height:100vh;
       width:var(--sb-w);
       background:var(--sb-bg);
       border-right:1px solid var(--sb-border);
-      display:flex; flex-direction:column;
-      z-index:60;
+      display:flex;
+      flex-direction:column;
+      z-index:70;
       overflow:hidden;
-      transition: width .18s ease, box-shadow .18s ease;
-      box-shadow: 0 14px 40px rgba(15,23,42,.06);
+      transition: width .18s ease, transform .18s ease, box-shadow .18s ease;
+      box-shadow: 0 16px 40px rgba(15,23,42,.10);
     }
-    .sb:hover{
+
+    .sb.is-open{
       width:var(--sb-w-open);
-      box-shadow: 0 20px 60px rgba(15,23,42,.10);
+      box-shadow: 0 20px 60px rgba(15,23,42,.16);
     }
 
     .content{
       margin-left: var(--sb-w);
-      padding: calc(var(--top-h) + 34px) 22px 26px;
+      padding: calc(var(--top-h) + 34px) 22px 28px;
       min-width:0;
+      transition: margin-left .18s ease, padding .18s ease;
+    }
+
+    .layout-shell.sidebar-open .content{
+      margin-left: var(--sb-w-open);
+    }
+
+    .content-inner{
+      max-width: 1480px;
+      margin: 0 auto;
     }
 
     .sb-head{
-      display:flex; align-items:center; gap:10px;
+      display:flex;
+      align-items:center;
+      gap:10px;
       padding:14px 14px 12px;
       border-bottom:1px solid var(--sb-border);
       min-height:var(--top-h);
     }
 
     .brand{
-      display:flex; align-items:center; gap:10px;
+      display:flex;
+      align-items:center;
+      gap:10px;
       text-decoration:none;
       color:var(--sb-text);
       min-width:0;
       flex:1;
     }
+
     .brand img{
-      width:36px; height:36px;
+      width:38px;
+      height:38px;
       object-fit:contain;
-      border-radius:10px;
-      background: rgba(255,255,255,.08);
+      border-radius:12px;
+      background: rgba(255,255,255,.10);
       padding:6px;
       flex:0 0 auto;
     }
+
     .brand .bt{
-      display:flex; flex-direction:column;
+      display:flex;
+      flex-direction:column;
       line-height:1.05;
       min-width:0;
       opacity:0;
@@ -138,11 +182,33 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       transition: .18s ease;
       pointer-events:none;
     }
-    .brand .bt strong{ font-size:12px; letter-spacing:.4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .brand .bt span{ font-size:11px; color:var(--sb-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .sb:hover .brand .bt{ opacity:1; transform:none; pointer-events:auto; }
 
-    .sb-nav{ padding: 10px 10px 14px; overflow:auto; }
+    .sb.is-open .brand .bt{
+      opacity:1;
+      transform:none;
+      pointer-events:auto;
+    }
+
+    .brand .bt strong{
+      font-size:12px;
+      letter-spacing:.4px;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+
+    .brand .bt span{
+      font-size:11px;
+      color:var(--sb-muted);
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+
+    .sb-nav{
+      padding: 10px 10px 14px;
+      overflow:auto;
+    }
 
     .navgrp-title{
       font-size:11px;
@@ -154,13 +220,17 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       transform: translateX(-8px);
       transition: .18s ease;
     }
-    .sb:hover .navgrp-title{ opacity:1; transform:none; }
+
+    .sb.is-open .navgrp-title{
+      opacity:1;
+      transform:none;
+    }
 
     .navitem{
       display:flex;
       align-items:center;
       gap:10px;
-      height: 38px;
+      height: 40px;
       padding: 0 10px;
       border-radius: 12px;
       color:var(--sb-text);
@@ -172,22 +242,30 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       outline:none;
       transition: background .15s ease, border-color .15s ease, transform .08s ease;
     }
+
     .navitem:hover{
       background: rgba(255,255,255,.10);
       border-color: rgba(255,255,255,.16);
     }
-    .navitem:active{ transform: translateY(1px); }
+
+    .navitem:active{
+      transform: translateY(1px);
+    }
+
     .navitem.active{
       background: rgba(255,255,255,.16);
       border-color: rgba(255,255,255,.22);
     }
 
     .navitem .ico{
-      width:20px; height:20px;
-      display:grid; place-items:center;
+      width:20px;
+      height:20px;
+      display:grid;
+      place-items:center;
       color: currentColor;
       flex:0 0 auto;
     }
+
     .navitem .lbl{
       font-weight:800;
       font-size:13px;
@@ -200,7 +278,12 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       transition: .18s ease;
       pointer-events:none;
     }
-    .sb:hover .navitem .lbl{ opacity:1; transform:none; pointer-events:auto; }
+
+    .sb.is-open .navitem .lbl{
+      opacity:1;
+      transform:none;
+      pointer-events:auto;
+    }
 
     .tip{
       position:absolute;
@@ -219,9 +302,15 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       box-shadow: 0 14px 30px rgba(0,0,0,.18);
       z-index:999;
     }
-    .sb:not(:hover) .navitem:hover .tip{ opacity:1; }
 
-    .navdrop{ margin-top: 2px; }
+    .sb:not(.is-open) .navitem:hover .tip{
+      opacity:1;
+    }
+
+    .navdrop{
+      margin-top: 2px;
+    }
+
     .navdrop-toggle{
       width:100%;
       border:0;
@@ -229,17 +318,28 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       text-align:left;
       background:transparent;
     }
+
     .navcaret{
       margin-left:auto;
-      width:18px; height:18px;
-      display:grid; place-items:center;
+      width:18px;
+      height:18px;
+      display:grid;
+      place-items:center;
       opacity:0;
       transform: translateX(-8px);
       transition: .18s ease;
       pointer-events:none;
     }
-    .sb:hover .navcaret{ opacity:1; transform:none; pointer-events:auto; }
-    .navdrop.open .navcaret{ transform: rotate(180deg); }
+
+    .sb.is-open .navcaret{
+      opacity:1;
+      transform:none;
+      pointer-events:auto;
+    }
+
+    .navdrop.open .navcaret{
+      transform: rotate(180deg);
+    }
 
     .navsub{
       margin: 6px 0 10px 12px;
@@ -247,7 +347,11 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       border-left: 1px solid rgba(255,255,255,.14);
       display:none;
     }
-    .navdrop.open .navsub{ display:block; }
+
+    .navdrop.open .navsub{
+      display:block;
+    }
+
     .navsub .navitem{
       height: 36px;
       border-radius: 12px;
@@ -261,7 +365,9 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
     }
 
     .me{
-      display:flex; align-items:center; gap:10px;
+      display:flex;
+      align-items:center;
+      gap:10px;
       padding:8px 8px;
       border-radius:12px;
       color:var(--sb-text);
@@ -269,14 +375,18 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       border: 1px solid rgba(255,255,255,.12);
       position:relative;
     }
+
     .avatar{
-      width:36px; height:36px;
+      width:36px;
+      height:36px;
       border-radius:12px;
       background: rgba(255,255,255,.16);
-      display:grid; place-items:center;
+      display:grid;
+      place-items:center;
       font-weight:900;
       flex:0 0 auto;
     }
+
     .me .meta{
       min-width:0;
       opacity:0;
@@ -284,18 +394,29 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       transition: .18s ease;
       pointer-events:none;
     }
+
+    .sb.is-open .me .meta{
+      opacity:1;
+      transform:none;
+      pointer-events:auto;
+    }
+
     .me .meta strong{
       display:block;
       font-size:12px;
-      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
     }
+
     .me .meta span{
       display:block;
       font-size:11px;
       color:var(--sb-muted);
-      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
     }
-    .sb:hover .me .meta{ opacity:1; transform:none; pointer-events:auto; }
 
     .memenu{
       position:absolute;
@@ -309,10 +430,15 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       box-shadow: 0 18px 50px rgba(15,23,42,.14);
       display:none;
     }
-    .memenu.open{ display:block; }
+
+    .memenu.open{
+      display:block;
+    }
 
     .memenu a{
-      display:flex; align-items:center; gap:10px;
+      display:flex;
+      align-items:center;
+      gap:10px;
       padding:10px 10px;
       border-radius: 12px;
       text-decoration:none;
@@ -320,11 +446,16 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       font-weight:700;
       font-size:13px;
     }
-    .memenu a:hover{ background:#f1f5f9; }
+
+    .memenu a:hover{
+      background:#f1f5f9;
+    }
 
     .memenu button{
       width:100%;
-      display:flex; align-items:center; gap:10px;
+      display:flex;
+      align-items:center;
+      gap:10px;
       padding:10px 10px;
       border-radius: 12px;
       text-decoration:none;
@@ -335,7 +466,10 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       border:0;
       cursor:pointer;
     }
-    .memenu button:hover{ background:#f1f5f9; }
+
+    .memenu button:hover{
+      background:#f1f5f9;
+    }
 
     .topbar{
       position:fixed;
@@ -346,15 +480,59 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       display:flex;
       align-items:center;
       justify-content:space-between;
-      background: rgba(246,247,251,.92);
+      gap:12px;
+      background: var(--surface-soft);
       backdrop-filter: blur(10px);
-      border:1px solid rgba(15,23,42,.08);
-      border-radius: 18px;
+      -webkit-backdrop-filter: blur(10px);
+      border:1px solid var(--surface-border);
+      border-radius: 20px;
       padding: 10px 14px;
-      box-shadow: 0 10px 26px rgba(15,23,42,.06);
-      z-index: 50;
+      box-shadow: var(--surface-shadow);
+      z-index: 60;
+      transition: left .18s ease;
     }
-    .ptitle{ display:flex; align-items:center; gap:10px; min-width:0; }
+
+    .layout-shell.sidebar-open .topbar{
+      left: calc(var(--sb-w-open) + 18px);
+    }
+
+    .topbar-left{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      min-width:0;
+      flex:1;
+    }
+
+    .toggle-btn{
+      width:40px;
+      height:40px;
+      border-radius:12px;
+      border:1px solid rgba(15,23,42,.08);
+      background:#fff;
+      color:#0f172a;
+      display:grid;
+      place-items:center;
+      cursor:pointer;
+      box-shadow: 0 6px 16px rgba(15,23,42,.05);
+      transition: transform .08s ease, background .15s ease;
+    }
+
+    .toggle-btn:hover{
+      background:#f8fafc;
+    }
+
+    .toggle-btn:active{
+      transform:translateY(1px);
+    }
+
+    .ptitle{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      min-width:0;
+    }
+
     .ptitle h1{
       font-size:18px;
       margin:0;
@@ -364,22 +542,85 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       text-overflow:ellipsis;
       color:#0f172a;
     }
+
     .chip{
-      padding: 7px 10px;
+      padding: 8px 12px;
       border-radius: 999px;
-      border: 1px solid rgba(0,47,170,.18);
+      border: 1px solid rgba(0,47,170,.14);
       background: rgba(0,47,170,.08);
       color: var(--accent);
       font-weight:900;
       font-size:12px;
       white-space:nowrap;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+    }
+
+    .page-section{
+      display:grid;
+      gap:14px;
+    }
+
+    .content .card{
+      border-radius: 18px;
+      border: 1px solid rgba(15,23,42,.06);
+      box-shadow: 0 8px 22px rgba(15,23,42,.04);
+    }
+
+    @media (max-width: 980px){
+      .sb{
+        transform: translateX(-100%);
+        width: var(--sb-w-open);
+      }
+
+      .sb.is-open{
+        transform: translateX(0);
+      }
+
+      .content{
+        margin-left: 0;
+        padding: calc(var(--top-h) + 28px) 14px 20px;
+      }
+
+      .layout-shell.sidebar-open .content{
+        margin-left: 0;
+      }
+
+      .topbar{
+        left: 14px;
+        right: 14px;
+      }
+
+      .layout-shell.sidebar-open .topbar{
+        left: 14px;
+      }
+    }
+
+    @media (max-width: 640px){
+      .topbar{
+        height:auto;
+        min-height: var(--top-h);
+        padding: 12px;
+      }
+
+      .chip{
+        font-size:11px;
+        padding: 7px 10px;
+      }
+
+      .ptitle h1{
+        font-size:16px;
+      }
+
+      .content{
+        padding: calc(var(--top-h) + 24px) 12px 18px;
+      }
     }
   </style>
 </head>
 
 <body>
-  <div class="layout-shell">
-    <aside class="sb" aria-label="Sidebar">
+  <div class="layout-shell" id="layoutShell">
+    <aside class="sb" id="appSidebar" aria-label="Sidebar">
       <div class="sb-head">
         <a class="brand" href="<?= e(Response::url('/')) ?>" title="Dashboard">
           <img src="<?= e(Response::url('/assets/images/logo.png')) ?>" alt="JDN">
@@ -593,13 +834,77 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
 
     <main class="content">
       <header class="topbar">
-        <div class="ptitle">
-          <h1><?= e($title) ?></h1>
+        <div class="topbar-left">
+          <button id="sidebarToggle" class="toggle-btn" type="button" aria-label="Toggle sidebar" aria-expanded="false">
+            <?= icon_svg('menu') ?>
+          </button>
+
+          <div class="ptitle">
+            <h1><?= e($title) ?></h1>
+          </div>
         </div>
+
         <span class="chip"><?= e(role_label($role)) ?></span>
       </header>
 
+      <div class="content-inner">
 <script>
+(function(){
+  const shell = document.getElementById('layoutShell');
+  const sidebar = document.getElementById('appSidebar');
+  const sidebarToggle = document.getElementById('sidebarToggle');
+  const desktopMedia = window.matchMedia('(min-width: 981px)');
+
+  function applySidebarState(open){
+    if(!shell || !sidebar) return;
+    shell.classList.toggle('sidebar-open', open);
+    sidebar.classList.toggle('is-open', open);
+    if(sidebarToggle){
+      sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+  }
+
+  function getSavedDesktopState(){
+    try {
+      return localStorage.getItem('jdn_sidebar_open') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function saveDesktopState(open){
+    try {
+      localStorage.setItem('jdn_sidebar_open', open ? '1' : '0');
+    } catch (e) {}
+  }
+
+  function initSidebar(){
+    if (desktopMedia.matches) {
+      applySidebarState(getSavedDesktopState());
+    } else {
+      applySidebarState(false);
+    }
+  }
+
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener('click', function(){
+      const open = !sidebar.classList.contains('is-open');
+      applySidebarState(open);
+      if (desktopMedia.matches) {
+        saveDesktopState(open);
+      }
+    });
+  }
+
+  if (desktopMedia.addEventListener) {
+    desktopMedia.addEventListener('change', initSidebar);
+  } else if (desktopMedia.addListener) {
+    desktopMedia.addListener(initSidebar);
+  }
+
+  initSidebar();
+})();
+
 (function(){
   const meBtn = document.getElementById('meBtn');
   const meMenu = document.getElementById('meMenu');
@@ -611,10 +916,12 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
   }
 
   if(meBtn && meMenu){
-    meBtn.addEventListener('click', function(){
+    meBtn.addEventListener('click', function(e){
+      e.stopPropagation();
       const open = meMenu.classList.toggle('open');
       meBtn.setAttribute('aria-expanded', open ? 'true':'false');
     });
+
     document.addEventListener('click', function(e){
       if(!meMenu.contains(e.target) && !meBtn.contains(e.target)) closeMenu();
     });

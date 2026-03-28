@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Mar 28, 2026 at 01:54 PM
+-- Generation Time: Mar 28, 2026 at 05:08 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -68,6 +68,14 @@ CREATE TABLE `attendance_approvals` (
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `attendance_approvals`
+--
+
+INSERT INTO `attendance_approvals` (`id`, `agency_id`, `period_start`, `period_end`, `status`, `generated_by`, `generated_at`, `submitted_by`, `submitted_at`, `operator_approved_by`, `operator_approved_at`, `created_at`, `updated_at`) VALUES
+(1, 7, '2026-03-01', '2026-03-04', 'operator_approved', 1, '2026-03-28 23:32:15', 1, '2026-03-28 23:32:32', 1, '2026-03-28 23:35:30', '2026-03-28 23:32:15', '2026-03-28 23:35:30'),
+(4, 7, '2026-03-28', '2026-03-28', 'operator_approved', 1, '2026-03-28 23:39:06', 1, '2026-03-28 23:39:09', 1, '2026-03-28 23:39:12', '2026-03-28 23:39:06', '2026-03-28 23:39:12');
+
 -- --------------------------------------------------------
 
 --
@@ -119,31 +127,53 @@ CREATE TABLE `attendance_logs` (
 --
 
 INSERT INTO `attendance_logs` (`id`, `biometrics_uid`, `log_time`, `device_ip`, `created_at`) VALUES
-(1, '1', '2026-03-04 09:12:48', '192.168.0.216', '2026-03-04 16:14:33'),
-(2, '1', '2026-03-04 09:26:47', '192.168.0.216', '2026-03-04 16:14:33'),
-(3, '1', '2026-03-04 09:44:18', '192.168.0.216', '2026-03-04 16:14:33'),
-(4, '1', '2026-03-04 09:57:29', '192.168.0.216', '2026-03-04 16:14:33'),
-(5, '1', '2026-03-04 10:29:18', '192.168.0.216', '2026-03-04 16:14:33'),
-(6, '1', '2026-03-04 11:03:40', '192.168.0.216', '2026-03-04 16:14:33'),
-(7, '1', '2026-03-04 11:16:01', '192.168.0.216', '2026-03-04 16:14:33'),
-(8, '1', '2026-03-04 11:35:05', '192.168.0.216', '2026-03-04 16:14:33'),
-(9, '1', '2026-03-04 11:50:15', '192.168.0.216', '2026-03-04 16:14:33'),
-(10, '1', '2026-03-04 13:19:37', '192.168.0.216', '2026-03-04 16:14:33'),
-(11, '1', '2026-03-04 13:36:58', '192.168.0.216', '2026-03-04 16:14:33'),
-(12, '1', '2026-03-04 13:40:04', '192.168.0.216', '2026-03-04 16:14:33'),
-(13, '1', '2026-03-04 13:55:21', '192.168.0.216', '2026-03-04 16:14:33'),
-(14, '1', '2026-03-04 14:00:06', '192.168.0.216', '2026-03-04 16:14:33'),
-(15, '1', '2026-03-04 14:03:00', '192.168.0.216', '2026-03-04 16:14:33'),
-(16, '1', '2026-03-04 14:15:17', '192.168.0.216', '2026-03-04 16:14:33'),
-(17, '1', '2026-03-04 14:27:58', '192.168.0.216', '2026-03-04 16:14:33'),
-(18, '1', '2026-03-04 14:33:05', '192.168.0.216', '2026-03-04 16:14:33'),
-(19, '1', '2026-03-04 14:58:48', '192.168.0.216', '2026-03-04 16:14:33'),
-(20, '1', '2026-03-04 15:24:30', '192.168.0.216', '2026-03-04 16:14:33'),
-(21, '1', '2026-03-04 15:48:24', '192.168.0.216', '2026-03-04 16:14:33'),
-(22, '2', '2026-03-04 15:50:33', '192.168.0.216', '2026-03-04 16:14:33'),
-(45, '1', '2026-03-04 16:16:06', '192.168.0.216', '2026-03-04 16:16:43'),
-(69, '1', '2026-03-04 16:20:02', '192.168.0.216', '2026-03-04 16:23:17'),
-(70, '1', '2026-03-04 16:21:30', '192.168.0.216', '2026-03-04 16:23:17');
+(71, '1', '2026-03-04 09:12:48', '192.168.100.22', '2026-03-28 23:06:09'),
+(72, '1', '2026-03-04 09:26:47', '192.168.100.22', '2026-03-28 23:06:09'),
+(73, '1', '2026-03-04 09:44:18', '192.168.100.22', '2026-03-28 23:06:09'),
+(74, '1', '2026-03-04 09:57:29', '192.168.100.22', '2026-03-28 23:06:09'),
+(75, '1', '2026-03-04 10:29:18', '192.168.100.22', '2026-03-28 23:06:09'),
+(76, '1', '2026-03-04 11:03:40', '192.168.100.22', '2026-03-28 23:06:09'),
+(77, '1', '2026-03-04 11:16:01', '192.168.100.22', '2026-03-28 23:06:09'),
+(78, '1', '2026-03-04 11:35:05', '192.168.100.22', '2026-03-28 23:06:09'),
+(79, '1', '2026-03-04 11:50:15', '192.168.100.22', '2026-03-28 23:06:09'),
+(80, '1', '2026-03-04 13:19:37', '192.168.100.22', '2026-03-28 23:06:09'),
+(81, '1', '2026-03-04 13:36:58', '192.168.100.22', '2026-03-28 23:06:09'),
+(82, '1', '2026-03-04 13:40:04', '192.168.100.22', '2026-03-28 23:06:09'),
+(83, '1', '2026-03-04 13:55:21', '192.168.100.22', '2026-03-28 23:06:09'),
+(84, '1', '2026-03-04 14:00:06', '192.168.100.22', '2026-03-28 23:06:09'),
+(85, '1', '2026-03-04 14:03:00', '192.168.100.22', '2026-03-28 23:06:09'),
+(86, '1', '2026-03-04 14:15:17', '192.168.100.22', '2026-03-28 23:06:09'),
+(87, '1', '2026-03-04 14:27:58', '192.168.100.22', '2026-03-28 23:06:09'),
+(88, '1', '2026-03-04 14:33:05', '192.168.100.22', '2026-03-28 23:06:09'),
+(89, '1', '2026-03-04 14:58:48', '192.168.100.22', '2026-03-28 23:06:09'),
+(90, '1', '2026-03-04 15:24:30', '192.168.100.22', '2026-03-28 23:06:09'),
+(91, '1', '2026-03-04 15:48:24', '192.168.100.22', '2026-03-28 23:06:09'),
+(92, '2', '2026-03-04 15:50:33', '192.168.100.22', '2026-03-28 23:06:09'),
+(93, '1', '2026-03-04 16:16:06', '192.168.100.22', '2026-03-28 23:06:09'),
+(94, '1', '2026-03-04 16:20:02', '192.168.100.22', '2026-03-28 23:06:09'),
+(95, '1', '2026-03-04 16:21:30', '192.168.100.22', '2026-03-28 23:06:09'),
+(96, '1', '2026-03-04 16:23:24', '192.168.100.22', '2026-03-28 23:06:09'),
+(97, '1', '2026-03-04 16:32:34', '192.168.100.22', '2026-03-28 23:06:09'),
+(98, '1', '2026-03-04 17:24:22', '192.168.100.22', '2026-03-28 23:06:09'),
+(99, '1', '2026-03-04 17:49:52', '192.168.100.22', '2026-03-28 23:06:09'),
+(100, '3', '2026-03-04 23:47:21', '192.168.100.22', '2026-03-28 23:06:09'),
+(101, '1', '2026-03-04 23:48:07', '192.168.100.22', '2026-03-28 23:06:09'),
+(102, '1', '2026-03-12 10:29:09', '192.168.100.22', '2026-03-28 23:06:09'),
+(103, '4', '2026-03-12 10:30:24', '192.168.100.22', '2026-03-28 23:06:09'),
+(104, '4', '2026-03-12 10:34:32', '192.168.100.22', '2026-03-28 23:06:09'),
+(105, '1', '2026-03-12 13:40:41', '192.168.100.22', '2026-03-28 23:06:09'),
+(106, '4', '2026-03-12 13:41:21', '192.168.100.22', '2026-03-28 23:06:09'),
+(107, '1', '2026-03-12 13:42:43', '192.168.100.22', '2026-03-28 23:06:09'),
+(108, '1', '2026-03-20 16:16:45', '192.168.100.22', '2026-03-28 23:06:09'),
+(109, '1', '2026-03-28 22:06:30', '192.168.100.22', '2026-03-28 23:06:09'),
+(110, '1', '2026-03-28 22:07:34', '192.168.100.22', '2026-03-28 23:06:09'),
+(111, '1', '2026-03-28 22:12:23', '192.168.100.22', '2026-03-28 23:06:09'),
+(112, '4', '2026-03-28 22:47:23', '192.168.100.22', '2026-03-28 23:06:09'),
+(113, '1', '2026-03-28 22:48:01', '192.168.100.22', '2026-03-28 23:06:09'),
+(114, '4', '2026-03-28 22:50:53', '192.168.100.22', '2026-03-28 23:06:09'),
+(115, '1', '2026-03-28 22:52:33', '192.168.100.22', '2026-03-28 23:06:09'),
+(116, '4', '2026-03-28 22:52:48', '192.168.100.22', '2026-03-28 23:06:09'),
+(117, '1', '2026-03-28 22:53:33', '192.168.100.22', '2026-03-28 23:06:09');
 
 -- --------------------------------------------------------
 
@@ -218,7 +248,31 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (136, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:12'),
 (137, 2, 'login', 'User logged in\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:17'),
 (138, 2, 'logout', 'User logged out\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:26'),
-(139, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:29');
+(139, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:29'),
+(140, 1, 'deactivate', 'User Deactivated\nUser ID: 6\nUsername: EMP-003\nRole: employee', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 21:07:02'),
+(141, 1, 'deactivate', 'User Deactivated\nUser ID: 7\nUsername: EMP-004\nRole: employee', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 21:07:03'),
+(142, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:05:44'),
+(143, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:06:55'),
+(144, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:07:21'),
+(145, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:12:58'),
+(146, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:46:35'),
+(147, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:48:26'),
+(148, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:51:16'),
+(149, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:53:12'),
+(150, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:53:56'),
+(151, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:54:22'),
+(152, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 47', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:06:09'),
+(153, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-03-01 to 2026-03-04\nGenerated: 1\nEmployees: 10\nOT Synced: 9', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:32:15'),
+(154, 1, 'Attendance Submitted by Agency', 'Agency ID: 7\nRange: 2026-03-01 to 2026-03-04\nTimesheets: 14', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:32:32'),
+(155, 1, 'Attendance Approved by Operator', 'Agency ID: 7\nRange: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:30'),
+(156, 1, 'Payroll Approved by Operator', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:54'),
+(157, 1, 'Payroll Approved by Finance', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:56'),
+(158, 1, 'Payroll Approved by BU Head', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:58'),
+(159, 1, 'Payroll Released by Treasury', 'Run ID: 2\nAgency ID: 7\nCutoff: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:36:01'),
+(160, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28\nGenerated: 2\nEmployees: 10\nOT Synced: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:06'),
+(161, 1, 'Attendance Submitted by Agency', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28\nTimesheets: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:09'),
+(162, 1, 'Attendance Approved by Operator', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:12'),
+(163, 1, 'Payroll Run Created', 'Run ID: 3\nAgency ID: 7\nCutoff: 2026-03-28 to 2026-03-28\nAttendance Status: operator_approved', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:27');
 
 -- --------------------------------------------------------
 
@@ -296,10 +350,10 @@ CREATE TABLE `employees` (
 --
 
 INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `shift_start`, `shift_end`, `rest_days`, `status`, `created_at`, `updated_at`) VALUES
-(47, 7, 'EMP001', 'REGULAR_ONLY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP001', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(48, 7, 'EMP002', 'REG_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP002', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(49, 7, 'EMP003', 'HOLIDAY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP003', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(50, 7, 'EMP004', 'HOLIDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP004', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(47, 7, 'EMP001', 'REGULAR_ONLY', 'TEST', 'Guard', 1541.67, 192.71, '1', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(48, 7, 'EMP002', 'REG_OT', 'TEST', 'Guard', 1541.67, 192.71, '2', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(49, 7, 'EMP003', 'HOLIDAY', 'TEST', 'Guard', 1541.67, 192.71, '3', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
+(50, 7, 'EMP004', 'HOLIDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, '4', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
 (51, 7, 'EMP005', 'SPECIAL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP005', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
 (52, 7, 'EMP006', 'SPECIAL_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP006', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
 (53, 7, 'EMP007', 'SUNDAY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP007', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL),
@@ -375,6 +429,23 @@ CREATE TABLE `overtime_requests` (
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `overtime_requests`
+--
+
+INSERT INTO `overtime_requests` (`id`, `timesheet_id`, `employee_id`, `agency_id`, `work_date`, `start_time`, `end_time`, `reason`, `minutes_ot`, `approved_minutes`, `status`, `reviewed_by`, `reviewed_at`, `remarks`, `needs_recheck`, `created_at`, `updated_at`) VALUES
+(1, 2, 48, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(2, 4, 50, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(3, 6, 52, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(4, 8, 54, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(5, 10, 56, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(6, 11, 56, 7, '2026-03-02', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(7, 12, 56, 7, '2026-03-03', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(8, 13, 56, 7, '2026-03-04', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(9, 14, 47, 7, '2026-03-04', NULL, NULL, NULL, 408, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(10, 15, 47, 7, '2026-03-28', NULL, NULL, NULL, 354, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:39:06', '2026-03-28 23:39:06'),
+(11, 16, 50, 7, '2026-03-28', NULL, NULL, NULL, 353, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:39:06', '2026-03-28 23:39:06');
+
 -- --------------------------------------------------------
 
 --
@@ -402,7 +473,8 @@ CREATE TABLE `payroll_approvals` (
 --
 
 INSERT INTO `payroll_approvals` (`payroll_run_id`, `submitted_by`, `submitted_at`, `operator_approved_by`, `operator_approved_at`, `agency_received_by`, `agency_received_at`, `finance_ack_by`, `finance_ack_at`, `finalized_by`, `finalized_at`, `bu_head_received_by`, `bu_head_received_at`) VALUES
-(2, 1, '2026-03-28 20:31:18', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+(2, 1, '2026-03-28 20:31:18', 1, '2026-03-28 23:35:54', NULL, NULL, 1, '2026-03-28 23:35:56', 1, '2026-03-28 23:36:01', 1, '2026-03-28 23:35:58'),
+(3, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -455,7 +527,17 @@ INSERT INTO `payroll_items` (`id`, `payroll_run_id`, `employee_id`, `days_presen
 (8, 2, 53, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 2004.18, 0.00, 0.00, 2004.18, 300.63, 2304.81, 2004.18, 0.00, 0.00, 0.00, 0.00, 2304.81, '2026-03-28 19:11:24'),
 (9, 2, 54, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1503.14, 0.00, 0.00, 1503.14, 225.47, 1728.61, 1503.14, 0.00, 0.00, 0.00, 0.00, 1728.61, '2026-03-28 19:11:24'),
 (10, 2, 55, 1, 8.00, 0, 0, 0, 240, 1541.68, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 77.08, 1618.76, 242.81, 1861.57, 1541.68, 0.00, 0.00, 77.08, 0.00, 1861.57, '2026-03-28 19:11:24'),
-(11, 2, 56, 4, 32.00, 0, 0, 0, 120, 1156.26, 0.00, 1156.26, 0.00, 1503.14, 0.00, 1503.14, 0.00, 38.54, 5357.34, 803.60, 6160.94, 2659.40, 2659.40, 0.00, 38.54, 0.00, 6160.94, '2026-03-28 19:11:24');
+(11, 2, 56, 4, 32.00, 0, 0, 0, 120, 1156.26, 0.00, 1156.26, 0.00, 1503.14, 0.00, 1503.14, 0.00, 38.54, 5357.34, 803.60, 6160.94, 2659.40, 2659.40, 0.00, 38.54, 0.00, 6160.94, '2026-03-28 19:11:24'),
+(12, 3, 47, 1, 0.78, 847, 0, 0, 47, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 15.10, 15.10, 2.27, 17.37, 0.00, 0.00, 0.00, 15.10, -2720.42, -2703.05, '2026-03-28 23:39:27'),
+(13, 3, 48, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(14, 3, 49, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(15, 3, 50, 1, 0.08, 887, 0, 0, 5, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.61, 1.61, 0.24, 1.85, 0.00, 0.00, 0.00, 1.61, -2848.90, -2847.05, '2026-03-28 23:39:27'),
+(16, 3, 51, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(17, 3, 52, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(18, 3, 53, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(19, 3, 54, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(20, 3, 55, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
+(21, 3, 56, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27');
 
 -- --------------------------------------------------------
 
@@ -481,7 +563,8 @@ CREATE TABLE `payroll_runs` (
 --
 
 INSERT INTO `payroll_runs` (`id`, `agency_id`, `cutoff_start`, `cutoff_end`, `status`, `locked_at`, `locked_by`, `created_by`, `created_at`, `updated_at`) VALUES
-(2, 7, '2026-03-01', '2026-03-04', 'agency_submitted', NULL, NULL, 1, '2026-03-28 19:11:24', '2026-03-28 20:31:18');
+(2, 7, '2026-03-01', '2026-03-04', 'treasury_released', NULL, NULL, 1, '2026-03-28 19:11:24', '2026-03-28 23:36:01'),
+(3, 7, '2026-03-28', '2026-03-28', 'draft', NULL, NULL, 1, '2026-03-28 23:39:27', '2026-03-28 23:39:27');
 
 -- --------------------------------------------------------
 
@@ -545,7 +628,10 @@ INSERT INTO `timesheets` (`id`, `employee_id`, `work_date`, `time_in`, `time_out
 (10, 56, '2026-03-01', NULL, NULL, 480, 0, 0, 120, 120, 0, NULL, '2026-03-28 19:09:57', NULL),
 (11, 56, '2026-03-02', NULL, NULL, 480, 0, 0, 120, 0, 0, 'regular', '2026-03-28 19:09:57', NULL),
 (12, 56, '2026-03-03', NULL, NULL, 480, 0, 0, 120, 0, 0, 'special', '2026-03-28 19:09:57', NULL),
-(13, 56, '2026-03-04', NULL, NULL, 480, 0, 0, 120, 0, 1, NULL, '2026-03-28 19:09:57', NULL);
+(13, 56, '2026-03-04', NULL, NULL, 480, 0, 0, 120, 0, 1, NULL, '2026-03-28 19:09:57', NULL),
+(14, 47, '2026-03-04', '2026-03-04 09:12:48', '2026-03-04 23:48:07', 875, 73, 0, 408, 107, 0, NULL, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
+(15, 47, '2026-03-28', '2026-03-28 22:06:30', '2026-03-28 22:53:33', 47, 847, 0, 354, 47, 0, NULL, '2026-03-28 23:39:06', '2026-03-28 23:39:06'),
+(16, 50, '2026-03-28', '2026-03-28 22:47:23', '2026-03-28 22:52:48', 5, 887, 0, 353, 5, 0, NULL, '2026-03-28 23:39:06', '2026-03-28 23:39:06');
 
 -- --------------------------------------------------------
 
@@ -576,8 +662,8 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 (1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, NULL, 1, '2026-02-15 00:31:47', NULL),
 (2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, NULL, 4, 1, '2026-02-15 00:31:47', NULL),
 (4, 'USR-004', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(6, 'USR-005', 'Sample Guard', 'EMP-003', '$2y$10$uJO63Kxx/a9MrXXIlwPr7.NpfGx0as5Di/HVo.7CKaTGpEJfIxWZq', 'employee', 2, NULL, NULL, 1, '2026-02-26 01:21:25', NULL),
-(7, 'USR-006', 'Lance Cabe', 'EMP-004', '$2y$10$lzZBo3aNC0BF5NriJ6mEXu22sjzddpUgXaucdglPUqZefps94GaKW', 'employee', 2, NULL, NULL, 1, '2026-02-26 01:38:49', NULL),
+(6, 'USR-005', 'Sample Guard', 'EMP-003', '$2y$10$uJO63Kxx/a9MrXXIlwPr7.NpfGx0as5Di/HVo.7CKaTGpEJfIxWZq', 'employee', 2, NULL, NULL, 0, '2026-02-26 01:21:25', NULL),
+(7, 'USR-006', 'Lance Cabe', 'EMP-004', '$2y$10$lzZBo3aNC0BF5NriJ6mEXu22sjzddpUgXaucdglPUqZefps94GaKW', 'employee', 2, NULL, NULL, 0, '2026-02-26 01:38:49', NULL),
 (8, 'USR-007', 'cabelance30@gmail.com', 'GLOCKE', '$2y$10$P/oQyU12.k59X79mn0YSxe8fNBzwvQ.xV/zIU.xDpTiJhLxChiW/y', 'agency', 2, NULL, 2, 1, '2026-03-01 13:42:27', NULL),
 (13, NULL, 'bu head', 'buhead', '$2y$10$NjBnvUPaeuKawIyFm6xACeqldaM2Up2xRK9xjkWsMWhxqWutyv4ty', 'bu_head', NULL, NULL, 2, 1, '2026-03-25 09:50:19', NULL);
 
@@ -783,7 +869,7 @@ ALTER TABLE `agencies`
 -- AUTO_INCREMENT for table `attendance_approvals`
 --
 ALTER TABLE `attendance_approvals`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT for table `attendance_corrections`
@@ -795,13 +881,13 @@ ALTER TABLE `attendance_corrections`
 -- AUTO_INCREMENT for table `attendance_logs`
 --
 ALTER TABLE `attendance_logs`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=71;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=118;
 
 --
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=140;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=164;
 
 --
 -- AUTO_INCREMENT for table `buildings`
@@ -837,19 +923,19 @@ ALTER TABLE `leaves`
 -- AUTO_INCREMENT for table `overtime_requests`
 --
 ALTER TABLE `overtime_requests`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- AUTO_INCREMENT for table `payroll_items`
 --
 ALTER TABLE `payroll_items`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
 
 --
 -- AUTO_INCREMENT for table `payroll_runs`
 --
 ALTER TABLE `payroll_runs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `reliever_posting_requests`
@@ -861,7 +947,7 @@ ALTER TABLE `reliever_posting_requests`
 -- AUTO_INCREMENT for table `timesheets`
 --
 ALTER TABLE `timesheets`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=17;
 
 --
 -- AUTO_INCREMENT for table `users`
