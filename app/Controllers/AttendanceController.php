@@ -114,13 +114,35 @@ final class AttendanceController extends BaseController {
     }
 
     try {
-      $logs = ZKService::fetchLogs($ip, $port);
+      $syncData = ZKService::fetchSyncData($ip, $port);
     } catch (\Throwable $e) {
-      AuditLog::log((int)Auth::id(), 'Attendance Sync Failed', "Device: {$ip}:{$port}\nError: {$e->getMessage()}");
-      flash_set('error', 'Unable to connect to the ZKTeco device. Please check the IP address, port, power, and network connection.');
+      $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+      $friendly = 'Unable to connect to the ZKTeco device. Please check the IP address, port, power, and network connection.';
+
+      $detail = $e->getMessage();
+      if ($detail === '') {
+        $detail = get_class($e);
+      }
+
+      AuditLog::log(
+        (int)Auth::id(),
+        'Attendance Sync Failed',
+        "Device: {$ip}:{$port}\nError: {$detail}"
+      );
+
+      if ($debug) {
+        $friendly .= ' Debug: ' . $detail;
+      }
+
+      flash_set('error', $friendly);
       $this->redirect($redirect);
       return;
     }
+
+    $logs = $syncData['logs'] ?? [];
+    $deviceTime = $syncData['device_time'] ?? null;
+    $clockDriftMinutes = $syncData['clock_drift_minutes'] ?? null;
+    $latestLogTime = $syncData['latest_log_time'] ?? null;
 
     if (!is_array($logs)) {
       $logs = [];
@@ -139,9 +161,25 @@ final class AttendanceController extends BaseController {
       ];
     }
 
+    $serverTime = date('Y-m-d H:i:s');
+    $clockDriftLabel = $clockDriftMinutes === null
+      ? 'unknown'
+      : ($clockDriftMinutes === 0 ? '0' : (string)$clockDriftMinutes);
+
     if (empty($rows)) {
-      AuditLog::log((int)Auth::id(), 'Attendance Sync', "Device: {$ip}:{$port}\nInserted: 0\nFetched: 0");
-      flash_set('success', 'Sync completed. No new logs were found from the device.');
+      AuditLog::log(
+        (int)Auth::id(),
+        'Attendance Sync',
+        "Device: {$ip}:{$port}\nInserted: 0\nFetched: 0\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
+      );
+
+      $message = 'Sync completed. No new logs were found from the device.'
+        . ' Device time: ' . ($deviceTime ?? 'unknown')
+        . '. Server time: ' . $serverTime
+        . '. Clock drift (minutes): ' . $clockDriftLabel
+        . '. Latest device log: ' . ($latestLogTime ?? 'none') . '.';
+
+      flash_set('success', $message);
       $this->redirect($redirect);
       return;
     }
@@ -150,9 +188,19 @@ final class AttendanceController extends BaseController {
     $fetched = count($rows);
     $duplicates = max(0, $fetched - $inserted);
 
-    AuditLog::log((int)Auth::id(), 'Attendance Sync', "Device: {$ip}:{$port}\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}");
+    AuditLog::log(
+      (int)Auth::id(),
+      'Attendance Sync',
+      "Device: {$ip}:{$port}\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
+    );
 
-    flash_set('success', "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs.");
+    $message = "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs."
+      . ' Device time: ' . ($deviceTime ?? 'unknown')
+      . '. Server time: ' . $serverTime
+      . '. Clock drift (minutes): ' . $clockDriftLabel
+      . '. Latest device log: ' . ($latestLogTime ?? 'none') . '.';
+
+    flash_set('success', $message);
     $this->redirect($redirect);
   }
 

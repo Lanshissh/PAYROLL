@@ -62,6 +62,9 @@ $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
+
+$flashSuccess = function_exists('flash_get') ? flash_get('success') : null;
+$flashError = function_exists('flash_get') ? flash_get('error') : null;
 ?>
 <!doctype html>
 <html lang="en">
@@ -141,6 +144,55 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
     .content-inner{
       max-width: 1480px;
       margin: 0 auto;
+    }
+
+    .app-flash-stack{
+      display:grid;
+      gap:10px;
+      margin-bottom:14px;
+    }
+
+    .app-flash{
+      border-radius:16px;
+      border:1px solid;
+      padding:14px 16px;
+      box-shadow: 0 10px 24px rgba(15,23,42,.05);
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:12px;
+    }
+
+    .app-flash-success{
+      background:#ecfdf5;
+      border-color:#86efac;
+      color:#166534;
+    }
+
+    .app-flash-error{
+      background:#fef2f2;
+      border-color:#fca5a5;
+      color:#991b1b;
+    }
+
+    .app-flash-title{
+      font-weight:800;
+      margin-bottom:4px;
+    }
+
+    .app-flash-close{
+      border:0;
+      background:transparent;
+      color:inherit;
+      font-size:18px;
+      line-height:1;
+      cursor:pointer;
+      padding:0;
+      opacity:.8;
+    }
+
+    .app-flash-close:hover{
+      opacity:1;
     }
 
     .sb-head{
@@ -848,6 +900,29 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       </header>
 
       <div class="content-inner">
+        <?php if ($flashSuccess || $flashError): ?>
+          <div class="app-flash-stack">
+            <?php if ($flashSuccess): ?>
+              <div class="app-flash app-flash-success" data-flash>
+                <div>
+                  <div class="app-flash-title">Success</div>
+                  <div><?= e((string)$flashSuccess) ?></div>
+                </div>
+                <button type="button" class="app-flash-close" aria-label="Close">&times;</button>
+              </div>
+            <?php endif; ?>
+
+            <?php if ($flashError): ?>
+              <div class="app-flash app-flash-error" data-flash>
+                <div>
+                  <div class="app-flash-title">Error</div>
+                  <div><?= e((string)$flashError) ?></div>
+                </div>
+                <button type="button" class="app-flash-close" aria-label="Close">&times;</button>
+              </div>
+            <?php endif; ?>
+          </div>
+        <?php endif; ?>
 <script>
 (function(){
   const shell = document.getElementById('layoutShell');
@@ -936,6 +1011,18 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
       if(!wrap) return;
       const open = wrap.classList.toggle('open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  });
+})();
+
+(function(){
+  const closeButtons = document.querySelectorAll('.app-flash-close');
+  closeButtons.forEach(btn => {
+    btn.addEventListener('click', function(){
+      const box = btn.closest('[data-flash]');
+      if (box) {
+        box.remove();
+      }
     });
   });
 })();

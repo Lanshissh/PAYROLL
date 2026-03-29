@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Mar 28, 2026 at 05:08 PM
+-- Generation Time: Mar 29, 2026 at 04:10 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -272,7 +272,26 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (160, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28\nGenerated: 2\nEmployees: 10\nOT Synced: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:06'),
 (161, 1, 'Attendance Submitted by Agency', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28\nTimesheets: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:09'),
 (162, 1, 'Attendance Approved by Operator', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:12'),
-(163, 1, 'Payroll Run Created', 'Run ID: 3\nAgency ID: 7\nCutoff: 2026-03-28 to 2026-03-28\nAttendance Status: operator_approved', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:27');
+(163, 1, 'Payroll Run Created', 'Run ID: 3\nAgency ID: 7\nCutoff: 2026-03-28 to 2026-03-28\nAttendance Status: operator_approved', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:27'),
+(164, 1, 'update', 'User updated\nUser ID: 13\nUsername: buhead\nRole: bu_head\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:39:52'),
+(165, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:39:56'),
+(166, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:02'),
+(167, 13, 'Overtime Approved', 'OT ID: 11\nTimesheet ID: 16\nEmployee ID: 50\nDate: 2026-03-28\nMinutes OT: 353\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:32'),
+(168, 13, 'Overtime Approved', 'OT ID: 10\nTimesheet ID: 15\nEmployee ID: 47\nDate: 2026-03-28\nMinutes OT: 354\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:35'),
+(169, 13, 'Overtime Approved', 'OT ID: 9\nTimesheet ID: 14\nEmployee ID: 47\nDate: 2026-03-04\nMinutes OT: 408\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:36'),
+(170, 13, 'Overtime Approved', 'OT ID: 8\nTimesheet ID: 13\nEmployee ID: 56\nDate: 2026-03-04\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:36'),
+(171, 13, 'Overtime Approved', 'OT ID: 7\nTimesheet ID: 12\nEmployee ID: 56\nDate: 2026-03-03\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:37'),
+(172, 13, 'Overtime Approved', 'OT ID: 6\nTimesheet ID: 11\nEmployee ID: 56\nDate: 2026-03-02\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:37'),
+(173, 13, 'Overtime Approved', 'OT ID: 5\nTimesheet ID: 10\nEmployee ID: 56\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:38'),
+(174, 13, 'Overtime Approved', 'OT ID: 4\nTimesheet ID: 8\nEmployee ID: 54\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:38'),
+(175, 13, 'Overtime Approved', 'OT ID: 3\nTimesheet ID: 6\nEmployee ID: 52\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:38'),
+(176, 13, 'Overtime Approved', 'OT ID: 2\nTimesheet ID: 4\nEmployee ID: 50\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:39'),
+(177, 13, 'Overtime Approved', 'OT ID: 1\nTimesheet ID: 2\nEmployee ID: 48\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:39'),
+(178, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:16'),
+(179, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:19'),
+(180, 1, 'create', 'User created\nUser ID: 14\nUsername: treasury\nRole: treasury\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:42'),
+(181, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:46'),
+(182, 14, 'login', 'User logged in\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:54');
 
 -- --------------------------------------------------------
 
@@ -434,17 +453,17 @@ CREATE TABLE `overtime_requests` (
 --
 
 INSERT INTO `overtime_requests` (`id`, `timesheet_id`, `employee_id`, `agency_id`, `work_date`, `start_time`, `end_time`, `reason`, `minutes_ot`, `approved_minutes`, `status`, `reviewed_by`, `reviewed_at`, `remarks`, `needs_recheck`, `created_at`, `updated_at`) VALUES
-(1, 2, 48, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(2, 4, 50, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(3, 6, 52, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(4, 8, 54, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(5, 10, 56, 7, '2026-03-01', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(6, 11, 56, 7, '2026-03-02', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(7, 12, 56, 7, '2026-03-03', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(8, 13, 56, 7, '2026-03-04', NULL, NULL, NULL, 120, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(9, 14, 47, 7, '2026-03-04', NULL, NULL, NULL, 408, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:32:15', '2026-03-28 23:32:15'),
-(10, 15, 47, 7, '2026-03-28', NULL, NULL, NULL, 354, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:39:06', '2026-03-28 23:39:06'),
-(11, 16, 50, 7, '2026-03-28', NULL, NULL, NULL, 353, 0, 'pending_bu_head', NULL, NULL, NULL, 0, '2026-03-28 23:39:06', '2026-03-28 23:39:06');
+(1, 2, 48, 7, '2026-03-01', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:39', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:39'),
+(2, 4, 50, 7, '2026-03-01', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:39', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:39'),
+(3, 6, 52, 7, '2026-03-01', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:38', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:38'),
+(4, 8, 54, 7, '2026-03-01', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:38', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:38'),
+(5, 10, 56, 7, '2026-03-01', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:38', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:38'),
+(6, 11, 56, 7, '2026-03-02', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:37', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:37'),
+(7, 12, 56, 7, '2026-03-03', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:37', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:37'),
+(8, 13, 56, 7, '2026-03-04', NULL, NULL, NULL, 120, 120, 'approved', 13, '2026-03-29 00:40:36', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:36'),
+(9, 14, 47, 7, '2026-03-04', NULL, NULL, NULL, 408, 408, 'approved', 13, '2026-03-29 00:40:36', '', 0, '2026-03-28 23:32:15', '2026-03-29 00:40:36'),
+(10, 15, 47, 7, '2026-03-28', NULL, NULL, NULL, 354, 354, 'approved', 13, '2026-03-29 00:40:35', '', 0, '2026-03-28 23:39:06', '2026-03-29 00:40:35'),
+(11, 16, 50, 7, '2026-03-28', NULL, NULL, NULL, 353, 353, 'approved', 13, '2026-03-29 00:40:32', '', 0, '2026-03-28 23:39:06', '2026-03-29 00:40:32');
 
 -- --------------------------------------------------------
 
@@ -665,7 +684,8 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 (6, 'USR-005', 'Sample Guard', 'EMP-003', '$2y$10$uJO63Kxx/a9MrXXIlwPr7.NpfGx0as5Di/HVo.7CKaTGpEJfIxWZq', 'employee', 2, NULL, NULL, 0, '2026-02-26 01:21:25', NULL),
 (7, 'USR-006', 'Lance Cabe', 'EMP-004', '$2y$10$lzZBo3aNC0BF5NriJ6mEXu22sjzddpUgXaucdglPUqZefps94GaKW', 'employee', 2, NULL, NULL, 0, '2026-02-26 01:38:49', NULL),
 (8, 'USR-007', 'cabelance30@gmail.com', 'GLOCKE', '$2y$10$P/oQyU12.k59X79mn0YSxe8fNBzwvQ.xV/zIU.xDpTiJhLxChiW/y', 'agency', 2, NULL, 2, 1, '2026-03-01 13:42:27', NULL),
-(13, NULL, 'bu head', 'buhead', '$2y$10$NjBnvUPaeuKawIyFm6xACeqldaM2Up2xRK9xjkWsMWhxqWutyv4ty', 'bu_head', NULL, NULL, 2, 1, '2026-03-25 09:50:19', NULL);
+(13, NULL, 'bu head', 'buhead', '$2y$10$H7BH9OZhxkeItOTEdgg/iOBZXIVHjQjDY3h9CGTWYiphWPX6AiIhe', 'bu_head', NULL, NULL, 4, 1, '2026-03-25 09:50:19', NULL),
+(14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, NULL, 4, 1, '2026-03-29 00:41:42', NULL);
 
 -- --------------------------------------------------------
 
@@ -686,9 +706,10 @@ CREATE TABLE `user_buildings` (
 
 INSERT INTO `user_buildings` (`id`, `user_id`, `building_id`, `created_at`) VALUES
 (2, 8, 2, '2026-03-24 22:08:37'),
-(8, 13, 2, '2026-03-25 11:10:02'),
 (12, 4, 4, '2026-03-28 20:33:13'),
-(13, 2, 4, '2026-03-28 20:35:09');
+(13, 2, 4, '2026-03-28 20:35:09'),
+(14, 13, 4, '2026-03-29 00:39:52'),
+(15, 14, 4, '2026-03-29 00:41:42');
 
 --
 -- Indexes for dumped tables
@@ -887,7 +908,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=164;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=183;
 
 --
 -- AUTO_INCREMENT for table `buildings`
@@ -953,13 +974,13 @@ ALTER TABLE `timesheets`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
 
 --
 -- AUTO_INCREMENT for table `user_buildings`
 --
 ALTER TABLE `user_buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
 
 --
 -- Constraints for dumped tables

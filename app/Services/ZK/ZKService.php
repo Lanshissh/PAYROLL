@@ -1,69 +1,110 @@
 <?php
 namespace App\Services\ZK;
 
-final class ZKService {
-
-  public static function fetchLogs(string $ip, int $port = 4370): array {
-    $base = rtrim($_ENV['ZKBRIDGE_URL'] ?? 'http://127.0.0.1:5055', '/');
-    $url  = $base . '/attendance';
-
-    $payload = json_encode([
-      'ip'        => $ip,
-      'port'      => $port,
-      'password'  => (int)($_ENV['ZK_PASSWORD'] ?? 0),
-      'timeout'   => (int)($_ENV['ZK_TIMEOUT'] ?? 60),
-      'force_udp' => filter_var(($_ENV['ZK_FORCE_UDP'] ?? '1'), FILTER_VALIDATE_BOOLEAN),
-    ]);
-
-    // Prefer cURL (most reliable)
-    if (function_exists('curl_init')) {
-      $ch = curl_init($url);
-      curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-        CURLOPT_POSTFIELDS     => $payload,
-        CURLOPT_CONNECTTIMEOUT => 5,
-        CURLOPT_TIMEOUT        => 90,
-      ]);
-      $resp = curl_exec($ch);
-      $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-      curl_close($ch);
-
-      if ($resp === false || $code < 200 || $code >= 300) return [];
-      $data = json_decode($resp, true);
-      return self::normalizeLogs($data);
+final class ZKService
+{
+    public static function fetchLogs(string $ip, int $port = 4370): array
+    {
+        $result = self::fetchSyncData($ip, $port);
+        return $result['logs'];
     }
 
-    // Fallback: file_get_contents
-    $ctx = stream_context_create([
-      'http' => [
-        'method'  => 'POST',
-        'header'  => "Content-Type: application/json\r\n",
-        'content' => $payload,
-        'timeout' => 90,
-      ]
-    ]);
+    public static function fetchSyncData(string $ip, int $port = 4370): array
+    {
+        $pythonBin = (string)($_ENV['PYTHON_BIN'] ?? 'python');
+        $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
+        $timeout = (int)($_ENV['ZK_TIMEOUT'] ?? 60);
+        if ($timeout <= 0) {
+            $timeout = 60;
+        }
 
-    $resp = @file_get_contents($url, false, $ctx);
-    if ($resp === false) return [];
-    $data = json_decode($resp, true);
-    return self::normalizeLogs($data);
-  }
+        $scriptPath = dirname(__DIR__, 2) . '/storage/zk_py_sync.py';
+        if (!is_file($scriptPath)) {
+            throw new \RuntimeException('Python sync script not found: ' . $scriptPath);
+        }
 
-  private static function normalizeLogs($data): array {
-    if (!is_array($data)) return [];
-    $logs = $data['logs'] ?? null;
-    if (!is_array($logs)) return [];
+        $command = escapeshellarg($pythonBin) . ' '
+            . escapeshellarg($scriptPath) . ' '
+            . escapeshellarg($ip) . ' '
+            . escapeshellarg((string)$port) . ' '
+            . escapeshellarg((string)$password) . ' '
+            . escapeshellarg((string)$timeout);
 
-    $out = [];
-    foreach ($logs as $l) {
-      $uid  = isset($l['uid']) ? (string)$l['uid'] : '';
-      $time = isset($l['time']) ? (string)$l['time'] : '';
-      if ($uid !== '' && $time !== '') {
-        $out[] = ['uid' => $uid, 'time' => $time];
-      }
+        $output = [];
+        $exitCode = 0;
+        @exec($command . ' 2>&1', $output, $exitCode);
+
+        $raw = trim(implode("\n", $output));
+        if ($raw === '') {
+            throw new \RuntimeException('Python SDK returned no output.');
+        }
+
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            throw new \RuntimeException('Invalid JSON from Python SDK: ' . $raw);
+        }
+
+        if (!empty($decoded['error'])) {
+            throw new \RuntimeException((string)$decoded['error']);
+        }
+
+        $logs = [];
+        $latestLogTime = null;
+
+        foreach (($decoded['logs'] ?? []) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $uid = trim((string)($row['uid'] ?? ''));
+            $timestamp = trim((string)($row['time'] ?? ''));
+
+            if ($uid === '' || $timestamp === '') {
+                continue;
+            }
+
+            if ($latestLogTime === null || strtotime($timestamp) > strtotime($latestLogTime)) {
+                $latestLogTime = $timestamp;
+            }
+
+            $logs[] = [
+                'uid' => $uid,
+                'time' => $timestamp,
+            ];
+        }
+
+        $deviceTime = isset($decoded['device_time']) ? trim((string)$decoded['device_time']) : null;
+        if ($deviceTime === '') {
+            $deviceTime = null;
+        }
+
+        $clockDriftMinutes = null;
+        if ($deviceTime !== null) {
+            $deviceTs = strtotime($deviceTime);
+            if ($deviceTs !== false) {
+                $clockDriftMinutes = (int) floor((time() - $deviceTs) / 60);
+            }
+        }
+
+        return [
+            'logs' => $logs,
+            'device_time' => $deviceTime,
+            'clock_drift_minutes' => $clockDriftMinutes,
+            'latest_log_time' => $latestLogTime,
+            'library_class' => 'pyzk',
+            'connection_mode' => 'python-sdk-on-demand',
+        ];
     }
-    return $out;
-  }
+
+    public static function getDeviceTime(string $ip, int $port = 4370): ?string
+    {
+        $result = self::fetchSyncData($ip, $port);
+        return $result['device_time'];
+    }
+
+    public static function getDeviceClockDriftMinutes(string $ip, int $port = 4370): ?int
+    {
+        $result = self::fetchSyncData($ip, $port);
+        return $result['clock_drift_minutes'];
+    }
 }
