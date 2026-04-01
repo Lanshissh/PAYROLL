@@ -3,6 +3,51 @@ namespace App\Models;
 
 final class RelieverPostingRequest extends BaseModel {
 
+  // ✅ NEW: Generic create method (used by AttendanceController)
+  public static function create(array $data): int {
+    $employeeId = (int)($data['employee_id'] ?? 0);
+    $agencyId = (int)($data['agency_id'] ?? 0);
+    $dutyDate = trim((string)($data['duty_date'] ?? ''));
+    $relieverName = trim((string)($data['reliever_name'] ?? ''));
+    $relieverContact = trim((string)($data['reliever_contact'] ?? ''));
+    $remarks = trim((string)($data['remarks'] ?? ''));
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $dutyDate === '' || $relieverName === '' || $relieverContact === '') {
+      return 0;
+    }
+
+    $st = self::pdo()->prepare("INSERT INTO reliever_posting_requests
+      (
+        employee_id,
+        agency_id,
+        duty_date,
+        reliever_name,
+        reliever_contact,
+        reason,
+        status,
+        remarks,
+        reviewed_by,
+        reviewed_at,
+        created_at,
+        updated_at
+      )
+      VALUES
+      (?,?,?,?,?,?,'pending',?,NULL,NULL,NOW(),NOW())");
+
+    $st->execute([
+      $employeeId,
+      $agencyId,
+      $dutyDate,
+      $relieverName,
+      $relieverContact,
+      $remarks, // reason (mapped)
+      $remarks  // remarks
+    ]);
+
+    return (int)self::pdo()->lastInsertId();
+  }
+
+  // EXISTING (kept for compatibility if used elsewhere)
   public static function createEmployeeRequest(array $data): int {
     $employeeId = (int)($data['employee_id'] ?? 0);
     $agencyId = (int)($data['agency_id'] ?? 0);
