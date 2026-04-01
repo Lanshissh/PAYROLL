@@ -100,6 +100,19 @@ final class PayrollRun extends BaseModel {
     return $row ?: null;
   }
 
+  public static function findByAgencyAndCutoff(int $agencyId, string $cutoffStart, string $cutoffEnd): ?array {
+    $st = self::pdo()->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE pr.agency_id = ? AND pr.cutoff_start = ? AND pr.cutoff_end = ?
+      ORDER BY pr.id DESC
+      LIMIT 1");
+    $st->execute([$agencyId, $cutoffStart, $cutoffEnd]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
   public static function setStatus(int $id, string $status): void {
     if (!self::isValidStatus($status)) {
       $status = 'draft';
@@ -132,6 +145,22 @@ final class PayrollRun extends BaseModel {
 
   public static function canTransition(string $from, string $to): bool {
     return self::nextStatus($from) === $to;
+  }
+
+  public static function stageRank(string $status): int {
+    return match ($status) {
+      'draft' => 0,
+      'agency_submitted' => 1,
+      'operator_approved' => 2,
+      'finance_approved' => 3,
+      'bu_head_approved' => 4,
+      'treasury_released' => 5,
+      default => 0,
+    };
+  }
+
+  public static function isReleased(string $status): bool {
+    return $status === 'treasury_released';
   }
 
   public static function stageLabel(string $status): string {

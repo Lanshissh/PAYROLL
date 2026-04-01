@@ -7,7 +7,7 @@ $u = current_user();
 <h1>Attendance Correction Requests</h1>
 
 <div class="row" style="justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;">
-  <div class="small muted">Operator/Admin submits requests. Admin approves/rejects. All actions are audit-logged.</div>
+  <div class="small muted">Agency, operator, or admin can submit correction requests for employee attendance. Admin approves or rejects. All actions are audit-logged.</div>
   <div class="actions">
     <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Recent Logs</a>
     <a class="btn" href="<?= e(Response::url('/attendance/exceptions')) ?>">Attendance Exceptions</a>
@@ -20,7 +20,7 @@ $u = current_user();
 <div class="card">
   <form method="get" action="<?= e(Response::url('/attendance/corrections')) ?>">
     <div class="row">
-      <?php if (in_array(($u['role'] ?? ''), ['admin','finance'], true)): ?>
+      <?php if (in_array(($u['role'] ?? ''), ['admin','bu_head'], true)): ?>
       <div>
         <label>Agency</label>
         <select class="input" name="agency_id">

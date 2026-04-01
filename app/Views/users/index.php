@@ -6,7 +6,7 @@ $agencies  = $agencies ?? [];
 $buildings = $buildings ?? [];
 $users     = $users ?? [];
 
-$pageTitle = 'Users';
+$pageTitle = 'System Users';
 ?>
 
 <style>
@@ -127,6 +127,13 @@ $pageTitle = 'Users';
     color: #64748b;
   }
 
+  .users-page .page-note{
+    margin: 0 0 18px;
+    color: #475569;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
   .users-page .modal-actions{
     display: flex;
     align-items: center;
@@ -193,10 +200,13 @@ $pageTitle = 'Users';
 
 <div class="users-page">
   <h1><?= e($pageTitle) ?></h1>
+  <p class="page-note">
+    This page is for system login accounts only. Employee accounts are removed. Employees are now managed as manpower records under agencies.
+  </p>
 
   <div class="actions page-top-actions">
     <button class="btn primary" id="tourAddUserBtn" type="button" data-open-modal="userCreateModal">
-      + Add User
+      + Add System User
     </button>
   </div>
 
@@ -281,7 +291,7 @@ $pageTitle = 'Users';
   <div class="modal-overlay" id="userCreateModal" aria-hidden="true">
     <div class="modal">
       <div class="modal-header">
-        <h3 class="modal-title">Create User</h3>
+        <h3 class="modal-title">Create System User</h3>
         <button type="button" class="modal-close" data-close-modal="userCreateModal">Close</button>
       </div>
 
@@ -326,6 +336,7 @@ $pageTitle = 'Users';
                   <option value="<?= e($a['id']) ?>"><?= e($a['name']) ?></option>
                 <?php endforeach; ?>
               </select>
+              <p class="form-help">Required for agency users.</p>
             </div>
 
             <div class="form-group full" id="create_building_wrap" style="display:none;">
@@ -360,7 +371,7 @@ $pageTitle = 'Users';
   <div class="modal-overlay" id="userEditModal" aria-hidden="true">
     <div class="modal">
       <div class="modal-header">
-        <h3 class="modal-title">Edit User</h3>
+        <h3 class="modal-title">Edit System User</h3>
         <button type="button" class="modal-close" data-close-modal="userEditModal">Close</button>
       </div>
 
@@ -405,6 +416,7 @@ $pageTitle = 'Users';
                   <option value="<?= e($a['id']) ?>"><?= e($a['name']) ?></option>
                 <?php endforeach; ?>
               </select>
+              <p class="form-help">Required for agency users.</p>
             </div>
 
             <div class="form-group full" id="edit_building_wrap" style="display:none;">

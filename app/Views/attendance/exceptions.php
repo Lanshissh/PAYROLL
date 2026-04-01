@@ -8,7 +8,7 @@ $u = current_user();
 
 <div class="row" style="justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;">
   <div>
-    <div class="small muted">Timesheets with missing <b>IN</b> or <b>OUT</b>. Submit a correction request (Operator/Admin), then Admin approves.</div>
+    <div class="small muted">Timesheets with missing <b>IN</b> or <b>OUT</b>. Agency, operator, or admin can submit a correction request for employee attendance, then Admin reviews and approves or rejects.</div>
   </div>
   <div class="actions">
     <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Recent Logs</a>
@@ -89,7 +89,7 @@ $u = current_user();
               <td data-label="Time Out"><?= e($t['time_out'] ?? '-') ?></td>
               <td data-label="Worked"><?= e((string)($t['minutes_worked'] ?? 0)) ?></td>
               <td data-label="Action">
-                <?php if (is_role('admin','operator')): ?>
+                <?php if (is_role('admin','operator','agency')): ?>
                   <button
                     class="btn"
                     type="button"
@@ -150,7 +150,7 @@ $u = current_user();
       </div>
 
       <label>Reason</label>
-      <textarea class="input" name="reason" rows="3" placeholder="e.g. forgot to tap OUT, supervisor confirmed."></textarea>
+      <textarea class="input" name="reason" rows="3" placeholder="e.g. forgot to tap OUT, agency representative confirmed with supervisor."></textarea>
 
       <div style="height:10px"></div>
       <div class="actions" style="justify-content:flex-end;">

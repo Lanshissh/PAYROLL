@@ -17,62 +17,135 @@ function payroll_stage_badge_class(string $stage): string {
     default => 'badge',
   };
 }
+
+function payroll_stage_rank(string $stage): int {
+  return match ($stage) {
+    'draft' => 0,
+    'agency_submitted' => 1,
+    'operator_approved' => 2,
+    'finance_approved' => 3,
+    'bu_head_approved' => 4,
+    'treasury_released' => 5,
+    default => 0,
+  };
+}
+
+$totalRuns = count($runs);
+$draftRuns = 0;
+$inProgressRuns = 0;
+$releasedRuns = 0;
+
+foreach ($runs as $runItem) {
+  $stage = (string)($runItem['workflow_stage'] ?? ($runItem['status'] ?? 'draft'));
+  if ($stage === 'draft') {
+    $draftRuns++;
+  } elseif ($stage === 'treasury_released') {
+    $releasedRuns++;
+  } else {
+    $inProgressRuns++;
+  }
+}
 ?>
-<h1>Payroll</h1>
+<h1>Payroll Voucher Workflow</h1>
+
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
+  <div class="card">
+    <div class="small" style="opacity:.8;">Total Payroll Vouchers</div>
+    <div style="font-size:28px; font-weight:800; line-height:1.1; margin-top:6px;"><?= e((string)$totalRuns) ?></div>
+    <div class="small" style="margin-top:8px;">All payroll runs visible to your role.</div>
+  </div>
+
+  <div class="card">
+    <div class="small" style="opacity:.8;">Draft</div>
+    <div style="font-size:28px; font-weight:800; line-height:1.1; margin-top:6px;"><?= e((string)$draftRuns) ?></div>
+    <div class="small" style="margin-top:8px;">Waiting for agency submission.</div>
+  </div>
+
+  <div class="card">
+    <div class="small" style="opacity:.8;">In Progress</div>
+    <div style="font-size:28px; font-weight:800; line-height:1.1; margin-top:6px;"><?= e((string)$inProgressRuns) ?></div>
+    <div class="small" style="margin-top:8px;">Inside approval workflow.</div>
+  </div>
+
+  <div class="card">
+    <div class="small" style="opacity:.8;">Released</div>
+    <div style="font-size:28px; font-weight:800; line-height:1.1; margin-top:6px;"><?= e((string)$releasedRuns) ?></div>
+    <div class="small" style="margin-top:8px;">Ready for payment / payslip access.</div>
+  </div>
+</div>
 
 <?php if (is_role('admin','operator','agency')): ?>
-  <div class="actions page-top-actions">
-    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Run</button>
+  <div class="actions page-top-actions" style="margin-bottom:14px;">
+    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
   </div>
 <?php endif; ?>
 
 <div class="card" style="margin-bottom:14px;">
-  <h2 style="margin-bottom:8px;">Payroll Process</h2>
-  <div class="small" style="margin-bottom:12px; opacity:.9;">
-    Payroll follows this workflow and now depends on approved attendance before draft creation:
+  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+    <div>
+      <h2 style="margin-bottom:8px;">Workflow Guide</h2>
+      <div class="small" style="opacity:.9;">
+        Payroll voucher creation depends on attendance that is already approved by Operator.
+      </div>
+    </div>
+
+    <div class="small" style="padding:8px 12px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe;">
+      Attendance Approved → Draft → Agency → Operator → Finance → BU Head → Treasury
+    </div>
   </div>
 
-  <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px;">
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">1. Attendance Approved</div>
-      <div class="small">Attendance for the selected agency and cutoff must already be approved by Operator.</div>
+  <div style="height:12px"></div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px;">
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">1. Attendance Approved</div>
+      <div class="small">Attendance must already be operator-approved before voucher creation.</div>
     </div>
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">2. Draft Payroll Run</div>
-      <div class="small">Create payroll from the approved attendance period.</div>
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">2. Draft Voucher</div>
+      <div class="small">System creates payroll from approved attendance for the selected cutoff.</div>
     </div>
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">3. Agency Submission</div>
-      <div class="small">Agency submits the payroll voucher for workflow processing.</div>
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">3. Agency Submission</div>
+      <div class="small">Agency submits the draft voucher into the approval workflow.</div>
     </div>
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">4. Operator Approval</div>
-      <div class="small">Operator checks the payroll voucher and approves it.</div>
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">4. Operator Review</div>
+      <div class="small">Operator reviews and approves the submitted payroll voucher.</div>
     </div>
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">5. Finance Approval</div>
-      <div class="small">Finance reviews and approves the payroll voucher.</div>
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">5. Finance Review</div>
+      <div class="small">Finance checks figures and confirms the payroll voucher.</div>
     </div>
 
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
-      <div style="font-weight:700;">6. BU Head Approval</div>
-      <div class="small">BU Head gives final payroll approval before release.</div>
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">6. BU Head Approval</div>
+      <div class="small">BU Head gives approval before treasury release.</div>
     </div>
 
-    <div style="padding:12px; border:1px solid #86efac; border-radius:10px; background:#ecfdf5;">
-      <div style="font-weight:700;">7. Treasury Release</div>
-      <div class="small">Treasury releases the payroll and payment becomes ready.</div>
+    <div style="padding:12px; border:1px solid #86efac; border-radius:12px; background:#ecfdf5;">
+      <div style="font-weight:700; margin-bottom:4px;">7. Treasury Release</div>
+      <div class="small">Voucher is released and payment becomes ready.</div>
     </div>
   </div>
 </div>
 
 <div class="card">
-  <div class="small" style="margin-bottom:12px; opacity:.85;">
-    Workflow: Draft → Submitted by Agency → Approved by Operator → Approved by Finance → Approved by BU Head → Released by Treasury / Ready for Payment
+  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
+    <div>
+      <h2 style="margin-bottom:6px;">Payroll Voucher List</h2>
+      <div class="small" style="opacity:.85;">
+        View voucher progress, current workflow stage, and next action.
+      </div>
+    </div>
+
+    <div class="small" style="opacity:.8;">
+      Visible records are filtered by your role and assigned agency/building access.
+    </div>
   </div>
 
   <div class="table-wrap">
@@ -81,11 +154,12 @@ function payroll_stage_badge_class(string $stage): string {
         <tr>
           <th style="width:80px;">ID</th>
           <th style="min-width:180px;">Agency</th>
-          <th style="min-width:180px;">Building</th>
+          <th style="min-width:170px;">Building</th>
           <th style="min-width:220px;">Cutoff</th>
-          <th style="min-width:170px;">System Status</th>
-          <th style="min-width:220px;">Workflow Stage</th>
-          <th style="width:180px;">Actions</th>
+          <th style="min-width:150px;">System Status</th>
+          <th style="min-width:210px;">Workflow Stage</th>
+          <th style="min-width:220px;">Next Action</th>
+          <th style="width:170px;">Action</th>
         </tr>
       </thead>
 
@@ -96,9 +170,32 @@ function payroll_stage_badge_class(string $stage): string {
             $status = (string)($r['status'] ?? 'draft');
             $workflowStage = (string)($r['workflow_stage'] ?? $status);
             $workflowLabel = (string)($r['workflow_label'] ?? ucfirst(str_replace('_', ' ', $workflowStage)));
+            $nextActionLabel = (string)($r['next_action_label'] ?? '');
+
+            if ($nextActionLabel === '') {
+              $nextActionLabel = match ($workflowStage) {
+                'draft' => 'Submit by Agency',
+                'agency_submitted' => 'Approve by Operator',
+                'operator_approved' => 'Approve by Finance',
+                'finance_approved' => 'Approve by BU Head',
+                'bu_head_approved' => 'Release by Treasury',
+                'treasury_released' => 'Completed',
+                default => '—',
+              };
+            }
+
+            $progressPercent = match (payroll_stage_rank($workflowStage)) {
+              0 => 8,
+              1 => 24,
+              2 => 42,
+              3 => 60,
+              4 => 80,
+              5 => 100,
+              default => 8,
+            };
           ?>
           <tr>
-            <td data-label="ID"><?= e((string)$r['id']) ?></td>
+            <td data-label="ID">#<?= e((string)$r['id']) ?></td>
             <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
             <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
             <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '') . ' → ' . ($r['cutoff_end'] ?? '')) ?></td>
@@ -106,17 +203,26 @@ function payroll_stage_badge_class(string $stage): string {
               <span class="badge"><?= e($status) ?></span>
             </td>
             <td data-label="Workflow Stage">
-              <span class="<?= e(payroll_stage_badge_class($workflowStage)) ?>"><?= e($workflowLabel) ?></span>
+              <div style="display:grid; gap:8px;">
+                <span class="<?= e(payroll_stage_badge_class($workflowStage)) ?>"><?= e($workflowLabel) ?></span>
+                <div style="height:8px; background:#eef2f7; border-radius:999px; overflow:hidden;">
+                  <div style="height:100%; width:<?= e((string)$progressPercent) ?>%; background:#2563eb;"></div>
+                </div>
+              </div>
             </td>
-            <td data-label="Actions" class="actions row-actions">
-              <a class="btn" href="<?= e(Response::url('/payroll/show')) ?>?id=<?= e((string)$r['id']) ?>">View</a>
+            <td data-label="Next Action">
+              <span class="small"><?= e($nextActionLabel) ?></span>
+            </td>
+            <td data-label="Action" class="actions row-actions">
+              <a class="btn" href="<?= e(Response::url('/payroll/show')) ?>?id=<?= e((string)$r['id']) ?>">Open Voucher</a>
             </td>
           </tr>
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="7" style="text-align:center; padding:20px;">
-            <span class="small">No payroll runs found.</span>
+          <td colspan="8" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;">No payroll vouchers found.</div>
+            <div class="small" style="opacity:.8;">Create a payroll voucher after attendance has been approved by Operator.</div>
           </td>
         </tr>
       <?php endif; ?>
@@ -129,7 +235,7 @@ function payroll_stage_badge_class(string $stage): string {
 <div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
-      <h3 class="modal-title">Create Payroll Run</h3>
+      <h3 class="modal-title">Create Payroll Voucher</h3>
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
@@ -157,22 +263,28 @@ function payroll_stage_badge_class(string $stage): string {
         </div>
 
         <div style="margin-top:12px; padding:12px; border:1px solid #fde68a; background:#fffbeb; border-radius:10px;">
-          <div style="font-weight:700; margin-bottom:4px;">Before creating payroll</div>
+          <div style="font-weight:700; margin-bottom:4px;">Validation before creation</div>
           <div class="small" style="opacity:.9;">
-            Payroll can be created only if attendance for the selected agency and cutoff is already
-            <b>approved by Operator</b>. If attendance is still in Draft or only Submitted by Agency,
-            payroll creation will be blocked and you will be redirected to Attendance.
+            The system will only create a payroll voucher if attendance for the selected agency and cutoff is already
+            <b>approved by Operator</b>. Duplicate payroll runs for the same agency and cutoff should also be blocked.
+          </div>
+        </div>
+
+        <div style="margin-top:12px; padding:12px; border:1px solid #dbeafe; background:#eff6ff; border-radius:10px;">
+          <div style="font-weight:700; margin-bottom:4px;">Workflow reminder</div>
+          <div class="small" style="opacity:.9;">
+            Draft voucher → Agency submission → Operator approval → Finance approval → BU Head approval → Treasury release
           </div>
         </div>
 
         <div class="small" style="opacity:.8; margin-top:10px">
-          This creates a draft payroll voucher from approved attendance. Agency submits it, Operator approves it, Finance reviews it, BU Head gives final approval, and Treasury releases payment.
+          This will generate payroll items based on approved attendance and approved overtime for the selected cutoff.
         </div>
       </div>
 
       <div class="modal-actions">
         <button class="btn" type="button" data-close-modal>Cancel</button>
-        <button class="btn primary" type="submit">Create</button>
+        <button class="btn primary" type="submit">Create Voucher</button>
       </div>
     </form>
   </div>

@@ -296,7 +296,7 @@ body{
     <div class="auth-logo">
       <img src="<?= e(Response::url('/assets/images/login-logo.png')) ?>" alt="JDN Logo">
       <div class="auth-system-name">JDN Payroll Management System</div>
-      <div class="auth-tagline">Secure • Multi-Agency • Automated Payroll</div>
+      <div class="auth-tagline">Secure access for admin, agency, operator, finance, BU head, and treasury users</div>
     </div>
   </div>
 
@@ -304,7 +304,7 @@ body{
     <div class="auth-card">
 
       <div class="auth-title">Sign in</div>
-      <div class="auth-subtitle">Enter your credentials to continue</div>
+      <div class="auth-subtitle">Enter your system user credentials to continue</div>
 
       <?php if (!empty($errorMessage)): ?>
         <div class="alert error">

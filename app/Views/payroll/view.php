@@ -8,6 +8,7 @@ $approval = $approval ?? [];
 $items = $items ?? [];
 $summary = $summary ?? [];
 $workflowTimeline = $workflowTimeline ?? [];
+$nextActionLabel = $nextActionLabel ?? '';
 
 $status = (string)($run['status'] ?? 'draft');
 $workflowStage = (string)($run['workflow_stage'] ?? 'draft');
@@ -57,7 +58,7 @@ $fmt = static function ($value): string {
   return number_format((float)$value, 2);
 };
 ?>
-<h1>Payroll Run #<?= e((string)$run['id']) ?></h1>
+<h1>Payroll Voucher #<?= e((string)$run['id']) ?></h1>
 
 <div class="grid grid-2">
   <div class="card">
@@ -67,6 +68,7 @@ $fmt = static function ($value): string {
     <div class="small">Cutoff: <b><?= e($run['cutoff_start'] ?? '-') ?> → <?= e($run['cutoff_end'] ?? '-') ?></b></div>
     <div class="small">System Status: <span class="badge"><?= e($status) ?></span></div>
     <div class="small">Workflow Stage: <span class="badge"><?= e($workflowLabel) ?></span></div>
+    <div class="small">Next Action: <b><?= e($nextActionLabel !== '' ? $nextActionLabel : '—') ?></b></div>
 
     <div style="height:10px"></div>
 
@@ -77,7 +79,7 @@ $fmt = static function ($value): string {
   </div>
 
   <div class="card">
-    <h2>Workflow</h2>
+    <h2>Approval Workflow</h2>
 
     <div class="small" style="margin-bottom:10px;">
       Current Stage: <b><?= e($workflowLabel) ?></b>
@@ -119,7 +121,7 @@ $fmt = static function ($value): string {
       <?php endif; ?>
 
       <?php if ($canOperatorApprove): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/operator-approve')) ?>" data-confirm="Approve attendance and payroll as Operator?">
+        <form method="post" action="<?= e(Response::url('/payroll/operator-approve')) ?>" data-confirm="Approve payroll voucher as Operator?">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
           <button class="btn primary" type="submit">Approve (Operator)</button>
@@ -127,7 +129,7 @@ $fmt = static function ($value): string {
       <?php endif; ?>
 
       <?php if ($canFinanceApprove): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll in Finance?">
+        <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll voucher in Finance?">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
           <button class="btn primary" type="submit">Approve (Finance)</button>
@@ -135,7 +137,7 @@ $fmt = static function ($value): string {
       <?php endif; ?>
 
       <?php if ($canBuHeadApprove): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/bu-head-approve')) ?>" data-confirm="Approve payroll as BU Head?">
+        <form method="post" action="<?= e(Response::url('/payroll/bu-head-approve')) ?>" data-confirm="Approve payroll voucher as BU Head?">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
           <button class="btn primary" type="submit">Approve (BU Head)</button>

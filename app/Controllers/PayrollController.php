@@ -27,6 +27,7 @@ final class PayrollController extends BaseController {
       $approval = PayrollApproval::findByRun((int)$run['id']);
       $run['workflow_stage'] = PayrollApproval::workflowStage($approval);
       $run['workflow_label'] = PayrollApproval::stageLabel($approval);
+      $run['next_action_label'] = PayrollApproval::nextActionLabel($approval);
     }
     unset($run);
 
@@ -55,8 +56,8 @@ final class PayrollController extends BaseController {
     Auth::requireRole('admin','operator','agency');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
-    $from = $_POST['cutoff_start'] ?? '';
-    $to   = $_POST['cutoff_end'] ?? '';
+    $from = trim((string)($_POST['cutoff_start'] ?? ''));
+    $to   = trim((string)($_POST['cutoff_end'] ?? ''));
 
     if ($agencyId <= 0 || $from === '' || $to === '') {
       flash_set('error','Please fill required fields.');
@@ -75,6 +76,13 @@ final class PayrollController extends BaseController {
       http_response_code(403);
       echo "Forbidden";
       exit;
+    }
+
+    $existingRun = PayrollRun::findByAgencyAndCutoff($agencyId, $from, $to);
+    if ($existingRun) {
+      flash_set('error','A payroll voucher for this agency and cutoff already exists.');
+      $this->redirect('/payroll/show?id=' . (int)$existingRun['id']);
+      return;
     }
 
     $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
@@ -108,7 +116,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: operator_approved"
     );
 
-    flash_set('success','Payroll run created in draft status from operator-approved attendance.');
+    flash_set('success','Payroll voucher created in draft status from operator-approved attendance.');
     $this->redirect('/payroll/show?id='.$runId);
   }
 
@@ -219,6 +227,7 @@ final class PayrollController extends BaseController {
 
     $run['workflow_stage'] = PayrollApproval::workflowStage($approval);
     $run['workflow_label'] = PayrollApproval::stageLabel($approval);
+    $run['next_action_label'] = PayrollApproval::nextActionLabel($approval);
 
     $this->view('payroll/view', [
       'run' => $run,
@@ -226,6 +235,7 @@ final class PayrollController extends BaseController {
       'approval' => $approval,
       'summary' => $summary,
       'workflowTimeline' => PayrollApproval::timeline($approval),
+      'nextActionLabel' => PayrollApproval::nextActionLabel($approval),
     ]);
   }
 
@@ -250,7 +260,7 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     if (($run['status'] ?? '') !== 'draft' || !PayrollApproval::canSubmit($approval)) {
-      flash_set('error','Only draft payroll runs can be submitted.');
+      flash_set('error','Only draft payroll vouchers can be submitted.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -262,7 +272,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
-    flash_set('success','Payroll voucher submitted by agency to Operator for attendance checking.');
+    flash_set('success','Payroll voucher submitted by Agency to Operator for approval.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -287,7 +297,7 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     if (($run['status'] ?? '') !== 'agency_submitted' || !PayrollApproval::canOperatorApprove($approval)) {
-      flash_set('error','Operator can approve only submitted payroll runs.');
+      flash_set('error','Operator can approve only submitted payroll vouchers.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -311,7 +321,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    flash_set('success','Operator approved the attendance and forwarded the payroll voucher to Finance.');
+    flash_set('success','Operator approved the payroll voucher and forwarded it to Finance.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -721,44 +731,31 @@ final class PayrollController extends BaseController {
     $csv = ExportService::csv($header, $rows);
 
     header('Content-Type: text/csv');
-    header('Content-Disposition: attachment; filename="payroll_run_'.$id.'.csv"');
+    header('Content-Disposition: attachment; filename="payroll_voucher_run_'.$id.'.csv"');
     echo $csv;
     exit;
   }
 
   public function payslip(): void {
-    Auth::requireRole('admin','operator','agency','finance','employee','bu_head','treasury');
+    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
 
     $runId = (int)($_GET['id'] ?? 0);
+    $empId = (int)($_GET['emp'] ?? 0);
 
-    $u = Auth::user();
-    $role = $u['role'] ?? '';
-
-    if ($role === 'employee') {
-      $empId = isset($u['employee_id']) && $u['employee_id'] !== null ? (int)$u['employee_id'] : 0;
-
-      if ($runId <= 0 || $empId <= 0) {
-        flash_set('error', 'Your employee portal account is not linked to an employee record.');
-        $this->redirect('/employee');
-        return;
-      }
-    } else {
-      $empId = (int)($_GET['emp'] ?? 0);
-
-      if ($runId <= 0 || $empId <= 0) {
-        flash_set('error', 'Invalid payslip request.');
-        $this->redirect('/payroll');
-        return;
-      }
+    if ($runId <= 0 || $empId <= 0) {
+      flash_set('error', 'Invalid payslip request.');
+      $this->redirect('/payroll');
+      return;
     }
 
     $run = PayrollRun::find($runId);
     if (!$run) {
       flash_set('error', 'Payroll run not found.');
-      $this->redirect($role === 'employee' ? '/employee/payslips' : '/payroll');
+      $this->redirect('/payroll');
       return;
     }
 
+    $u = Auth::user();
     if (!$this->canAccessRun($u, $run)) {
       http_response_code(403);
       echo 'Forbidden';
@@ -768,7 +765,7 @@ final class PayrollController extends BaseController {
     $item = PayrollItem::findByRunAndEmployee($runId, $empId);
     if (!$item) {
       flash_set('error', 'Payslip not found for this employee.');
-      $this->redirect($role === 'employee' ? '/employee/payslips' : ('/payroll/show?id=' . $runId));
+      $this->redirect('/payroll/show?id=' . $runId);
       return;
     }
 

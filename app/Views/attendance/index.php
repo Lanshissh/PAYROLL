@@ -299,7 +299,7 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
       <div class="attendance-kicker">Attendance Workflow</div>
       <h2 style="margin-bottom:8px;">Attendance Process</h2>
       <div class="small" style="margin-bottom:12px;">
-        Follow this sequence before payroll preparation to keep attendance records complete and approved.
+        Follow this sequence before payroll preparation to keep manpower attendance records complete, reviewed, and approved.
       </div>
 
       <div class="attendance-process-grid">
@@ -312,13 +312,13 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
         <div class="attendance-process-step">
           <div class="attendance-process-step-num">2</div>
           <div style="font-weight:800; margin-bottom:6px;">Generate Timesheets</div>
-          <div class="small">Build daily attendance records for the agency and date range.</div>
+          <div class="small">Build daily attendance records for the selected agency and date range.</div>
         </div>
 
         <div class="attendance-process-step">
           <div class="attendance-process-step-num">3</div>
           <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
-          <div class="small">Agency submits attendance to the Operator for review.</div>
+          <div class="small">Agency reviews manpower attendance and submits it to the Operator.</div>
         </div>
 
         <div class="attendance-process-step is-final">
@@ -644,13 +644,13 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
       <div>
         <h2 style="margin:0 0 6px;">Attendance Tools</h2>
         <div class="small">
-          Review attendance records, correction requests, and BU Head approval requests before payroll.
+          Review attendance records, correction requests, and BU Head approval items before payroll.
         </div>
       </div>
     </div>
 
     <div class="attendance-tool-grid">
-      <?php if (is_role('admin','operator')): ?>
+      <?php if (is_role('admin','operator','agency')): ?>
         <a class="btn" href="<?= e(Response::url('/attendance/exceptions')) ?>">Attendance Exceptions</a>
       <?php endif; ?>
 
@@ -672,7 +672,7 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
     </div>
 
     <div class="small muted" style="margin-top:12px;">
-      Tip: After syncing logs, generate timesheets first, then let the agency submit attendance, and finally let the operator approve it before payroll.
+      Tip: After syncing logs, generate timesheets first, then let the agency review and submit manpower attendance, and finally let the operator approve it before payroll.
     </div>
   </div>
 

@@ -9,197 +9,440 @@ $employees = $employees ?? [];
 $leaves = $leaves ?? [];
 $lockedAgencyId = $lockedAgencyId ?? null;
 $agencies = $agencies ?? [];
+
+$pageTitle = 'Leaves';
+$canFileLeave = in_array($u['role'] ?? '', ['admin', 'operator', 'agency'], true);
+$canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
 ?>
-<h1>Leaves</h1>
 
-<div class="actions page-top-actions">
-  <button class="btn primary" type="button" data-open-modal="leaveCreateModal">+ Add Leave</button>
-</div>
+<style>
+  .leaves-page .page-note{
+    margin: 0 0 18px;
+    color: #475569;
+    font-size: 14px;
+    line-height: 1.6;
+  }
 
-<div class="card">
-  <div class="table-wrap">
-    <table class="table responsive-table">
-      <thead>
-        <tr>
-          <th style="width:80px;">ID</th>
-          <th>Employee</th>
-          <th style="width:140px;">Type</th>
-          <th style="width:140px;">From</th>
-          <th style="width:140px;">To</th>
-          <th style="width:130px;">Status</th>
-          <th style="width:240px;">Actions</th>
-        </tr>
-      </thead>
+  .leaves-page .modal-overlay{
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 9999;
+  }
 
-      <tbody>
-      <?php foreach ($leaves as $l): ?>
-        <tr>
-          <td data-label="ID"><?= e((string)$l['id']) ?></td>
-          <td data-label="Employee"><?= e($l['employee_name'] ?? $l['employee'] ?? '') ?></td>
-          <td data-label="Type"><?= e($l['type'] ?? '') ?></td>
-          <td data-label="From"><?= e($l['date_from'] ?? '') ?></td>
-          <td data-label="To"><?= e($l['date_to'] ?? '') ?></td>
-          <td data-label="Status">
-            <?php $st = strtolower((string)($l['status'] ?? '')); ?>
-            <?php if ($st === 'approved'): ?>
-              <span class="badge ok">approved</span>
-            <?php elseif ($st === 'rejected'): ?>
-              <span class="badge danger">rejected</span>
-            <?php else: ?>
-              <span class="badge"><?= e($l['status'] ?? '') ?></span>
-            <?php endif; ?>
-          </td>
+  .leaves-page .modal-overlay.is-open{
+    display: flex;
+  }
 
-          <td data-label="Actions" class="actions row-actions">
-            <button
-              class="btn"
-              type="button"
-              data-open-modal="leaveEditModal"
-              data-id="<?= e((string)$l['id']) ?>"
-              data-employee_id="<?= e((string)($l['employee_id'] ?? '')) ?>"
-              data-type="<?= e($l['type'] ?? '') ?>"
-              data-date_from="<?= e($l['date_from'] ?? '') ?>"
-              data-date_to="<?= e($l['date_to'] ?? '') ?>"
-              data-status="<?= e($l['status'] ?? '') ?>"
-              data-notes="<?= e($l['notes'] ?? '') ?>"
-            >Edit</button>
+  .leaves-page .modal{
+    width: 100%;
+    max-width: 720px;
+    background: #ffffff;
+    border-radius: 18px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 24px 80px rgba(15, 23, 42, 0.18);
+    overflow: hidden;
+  }
 
-            <form method="post" action="<?= e(Response::url('/leaves/delete')) ?>" data-confirm="Delete this leave record?">
-              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-              <input type="hidden" name="id" value="<?= e((string)$l['id']) ?>">
-              <button class="btn danger" type="submit">Delete</button>
-            </form>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
+  .leaves-page .modal-header{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid #e5e7eb;
+  }
 
-<!-- CREATE MODAL -->
-<div class="modal-overlay" id="leaveCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
-  <div class="modal" tabindex="-1">
-    <div class="modal-header">
-      <h3 class="modal-title">Add Leave</h3>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+  .leaves-page .modal-title{
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0f172a;
+  }
+
+  .leaves-page .modal-close{
+    border: 0;
+    background: transparent;
+    color: #334155;
+    font-size: 16px;
+    cursor: pointer;
+    padding: 6px 8px;
+    border-radius: 8px;
+  }
+
+  .leaves-page .modal-close:hover{
+    background: #f1f5f9;
+  }
+
+  .leaves-page .modal-body{
+    padding: 22px 24px 24px;
+  }
+
+  .leaves-page .form-grid{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 20px;
+  }
+
+  .leaves-page .form-group{
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .leaves-page .form-group.full{
+    grid-column: 1 / -1;
+  }
+
+  .leaves-page .form-label{
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  .leaves-page .form-input,
+  .leaves-page .form-select,
+  .leaves-page .form-textarea{
+    width: 100%;
+    min-height: 46px;
+    padding: 11px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    background: #fff;
+    color: #0f172a;
+    font-size: 15px;
+    outline: none;
+    box-sizing: border-box;
+  }
+
+  .leaves-page .form-textarea{
+    min-height: 110px;
+    resize: vertical;
+  }
+
+  .leaves-page .form-input:focus,
+  .leaves-page .form-select:focus,
+  .leaves-page .form-textarea:focus{
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+  }
+
+  .leaves-page .form-help{
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #64748b;
+  }
+
+  .leaves-page .modal-actions{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  .leaves-page .btn-secondary{
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+  }
+
+  .leaves-page .btn-secondary:hover{
+    background: #f8fafc;
+  }
+
+  .leaves-page .table .actions{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .leaves-page .table .actions form{
+    margin: 0;
+  }
+
+  @media (max-width: 768px){
+    .leaves-page .modal{
+      max-width: 100%;
+      border-radius: 16px;
+    }
+
+    .leaves-page .modal-header{
+      padding: 18px 18px 14px;
+    }
+
+    .leaves-page .modal-title{
+      font-size: 22px;
+    }
+
+    .leaves-page .modal-body{
+      padding: 18px;
+    }
+
+    .leaves-page .form-grid{
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .leaves-page .modal-actions{
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .leaves-page .modal-actions .btn{
+      width: 100%;
+    }
+  }
+</style>
+
+<div class="leaves-page">
+  <h1><?= e($pageTitle) ?></h1>
+  <p class="page-note">
+    Leave requests are filed by authorized users for employee manpower records. Agency users can only file and manage leaves for their own agency employees.
+  </p>
+
+  <?php if ($canFileLeave): ?>
+    <div class="actions page-top-actions">
+      <button class="btn primary" type="button" data-open-modal="leaveCreateModal">+ File Leave</button>
     </div>
+  <?php endif; ?>
 
-    <form method="post" action="<?= e(Response::url('/leaves/store')) ?>">
-      <div class="modal-body">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+  <div class="card">
+    <div class="table-wrap">
+      <table class="table responsive-table">
+        <thead>
+          <tr>
+            <th style="width:80px;">ID</th>
+            <th>Employee</th>
+            <th style="width:160px;">Type</th>
+            <th style="width:140px;">From</th>
+            <th style="width:140px;">To</th>
+            <th style="width:130px;">Status</th>
+            <th style="width:280px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($leaves as $l): ?>
+            <?php
+              $status = strtolower((string)($l['status'] ?? 'pending'));
+              $employeeName = $l['employee_name']
+                ?? $l['employee']
+                ?? trim(($l['first_name'] ?? '') . ' ' . ($l['last_name'] ?? ''));
 
-        <label>Employee</label>
-        <select name="employee_id" required>
-          <option value="" disabled selected>Select employee…</option>
-          <?php foreach ($employees as $emp): ?>
-            <option value="<?= e((string)$emp['id']) ?>">
-              <?= e($emp['name'] ?? trim(($emp['first_name'] ?? '').' '.($emp['last_name'] ?? ''))) ?>
-            </option>
+              $leaveType = $l['leave_type'] ?? $l['type'] ?? '';
+              $dateFrom = $l['start_date'] ?? $l['date_from'] ?? '';
+              $dateTo = $l['end_date'] ?? $l['date_to'] ?? '';
+              $reason = $l['reason'] ?? $l['notes'] ?? '';
+              $isPending = $status === 'pending';
+            ?>
+            <tr>
+              <td data-label="ID"><?= e((string)$l['id']) ?></td>
+              <td data-label="Employee"><?= e($employeeName) ?></td>
+              <td data-label="Type"><?= e($leaveType) ?></td>
+              <td data-label="From"><?= e($dateFrom) ?></td>
+              <td data-label="To"><?= e($dateTo) ?></td>
+              <td data-label="Status">
+                <?php if ($status === 'approved'): ?>
+                  <span class="badge ok">approved</span>
+                <?php elseif ($status === 'rejected'): ?>
+                  <span class="badge danger">rejected</span>
+                <?php else: ?>
+                  <span class="badge">pending</span>
+                <?php endif; ?>
+              </td>
+
+              <td data-label="Actions" class="actions row-actions">
+                <?php if ($canFileLeave && $isPending): ?>
+                  <button
+                    class="btn"
+                    type="button"
+                    data-open-modal="leaveEditModal"
+                    data-id="<?= e((string)$l['id']) ?>"
+                    data-employee_id="<?= e((string)($l['employee_id'] ?? '')) ?>"
+                    data-leave_type="<?= e($leaveType) ?>"
+                    data-start_date="<?= e($dateFrom) ?>"
+                    data-end_date="<?= e($dateTo) ?>"
+                    data-reason="<?= e($reason) ?>"
+                  >Edit</button>
+                <?php endif; ?>
+
+                <?php if ($canApproveLeave && $isPending): ?>
+                  <form method="post" action="<?= e(Response::url('/leaves/approve')) ?>">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)$l['id']) ?>">
+                    <button class="btn primary" type="submit">Approve</button>
+                  </form>
+
+                  <form method="post" action="<?= e(Response::url('/leaves/reject')) ?>">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)$l['id']) ?>">
+                    <button class="btn danger" type="submit">Reject</button>
+                  </form>
+                <?php endif; ?>
+
+                <?php if (!$isPending): ?>
+                  <span class="form-help">No further action</span>
+                <?php endif; ?>
+              </td>
+            </tr>
           <?php endforeach; ?>
-        </select>
 
-        <label>Type</label>
-        <select name="type" required>
-          <option value="Sick Leave">Sick Leave</option>
-          <option value="Vacation Leave">Vacation Leave</option>
-          <option value="Emergency Leave">Emergency Leave</option>
-          <option value="Maternity Leave">Maternity Leave</option>
-          <option value="Paternity Leave">Paternity Leave</option>
-          <option value="Others">Others</option>
-        </select>
+          <?php if (empty($leaves)): ?>
+            <tr>
+              <td colspan="7" style="text-align:center; color:#64748b;">No leave records found.</td>
+            </tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
 
-        <div class="row">
-          <div>
-            <label>From</label>
-            <input class="input" type="date" name="date_from" required>
-          </div>
-          <div>
-            <label>To</label>
-            <input class="input" type="date" name="date_to" required>
-          </div>
+  <?php if ($canFileLeave): ?>
+    <div class="modal-overlay" id="leaveCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="modal" tabindex="-1">
+        <div class="modal-header">
+          <h3 class="modal-title">File Leave for Employee</h3>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
         </div>
 
-        <label>Status</label>
-        <select name="status" class="input" required>
-          <option value="pending" selected>pending</option>
-          <option value="approved">approved</option>
-          <option value="rejected">rejected</option>
-        </select>
+        <form method="post" action="<?= e(Response::url('/leaves/store')) ?>">
+          <div class="modal-body">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
-        <label>Notes</label>
-        <textarea class="input" name="notes" rows="3" placeholder="Optional"></textarea>
+            <div class="form-grid">
+              <div class="form-group full">
+                <label class="form-label" for="leave_create_employee_id">Employee</label>
+                <select class="form-select" name="employee_id" id="leave_create_employee_id" required>
+                  <option value="" selected disabled>Select employee...</option>
+                  <?php foreach ($employees as $emp): ?>
+                    <?php
+                      $empName = $emp['name']
+                        ?? trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? ''));
+                      $empNo = $emp['employee_no'] ?? '';
+                    ?>
+                    <option value="<?= e((string)$emp['id']) ?>">
+                      <?= e(trim($empName . ($empNo !== '' ? ' - ' . $empNo : ''))) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="leave_create_leave_type">Leave Type</label>
+                <select class="form-select" name="leave_type" id="leave_create_leave_type" required>
+                  <option value="vacation">Vacation Leave</option>
+                  <option value="sick">Sick Leave</option>
+                  <option value="emergency">Emergency Leave</option>
+                  <option value="maternity">Maternity Leave</option>
+                  <option value="paternity">Paternity Leave</option>
+                  <option value="others">Others</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="leave_create_start_date">Start Date</label>
+                <input class="form-input" type="date" name="start_date" id="leave_create_start_date" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="leave_create_end_date">End Date</label>
+                <input class="form-input" type="date" name="end_date" id="leave_create_end_date" required>
+              </div>
+
+              <div class="form-group full">
+                <label class="form-label" for="leave_create_reason">Reason</label>
+                <textarea class="form-textarea" name="reason" id="leave_create_reason" rows="4" placeholder="Enter leave reason"></textarea>
+                <p class="form-help">Status will start as pending and can be approved or rejected by the authorized approver.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn primary" type="submit">Save</button>
+            <button class="btn btn-secondary" type="button" data-close-modal>Cancel</button>
+          </div>
+        </form>
       </div>
-
-      <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
-        <button class="btn primary" type="submit">Save</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- EDIT MODAL -->
-<div class="modal-overlay" id="leaveEditModal" role="dialog" aria-modal="true" aria-hidden="true">
-  <div class="modal" tabindex="-1">
-    <div class="modal-header">
-      <h3 class="modal-title">Edit Leave</h3>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/leaves/update')) ?>">
-      <div class="modal-body">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="id" id="leave_edit_id">
-
-        <label>Employee</label>
-        <select name="employee_id" id="leave_edit_employee_id" required>
-          <option value="" disabled>Select employee…</option>
-          <?php foreach ($employees as $emp): ?>
-            <option value="<?= e((string)$emp['id']) ?>">
-              <?= e($emp['name'] ?? trim(($emp['first_name'] ?? '').' '.($emp['last_name'] ?? ''))) ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-
-        <label>Type</label>
-        <select name="type" id="leave_edit_type" required>
-          <option value="Sick Leave">Sick Leave</option>
-          <option value="Vacation Leave">Vacation Leave</option>
-          <option value="Emergency Leave">Emergency Leave</option>
-          <option value="Maternity Leave">Maternity Leave</option>
-          <option value="Paternity Leave">Paternity Leave</option>
-          <option value="Others">Others</option>
-        </select>
-
-        <div class="row">
-          <div>
-            <label>From</label>
-            <input class="input" type="date" name="date_from" id="leave_edit_date_from" required>
-          </div>
-          <div>
-            <label>To</label>
-            <input class="input" type="date" name="date_to" id="leave_edit_date_to" required>
-          </div>
+    <div class="modal-overlay" id="leaveEditModal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="modal" tabindex="-1">
+        <div class="modal-header">
+          <h3 class="modal-title">Edit Leave</h3>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
         </div>
 
-        <label>Status</label>
-        <select name="status" class="input" id="leave_edit_status" required>
-          <option value="pending">pending</option>
-          <option value="approved">approved</option>
-          <option value="rejected">rejected</option>
-        </select>
+        <form method="post" action="<?= e(Response::url('/leaves/update')) ?>">
+          <div class="modal-body">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" id="leave_edit_id">
 
-        <label>Notes</label>
-        <textarea class="input" name="notes" id="leave_edit_notes" rows="3" placeholder="Optional"></textarea>
-      </div>
+            <div class="form-grid">
+              <div class="form-group full">
+                <label class="form-label" for="leave_edit_employee_id">Employee</label>
+                <select class="form-select" name="employee_id" id="leave_edit_employee_id" required>
+                  <option value="" disabled>Select employee...</option>
+                  <?php foreach ($employees as $emp): ?>
+                    <?php
+                      $empName = $emp['name']
+                        ?? trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? ''));
+                      $empNo = $emp['employee_no'] ?? '';
+                    ?>
+                    <option value="<?= e((string)$emp['id']) ?>">
+                      <?= e(trim($empName . ($empNo !== '' ? ' - ' . $empNo : ''))) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
 
-      <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
-        <button class="btn primary" type="submit">Update</button>
+              <div class="form-group">
+                <label class="form-label" for="leave_edit_leave_type">Leave Type</label>
+                <select class="form-select" name="leave_type" id="leave_edit_leave_type" required>
+                  <option value="vacation">Vacation Leave</option>
+                  <option value="sick">Sick Leave</option>
+                  <option value="emergency">Emergency Leave</option>
+                  <option value="maternity">Maternity Leave</option>
+                  <option value="paternity">Paternity Leave</option>
+                  <option value="others">Others</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="leave_edit_start_date">Start Date</label>
+                <input class="form-input" type="date" name="start_date" id="leave_edit_start_date" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="leave_edit_end_date">End Date</label>
+                <input class="form-input" type="date" name="end_date" id="leave_edit_end_date" required>
+              </div>
+
+              <div class="form-group full">
+                <label class="form-label" for="leave_edit_reason">Reason</label>
+                <textarea class="form-textarea" name="reason" id="leave_edit_reason" rows="4" placeholder="Enter leave reason"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn primary" type="submit">Update</button>
+            <button class="btn btn-secondary" type="button" data-close-modal>Cancel</button>
+          </div>
+        </form>
       </div>
-    </form>
-  </div>
+    </div>
+  <?php endif; ?>
 </div>
 
 <script>
@@ -219,19 +462,34 @@ $agencies = $agencies ?? [];
     overlay.setAttribute('aria-hidden', 'true');
   }
 
+  function resetCreateForm(){
+    var form = document.querySelector('#leaveCreateModal form');
+    if(form) form.reset();
+  }
+
   document.addEventListener('click', function(e){
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
       var modalId = openBtn.getAttribute('data-open-modal');
 
+      if(modalId === 'leaveCreateModal'){
+        resetCreateForm();
+      }
+
       if(modalId === 'leaveEditModal'){
-        document.getElementById('leave_edit_id').value = openBtn.getAttribute('data-id') || '';
-        document.getElementById('leave_edit_employee_id').value = openBtn.getAttribute('data-employee_id') || '';
-        document.getElementById('leave_edit_type').value = openBtn.getAttribute('data-type') || 'Sick Leave';
-        document.getElementById('leave_edit_date_from').value = openBtn.getAttribute('data-date_from') || '';
-        document.getElementById('leave_edit_date_to').value = openBtn.getAttribute('data-date_to') || '';
-        document.getElementById('leave_edit_status').value = openBtn.getAttribute('data-status') || 'pending';
-        document.getElementById('leave_edit_notes').value = openBtn.getAttribute('data-notes') || '';
+        var idEl = document.getElementById('leave_edit_id');
+        var empEl = document.getElementById('leave_edit_employee_id');
+        var typeEl = document.getElementById('leave_edit_leave_type');
+        var startEl = document.getElementById('leave_edit_start_date');
+        var endEl = document.getElementById('leave_edit_end_date');
+        var reasonEl = document.getElementById('leave_edit_reason');
+
+        if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
+        if(empEl) empEl.value = openBtn.getAttribute('data-employee_id') || '';
+        if(typeEl) typeEl.value = openBtn.getAttribute('data-leave_type') || 'vacation';
+        if(startEl) startEl.value = openBtn.getAttribute('data-start_date') || '';
+        if(endEl) endEl.value = openBtn.getAttribute('data-end_date') || '';
+        if(reasonEl) reasonEl.value = openBtn.getAttribute('data-reason') || '';
       }
 
       openModal(modalId);

@@ -34,7 +34,7 @@ final class PayrollCalculator {
       $ot            = 0;
       $nd            = 0;
 
-      // Minute buckets to match Excel computation categories
+      // Minute buckets
       $regularMinutes          = 0;
       $regularOtMinutes        = 0;
       $holidayMinutes          = 0;
@@ -46,18 +46,25 @@ final class PayrollCalculator {
       $nightDiffMinutes        = 0;
 
       foreach ($ts as $t) {
-        $worked = (int)($t['minutes_worked'] ?? 0);
-        if ($worked <= 0) {
+        $worked = max(0, (int)($t['minutes_worked'] ?? 0));
+        $lateMinutes = max(0, (int)($t['minutes_late'] ?? 0));
+        $utMinutes = max(0, (int)($t['minutes_ut'] ?? 0));
+        $otMinutes = max(0, (int)($t['minutes_ot'] ?? 0));
+        $ndMinutes = max(0, (int)($t['minutes_nd'] ?? 0));
+
+        if ($worked <= 0 && $lateMinutes <= 0 && $utMinutes <= 0 && $otMinutes <= 0 && $ndMinutes <= 0) {
           continue;
         }
 
-        $daysPresent++;
-        $minutesWorked += $worked;
+        if ($worked > 0) {
+          $daysPresent++;
+        }
 
-        $late += (int)($t['minutes_late'] ?? 0);
-        $ut   += (int)($t['minutes_ut'] ?? 0);
-        $ot   += (int)($t['minutes_ot'] ?? 0);
-        $nd   += (int)($t['minutes_nd'] ?? 0);
+        $minutesWorked += $worked;
+        $late += $lateMinutes;
+        $ut += $utMinutes;
+        $ot += $otMinutes;
+        $nd += $ndMinutes;
 
         $holidayType = $t['holiday_type'] ?? null;
         if ($holidayType === '' || $holidayType === false) {
@@ -73,29 +80,28 @@ final class PayrollCalculator {
 
         $isRestDay = ((int)($t['is_rest_day'] ?? 0) === 1);
 
-        $otMinutes   = max(0, (int)($t['minutes_ot'] ?? 0));
-        $baseMinutes = max(0, $worked - $otMinutes);
-        $ndMinutes   = max(0, (int)($t['minutes_nd'] ?? 0));
+        $classifiedOtMinutes = min($worked, $otMinutes);
+        $baseMinutes = max(0, $worked - $classifiedOtMinutes);
 
         if ($holidayType === 'regular') {
-          $holidayMinutes   += $baseMinutes;
-          $holidayOtMinutes += $otMinutes;
+          $holidayMinutes += $baseMinutes;
+          $holidayOtMinutes += $classifiedOtMinutes;
         } elseif ($holidayType === 'special') {
-          $specialHolidayMinutes   += $baseMinutes;
-          $specialHolidayOtMinutes += $otMinutes;
+          $specialHolidayMinutes += $baseMinutes;
+          $specialHolidayOtMinutes += $classifiedOtMinutes;
         } elseif ($isRestDay) {
-          $sundayMinutes   += $baseMinutes;
-          $sundayOtMinutes += $otMinutes;
+          $sundayMinutes += $baseMinutes;
+          $sundayOtMinutes += $classifiedOtMinutes;
         } else {
-          $regularMinutes   += $baseMinutes;
-          $regularOtMinutes += $otMinutes;
+          $regularMinutes += $baseMinutes;
+          $regularOtMinutes += $classifiedOtMinutes;
         }
 
-        // Excel logic for ND = hourly * 10% * ND hours
         $nightDiffMinutes += $ndMinutes;
       }
 
       $regularPay = self::computeRegularBasePay($regularMinutes, $dailyRate, $hourlyRate);
+
       $regularOtPay = self::computeByMinutes(
         $hourlyRate,
         $regularOtMinutes,
@@ -107,6 +113,7 @@ final class PayrollCalculator {
         $holidayMinutes,
         (float)Config::get('payroll.multipliers.holiday', 1.00)
       );
+
       $regularHolidayOtPay = self::computeByMinutes(
         $hourlyRate,
         $holidayOtMinutes,
@@ -118,6 +125,7 @@ final class PayrollCalculator {
         $specialHolidayMinutes,
         (float)Config::get('payroll.multipliers.special_holiday', 1.30)
       );
+
       $specialHolidayOtPay = self::computeByMinutes(
         $hourlyRate,
         $specialHolidayOtMinutes,
@@ -129,6 +137,7 @@ final class PayrollCalculator {
         $sundayMinutes,
         (float)Config::get('payroll.multipliers.sunday', 1.30)
       );
+
       $sundayOtPay = self::computeByMinutes(
         $hourlyRate,
         $sundayOtMinutes,
@@ -141,6 +150,16 @@ final class PayrollCalculator {
         (float)Config::get('payroll.multipliers.ot_night_diff', 0.10)
       );
 
+      $regularPay = max(0.0, $regularPay);
+      $regularOtPay = max(0.0, $regularOtPay);
+      $regularHolidayPay = max(0.0, $regularHolidayPay);
+      $regularHolidayOtPay = max(0.0, $regularHolidayOtPay);
+      $specialHolidayPay = max(0.0, $specialHolidayPay);
+      $specialHolidayOtPay = max(0.0, $specialHolidayOtPay);
+      $sundayPay = max(0.0, $sundayPay);
+      $sundayOtPay = max(0.0, $sundayOtPay);
+      $nightDiffPay = max(0.0, $nightDiffPay);
+
       $subtotalPay = $regularPay
         + $regularOtPay
         + $regularHolidayPay
@@ -151,20 +170,43 @@ final class PayrollCalculator {
         + $sundayOtPay
         + $nightDiffPay;
 
+      $subtotalPay = max(0.0, $subtotalPay);
+
       $adminRate = (float)Config::get('payroll.fees.admin_rate', 0.15);
+      if ($adminRate < 0) {
+        $adminRate = 0.0;
+      }
+
       $adminFee = $subtotalPay * $adminRate;
       $totalAmount = $subtotalPay + $adminFee;
 
+      // Deductions should only apply against payable base minutes, never exceed payable base earnings.
+      $deductMinutes = max(0, $late + $ut);
+      $payableBaseMinutes = max(0, $regularMinutes + $holidayMinutes + $specialHolidayMinutes + $sundayMinutes);
+
+      if ($payableBaseMinutes > 0) {
+        $deductMinutes = min($deductMinutes, $payableBaseMinutes);
+      } else {
+        $deductMinutes = 0;
+      }
+
       $deductions = 0.0;
-      $deductMinutes = $late + $ut;
       if ($deductMinutes > 0 && $hourlyRate > 0) {
         $deductions = $hourlyRate * ($deductMinutes / 60.0);
       }
 
-      $adjustments = -$deductions;
+      $baseEarnings = $regularPay + $regularHolidayPay + $specialHolidayPay + $sundayPay;
+      if ($deductions > $baseEarnings) {
+        $deductions = $baseEarnings;
+      }
+
+      $adjustments = -max(0.0, $deductions);
       $grossPay = $totalAmount + $adjustments;
 
-      // Backward-compatible summary buckets
+      if ($grossPay < 0) {
+        $grossPay = 0.0;
+      }
+
       $basePay = $regularPay + $sundayPay;
       $holidayPay = $regularHolidayPay + $specialHolidayPay;
       $otPay = $regularOtPay + $regularHolidayOtPay + $specialHolidayOtPay + $sundayOtPay;
@@ -179,7 +221,6 @@ final class PayrollCalculator {
         'ot_minutes'                     => $ot,
         'nd_minutes'                     => $nd,
 
-        // Detailed minute buckets for OT redistribution
         'regular_minutes'                => $regularMinutes,
         'regular_ot_minutes'             => $regularOtMinutes,
         'regular_holiday_minutes'        => $holidayMinutes,
@@ -190,7 +231,6 @@ final class PayrollCalculator {
         'sunday_ot_minutes'              => $sundayOtMinutes,
         'night_diff_minutes'             => $nightDiffMinutes,
 
-        // Detailed Excel-style pay buckets
         'regular_pay'                    => round($regularPay, 2),
         'regular_ot_pay'                 => round($regularOtPay, 2),
         'regular_holiday_pay'            => round($regularHolidayPay, 2),
@@ -204,7 +244,6 @@ final class PayrollCalculator {
         'admin_fee'                      => round($adminFee, 2),
         'total_amount'                   => round($totalAmount, 2),
 
-        // Old fields kept for compatibility
         'base_pay'                       => round($basePay, 2),
         'holiday_pay'                    => round($holidayPay, 2),
         'ot_pay'                         => round($otPay, 2),
@@ -227,13 +266,11 @@ final class PayrollCalculator {
     $semiMonthlyDayFactor = (float)Config::get('payroll.period.semimonthly_day_factor', 12);
     $regularMultiplier = (float)Config::get('payroll.multipliers.regular', 1.00);
 
-    // Excel logic:
-    // IF(regular_hours = 104, semimonthly base, hourly * hours)
     if ($minutes === $requiredMinutes && $dailyRate > 0) {
-      return $dailyRate * $semiMonthlyDayFactor * $regularMultiplier;
+      return max(0.0, $dailyRate * $semiMonthlyDayFactor * $regularMultiplier);
     }
 
-    return self::computeByMinutes($hourlyRate, $minutes, $regularMultiplier);
+    return max(0.0, self::computeByMinutes($hourlyRate, $minutes, $regularMultiplier));
   }
 
   private static function computeByMinutes(float $hourlyRate, int $minutes, float $multiplier): float {
@@ -241,7 +278,11 @@ final class PayrollCalculator {
       return 0.0;
     }
 
-    return $hourlyRate * ($minutes / 60.0) * $multiplier;
+    if ($multiplier < 0) {
+      $multiplier = 0.0;
+    }
+
+    return max(0.0, $hourlyRate * ($minutes / 60.0) * $multiplier);
   }
 
   private static function extractDate(array $t): ?string {

@@ -12,13 +12,6 @@ final class AuthController extends BaseController
     public function showLogin(): void
     {
         if (Auth::check()) {
-            $u = Auth::user();
-
-            if (($u['role'] ?? '') === 'employee') {
-                $this->redirect('/employee');
-                return;
-            }
-
             $this->redirect('/');
             return;
         }
@@ -39,8 +32,6 @@ final class AuthController extends BaseController
             password_verify($password, $user['password_hash'] ?? '');
 
         if (!$isValid) {
-            // Avoid inserting NULL user_id into audit_logs if the schema requires NOT NULL.
-            // Only log failed login attempts when a matching user record exists.
             if (!empty($user['id'])) {
                 AuditLog::log(
                     (int)$user['id'],
@@ -70,11 +61,6 @@ final class AuthController extends BaseController
             "User logged in\nUsername: {$user['username']}\nRole: {$user['role']}"
         );
 
-        if (($user['role'] ?? '') === 'employee') {
-            $this->redirect('/employee');
-            return;
-        }
-
         $this->redirect('/');
     }
 
@@ -84,7 +70,6 @@ final class AuthController extends BaseController
         $uname = $_SESSION['user']['username'] ?? null;
         $role = $_SESSION['user']['role'] ?? null;
 
-        // Log only when a valid logged-in user exists.
         if ($uid !== null) {
             AuditLog::log(
                 (int)$uid,

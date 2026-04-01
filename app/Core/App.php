@@ -12,7 +12,6 @@ use App\Controllers\LeavesController;
 use App\Controllers\AttendanceController;
 use App\Controllers\PayrollController;
 use App\Controllers\AuditLogsController;
-use App\Controllers\EmployeePortalController;
 
 final class App {
   private Router $router;
@@ -52,7 +51,6 @@ final class App {
   private function registerRoutes(): void {
     $auth = new AuthController();
     $dash = new DashboardController();
-    $employeePortal = new EmployeePortalController();
     $users = new UsersController();
     $auditLogs = new AuditLogsController();
     $buildings = new BuildingsController();
@@ -68,50 +66,91 @@ final class App {
     $this->router->post('/login', fn() => $auth->login());
     $this->router->post('/logout', fn() => $auth->logout());
 
-    $this->router->get('/employee', fn() => $employeePortal->dashboard());
-    $this->router->get('/employee/schedule', fn() => $employeePortal->schedule());
-    $this->router->get('/employee/attendance', fn() => $employeePortal->attendance());
-
-    $this->router->get('/employee/leaves', fn() => $employeePortal->leaves());
-    $this->router->post('/employee/leaves/store', fn() => $employeePortal->storeLeave());
-
-    $this->router->get('/employee/overtime', fn() => $employeePortal->overtime());
-    $this->router->post('/employee/overtime/store', fn() => $employeePortal->storeOvertime());
-
-    $this->router->get('/employee/dayoff', fn() => $employeePortal->dayoff());
-    $this->router->post('/employee/dayoff/store', fn() => $employeePortal->storeDayoff());
-
-    $this->router->get('/employee/reliever', fn() => $employeePortal->reliever());
-    $this->router->post('/employee/reliever/store', fn() => $employeePortal->storeReliever());
-
-    $this->router->get('/employee/payslips', fn() => $employeePortal->payslips());
-    $this->router->get('/employee/payslip', fn() => $employeePortal->payslip());
-
+    /*
+    |--------------------------------------------------------------------------
+    | Audit Logs
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/audit-logs', fn() => $auditLogs->index());
 
+    /*
+    |--------------------------------------------------------------------------
+    | Users
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/users', fn() => $users->index());
     $this->router->post('/users/store', fn() => $users->store());
     $this->router->post('/users/update', fn() => $users->update());
     $this->router->post('/users/delete', fn() => $users->delete());
 
+    /*
+    |--------------------------------------------------------------------------
+    | Buildings
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/buildings', fn() => $buildings->index());
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());
 
+    /*
+    |--------------------------------------------------------------------------
+    | Agencies
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/agencies', fn() => $agencies->index());
     $this->router->post('/agencies/store', fn() => $agencies->store());
     $this->router->post('/agencies/update', fn() => $agencies->update());
     $this->router->post('/agencies/delete', fn() => $agencies->delete());
 
+    /*
+    |--------------------------------------------------------------------------
+    | Employees / Manpower / Schedule
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/employees', fn() => $employees->index());
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
     $this->router->post('/employees/deactivate', fn() => $employees->deactivate());
 
+    /*
+    |--------------------------------------------------------------------------
+    | Manpower Schedule Proposal Workflow
+    |--------------------------------------------------------------------------
+    | draft -> submitted -> approved / rejected
+    |--------------------------------------------------------------------------
+    */
+    $this->router->post('/employees/proposals/store', fn() => $employees->storeScheduleProposal());
+    $this->router->post('/employees/proposals/submit', fn() => $employees->submitScheduleProposal());
+    $this->router->post('/employees/proposals/approve', fn() => $employees->approveScheduleProposal());
+    $this->router->post('/employees/proposals/reject', fn() => $employees->rejectScheduleProposal());
+
+    // Route aliases for manpower / schedule management
+    $this->router->get('/manpower', fn() => $employees->index());
+    $this->router->get('/manpower/schedule', fn() => $employees->index());
+    $this->router->post('/manpower/store', fn() => $employees->store());
+    $this->router->post('/manpower/update', fn() => $employees->update());
+    $this->router->post('/manpower/deactivate', fn() => $employees->deactivate());
+
+    // Proposal aliases under manpower routes
+    $this->router->post('/manpower/proposals/store', fn() => $employees->storeScheduleProposal());
+    $this->router->post('/manpower/proposals/submit', fn() => $employees->submitScheduleProposal());
+    $this->router->post('/manpower/proposals/approve', fn() => $employees->approveScheduleProposal());
+    $this->router->post('/manpower/proposals/reject', fn() => $employees->rejectScheduleProposal());
+
+    /*
+    |--------------------------------------------------------------------------
+    | Holidays
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/holidays', fn() => $holidays->index());
     $this->router->post('/holidays/store', fn() => $holidays->store());
 
+    /*
+    |--------------------------------------------------------------------------
+    | Leaves
+    |--------------------------------------------------------------------------
+    */
     $this->router->get('/leaves', fn() => $leaves->index());
     $this->router->post('/leaves/store', fn() => $leaves->store());
 
@@ -159,7 +198,9 @@ final class App {
     */
     $this->router->get('/payroll', fn() => $payroll->index());
     $this->router->post('/payroll/store', fn() => $payroll->store());
+
     $this->router->get('/payroll/show', fn() => $payroll->show());
+    $this->router->get('/payroll/voucher', fn() => $payroll->show());
     $this->router->get('/payroll/payslip', fn() => $payroll->payslip());
     $this->router->get('/payroll/export', fn() => $payroll->exportCsv());
 

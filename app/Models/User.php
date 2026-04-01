@@ -9,7 +9,6 @@ final class User extends BaseModel {
     return [
       'admin',
       'operator',
-      'employee',
       'finance',
       'agency',
       'bu_head',
@@ -103,37 +102,6 @@ final class User extends BaseModel {
        GROUP BY u.id
        ORDER BY u.id DESC"
     )->fetchAll();
-
-    foreach ($rows as &$row) {
-      $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
-      $row['building_names'] = $row['multi_building_names'] ?: ($row['building_name'] ?? '');
-    }
-    unset($row);
-
-    return $rows;
-  }
-
-  public static function allEmployeeAccountsByAgency(int $agencyId): array {
-    $st = self::pdo()->prepare(
-      "SELECT u.*,
-              a.name AS agency_name,
-              b.name AS building_name,
-              e.employee_no AS employee_no,
-              CONCAT(e.last_name, ', ', e.first_name) AS employee_name,
-              GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv,
-              GROUP_CONCAT(DISTINCT b2.name ORDER BY b2.name SEPARATOR ', ') AS multi_building_names
-       FROM users u
-       LEFT JOIN agencies a ON a.id = u.agency_id
-       LEFT JOIN buildings b ON b.id = u.building_id
-       LEFT JOIN employees e ON e.id = u.employee_id
-       LEFT JOIN user_buildings ub ON ub.user_id = u.id
-       LEFT JOIN buildings b2 ON b2.id = ub.building_id
-       WHERE u.role = 'employee' AND e.agency_id = ?
-       GROUP BY u.id
-       ORDER BY u.id DESC"
-    );
-    $st->execute([$agencyId]);
-    $rows = $st->fetchAll();
 
     foreach ($rows as &$row) {
       $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);

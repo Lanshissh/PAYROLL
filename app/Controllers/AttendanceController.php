@@ -859,7 +859,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function requestCorrection(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operator','agency');
 
     $timesheetId = (int)($_POST['timesheet_id'] ?? 0);
     $employeeId  = (int)($_POST['employee_id'] ?? 0);
@@ -902,7 +902,15 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if ($agencyId !== '' && !$this->canAccessAgency(Auth::user(), (int)$agencyId)) {
+    $user = Auth::user();
+
+    if (($user['role'] ?? '') === 'agency' && (int)$ts['agency_id'] !== (int)($user['agency_id'] ?? 0)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ($agencyId !== '' && !$this->canAccessAgency($user, (int)$agencyId)) {
       http_response_code(403);
       echo "Forbidden";
       exit;
@@ -924,7 +932,7 @@ final class AttendanceController extends BaseController {
     ]);
 
     AuditLog::log((int)Auth::id(), 'Attendance Correction Requested',
-      "Request ID: {$newId}\nTimesheet ID: {$timesheetId}\nEmployee ID: {$employeeId}\nWork Date: {$workDate}\nProposed IN: ".($pIn ?? '-')."\nProposed OUT: ".($pOut ?? '-')."\nReason: {$reason}"
+      "Request ID: {$newId}\nTimesheet ID: {$timesheetId}\nEmployee ID: {$employeeId}\nWork Date: {$workDate}\nProposed IN: ".($pIn ?? '-')."\nProposed OUT: ".($pOut ?? '-')."\nReason: {$reason}\nRequested By Role: ".($user['role'] ?? '-')
     );
 
     flash_set('success','Correction request submitted for admin approval.');
