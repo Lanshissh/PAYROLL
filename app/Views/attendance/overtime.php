@@ -1,6 +1,13 @@
 <?php
 use App\Core\CSRF;
 use App\Core\Response;
+
+$rows = $rows ?? [];
+$agencies = $agencies ?? [];
+$from = $from ?? date('Y-m-01');
+$to = $to ?? date('Y-m-d');
+$status = $status ?? 'pending_bu_head';
+$agencyId = $agencyId ?? null;
 ?>
 <h1>Overtime Approvals</h1>
 
@@ -9,11 +16,11 @@ use App\Core\Response;
     <h2>Filter</h2>
     <form method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
 
-      <?php if (is_role('admin','operator','finance','bu_head')): ?>
+      <?php if (is_role('admin','operator','bu_head')): ?>
         <label>Agency</label>
         <select class="input" name="agency_id">
           <option value="">-- all agencies --</option>
-          <?php foreach (($agencies ?? []) as $a): ?>
+          <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>" <?= ((string)($agencyId ?? '') === (string)$a['id']) ? 'selected' : '' ?>>
               <?= e($a['name']) ?> (<?= e($a['building_name'] ?? '') ?>)
             </option>
@@ -34,10 +41,10 @@ use App\Core\Response;
 
       <label>Status</label>
       <select class="input" name="status">
-        <option value="pending"  <?= ($status==='pending')  ? 'selected' : '' ?>>Pending BU Head</option>
-        <option value="approved" <?= ($status==='approved') ? 'selected' : '' ?>>Approved</option>
-        <option value="declined" <?= ($status==='declined') ? 'selected' : '' ?>>Declined</option>
-        <option value=""         <?= ($status==='' || $status===null) ? 'selected' : '' ?>>All</option>
+        <option value="pending_bu_head" <?= ($status === 'pending_bu_head') ? 'selected' : '' ?>>Pending BU Head</option>
+        <option value="approved" <?= ($status === 'approved') ? 'selected' : '' ?>>Approved</option>
+        <option value="declined" <?= ($status === 'declined') ? 'selected' : '' ?>>Declined</option>
+        <option value="" <?= ($status === '' || $status === null) ? 'selected' : '' ?>>All</option>
       </select>
 
       <div style="height:10px"></div>
@@ -47,12 +54,12 @@ use App\Core\Response;
   </div>
 
   <div class="card">
-    <h2>How it works (NEW FLOW)</h2>
+    <h2>How it works</h2>
     <div class="small">
       <b>Agency → BU Head → Payroll</b><br><br>
-      1. OT comes from timesheets<br>
-      2. Agency submits OT<br>
-      3. BU Head approves/declines<br>
+      1. OT comes from generated timesheets<br>
+      2. Agency submits OT to BU Head<br>
+      3. BU Head approves or declines<br>
       4. Payroll uses <b>approved OT only</b>
     </div>
 
@@ -67,8 +74,8 @@ use App\Core\Response;
         <label>Agency</label>
         <select class="input" name="agency_id" required>
           <option value="">-- select --</option>
-          <?php foreach (App\Models\Agency::all() as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>">
+          <?php foreach ($agencies as $a): ?>
+            <option value="<?= e((string)$a['id']) ?>" <?= ((string)($agencyId ?? '') === (string)$a['id']) ? 'selected' : '' ?>>
               <?= e($a['name']) ?>
             </option>
           <?php endforeach; ?>
@@ -97,7 +104,7 @@ use App\Core\Response;
 <div class="card">
   <h2>Overtime Requests</h2>
 
-  <table class="table">
+  <table class="table responsive-table">
     <thead>
       <tr>
         <th>Date</th>
@@ -110,39 +117,46 @@ use App\Core\Response;
     </thead>
 
     <tbody>
-    <?php foreach (($rows ?? []) as $r): ?>
+    <?php foreach ($rows as $r): ?>
       <?php
-        $st = $r['status'] ?? 'pending_bu_head';
+        $st = (string)($r['status'] ?? 'pending_bu_head');
 
         $isPending = $st === 'pending_bu_head';
-        $isApproved = $st === 'approved';
-
         $canSubmit = is_role('agency','admin') && $isPending;
         $canApprove = is_role('bu_head','admin') && $isPending;
       ?>
       <tr>
-        <td><?= e($r['work_date']) ?></td>
-        <td><?= e($r['last_name'].', '.$r['first_name']) ?></td>
-        <td><?= e((string)$r['minutes_ot']) ?></td>
-        <td><?= e((string)$r['approved_minutes']) ?></td>
-        <td><?= e($st) ?></td>
+        <td data-label="Date"><?= e($r['work_date'] ?? '') ?></td>
+        <td data-label="Employee"><?= e(trim(($r['last_name'] ?? '').', '.($r['first_name'] ?? ''))) ?></td>
+        <td data-label="OT (min)"><?= e((string)($r['minutes_ot'] ?? 0)) ?></td>
+        <td data-label="Approved"><?= e((string)($r['approved_minutes'] ?? 0)) ?></td>
+        <td data-label="Status"><?= e($st) ?></td>
 
-        <td>
+        <td data-label="Action">
           <?php if ($canSubmit): ?>
             <form method="post" action="<?= e(Response::url('/attendance/review-overtime')) ?>">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$r['id']) ?>">
-              <button class="btn">Submit to BU Head</button>
+              <input type="hidden" name="action" value="submit">
+              <input type="hidden" name="from" value="<?= e($from) ?>">
+              <input type="hidden" name="to" value="<?= e($to) ?>">
+              <input type="hidden" name="status" value="<?= e($status) ?>">
+              <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
+              <button class="btn" type="submit">Submit to BU Head</button>
             </form>
           <?php endif; ?>
 
           <?php if ($canApprove): ?>
-            <form method="post" action="<?= e(Response::url('/attendance/review-overtime')) ?>">
+            <form method="post" action="<?= e(Response::url('/attendance/review-overtime')) ?>" style="display:flex; gap:8px; flex-wrap:wrap;">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$r['id']) ?>">
+              <input type="hidden" name="from" value="<?= e($from) ?>">
+              <input type="hidden" name="to" value="<?= e($to) ?>">
+              <input type="hidden" name="status" value="<?= e($status) ?>">
+              <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
 
-              <button class="btn primary" name="action" value="approve">Approve</button>
-              <button class="btn" name="action" value="decline">Decline</button>
+              <button class="btn primary" type="submit" name="action" value="approve">Approve</button>
+              <button class="btn" type="submit" name="action" value="decline">Decline</button>
             </form>
           <?php endif; ?>
 
@@ -152,6 +166,12 @@ use App\Core\Response;
         </td>
       </tr>
     <?php endforeach; ?>
+
+    <?php if (empty($rows)): ?>
+      <tr>
+        <td colspan="6" class="small muted">No overtime requests found.</td>
+      </tr>
+    <?php endif; ?>
     </tbody>
   </table>
 </div>

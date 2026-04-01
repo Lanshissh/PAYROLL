@@ -23,7 +23,7 @@ function dayoff_admin_badge_class(string $status): string {
     <h2>Filter</h2>
 
     <form method="get" action="<?= e(Response::url('/attendance/dayoff')) ?>">
-      <?php if (is_role('admin','finance','bu_head')): ?>
+      <?php if (is_role('admin','bu_head')): ?>
         <label>Agency</label>
         <select class="input" name="agency_id">
           <option value="">-- all agencies --</option>
@@ -52,8 +52,8 @@ function dayoff_admin_badge_class(string $status): string {
   <div class="card">
     <h2>How it works</h2>
     <div class="small">
-      <b>Employee → BU Head → Schedule Update</b><br><br>
-      1. Employee submits a change day-off request.<br>
+      <b>Agency → BU Head → Schedule Update</b><br><br>
+      1. Agency submits a change day-off request for an employee.<br>
       2. BU Head reviews and approves or declines it.<br>
       3. If approved, the employee’s <b>rest days</b> are updated in the employee record.<br>
       4. If declined, the current schedule remains unchanged.
@@ -67,11 +67,11 @@ function dayoff_admin_badge_class(string $status): string {
   <div class="row" style="align-items:center;">
     <div>
       <h2 style="margin:0;">Request List</h2>
-      <div class="small">Showing employee requests for change of rest days.</div>
+      <div class="small">Showing agency-filed requests for employee rest day changes.</div>
     </div>
     <div style="text-align:right;">
       <form method="get" action="<?= e(Response::url('/attendance/dayoff')) ?>">
-        <?php if (is_role('admin','finance','bu_head') && !empty($agencyId)): ?>
+        <?php if (is_role('admin','bu_head') && !empty($agencyId)): ?>
           <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
         <?php endif; ?>
         <input type="hidden" name="status" value="<?= e((string)$status) ?>">
@@ -139,7 +139,7 @@ function dayoff_admin_badge_class(string $status): string {
                 </form>
               <?php else: ?>
                 <div class="small muted">
-                  <?php if (is_role('finance','agency')): ?>
+                  <?php if (is_role('agency')): ?>
                     View only.
                   <?php else: ?>
                     No action.

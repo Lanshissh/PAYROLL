@@ -7,6 +7,7 @@ use App\Models\Agency;
 use App\Models\Employee;
 use App\Models\User;
 use App\Models\AuditLog;
+use App\Models\ManpowerScheduleProposal;
 
 final class EmployeesController extends BaseController {
 
@@ -14,12 +15,14 @@ final class EmployeesController extends BaseController {
     Auth::requireRole('admin','operator','agency');
 
     $u = Auth::user();
-    $agencyId = ($u['role']==='agency') ? (int)$u['agency_id'] : null;
+    $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
 
     $this->view('employees/index', [
       'employees' => Employee::all($agencyId),
       'agencies'  => Agency::all(),
       'lockedAgencyId' => $agencyId,
+      'scheduleProposals' => ManpowerScheduleProposal::all($agencyId),
+      'pendingScheduleProposals' => ManpowerScheduleProposal::pending($agencyId),
     ]);
   }
 
@@ -30,31 +33,48 @@ final class EmployeesController extends BaseController {
 
   /**
    * CREATE EMPLOYEE + AUTO CREATE USER ACCOUNT
-   * Username: employee_no (ex: EMP-001)
-   * Password: lowercase(full name no spaces) + employee_no(no dash) (ex: juandelacruzEMP001)
+   * Username: employee_no
+   * Password: lowercase(full name no spaces) + employee_no(no dash)
    *
-   * Biometrics UID policy (Option A):
+   * Biometrics UID policy:
    * - If ACTIVE employee in same agency already uses UID => block
-   * - If only INACTIVE employee has it => auto-free (set old biometrics_uid NULL) then allow reuse
+   * - If only INACTIVE employee has it => free old UID and allow reuse
    */
   public function store(): void {
     Auth::requireRole('admin','operator','agency');
     $u = Auth::user();
 
-    $agencyId = ($u['role']==='agency') ? (int)$u['agency_id'] : (int)($_POST['agency_id'] ?? 0);
-    if ($agencyId <= 0) { flash_set('error','Agency required.'); $this->redirect('/employees'); return; }
-
-    $first = trim($_POST['first_name'] ?? '');
-    $last  = trim($_POST['last_name'] ?? '');
-    $position = trim($_POST['position'] ?? '');
-
-    if ($first === '' || $last === '' || $position === '') {
-      flash_set('error','First name, last name, and position are required.');
+    $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
+    if ($agencyId <= 0) {
+      flash_set('error', 'Agency required.');
       $this->redirect('/employees');
       return;
     }
 
-    $bioUidRaw = trim($_POST['biometrics_uid'] ?? '');
+    if (!$this->canManageAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $first = $this->cleanText($_POST['first_name'] ?? '');
+    $last = $this->cleanText($_POST['last_name'] ?? '');
+    $position = $this->cleanText($_POST['position'] ?? '');
+
+    if ($first === '' || $last === '' || $position === '') {
+      flash_set('error', 'First name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $status = $this->normalizeStatus($_POST['status'] ?? 'active');
+    $shiftStart = $this->normalizeTime($_POST['shift_start'] ?? '08:00', '08:00');
+    $shiftEnd = $this->normalizeTime($_POST['shift_end'] ?? '17:00', '17:00');
+    $restDays = $this->normalizeRestDays($_POST['rest_days'] ?? '0');
+    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
+    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+
+    $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
     if ($bioUid !== null) {
@@ -65,7 +85,7 @@ final class EmployeesController extends BaseController {
       if ($row) {
         $rowStatus = (string)($row['status'] ?? '');
         if ($rowStatus === 'active') {
-          flash_set('error','Biometrics UID is already used by an ACTIVE employee in this agency.');
+          flash_set('error', 'Biometrics UID is already used by an ACTIVE employee in this agency.');
           $this->redirect('/employees');
           return;
         }
@@ -83,18 +103,13 @@ final class EmployeesController extends BaseController {
       'first_name' => $first,
       'last_name' => $last,
       'position' => $position,
-      'daily_rate' => (float)($_POST['daily_rate'] ?? 0),
-      'hourly_rate' => (float)($_POST['hourly_rate'] ?? 0),
+      'daily_rate' => $dailyRate,
+      'hourly_rate' => $hourlyRate,
       'biometrics_uid' => $bioUid,
-      'status' => $_POST['status'] ?? 'active',
-    ]);
-
-    $st = DB::pdo()->prepare("UPDATE employees SET shift_start=?, shift_end=?, rest_days=? WHERE id=?");
-    $st->execute([
-      $_POST['shift_start'] ?? '08:00',
-      $_POST['shift_end'] ?? '17:00',
-      $_POST['rest_days'] ?? '0',
-      $newEmpId
+      'status' => $status,
+      'shift_start' => $shiftStart,
+      'shift_end' => $shiftEnd,
+      'rest_days' => $restDays,
     ]);
 
     $existingPortal = User::findByEmployeeId($newEmpId);
@@ -108,12 +123,12 @@ final class EmployeesController extends BaseController {
       }
 
       $fullName = trim($first . ' ' . $last);
-      $cleanName = strtolower(preg_replace('/\s+/', '', $fullName));
+      $cleanName = strtolower((string)preg_replace('/\s+/', '', $fullName));
       $cleanEmpNo = str_replace('-', '', $employeeNo);
       $autoPasswordPlain = $cleanName . $cleanEmpNo;
 
       $newUserId = User::create([
-        'name' => $fullName ?: $autoUsername,
+        'name' => $fullName !== '' ? $fullName : $autoUsername,
         'username' => $autoUsername,
         'password_hash' => password_hash($autoPasswordPlain, PASSWORD_DEFAULT),
         'role' => 'employee',
@@ -129,11 +144,11 @@ final class EmployeesController extends BaseController {
         'user_id' => (int)Auth::id(),
         'action' => 'create',
         'description' =>
-          "Employee Portal Account Auto-Created\n".
-          "User ID: {$newUserId}\n".
-          "Username: {$autoUsername}\n".
-          "Employee ID: {$newEmpId}\n".
-          "Employee No: {$employeeNo}\n".
+          "Employee Portal Account Auto-Created\n" .
+          "User ID: {$newUserId}\n" .
+          "Username: {$autoUsername}\n" .
+          "Employee ID: {$newEmpId}\n" .
+          "Employee No: {$employeeNo}\n" .
           "Agency ID: {$agencyId}",
       ]);
     }
@@ -142,17 +157,21 @@ final class EmployeesController extends BaseController {
       'user_id' => (int)Auth::id(),
       'action' => 'create',
       'description' =>
-        "Employee Created\n".
-        "Employee ID: {$newEmpId}\n".
-        "Employee No: {$employeeNo}\n".
-        "Name: {$first} {$last}\n".
-        "Agency ID: {$agencyId}",
+        "Manpower Created\n" .
+        "Employee ID: {$newEmpId}\n" .
+        "Employee No: {$employeeNo}\n" .
+        "Name: {$first} {$last}\n" .
+        "Position: {$position}\n" .
+        "Agency ID: {$agencyId}\n" .
+        "Shift: {$shiftStart} to {$shiftEnd}\n" .
+        "Rest Days: {$restDays}\n" .
+        "Biometrics UID: " . ($bioUid ?? 'NULL'),
     ]);
 
     if ($autoCreated) {
-      flash_set('success', "Employee added + account created. Username: {$autoUsername} | Default Password: {$autoPasswordPlain}");
+      flash_set('success', "Manpower added and employee portal account created. Username: {$autoUsername} | Default Password: {$autoPasswordPlain}");
     } else {
-      flash_set('success', 'Employee added. (Portal account already existed)');
+      flash_set('success', 'Manpower added successfully. Employee portal account already existed.');
     }
 
     $this->redirect('/employees');
@@ -164,28 +183,57 @@ final class EmployeesController extends BaseController {
   }
 
   /**
-   * Update employee + enforce Biometrics UID Option A
+   * Update employee + enforce Biometrics UID policy
    */
   public function update(): void {
     Auth::requireRole('admin','operator','agency');
 
     $id = (int)($_POST['id'] ?? 0);
     $emp = Employee::find($id);
-    if (!$emp) { flash_set('error','Not found.'); $this->redirect('/employees'); return; }
+    if (!$emp) {
+      flash_set('error', 'Employee not found.');
+      $this->redirect('/employees');
+      return;
+    }
 
     $u = Auth::user();
-    $agencyId = ($u['role']==='agency') ? (int)$u['agency_id'] : (int)($_POST['agency_id'] ?? 0);
+    $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
 
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$emp['agency_id']) {
-      http_response_code(403); echo "Forbidden"; exit;
+    if (!$this->canManageAgency($u, (int)$emp['agency_id'])) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
     }
+
+    if ($agencyId <= 0) {
+      flash_set('error', 'Agency required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $first = $this->cleanText($_POST['first_name'] ?? '');
+    $last = $this->cleanText($_POST['last_name'] ?? '');
+    $position = $this->cleanText($_POST['position'] ?? '');
+
+    if ($first === '' || $last === '' || $position === '') {
+      flash_set('error', 'First name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $status = $this->normalizeStatus($_POST['status'] ?? ($emp['status'] ?? 'active'));
+    $shiftStart = $this->normalizeTime($_POST['shift_start'] ?? ($emp['shift_start'] ?? '08:00'), '08:00');
+    $shiftEnd = $this->normalizeTime($_POST['shift_end'] ?? ($emp['shift_end'] ?? '17:00'), '17:00');
+    $restDays = $this->normalizeRestDays($_POST['rest_days'] ?? ($emp['rest_days'] ?? '0'));
+    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? $emp['daily_rate'] ?? 0));
+    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? $emp['hourly_rate'] ?? 0));
 
     $employeeNo = trim((string)($emp['employee_no'] ?? ''));
     if ($employeeNo === '') {
       $employeeNo = Employee::nextEmployeeNo((int)$emp['agency_id']);
     }
 
-    $bioUidRaw = trim($_POST['biometrics_uid'] ?? '');
+    $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
     if ($bioUid !== null) {
@@ -196,7 +244,7 @@ final class EmployeesController extends BaseController {
       if ($row) {
         $rowStatus = (string)($row['status'] ?? '');
         if ($rowStatus === 'active') {
-          flash_set('error','Biometrics UID is already used by an ACTIVE employee in this agency.');
+          flash_set('error', 'Biometrics UID is already used by an ACTIVE employee in this agency.');
           $this->redirect('/employees');
           return;
         }
@@ -206,44 +254,245 @@ final class EmployeesController extends BaseController {
       }
     }
 
+    $oldAgencyId = (int)($emp['agency_id'] ?? 0);
+    $oldPosition = (string)($emp['position'] ?? '');
+    $oldShiftStart = (string)($emp['shift_start'] ?? '08:00');
+    $oldShiftEnd = (string)($emp['shift_end'] ?? '17:00');
+    $oldRestDays = (string)($emp['rest_days'] ?? '0');
+    $oldStatus = (string)($emp['status'] ?? 'active');
+    $oldBioUid = trim((string)($emp['biometrics_uid'] ?? ''));
+
     Employee::update($id, [
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
-      'first_name' => trim($_POST['first_name'] ?? ''),
-      'last_name' => trim($_POST['last_name'] ?? ''),
-      'position' => trim($_POST['position'] ?? ''),
-      'daily_rate' => (float)($_POST['daily_rate'] ?? 0),
-      'hourly_rate' => (float)($_POST['hourly_rate'] ?? 0),
+      'first_name' => $first,
+      'last_name' => $last,
+      'position' => $position,
+      'daily_rate' => $dailyRate,
+      'hourly_rate' => $hourlyRate,
       'biometrics_uid' => $bioUid,
-      'status' => $_POST['status'] ?? 'active',
+      'status' => $status,
+      'shift_start' => $shiftStart,
+      'shift_end' => $shiftEnd,
+      'rest_days' => $restDays,
     ]);
 
-    $st = DB::pdo()->prepare("UPDATE employees SET shift_start=?, shift_end=?, rest_days=? WHERE id=?");
-    $st->execute([
-      $_POST['shift_start'] ?? '08:00',
-      $_POST['shift_end'] ?? '17:00',
-      $_POST['rest_days'] ?? '0',
-      $id
-    ]);
+    $changes = [];
+
+    if ($oldAgencyId !== $agencyId) {
+      $changes[] = "Agency ID: {$oldAgencyId} -> {$agencyId}";
+    }
+    if ($oldPosition !== $position) {
+      $changes[] = "Position: {$oldPosition} -> {$position}";
+    }
+    if ($oldShiftStart !== $shiftStart || $oldShiftEnd !== $shiftEnd) {
+      $changes[] = "Shift: {$oldShiftStart}-{$oldShiftEnd} -> {$shiftStart}-{$shiftEnd}";
+    }
+    if ($oldRestDays !== (string)$restDays) {
+      $changes[] = "Rest Days: {$oldRestDays} -> {$restDays}";
+    }
+    if ($oldStatus !== $status) {
+      $changes[] = "Status: {$oldStatus} -> {$status}";
+    }
+    if ($oldBioUid !== (string)($bioUid ?? '')) {
+      $changes[] = "Biometrics UID: " . ($oldBioUid !== '' ? $oldBioUid : 'NULL') . " -> " . ($bioUid ?? 'NULL');
+    }
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'update',
       'description' =>
-        "Employee Updated\n".
-        "Employee ID: {$id}\n".
-        "Employee No: {$employeeNo}\n".
+        "Manpower Updated\n" .
+        "Employee ID: {$id}\n" .
+        "Employee No: {$employeeNo}\n" .
+        "Name: {$first} {$last}\n" .
+        "Agency ID: {$agencyId}\n" .
+        (!empty($changes) ? implode("\n", $changes) : "No material field changes captured"),
+    ]);
+
+    flash_set('success', 'Manpower / schedule updated successfully.');
+    $this->redirect('/employees');
+  }
+
+  /**
+   * Create a manpower/schedule proposal instead of directly applying live changes.
+   */
+  public function storeScheduleProposal(): void {
+    Auth::requireRole('admin','operator','agency');
+
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $employee = Employee::find($employeeId);
+
+    if (!$employee) {
+      flash_set('error', 'Employee not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    $agencyId = (int)($employee['agency_id'] ?? 0);
+
+    if (!$this->canManageAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $proposalId = ManpowerScheduleProposal::create([
+      'employee_id' => $employeeId,
+      'agency_id' => $agencyId,
+      'current_position' => $employee['position'] ?? null,
+      'proposed_position' => $this->cleanText($_POST['proposed_position'] ?? ($employee['position'] ?? '')),
+      'current_shift_start' => $employee['shift_start'] ?? null,
+      'proposed_shift_start' => $this->normalizeTimeOrNull($_POST['proposed_shift_start'] ?? null),
+      'current_shift_end' => $employee['shift_end'] ?? null,
+      'proposed_shift_end' => $this->normalizeTimeOrNull($_POST['proposed_shift_end'] ?? null),
+      'current_rest_days' => (string)($employee['rest_days'] ?? ''),
+      'proposed_rest_days' => $this->normalizeRestDays($_POST['proposed_rest_days'] ?? ($employee['rest_days'] ?? '0')),
+      'effective_date' => $this->normalizeDateOrNull($_POST['effective_date'] ?? null),
+      'reason' => $this->cleanNullableText($_POST['reason'] ?? null),
+      'status' => 'draft',
+      'requested_by' => (int)Auth::id(),
+      'requested_at' => date('Y-m-d H:i:s'),
+      'remarks' => null,
+    ]);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'create',
+      'description' =>
+        "Manpower Schedule Proposal Created\n" .
+        "Proposal ID: {$proposalId}\n" .
+        "Employee ID: {$employeeId}\n" .
+        "Employee No: " . ($employee['employee_no'] ?? '') . "\n" .
         "Agency ID: {$agencyId}",
     ]);
 
-    flash_set('success','Employee updated.');
+    flash_set('success', 'Manpower schedule proposal created in draft status.');
+    $this->redirect('/employees');
+  }
+
+  public function submitScheduleProposal(): void {
+    Auth::requireRole('admin','operator','agency');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $proposal = ManpowerScheduleProposal::find($id);
+
+    if (!$proposal) {
+      flash_set('error', 'Proposal not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    $agencyId = (int)($proposal['agency_id'] ?? 0);
+
+    if (!$this->canManageAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $status = (string)($proposal['status'] ?? 'draft');
+    if (!in_array($status, ['draft', 'rejected'], true)) {
+      flash_set('error', 'Only draft or rejected proposals can be submitted.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    ManpowerScheduleProposal::submit($id, (int)Auth::id());
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Schedule Proposal Submitted\n" .
+        "Proposal ID: {$id}\n" .
+        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "Agency ID: {$agencyId}",
+    ]);
+
+    flash_set('success', 'Manpower schedule proposal submitted for review.');
+    $this->redirect('/employees');
+  }
+
+  public function approveScheduleProposal(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $proposal = ManpowerScheduleProposal::find($id);
+
+    if (!$proposal) {
+      flash_set('error', 'Proposal not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ((string)($proposal['status'] ?? '') !== 'submitted') {
+      flash_set('error', 'Only submitted proposals can be approved.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+
+    ManpowerScheduleProposal::approve($id, (int)Auth::id(), $remarks);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Schedule Proposal Approved\n" .
+        "Proposal ID: {$id}\n" .
+        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "Agency ID: " . (int)($proposal['agency_id'] ?? 0),
+    ]);
+
+    flash_set('success', 'Manpower schedule proposal approved and applied to employee record.');
+    $this->redirect('/employees');
+  }
+
+  public function rejectScheduleProposal(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $proposal = ManpowerScheduleProposal::find($id);
+
+    if (!$proposal) {
+      flash_set('error', 'Proposal not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ((string)($proposal['status'] ?? '') !== 'submitted') {
+      flash_set('error', 'Only submitted proposals can be rejected.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+
+    ManpowerScheduleProposal::reject($id, (int)Auth::id(), $remarks);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Schedule Proposal Rejected\n" .
+        "Proposal ID: {$id}\n" .
+        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
+        "Remarks: " . ($remarks ?? ''),
+    ]);
+
+    flash_set('success', 'Manpower schedule proposal rejected.');
     $this->redirect('/employees');
   }
 
   /**
    * Admin-only "delete" (deactivate)
    * - Sets employee status to inactive
-   * - Clears biometrics_uid (Option A)
+   * - Clears biometrics_uid
    * - Deactivates employee portal user (if exists)
    */
   public function deactivate(): void {
@@ -251,7 +500,11 @@ final class EmployeesController extends BaseController {
 
     $id = (int)($_POST['id'] ?? 0);
     $emp = Employee::find($id);
-    if (!$emp) { flash_set('error','Not found.'); $this->redirect('/employees'); return; }
+    if (!$emp) {
+      flash_set('error', 'Employee not found.');
+      $this->redirect('/employees');
+      return;
+    }
 
     Employee::deactivate($id);
 
@@ -259,21 +512,107 @@ final class EmployeesController extends BaseController {
     $stU->execute([$id]);
 
     $employeeNo = trim((string)($emp['employee_no'] ?? ''));
-    $fullName = trim(($emp['first_name'] ?? '').' '.($emp['last_name'] ?? ''));
+    $fullName = trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? ''));
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'deactivate',
       'description' =>
-        "Employee Deactivated\n".
-        "Employee ID: {$id}\n".
-        "Employee No: {$employeeNo}\n".
-        "Name: {$fullName}\n".
-        "Employee portal account: deactivated (if existed)\n".
+        "Manpower Deactivated\n" .
+        "Employee ID: {$id}\n" .
+        "Employee No: {$employeeNo}\n" .
+        "Name: {$fullName}\n" .
+        "Employee portal account: deactivated (if existed)\n" .
         "Biometrics UID: cleared",
     ]);
 
-    flash_set('success','Employee deactivated.');
+    flash_set('success', 'Employee / manpower record deactivated.');
     $this->redirect('/employees');
+  }
+
+  private function resolveAgencyIdForWrite(array $user, int $postedAgencyId): int {
+    if (($user['role'] ?? '') === 'agency') {
+      return (int)($user['agency_id'] ?? 0);
+    }
+    return $postedAgencyId;
+  }
+
+  private function canManageAgency(array $user, int $agencyId): bool {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'admin' || $role === 'operator') {
+      return true;
+    }
+
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === $agencyId;
+    }
+
+    return false;
+  }
+
+  private function cleanText(string $value): string {
+    $value = trim($value);
+    $value = preg_replace('/\s+/', ' ', $value);
+    return (string)$value;
+  }
+
+  private function cleanNullableText($value): ?string {
+    if ($value === null) {
+      return null;
+    }
+
+    $value = $this->cleanText((string)$value);
+    return $value === '' ? null : $value;
+  }
+
+  private function normalizeStatus(string $status): string {
+    $status = strtolower(trim($status));
+    return in_array($status, ['active', 'inactive'], true) ? $status : 'active';
+  }
+
+  private function normalizeTime(string $value, string $default): string {
+    $value = trim($value);
+    if (preg_match('/^\d{2}:\d{2}$/', $value)) {
+      return $value;
+    }
+    return $default;
+  }
+
+  private function normalizeTimeOrNull($value): ?string {
+    if (!is_string($value)) {
+      return null;
+    }
+
+    $value = trim($value);
+    if ($value === '') {
+      return null;
+    }
+
+    return preg_match('/^\d{2}:\d{2}$/', $value) ? $value : null;
+  }
+
+  private function normalizeDateOrNull($value): ?string {
+    if (!is_string($value)) {
+      return null;
+    }
+
+    $value = trim($value);
+    if ($value === '') {
+      return null;
+    }
+
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
+  }
+
+  private function normalizeRestDays($value): string {
+    $days = (int)$value;
+    if ($days < 0) {
+      $days = 0;
+    }
+    if ($days > 6) {
+      $days = 6;
+    }
+    return (string)$days;
   }
 }

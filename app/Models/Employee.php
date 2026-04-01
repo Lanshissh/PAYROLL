@@ -5,36 +5,37 @@ final class Employee extends BaseModel {
 
   /**
    * Returns ALL employees (including inactive).
-   * Used by admin/operator listing pages.
+   * Used by admin/operator/agency listing pages.
    */
-  public static function all(?int $agencyId=null): array {
+  public static function all(?int $agencyId = null): array {
     if ($agencyId) {
       $st = self::pdo()->prepare("SELECT e.*, a.name AS agency_name, b.name AS building_name
         FROM employees e
-        JOIN agencies a ON a.id=e.agency_id
-        JOIN buildings b ON b.id=a.building_id
-        WHERE e.agency_id=? ORDER BY e.id DESC");
+        JOIN agencies a ON a.id = e.agency_id
+        JOIN buildings b ON b.id = a.building_id
+        WHERE e.agency_id = ?
+        ORDER BY e.id DESC");
       $st->execute([$agencyId]);
       return $st->fetchAll();
     }
 
     return self::pdo()->query("SELECT e.*, a.name AS agency_name, b.name AS building_name
       FROM employees e
-      JOIN agencies a ON a.id=e.agency_id
-      JOIN buildings b ON b.id=a.building_id
+      JOIN agencies a ON a.id = e.agency_id
+      JOIN buildings b ON b.id = a.building_id
       ORDER BY e.id DESC")->fetchAll();
   }
 
   /**
    * Returns only ACTIVE employees.
    */
-  public static function active(?int $agencyId=null): array {
+  public static function active(?int $agencyId = null): array {
     if ($agencyId) {
       $st = self::pdo()->prepare("SELECT e.*, a.name AS agency_name, b.name AS building_name
         FROM employees e
-        JOIN agencies a ON a.id=e.agency_id
-        JOIN buildings b ON b.id=a.building_id
-        WHERE e.agency_id=? AND e.status='active'
+        JOIN agencies a ON a.id = e.agency_id
+        JOIN buildings b ON b.id = a.building_id
+        WHERE e.agency_id = ? AND e.status = 'active'
         ORDER BY e.id DESC");
       $st->execute([$agencyId]);
       return $st->fetchAll();
@@ -42,9 +43,9 @@ final class Employee extends BaseModel {
 
     $st = self::pdo()->prepare("SELECT e.*, a.name AS agency_name, b.name AS building_name
       FROM employees e
-      JOIN agencies a ON a.id=e.agency_id
-      JOIN buildings b ON b.id=a.building_id
-      WHERE e.status='active'
+      JOIN agencies a ON a.id = e.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE e.status = 'active'
       ORDER BY e.id DESC");
     $st->execute();
     return $st->fetchAll();
@@ -53,10 +54,27 @@ final class Employee extends BaseModel {
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("SELECT e.*, a.name AS agency_name, b.name AS building_name
       FROM employees e
-      JOIN agencies a ON a.id=e.agency_id
-      JOIN buildings b ON b.id=a.building_id
-      WHERE e.id=?");
+      JOIN agencies a ON a.id = e.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE e.id = ?");
     $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  public static function findActiveByAgencyAndBiometricsUid(int $agencyId, string $uid): ?array {
+    $uid = trim($uid);
+    if ($agencyId <= 0 || $uid === '') {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("SELECT e.*, a.name AS agency_name, b.name AS building_name
+      FROM employees e
+      JOIN agencies a ON a.id = e.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      WHERE e.agency_id = ? AND e.biometrics_uid = ? AND e.status = 'active'
+      LIMIT 1");
+    $st->execute([$agencyId, $uid]);
     $row = $st->fetch();
     return $row ?: null;
   }
@@ -68,7 +86,7 @@ final class Employee extends BaseModel {
   public static function nextEmployeeNo(int $agencyId): string {
     $st = self::pdo()->prepare("SELECT MAX(CAST(SUBSTRING(employee_no, 5) AS UNSIGNED)) AS max_no
       FROM employees
-      WHERE agency_id=? AND employee_no LIKE 'EMP-%'");
+      WHERE agency_id = ? AND employee_no LIKE 'EMP-%'");
     $st->execute([$agencyId]);
     $max = (int)($st->fetch()['max_no'] ?? 0);
     $next = $max + 1;
@@ -77,93 +95,102 @@ final class Employee extends BaseModel {
   }
 
   public static function create(array $d): int {
-    $bio = $d['biometrics_uid'] ?? null;
-    if (is_string($bio) && trim($bio) === '') $bio = null;
-
-    $shiftStart = $d['shift_start'] ?? null;
-    if (is_string($shiftStart) && trim($shiftStart) === '') $shiftStart = null;
-
-    $shiftEnd = $d['shift_end'] ?? null;
-    if (is_string($shiftEnd) && trim($shiftEnd) === '') $shiftEnd = null;
-
-    $restDays = $d['rest_days'] ?? null;
-    if (is_array($restDays)) {
-      $restDays = implode(',', array_map('trim', $restDays));
-    }
-    if (is_string($restDays) && trim($restDays) === '') $restDays = null;
+    $normalized = self::normalizePayload($d);
 
     $st = self::pdo()->prepare("INSERT INTO employees
       (agency_id, employee_no, first_name, last_name, position, daily_rate, hourly_rate, biometrics_uid, shift_start, shift_end, rest_days, status, created_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
     $st->execute([
-      $d['agency_id'],
-      $d['employee_no'],
-      $d['first_name'],
-      $d['last_name'],
-      $d['position'],
-      $d['daily_rate'],
-      $d['hourly_rate'],
-      $bio,
-      $shiftStart,
-      $shiftEnd,
-      $restDays,
-      $d['status']
+      $normalized['agency_id'],
+      $normalized['employee_no'],
+      $normalized['first_name'],
+      $normalized['last_name'],
+      $normalized['position'],
+      $normalized['daily_rate'],
+      $normalized['hourly_rate'],
+      $normalized['biometrics_uid'],
+      $normalized['shift_start'],
+      $normalized['shift_end'],
+      $normalized['rest_days'],
+      $normalized['status'],
     ]);
+
     return (int)self::pdo()->lastInsertId();
   }
 
   public static function update(int $id, array $d): void {
-    $bio = $d['biometrics_uid'] ?? null;
-    if (is_string($bio) && trim($bio) === '') $bio = null;
-
-    $shiftStart = $d['shift_start'] ?? null;
-    if (is_string($shiftStart) && trim($shiftStart) === '') $shiftStart = null;
-
-    $shiftEnd = $d['shift_end'] ?? null;
-    if (is_string($shiftEnd) && trim($shiftEnd) === '') $shiftEnd = null;
-
-    $restDays = $d['rest_days'] ?? null;
-    if (is_array($restDays)) {
-      $restDays = implode(',', array_map('trim', $restDays));
-    }
-    if (is_string($restDays) && trim($restDays) === '') $restDays = null;
+    $normalized = self::normalizePayload($d);
 
     $st = self::pdo()->prepare("UPDATE employees SET
-      agency_id=?, employee_no=?, first_name=?, last_name=?, position=?, daily_rate=?, hourly_rate=?, biometrics_uid=?, shift_start=?, shift_end=?, rest_days=?, status=?
-      WHERE id=?");
+      agency_id = ?, employee_no = ?, first_name = ?, last_name = ?, position = ?, daily_rate = ?, hourly_rate = ?, biometrics_uid = ?, shift_start = ?, shift_end = ?, rest_days = ?, status = ?, updated_at = NOW()
+      WHERE id = ?");
     $st->execute([
-      $d['agency_id'],
-      $d['employee_no'],
-      $d['first_name'],
-      $d['last_name'],
-      $d['position'],
-      $d['daily_rate'],
-      $d['hourly_rate'],
-      $bio,
-      $shiftStart,
-      $shiftEnd,
-      $restDays,
-      $d['status'],
+      $normalized['agency_id'],
+      $normalized['employee_no'],
+      $normalized['first_name'],
+      $normalized['last_name'],
+      $normalized['position'],
+      $normalized['daily_rate'],
+      $normalized['hourly_rate'],
+      $normalized['biometrics_uid'],
+      $normalized['shift_start'],
+      $normalized['shift_end'],
+      $normalized['rest_days'],
+      $normalized['status'],
       $id
     ]);
   }
 
-  public static function updateRestDays(int $id, string|array|null $restDays): void {
-    if (is_array($restDays)) {
-      $restDays = implode(',', array_map('trim', $restDays));
-    }
-
-    if (is_string($restDays)) {
-      $restDays = trim($restDays);
-      if ($restDays === '') {
-        $restDays = null;
-      }
-    }
+  public static function updateSchedule(int $id, ?string $shiftStart, ?string $shiftEnd, string|array|null $restDays): void {
+    $shiftStart = self::normalizeTimeOrNull($shiftStart);
+    $shiftEnd = self::normalizeTimeOrNull($shiftEnd);
+    $restDays = self::normalizeRestDays($restDays);
 
     $st = self::pdo()->prepare("UPDATE employees
-      SET rest_days=?
-      WHERE id=?");
+      SET shift_start = ?, shift_end = ?, rest_days = ?, updated_at = NOW()
+      WHERE id = ?");
+    $st->execute([$shiftStart, $shiftEnd, $restDays, $id]);
+  }
+
+  public static function updateRestDays(int $id, string|array|null $restDays): void {
+    $restDays = self::normalizeRestDays($restDays);
+
+    $st = self::pdo()->prepare("UPDATE employees
+      SET rest_days = ?, updated_at = NOW()
+      WHERE id = ?");
     $st->execute([$restDays, $id]);
+  }
+
+  public static function applyApprovedScheduleProposal(array $proposal): void {
+    $employeeId = (int)($proposal['employee_id'] ?? 0);
+    if ($employeeId <= 0) {
+      return;
+    }
+
+    $employee = self::find($employeeId);
+    if (!$employee) {
+      return;
+    }
+
+    $position = trim((string)($proposal['proposed_position'] ?? ''));
+    if ($position === '') {
+      $position = (string)($employee['position'] ?? '');
+    }
+
+    $shiftStart = self::normalizeTimeOrNull($proposal['proposed_shift_start'] ?? ($employee['shift_start'] ?? null));
+    $shiftEnd = self::normalizeTimeOrNull($proposal['proposed_shift_end'] ?? ($employee['shift_end'] ?? null));
+    $restDays = self::normalizeRestDays($proposal['proposed_rest_days'] ?? ($employee['rest_days'] ?? null));
+
+    $st = self::pdo()->prepare("UPDATE employees
+      SET position = ?, shift_start = ?, shift_end = ?, rest_days = ?, updated_at = NOW()
+      WHERE id = ?");
+    $st->execute([
+      $position,
+      $shiftStart,
+      $shiftEnd,
+      $restDays,
+      $employeeId
+    ]);
   }
 
   /**
@@ -171,7 +198,77 @@ final class Employee extends BaseModel {
    * When deactivating, free biometrics_uid so it can be reused by a future employee.
    */
   public static function deactivate(int $id): void {
-    $st = self::pdo()->prepare("UPDATE employees SET status='inactive', biometrics_uid=NULL WHERE id=?");
+    $st = self::pdo()->prepare("UPDATE employees
+      SET status = 'inactive', biometrics_uid = NULL, updated_at = NOW()
+      WHERE id = ?");
     $st->execute([$id]);
+  }
+
+  private static function normalizePayload(array $d): array {
+    $bio = $d['biometrics_uid'] ?? null;
+    if (is_string($bio)) {
+      $bio = trim($bio);
+      if ($bio === '') {
+        $bio = null;
+      }
+    }
+
+    $shiftStart = self::normalizeTimeOrNull($d['shift_start'] ?? null);
+    $shiftEnd = self::normalizeTimeOrNull($d['shift_end'] ?? null);
+    $restDays = self::normalizeRestDays($d['rest_days'] ?? null);
+
+    $firstName = trim((string)($d['first_name'] ?? ''));
+    $lastName = trim((string)($d['last_name'] ?? ''));
+    $position = trim((string)($d['position'] ?? ''));
+    $employeeNo = trim((string)($d['employee_no'] ?? ''));
+    $status = strtolower(trim((string)($d['status'] ?? 'active')));
+    if (!in_array($status, ['active', 'inactive'], true)) {
+      $status = 'active';
+    }
+
+    return [
+      'agency_id' => (int)($d['agency_id'] ?? 0),
+      'employee_no' => $employeeNo,
+      'first_name' => $firstName,
+      'last_name' => $lastName,
+      'position' => $position,
+      'daily_rate' => max(0, (float)($d['daily_rate'] ?? 0)),
+      'hourly_rate' => max(0, (float)($d['hourly_rate'] ?? 0)),
+      'biometrics_uid' => $bio,
+      'shift_start' => $shiftStart,
+      'shift_end' => $shiftEnd,
+      'rest_days' => $restDays,
+      'status' => $status,
+    ];
+  }
+
+  private static function normalizeTimeOrNull($value): ?string {
+    if (!is_string($value)) {
+      return null;
+    }
+
+    $value = trim($value);
+    if ($value === '') {
+      return null;
+    }
+
+    return preg_match('/^\d{2}:\d{2}$/', $value) ? $value : null;
+  }
+
+  private static function normalizeRestDays(string|array|null $restDays): ?string {
+    if (is_array($restDays)) {
+      $restDays = implode(',', array_map(static fn($v) => trim((string)$v), $restDays));
+    }
+
+    if ($restDays === null) {
+      return null;
+    }
+
+    $restDays = trim((string)$restDays);
+    if ($restDays === '') {
+      return null;
+    }
+
+    return $restDays;
   }
 }

@@ -10,10 +10,10 @@ use App\Models\AuditLog;
 final class LeavesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin', 'operator', 'agency', 'finance');
 
     $u = Auth::user();
-    $agencyId = ($u['role']==='agency') ? (int)$u['agency_id'] : null;
+    $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
 
     $employees = Employee::all($agencyId);
 
@@ -24,42 +24,46 @@ final class LeavesController extends BaseController {
     ]);
   }
 
-  // MODAL-BASED UX: no separate create page anymore
   public function create(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin', 'operator', 'agency');
     $this->redirect('/leaves');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin', 'operator', 'agency');
 
     $u = Auth::user();
     $empId = (int)($_POST['employee_id'] ?? 0);
     $emp = Employee::find($empId);
 
     if (!$emp) {
-      flash_set('error','Employee not found.');
+      flash_set('error', 'Employee not found.');
       $this->redirect('/leaves');
       return;
     }
 
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$emp['agency_id']) {
+    if (($u['role'] ?? '') === 'agency' && (int)$u['agency_id'] !== (int)$emp['agency_id']) {
       http_response_code(403);
       echo "Forbidden";
       exit;
     }
 
-    $start = $_POST['start_date'] ?? '';
-    $end   = $_POST['end_date'] ?? '';
+    $start = trim((string)($_POST['start_date'] ?? ''));
+    $end   = trim((string)($_POST['end_date'] ?? ''));
+    $leaveType = trim((string)($_POST['leave_type'] ?? 'vacation'));
+    $reason = trim((string)($_POST['reason'] ?? ''));
 
     if ($start === '' || $end === '') {
-      flash_set('error','Start date and End date are required.');
+      flash_set('error', 'Start date and end date are required.');
       $this->redirect('/leaves');
       return;
     }
 
-    $leaveType = $_POST['leave_type'] ?? 'vacation';
-    $reason = trim($_POST['reason'] ?? '');
+    if ($end < $start) {
+      flash_set('error', 'End date cannot be earlier than start date.');
+      $this->redirect('/leaves');
+      return;
+    }
 
     $leaveId = Leave::create([
       'employee_id' => $empId,
@@ -69,42 +73,39 @@ final class LeavesController extends BaseController {
       'reason'      => $reason,
     ]);
 
-    // ✅ Audit
-    AuditLog::log((int)Auth::id(), 'Leave Created',
+    AuditLog::log((int)Auth::id(), 'Leave Filed For Employee',
       "Leave ID: {$leaveId}\n".
       "Employee ID: {$empId}\n".
       "Type: {$leaveType}\n".
       "Start: {$start}\n".
       "End: {$end}\n".
-      "By Role: ".($u['role'] ?? '-')
+      "Filed By Role: ".($u['role'] ?? '-')
     );
 
-    flash_set('success','Leave request filed.');
+    flash_set('success', 'Leave filed successfully.');
     $this->redirect('/leaves');
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin', 'operator', 'agency');
 
     $u = Auth::user();
     $id = (int)($_POST['id'] ?? 0);
 
     $leave = Leave::find($id);
     if (!$leave) {
-      flash_set('error','Leave not found.');
+      flash_set('error', 'Leave not found.');
       $this->redirect('/leaves');
       return;
     }
 
-    // Only pending can be edited
     if (strtolower((string)($leave['status'] ?? 'pending')) !== 'pending') {
-      flash_set('error','Only pending leaves can be edited.');
+      flash_set('error', 'Only pending leaves can be edited.');
       $this->redirect('/leaves');
       return;
     }
 
-    // agency scope check
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$leave['agency_id']) {
+    if (($u['role'] ?? '') === 'agency' && (int)$u['agency_id'] !== (int)$leave['agency_id']) {
       http_response_code(403);
       echo "Forbidden";
       exit;
@@ -113,27 +114,33 @@ final class LeavesController extends BaseController {
     $empId = (int)($_POST['employee_id'] ?? 0);
     $emp = Employee::find($empId);
     if (!$emp) {
-      flash_set('error','Employee not found.');
+      flash_set('error', 'Employee not found.');
       $this->redirect('/leaves');
       return;
     }
 
-    if ($u['role']==='agency' && (int)$u['agency_id'] !== (int)$emp['agency_id']) {
+    if (($u['role'] ?? '') === 'agency' && (int)$u['agency_id'] !== (int)$emp['agency_id']) {
       http_response_code(403);
       echo "Forbidden";
       exit;
     }
 
-    $start = $_POST['start_date'] ?? '';
-    $end   = $_POST['end_date'] ?? '';
+    $start = trim((string)($_POST['start_date'] ?? ''));
+    $end   = trim((string)($_POST['end_date'] ?? ''));
+    $leaveType = trim((string)($_POST['leave_type'] ?? 'vacation'));
+    $reason = trim((string)($_POST['reason'] ?? ''));
+
     if ($start === '' || $end === '') {
-      flash_set('error','Start date and End date are required.');
+      flash_set('error', 'Start date and end date are required.');
       $this->redirect('/leaves');
       return;
     }
 
-    $leaveType = $_POST['leave_type'] ?? 'vacation';
-    $reason = trim($_POST['reason'] ?? '');
+    if ($end < $start) {
+      flash_set('error', 'End date cannot be earlier than start date.');
+      $this->redirect('/leaves');
+      return;
+    }
 
     Leave::update($id, [
       'employee_id' => $empId,
@@ -143,30 +150,30 @@ final class LeavesController extends BaseController {
       'reason'      => $reason,
     ]);
 
-    // ✅ Audit
-    AuditLog::log((int)Auth::id(), 'Leave Updated',
+    AuditLog::log((int)Auth::id(), 'Leave Updated For Employee',
       "Leave ID: {$id}\n".
       "Employee ID: {$empId}\n".
       "Type: {$leaveType}\n".
       "Start: {$start}\n".
       "End: {$end}\n".
-      "By Role: ".($u['role'] ?? '-')
+      "Updated By Role: ".($u['role'] ?? '-')
     );
 
-    flash_set('success','Leave updated.');
+    flash_set('success', 'Leave updated successfully.');
     $this->redirect('/leaves');
   }
 
   public function approve(): void {
-    Auth::requireRole('agency','admin');
+    Auth::requireRole('agency', 'admin');
 
     $u = Auth::user();
     $id = (int)($_POST['id'] ?? 0);
 
-    if ($u['role']==='agency') {
-      $row = DB::pdo()->prepare("SELECT l.id, e.agency_id FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.id=?");
+    if (($u['role'] ?? '') === 'agency') {
+      $row = DB::pdo()->prepare("SELECT l.id, e.agency_id FROM leaves l JOIN employees e ON e.id = l.employee_id WHERE l.id = ?");
       $row->execute([$id]);
       $r = $row->fetch();
+
       if (!$r || (int)$r['agency_id'] !== (int)$u['agency_id']) {
         http_response_code(403);
         echo "Forbidden";
@@ -176,25 +183,25 @@ final class LeavesController extends BaseController {
 
     Leave::setStatus($id, 'approved', (int)$u['id']);
 
-    // ✅ Audit
     AuditLog::log((int)Auth::id(), 'Leave Approved',
-      "Leave ID: {$id}\nBy Role: ".($u['role'] ?? '-')
+      "Leave ID: {$id}\nApproved By Role: ".($u['role'] ?? '-')
     );
 
-    flash_set('success','Leave approved.');
+    flash_set('success', 'Leave approved.');
     $this->redirect('/leaves');
   }
 
   public function reject(): void {
-    Auth::requireRole('agency','admin');
+    Auth::requireRole('agency', 'admin');
 
     $u = Auth::user();
     $id = (int)($_POST['id'] ?? 0);
 
-    if ($u['role']==='agency') {
-      $row = DB::pdo()->prepare("SELECT l.id, e.agency_id FROM leaves l JOIN employees e ON e.id=l.employee_id WHERE l.id=?");
+    if (($u['role'] ?? '') === 'agency') {
+      $row = DB::pdo()->prepare("SELECT l.id, e.agency_id FROM leaves l JOIN employees e ON e.id = l.employee_id WHERE l.id = ?");
       $row->execute([$id]);
       $r = $row->fetch();
+
       if (!$r || (int)$r['agency_id'] !== (int)$u['agency_id']) {
         http_response_code(403);
         echo "Forbidden";
@@ -204,12 +211,11 @@ final class LeavesController extends BaseController {
 
     Leave::setStatus($id, 'rejected', (int)$u['id']);
 
-    // ✅ Audit
     AuditLog::log((int)Auth::id(), 'Leave Rejected',
-      "Leave ID: {$id}\nBy Role: ".($u['role'] ?? '-')
+      "Leave ID: {$id}\nRejected By Role: ".($u['role'] ?? '-')
     );
 
-    flash_set('success','Leave rejected.');
+    flash_set('success', 'Leave rejected.');
     $this->redirect('/leaves');
   }
 }

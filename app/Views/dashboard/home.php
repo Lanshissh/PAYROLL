@@ -4,541 +4,801 @@ use App\Core\Response;
 $u = current_user();
 $stats = $stats ?? [];
 
-$h = (int)date('H');
+$h = (int) date('H');
 $greet = ($h < 12) ? 'Good morning' : (($h < 18) ? 'Good afternoon' : 'Good evening');
 
 $displayName = $u['name'] ?? 'User';
 $role = $u['role'] ?? '';
 $today = date('l, F j, Y');
 
-// Safe stats helper
-$S = function(string $k, $default = 0) use ($stats){
-  return $stats[$k] ?? $default;
+$S = function (string $k, $default = 0) use ($stats) {
+    return $stats[$k] ?? $default;
 };
 
-// Small inline icons
 function dash_icon(string $name): string {
-  $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-  switch ($name) {
-    case 'users': return '<svg '.$common.'><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>';
-    case 'clock': return '<svg '.$common.'><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>';
-    case 'calendar': return '<svg '.$common.'><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path></svg>';
-    case 'money': return '<svg '.$common.'><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 10h.01"></path><path d="M18 14h.01"></path></svg>';
-    case 'file': return '<svg '.$common.'><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path></svg>';
-    case 'alert': return '<svg '.$common.'><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>';
-    case 'inbox': return '<svg '.$common.'><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5 12V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"></path><path d="M5 12l-3 6h20l-3-6"></path></svg>';
-    default: return '<svg '.$common.'><circle cx="12" cy="12" r="9"></circle></svg>';
-  }
+    $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    switch ($name) {
+        case 'users':
+            return '<svg '.$common.'><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>';
+        case 'clock':
+            return '<svg '.$common.'><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>';
+        case 'calendar':
+            return '<svg '.$common.'><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path></svg>';
+        case 'money':
+            return '<svg '.$common.'><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 10h.01"></path><path d="M18 14h.01"></path></svg>';
+        case 'file':
+            return '<svg '.$common.'><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path></svg>';
+        case 'alert':
+            return '<svg '.$common.'><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>';
+        case 'inbox':
+            return '<svg '.$common.'><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5 12V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"></path><path d="M5 12l-3 6h20l-3-6"></path></svg>';
+        case 'trend':
+            return '<svg '.$common.'><path d="M3 17l6-6 4 4 7-8"></path><path d="M14 7h6v6"></path></svg>';
+        case 'check':
+            return '<svg '.$common.'><path d="M20 6 9 17l-5-5"></path></svg>';
+        case 'shield':
+            return '<svg '.$common.'><path d="M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z"></path></svg>';
+        case 'spark':
+            return '<svg '.$common.'><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"></path></svg>';
+        case 'arrow':
+            return '<svg '.$common.'><path d="M5 12h14"></path><path d="M13 5l7 7-7 7"></path></svg>';
+        default:
+            return '<svg '.$common.'><circle cx="12" cy="12" r="9"></circle></svg>';
+    }
 }
 ?>
 
 <style>
-/* ===== HERO ===== */
-.dash-hero{
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:16px;
-  margin-bottom:18px;
-  flex-wrap:wrap;
-}
-.dash-title{
-  margin:0;
-  font-size:28px;
-  font-weight:900;
-  letter-spacing:-.02em;
-}
-.dash-sub{
-  margin-top:6px;
-  color:var(--muted);
-  font-size:14px;
-  line-height:1.55;
-}
-.hero-meta{
-  display:flex;
-  gap:10px;
-  align-items:center;
-  flex-wrap:wrap;
-}
-.pill{
-  display:inline-flex;
-  align-items:center;
-  gap:8px;
-  padding:8px 12px;
-  border-radius:999px;
-  border:1px solid var(--line);
-  background:#fff;
-  font-size:12px;
-  font-weight:900;
-  color:#0f172a;
-}
-.pill .dot{
-  width:9px;height:9px;border-radius:99px;
-  background:var(--accent);
-  box-shadow:0 0 0 3px rgba(0,47,170,.12);
-}
+  .db{
+    display:grid;
+    gap:18px;
+  }
 
-/* ===== GRID ===== */
-.dash-grid{
-  display:grid;
-  grid-template-columns: 1.3fr .7fr;
-  gap:14px;
-  align-items:start;
-}
-@media (max-width: 980px){
-  .dash-grid{ grid-template-columns:1fr; }
-}
+  .db-hero{
+    position:relative;
+    overflow:hidden;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:24px;
+    background:
+      radial-gradient(circle at top right, rgba(59,130,246,.18), transparent 28%),
+      linear-gradient(135deg, #0f172a 0%, #111827 55%, #1e293b 100%);
+    color:#fff;
+    padding:28px;
+    box-shadow:0 18px 40px rgba(15,23,42,.10);
+  }
 
-/* ===== STATS CARDS ===== */
-.stats{
-  display:grid;
-  grid-template-columns: repeat(4, minmax(0,1fr));
-  gap:12px;
-}
-@media (max-width: 1100px){
-  .stats{ grid-template-columns: repeat(2, minmax(0,1fr)); }
-}
-@media (max-width: 520px){
-  .stats{ grid-template-columns: 1fr; }
-}
-.stat{
-  border:1px solid var(--line);
-  background:#fff;
-  border-radius:16px;
-  padding:14px;
-}
-.stat-top{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-}
-.stat-ico{
-  width:38px;height:38px;border-radius:14px;
-  display:grid;place-items:center;
-  background:var(--accent-soft);
-  border:1px solid rgba(0, 47, 170, .22);
-  color:var(--accent);
-}
-.stat-label{
-  color:var(--muted);
-  font-size:12px;
-  font-weight:900;
-  text-transform:uppercase;
-  letter-spacing:.08em;
-}
-.stat-val{
-  font-size:24px;
-  font-weight:900;
-  margin-top:6px;
-  line-height:1.1;
-}
-.stat-link{
-  display:inline-flex;
-  margin-top:10px;
-  font-size:12px;
-  font-weight:900;
-  color:var(--accent);
-  text-decoration:none;
-}
-.stat-link:hover{ text-decoration:underline; }
+  .db-hero::after{
+    content:"";
+    position:absolute;
+    right:-40px;
+    top:-40px;
+    width:180px;
+    height:180px;
+    border-radius:999px;
+    background:rgba(255,255,255,.05);
+  }
 
-/* ===== PROCESS STEPS ===== */
-.steps{
-  display:grid;
-  grid-template-columns: 1fr 1fr;
-  gap:12px;
-  margin-top:14px;
-}
-@media (max-width: 740px){
-  .steps{ grid-template-columns:1fr; }
-}
-.step{
-  border:1px solid var(--line);
-  border-radius:16px;
-  background:#fff;
-  padding:14px;
-}
-.step-top{
-  display:flex;
-  align-items:center;
-  gap:10px;
-}
-.step-ico{
-  width:36px;height:36px;border-radius:14px;
-  display:grid;place-items:center;
-  background:#f1f5f9;
-  border:1px solid #e2e8f0;
-  color:#111827;
-  flex:0 0 auto;
-  font-weight:900;
-  font-size:12px;
-}
-.step-title{ font-weight:900; font-size:13px; }
-.step-desc{
-  margin-top:3px;
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.45;
-}
+  .db-hero-inner{
+    position:relative;
+    z-index:1;
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:20px;
+    flex-wrap:wrap;
+  }
 
-/* ===== RIGHT SIDE: Queue + Alerts ===== */
-.queue{
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-  margin-bottom:14px;
-}
-.queue-item{
-  display:flex;
-  align-items:flex-start;
-  gap:10px;
-  padding:12px;
-  border-radius:14px;
-  border:1px solid var(--line);
-  background:#fff;
-}
-.queue-item .qico{
-  width:34px;height:34px;
-  border-radius:12px;
-  display:grid;place-items:center;
-  background:var(--accent-soft);
-  border:1px solid rgba(0, 47, 170, .22);
-  color:var(--accent);
-  flex:0 0 auto;
-}
-.queue-item .qtitle{
-  font-weight:900;
-  font-size:13px;
-  line-height:1.2;
-}
-.queue-item .qdesc{
-  margin-top:3px;
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.45;
-}
-.queue-item a{
-  color:var(--accent);
-  text-decoration:none;
-  font-weight:900;
-}
-.queue-item a:hover{ text-decoration:underline; }
+  .db-hero-copy{
+    max-width:760px;
+  }
 
-/* Alerts */
-.alerts{
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-}
-.alert{
-  display:flex;
-  gap:10px;
-  padding:12px;
-  border-radius:14px;
-  border:1px solid var(--line);
-  background:#fff;
-}
-.alert .aico{
-  width:34px;height:34px;
-  border-radius:12px;
-  display:grid;place-items:center;
-  background:#fff7ed;
-  border:1px solid rgba(234, 88, 12, .20);
-  color:#ea580c;
-  flex:0 0 auto;
-}
-.alert .atitle{
-  font-weight:900;
-  font-size:13px;
-  line-height:1.2;
-}
-.alert .adesc{
-  margin-top:3px;
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.45;
-}
-.alert a{
-  color:var(--accent);
-  text-decoration:none;
-  font-weight:900;
-  margin-left:6px;
-}
-.alert a:hover{ text-decoration:underline; }
+  .db-badge{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:8px 12px;
+    border-radius:999px;
+    background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.10);
+    font-size:11px;
+    font-weight:900;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:#dbeafe;
+  }
+
+  .db-title{
+    margin:14px 0 8px;
+    font-size:34px;
+    line-height:1.05;
+    letter-spacing:-.04em;
+    font-weight:900;
+    color:#fff;
+  }
+
+  .db-sub{
+    margin:0;
+    max-width:650px;
+    font-size:14px;
+    line-height:1.7;
+    color:rgba(255,255,255,.78);
+  }
+
+  .db-meta{
+    display:grid;
+    gap:10px;
+    min-width:250px;
+  }
+
+  .db-meta-card{
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:18px;
+    background:rgba(255,255,255,.06);
+    padding:14px 16px;
+  }
+
+  .db-meta-label{
+    font-size:11px;
+    font-weight:800;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:rgba(255,255,255,.62);
+    margin-bottom:6px;
+  }
+
+  .db-meta-value{
+    font-size:14px;
+    font-weight:800;
+    color:#fff;
+  }
+
+  .kpi-grid{
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    gap:14px;
+    align-items:stretch;
+  }
+
+  @media (max-width: 1200px){
+    .kpi-grid{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px){
+    .kpi-grid{
+      grid-template-columns:1fr;
+    }
+  }
+
+  .kpi{
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:20px;
+    background:#fff;
+    padding:18px;
+    box-shadow:0 8px 20px rgba(15,23,42,.04);
+    transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+    display:flex;
+    flex-direction:column;
+    min-height:100%;
+  }
+
+  .kpi:hover{
+    transform:translateY(-2px);
+    box-shadow:0 16px 30px rgba(15,23,42,.07);
+    border-color:rgba(37,99,235,.20);
+  }
+
+  .kpi-top{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:12px;
+  }
+
+  .kpi-label{
+    font-size:11px;
+    font-weight:900;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:#64748b;
+  }
+
+  .kpi-value{
+    margin-top:8px;
+    font-size:38px;
+    line-height:1;
+    font-weight:900;
+    letter-spacing:-.04em;
+    color:#0f172a;
+  }
+
+  .kpi-desc{
+    margin-top:10px;
+    font-size:13px;
+    line-height:1.6;
+    color:#64748b;
+    min-height:62px;
+  }
+
+  .kpi-icon{
+    width:46px;
+    height:46px;
+    border-radius:14px;
+    display:grid;
+    place-items:center;
+    background:#eff6ff;
+    color:#2563eb;
+    border:1px solid #bfdbfe;
+    flex:0 0 auto;
+  }
+
+  .kpi-link{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    margin-top:auto;
+    padding-top:14px;
+    text-decoration:none;
+    font-size:12px;
+    font-weight:900;
+    color:#2563eb;
+  }
+
+  .kpi-link:hover{
+    text-decoration:underline;
+  }
+
+  .panel{
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:22px;
+    background:#fff;
+    box-shadow:0 8px 20px rgba(15,23,42,.04);
+    overflow:hidden;
+  }
+
+  .panel-head{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:12px;
+    padding:20px 20px 0;
+    flex-wrap:wrap;
+  }
+
+  .panel-title{
+    margin:0;
+    font-size:20px;
+    font-weight:900;
+    letter-spacing:-.02em;
+    color:#0f172a;
+  }
+
+  .panel-sub{
+    margin:6px 0 0;
+    font-size:13px;
+    line-height:1.6;
+    color:#64748b;
+  }
+
+  .panel-body{
+    padding:18px 20px 20px;
+  }
+
+  .overview-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+  }
+
+  @media (max-width: 760px){
+    .overview-grid{
+      grid-template-columns:1fr;
+    }
+  }
+
+  .overview-card{
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:18px;
+    background:#f8fafc;
+    padding:16px;
+  }
+
+  .overview-top{
+    display:flex;
+    gap:12px;
+    align-items:flex-start;
+  }
+
+  .overview-no{
+    width:38px;
+    height:38px;
+    border-radius:12px;
+    background:#0f172a;
+    color:#fff;
+    display:grid;
+    place-items:center;
+    font-size:12px;
+    font-weight:900;
+    flex:0 0 auto;
+  }
+
+  .overview-title{
+    margin:0;
+    font-size:15px;
+    font-weight:900;
+    color:#0f172a;
+  }
+
+  .overview-text{
+    margin:5px 0 0;
+    font-size:13px;
+    line-height:1.6;
+    color:#64748b;
+  }
+
+  .mini-strip{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:12px;
+  }
+
+  @media (max-width: 760px){
+    .mini-strip{
+      grid-template-columns:1fr;
+    }
+  }
+
+  .mini-box{
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:16px;
+    background:#f8fafc;
+    padding:14px;
+  }
+
+  .mini-label{
+    font-size:11px;
+    font-weight:900;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:#64748b;
+  }
+
+  .mini-value{
+    margin-top:6px;
+    font-size:24px;
+    line-height:1;
+    font-weight:900;
+    color:#0f172a;
+  }
+
+  .mini-text{
+    margin-top:6px;
+    font-size:12px;
+    line-height:1.55;
+    color:#64748b;
+  }
+
+  .bottom-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:18px;
+    align-items:start;
+  }
+
+  @media (max-width: 980px){
+    .bottom-grid{
+      grid-template-columns:1fr;
+    }
+  }
+
+  .action-list{
+    display:grid;
+    gap:12px;
+  }
+
+  .action{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:18px;
+    background:#fff;
+    padding:14px;
+  }
+
+  .action-icon{
+    width:42px;
+    height:42px;
+    border-radius:14px;
+    display:grid;
+    place-items:center;
+    flex:0 0 auto;
+  }
+
+  .action-icon.queue{
+    background:#eff6ff;
+    color:#2563eb;
+    border:1px solid #bfdbfe;
+  }
+
+  .action-icon.alert{
+    background:#fff7ed;
+    color:#ea580c;
+    border:1px solid #fed7aa;
+  }
+
+  .action-title{
+    margin:0;
+    font-size:15px;
+    font-weight:900;
+    line-height:1.35;
+    color:#0f172a;
+  }
+
+  .action-text{
+    margin-top:5px;
+    font-size:13px;
+    line-height:1.65;
+    color:#64748b;
+  }
+
+  .action-text a{
+    color:#2563eb;
+    font-weight:900;
+    text-decoration:none;
+  }
+
+  .action-text a:hover{
+    text-decoration:underline;
+  }
 </style>
 
-<div class="dash-hero">
-  <div>
-    <h1 class="dash-title"><?= e($greet) ?>, <?= e($displayName) ?> 👋</h1>
-    <div class="dash-sub">
-      Welcome back to the payroll system. Here’s your activity overview for today.
-    </div>
-  </div>
-  <div class="hero-meta">
-    <span class="pill"><span class="dot"></span><?= e(ucfirst($role)) ?></span>
-    <span class="pill"><?= e($today) ?></span>
-  </div>
-</div>
-
-<div class="dash-grid">
-
-  <!-- LEFT -->
-  <div>
-    <div class="stats">
-      <div class="stat">
-        <div class="stat-top">
-          <div>
-            <div class="stat-label">Employees</div>
-            <div class="stat-val"><?= e((string)$S('employees', 0)) ?></div>
-          </div>
-          <div class="stat-ico"><?= dash_icon('users') ?></div>
+<div class="db">
+  <section class="db-hero">
+    <div class="db-hero-inner">
+      <div class="db-hero-copy">
+        <div class="db-badge">
+          <?= dash_icon('spark') ?>
+          Payroll Command Center
         </div>
-        <a class="stat-link" href="<?= e(Response::url('/employees')) ?>">Open Employees →</a>
+
+        <h1 class="db-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
+        <p class="db-sub">
+          Here is your operational overview for today. Review manpower activity, validate attendance,
+          monitor leave movement, and keep payroll processing on track.
+        </p>
       </div>
 
-      <div class="stat">
-        <div class="stat-top">
-          <div>
-            <div class="stat-label">Attendance Records</div>
-            <div class="stat-val"><?= e((string)$S('attendance_records', 0)) ?></div>
-          </div>
-          <div class="stat-ico"><?= dash_icon('clock') ?></div>
+      <div class="db-meta">
+        <div class="db-meta-card">
+          <div class="db-meta-label">Role</div>
+          <div class="db-meta-value"><?= e(ucfirst(str_replace('_', ' ', $role))) ?></div>
         </div>
-        <a class="stat-link" href="<?= e(Response::url('/attendance')) ?>">Open Attendance →</a>
-      </div>
-
-      <div class="stat">
-        <div class="stat-top">
-          <div>
-            <div class="stat-label">Leaves</div>
-            <div class="stat-val"><?= e((string)$S('leaves', 0)) ?></div>
-          </div>
-          <div class="stat-ico"><?= dash_icon('calendar') ?></div>
-        </div>
-        <a class="stat-link" href="<?= e(Response::url('/leaves')) ?>">Open Leaves →</a>
-      </div>
-
-      <div class="stat">
-        <div class="stat-top">
-          <div>
-            <div class="stat-label">Payroll Runs</div>
-            <div class="stat-val"><?= e((string)$S('payroll_runs', 0)) ?></div>
-          </div>
-          <div class="stat-ico"><?= dash_icon('money') ?></div>
-        </div>
-        <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll →</a>
-      </div>
-    </div>
-
-    <div class="steps">
-      <div class="step">
-        <div class="step-top">
-          <div class="step-ico">1</div>
-          <div>
-            <div class="step-title">Attendance & OT</div>
-            <div class="step-desc">Import logs, validate punches, and approve OT when needed.</div>
-          </div>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-top">
-          <div class="step-ico">2</div>
-          <div>
-            <div class="step-title">Leaves & Holidays</div>
-            <div class="step-desc">Approve leaves and ensure holiday calendar is accurate.</div>
-          </div>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-top">
-          <div class="step-ico">3</div>
-          <div>
-            <div class="step-title">Payroll Run</div>
-            <div class="step-desc">Generate payroll, review, and submit for approval workflow.</div>
-          </div>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-top">
-          <div class="step-ico">4</div>
-          <div>
-            <div class="step-title">Approval Workflow</div>
-            <div class="step-desc">Submission → agency receive → finance acknowledge → finalize.</div>
-          </div>
+        <div class="db-meta-card">
+          <div class="db-meta-label">Date</div>
+          <div class="db-meta-value"><?= e($today) ?></div>
         </div>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- RIGHT: Role-based Queue + Alerts -->
-  <div>
-    <div class="card" style="margin-bottom:14px;">
-      <h3 class="card-title">My Queue</h3>
+  <section class="kpi-grid">
+    <article class="kpi">
+      <div class="kpi-top">
+        <div>
+          <div class="kpi-label">Manpower</div>
+          <div class="kpi-value"><?= e((string) $S('employees', 0)) ?></div>
+          <div class="kpi-desc">Track your managed manpower and deployment coverage across operations.</div>
+        </div>
+        <div class="kpi-icon"><?= dash_icon('users') ?></div>
+      </div>
+      <a class="kpi-link" href="<?= e(Response::url('/employees')) ?>">
+        Open Manpower
+        <?= dash_icon('arrow') ?>
+      </a>
+    </article>
 
-      <div class="queue">
+    <article class="kpi">
+      <div class="kpi-top">
+        <div>
+          <div class="kpi-label">Attendance</div>
+          <div class="kpi-value"><?= e((string) $S('attendance_records', 0)) ?></div>
+          <div class="kpi-desc">Review time logs, exceptions, and attendance status before payroll cut-off.</div>
+        </div>
+        <div class="kpi-icon"><?= dash_icon('clock') ?></div>
+      </div>
+      <a class="kpi-link" href="<?= e(Response::url('/attendance')) ?>">
+        Open Attendance
+        <?= dash_icon('arrow') ?>
+      </a>
+    </article>
 
-        <?php if (function_exists('is_role') && is_role('admin','operator')): ?>
-          <div class="queue-item">
-            <div class="qico"><?= dash_icon('inbox') ?></div>
-            <div>
-              <div class="qtitle">Pending payroll submissions</div>
-              <div class="qdesc">
-                For review and forwarding. Count: <b><?= e((string)$S('pending_submit', $S('payroll_pending_submit', 0))) ?></b>
-                • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
-              </div>
-            </div>
-          </div>
+    <article class="kpi">
+      <div class="kpi-top">
+        <div>
+          <div class="kpi-label">Leaves</div>
+          <div class="kpi-value"><?= e((string) $S('leaves', 0)) ?></div>
+          <div class="kpi-desc">Follow leave requests, approvals, and manpower availability changes.</div>
+        </div>
+        <div class="kpi-icon"><?= dash_icon('calendar') ?></div>
+      </div>
+      <a class="kpi-link" href="<?= e(Response::url('/leaves')) ?>">
+        Open Leaves
+        <?= dash_icon('arrow') ?>
+      </a>
+    </article>
 
-        <?php elseif (function_exists('is_role') && is_role('agency')): ?>
-          <div class="queue-item">
-            <div class="qico"><?= dash_icon('inbox') ?></div>
-            <div>
-              <div class="qtitle">Payroll runs to receive</div>
-              <div class="qdesc">
-                Waiting for agency receive. Count: <b><?= e((string)$S('pending_agency_receive', 0)) ?></b>
-                • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
-              </div>
-            </div>
-          </div>
+    <article class="kpi">
+      <div class="kpi-top">
+        <div>
+          <div class="kpi-label">Payroll Runs</div>
+          <div class="kpi-value"><?= e((string) $S('payroll_runs', 0)) ?></div>
+          <div class="kpi-desc">Monitor payroll generation, review workflow, and final release status.</div>
+        </div>
+        <div class="kpi-icon"><?= dash_icon('money') ?></div>
+      </div>
+      <a class="kpi-link" href="<?= e(Response::url('/payroll')) ?>">
+        Open Payroll
+        <?= dash_icon('arrow') ?>
+      </a>
+    </article>
+  </section>
 
-        <?php elseif (function_exists('is_role') && is_role('finance')): ?>
-          <div class="queue-item">
-            <div class="qico"><?= dash_icon('inbox') ?></div>
-            <div>
-              <div class="qtitle">For finance acknowledgement</div>
-              <div class="qdesc">
-                Count: <b><?= e((string)$S('pending_finance_ack', 0)) ?></b>
-                • <a href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="queue-item">
-            <div class="qico"><?= dash_icon('money') ?></div>
-            <div>
-              <div class="qtitle">Ready to finalize</div>
-              <div class="qdesc">
-                Count: <b><?= e((string)$S('pending_finalize', 0)) ?></b>
-                • <a href="<?= e(Response::url('/payroll')) ?>">Finalize Runs</a>
-              </div>
-            </div>
-          </div>
-
-        <?php else: ?>
-          <div class="queue-item">
-            <div class="qico"><?= dash_icon('inbox') ?></div>
-            <div>
-              <div class="qtitle">No queued items</div>
-              <div class="qdesc">You have no pending actions right now.</div>
-            </div>
-          </div>
-        <?php endif; ?>
-
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Payroll Workflow Overview</h2>
+        <p class="panel-sub">
+          A cleaner operational view of the core process from attendance validation to final payroll completion.
+        </p>
       </div>
     </div>
 
-    <div class="card">
-      <h3 class="card-title">Alerts & Reminders</h3>
-
-      <div class="alerts">
-
-        <?php if (function_exists('is_role') && is_role('agency')): ?>
-          <div class="alert">
-            <div class="aico"><?= dash_icon('alert') ?></div>
+    <div class="panel-body">
+      <div class="overview-grid">
+        <div class="overview-card">
+          <div class="overview-top">
+            <div class="overview-no">01</div>
             <div>
-              <div class="atitle">Validate attendance submissions</div>
-              <div class="adesc">
-                Check missing logs and late punches for your deployed employees.
-                <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
-              </div>
+              <h3 class="overview-title">Attendance Validation</h3>
+              <div class="overview-text">Import logs, validate punches, and review missing or incorrect time records.</div>
             </div>
           </div>
+        </div>
 
-          <div class="alert">
-            <div class="aico"><?= dash_icon('calendar') ?></div>
+        <div class="overview-card">
+          <div class="overview-top">
+            <div class="overview-no">02</div>
             <div>
-              <div class="atitle">Review leave requests</div>
-              <div class="adesc">
-                You have <b><?= e((string)$S('pending_leaves', 0)) ?></b> pending leave request(s).
-                <a href="<?= e(Response::url('/leaves')) ?>">Open Leaves</a>
-              </div>
+              <h3 class="overview-title">Leave & OT Review</h3>
+              <div class="overview-text">Confirm leave requests, overtime approvals, and related schedule changes.</div>
             </div>
           </div>
+        </div>
 
-          <div class="alert">
-            <div class="aico"><?= dash_icon('money') ?></div>
+        <div class="overview-card">
+          <div class="overview-top">
+            <div class="overview-no">03</div>
             <div>
-              <div class="atitle">Review payroll runs</div>
-              <div class="adesc">
-                You currently have <b><?= e((string)$S('payroll_runs', 0)) ?></b> payroll run(s) for your agency.
-                <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
-              </div>
+              <h3 class="overview-title">Payroll Preparation</h3>
+              <div class="overview-text">Generate payroll runs, verify figures, and prepare records for submission.</div>
             </div>
           </div>
+        </div>
 
-        <?php elseif (function_exists('is_role') && is_role('finance')): ?>
-          <div class="alert">
-            <div class="aico"><?= dash_icon('alert') ?></div>
+        <div class="overview-card">
+          <div class="overview-top">
+            <div class="overview-no">04</div>
             <div>
-              <div class="atitle">Validate attendance before releasing payroll</div>
-              <div class="adesc">
-                Ensure attendance/OT is clean before finance acknowledgement & finalization.
-                <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
-              </div>
+              <h3 class="overview-title">Approval & Finalization</h3>
+              <div class="overview-text">Forward runs, acknowledge receipt, finalize processing, and complete release.</div>
             </div>
           </div>
-
-          <div class="alert">
-            <div class="aico"><?= dash_icon('money') ?></div>
-            <div>
-              <div class="atitle">Finance processing</div>
-              <div class="adesc">
-                Pending acknowledgement: <b><?= e((string)$S('pending_finance_ack', 0)) ?></b> •
-                Ready to finalize: <b><?= e((string)$S('pending_finalize', 0)) ?></b>.
-                <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
-              </div>
-            </div>
-          </div>
-
-        <?php else: ?>
-          <div class="alert">
-            <div class="aico"><?= dash_icon('alert') ?></div>
-            <div>
-              <div class="atitle">Validate attendance before payroll</div>
-              <div class="adesc">
-                Check missing logs, late punches, and ensure ZKTeco imports are clean.
-                <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="alert">
-            <div class="aico"><?= dash_icon('calendar') ?></div>
-            <div>
-              <div class="atitle">Keep holidays updated</div>
-              <div class="adesc">
-                Holiday pay depends on accurate calendar entries.
-                <a href="<?= e(Response::url('/holidays')) ?>">Manage Holidays</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="alert">
-            <div class="aico"><?= dash_icon('money') ?></div>
-            <div>
-              <div class="atitle">Review payroll runs</div>
-              <div class="adesc">
-                You currently have <b><?= e((string)$S('payroll_runs', 0)) ?></b> payroll runs in the system.
-                <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
-              </div>
-            </div>
-          </div>
-        <?php endif; ?>
-
+        </div>
       </div>
 
-    </div>
-  </div>
+      <div class="mini-strip" style="margin-top:14px;">
+        <div class="mini-box">
+          <div class="mini-label">Manpower</div>
+          <div class="mini-value"><?= e((string) $S('employees', 0)) ?></div>
+          <div class="mini-text">Manpower records currently tracked in the system.</div>
+        </div>
 
+        <div class="mini-box">
+          <div class="mini-label">Attendance Logs</div>
+          <div class="mini-value"><?= e((string) $S('attendance_records', 0)) ?></div>
+          <div class="mini-text">Available attendance records for validation.</div>
+        </div>
+
+        <div class="mini-box">
+          <div class="mini-label">Payroll Activity</div>
+          <div class="mini-value"><?= e((string) $S('payroll_runs', 0)) ?></div>
+          <div class="mini-text">Payroll runs currently active in the workflow.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bottom-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">My Queue</h2>
+          <p class="panel-sub">Role-based items that may need your immediate action.</p>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="action-list">
+          <?php if (function_exists('is_role') && is_role('admin', 'operator')): ?>
+            <div class="action">
+              <div class="action-icon queue"><?= dash_icon('inbox') ?></div>
+              <div>
+                <h3 class="action-title">Pending payroll submissions</h3>
+                <div class="action-text">
+                  For review and forwarding. Current count:
+                  <b><?= e((string) $S('pending_submit', $S('payroll_pending_submit', 0))) ?></b>
+                  • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
+                </div>
+              </div>
+            </div>
+
+          <?php elseif (function_exists('is_role') && is_role('agency')): ?>
+            <div class="action">
+              <div class="action-icon queue"><?= dash_icon('inbox') ?></div>
+              <div>
+                <h3 class="action-title">Payroll runs to receive</h3>
+                <div class="action-text">
+                  Waiting for agency receiving. Current count:
+                  <b><?= e((string) $S('pending_agency_receive', 0)) ?></b>
+                  • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
+                </div>
+              </div>
+            </div>
+
+          <?php elseif (function_exists('is_role') && is_role('finance')): ?>
+            <div class="action">
+              <div class="action-icon queue"><?= dash_icon('file') ?></div>
+              <div>
+                <h3 class="action-title">For finance acknowledgement</h3>
+                <div class="action-text">
+                  Waiting for finance review:
+                  <b><?= e((string) $S('pending_finance_ack', 0)) ?></b>
+                  • <a href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action">
+              <div class="action-icon queue"><?= dash_icon('check') ?></div>
+              <div>
+                <h3 class="action-title">Ready to finalize</h3>
+                <div class="action-text">
+                  Payroll runs ready for completion:
+                  <b><?= e((string) $S('pending_finalize', 0)) ?></b>
+                  • <a href="<?= e(Response::url('/payroll')) ?>">Finalize Runs</a>
+                </div>
+              </div>
+            </div>
+
+          <?php else: ?>
+            <div class="action">
+              <div class="action-icon queue"><?= dash_icon('trend') ?></div>
+              <div>
+                <h3 class="action-title">No queued items</h3>
+                <div class="action-text">Everything is clear right now. No pending actions are assigned to your role.</div>
+              </div>
+            </div>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Alerts & Reminders</h2>
+          <p class="panel-sub">Operational checks to keep payroll accurate and on schedule.</p>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="action-list">
+          <?php if (function_exists('is_role') && is_role('agency')): ?>
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('alert') ?></div>
+              <div>
+                <h3 class="action-title">Validate attendance submissions</h3>
+                <div class="action-text">
+                  Review missing logs, incomplete punches, and exceptions for deployed manpower.
+                  <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('calendar') ?></div>
+              <div>
+                <h3 class="action-title">Review leave requests</h3>
+                <div class="action-text">
+                  You have <b><?= e((string) $S('pending_leaves', 0)) ?></b> pending leave request(s).
+                  <a href="<?= e(Response::url('/leaves')) ?>">Open Leaves</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('money') ?></div>
+              <div>
+                <h3 class="action-title">Review payroll runs</h3>
+                <div class="action-text">
+                  Your agency currently has <b><?= e((string) $S('payroll_runs', 0)) ?></b> payroll run(s) in process.
+                  <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+                </div>
+              </div>
+            </div>
+
+          <?php elseif (function_exists('is_role') && is_role('finance')): ?>
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('alert') ?></div>
+              <div>
+                <h3 class="action-title">Validate attendance before release</h3>
+                <div class="action-text">
+                  Ensure attendance and overtime records are clean before finance acknowledgement and release.
+                  <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('money') ?></div>
+              <div>
+                <h3 class="action-title">Finance processing status</h3>
+                <div class="action-text">
+                  Pending acknowledgement: <b><?= e((string) $S('pending_finance_ack', 0)) ?></b> •
+                  Ready to finalize: <b><?= e((string) $S('pending_finalize', 0)) ?></b>.
+                  <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+                </div>
+              </div>
+            </div>
+
+          <?php else: ?>
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('alert') ?></div>
+              <div>
+                <h3 class="action-title">Validate attendance before payroll</h3>
+                <div class="action-text">
+                  Check missing logs, late punches, and clean ZKTeco imports before payroll generation.
+                  <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('calendar') ?></div>
+              <div>
+                <h3 class="action-title">Keep holidays updated</h3>
+                <div class="action-text">
+                  Correct holiday setup is important for accurate payroll computation.
+                  <a href="<?= e(Response::url('/holidays')) ?>">Manage Holidays</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="action">
+              <div class="action-icon alert"><?= dash_icon('money') ?></div>
+              <div>
+                <h3 class="action-title">Review payroll runs</h3>
+                <div class="action-text">
+                  You currently have <b><?= e((string) $S('payroll_runs', 0)) ?></b> payroll run(s) available in the system.
+                  <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+                </div>
+              </div>
+            </div>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+  </section>
 </div>

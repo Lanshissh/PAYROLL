@@ -162,6 +162,30 @@ final class PayrollApproval extends BaseModel {
     };
   }
 
+  public static function waitingForRole(?array $approval): string {
+    return match (self::workflowStage($approval)) {
+      'draft' => 'agency',
+      'agency_submitted' => 'operator',
+      'operator_approved' => 'finance',
+      'finance_approved' => 'bu_head',
+      'bu_head_approved' => 'treasury',
+      'treasury_released' => 'completed',
+      default => 'agency',
+    };
+  }
+
+  public static function nextActionLabel(?array $approval): string {
+    return match (self::workflowStage($approval)) {
+      'draft' => 'Waiting for Agency submission',
+      'agency_submitted' => 'Waiting for Operator approval',
+      'operator_approved' => 'Waiting for Finance approval',
+      'finance_approved' => 'Waiting for BU Head approval',
+      'bu_head_approved' => 'Waiting for Treasury release',
+      'treasury_released' => 'Workflow complete',
+      default => 'Waiting for Agency submission',
+    };
+  }
+
   public static function canSubmit(?array $approval): bool {
     return self::workflowStage($approval) === 'draft';
   }

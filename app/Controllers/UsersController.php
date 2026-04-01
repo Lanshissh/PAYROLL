@@ -11,7 +11,6 @@ use App\Models\AuditLog;
 final class UsersController extends BaseController {
 
   public function index(): void {
-    // Admin-only: employee accounts are now managed in Employees page
     Auth::requireRole('admin');
 
     $this->view('users/index', [
@@ -55,13 +54,6 @@ final class UsersController extends BaseController {
 
     if (User::findByUsername($username)) {
       flash_set('error', 'Username already exists.');
-      $this->redirect('/users');
-      return;
-    }
-
-    // Employee accounts moved to Employees page
-    if ($role === 'employee') {
-      flash_set('error', 'Employee accounts are created in Employees page.');
       $this->redirect('/users');
       return;
     }
@@ -161,13 +153,6 @@ final class UsersController extends BaseController {
 
     if ($username !== ($user['username'] ?? '') && User::findByUsername($username)) {
       flash_set('error', 'Username already exists.');
-      $this->redirect('/users');
-      return;
-    }
-
-    // Employee accounts moved to Employees page
-    if ($role === 'employee') {
-      flash_set('error', 'Employee accounts are managed in Employees page.');
       $this->redirect('/users');
       return;
     }

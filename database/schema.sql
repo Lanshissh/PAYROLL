@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Mar 29, 2026 at 04:10 AM
+-- Generation Time: Apr 01, 2026 at 08:33 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -173,7 +173,13 @@ INSERT INTO `attendance_logs` (`id`, `biometrics_uid`, `log_time`, `device_ip`, 
 (114, '4', '2026-03-28 22:50:53', '192.168.100.22', '2026-03-28 23:06:09'),
 (115, '1', '2026-03-28 22:52:33', '192.168.100.22', '2026-03-28 23:06:09'),
 (116, '4', '2026-03-28 22:52:48', '192.168.100.22', '2026-03-28 23:06:09'),
-(117, '1', '2026-03-28 22:53:33', '192.168.100.22', '2026-03-28 23:06:09');
+(117, '1', '2026-03-28 22:53:33', '192.168.100.22', '2026-03-28 23:06:09'),
+(165, '1', '2026-03-29 10:25:36', '192.168.100.22', '2026-03-29 13:47:18'),
+(166, '1', '2026-03-29 10:28:17', '192.168.100.22', '2026-03-29 13:47:18'),
+(167, '1', '2026-03-29 10:29:24', '192.168.100.22', '2026-03-29 13:47:18'),
+(168, '4', '2026-03-29 10:29:26', '192.168.100.22', '2026-03-29 13:47:18'),
+(169, '1', '2026-03-29 13:46:44', '192.168.100.22', '2026-03-29 13:47:18'),
+(222, '4', '2026-03-29 13:53:06', '192.168.100.22', '2026-03-29 13:53:23');
 
 -- --------------------------------------------------------
 
@@ -291,7 +297,25 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (179, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:19'),
 (180, 1, 'create', 'User created\nUser ID: 14\nUsername: treasury\nRole: treasury\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:42'),
 (181, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:46'),
-(182, 14, 'login', 'User logged in\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:54');
+(182, 14, 'login', 'User logged in\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:54'),
+(183, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:28:48'),
+(184, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:29:03'),
+(185, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:29:58'),
+(186, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:37:53'),
+(187, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:46:52'),
+(188, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:49:14'),
+(189, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:56:44'),
+(190, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:05:47'),
+(191, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:05:54'),
+(192, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:06:25'),
+(193, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function each()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:09:06'),
+(194, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Unable to connect to device 192.168.100.22:4370', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:27:01'),
+(195, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Unable to connect to device 192.168.100.22:4370 [library ping=down; tcp test=10060 A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond]', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:34:23'),
+(196, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Python sync script not found: C:\\xampp\\htdocs\\JDN-PAYROLL\\app/storage/zk_py_sync.py', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:42:12'),
+(197, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: ZKNetworkError: [WinError 10054] An existing connection was forcibly closed by the remote host', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:42:40'),
+(198, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 52\nInserted: 5\nDuplicates/Skipped: 47\nDevice Time: 2026-03-29 13:47:08\nServer Time: 2026-03-29 13:47:18\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:46:44', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:47:18'),
+(199, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 53\nInserted: 1\nDuplicates/Skipped: 52\nDevice Time: 2026-03-29 13:53:12\nServer Time: 2026-03-29 13:53:23\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:53:06', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:53:23'),
+(200, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 01:29:40');
 
 -- --------------------------------------------------------
 
@@ -419,6 +443,36 @@ CREATE TABLE `leaves` (
   `acted_by` int(11) DEFAULT NULL,
   `acted_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `manpower_schedule_proposals`
+--
+
+CREATE TABLE `manpower_schedule_proposals` (
+  `id` bigint(20) NOT NULL,
+  `employee_id` int(11) NOT NULL,
+  `agency_id` int(11) NOT NULL,
+  `current_position` varchar(120) DEFAULT NULL,
+  `proposed_position` varchar(120) DEFAULT NULL,
+  `current_shift_start` char(5) DEFAULT NULL,
+  `proposed_shift_start` char(5) DEFAULT NULL,
+  `current_shift_end` char(5) DEFAULT NULL,
+  `proposed_shift_end` char(5) DEFAULT NULL,
+  `current_rest_days` varchar(20) DEFAULT NULL,
+  `proposed_rest_days` varchar(20) DEFAULT NULL,
+  `effective_date` date DEFAULT NULL,
+  `reason` text DEFAULT NULL,
+  `status` enum('draft','submitted','approved','rejected') NOT NULL DEFAULT 'draft',
+  `requested_by` int(11) NOT NULL,
+  `requested_at` datetime DEFAULT NULL,
+  `reviewed_by` int(11) DEFAULT NULL,
+  `reviewed_at` datetime DEFAULT NULL,
+  `remarks` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -664,9 +718,8 @@ CREATE TABLE `users` (
   `name` varchar(160) NOT NULL,
   `username` varchar(80) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
-  `role` enum('admin','operator','agency','finance','employee','bu_head','treasury') NOT NULL,
+  `role` enum('admin','operator','agency','finance','bu_head','treasury') NOT NULL,
   `agency_id` int(11) DEFAULT NULL,
-  `employee_id` int(11) DEFAULT NULL,
   `building_id` int(11) DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` datetime NOT NULL,
@@ -677,15 +730,13 @@ CREATE TABLE `users` (
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `employee_id`, `building_id`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, NULL, 1, '2026-02-15 00:31:47', NULL),
-(2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(4, 'USR-004', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(6, 'USR-005', 'Sample Guard', 'EMP-003', '$2y$10$uJO63Kxx/a9MrXXIlwPr7.NpfGx0as5Di/HVo.7CKaTGpEJfIxWZq', 'employee', 2, NULL, NULL, 0, '2026-02-26 01:21:25', NULL),
-(7, 'USR-006', 'Lance Cabe', 'EMP-004', '$2y$10$lzZBo3aNC0BF5NriJ6mEXu22sjzddpUgXaucdglPUqZefps94GaKW', 'employee', 2, NULL, NULL, 0, '2026-02-26 01:38:49', NULL),
-(8, 'USR-007', 'cabelance30@gmail.com', 'GLOCKE', '$2y$10$P/oQyU12.k59X79mn0YSxe8fNBzwvQ.xV/zIU.xDpTiJhLxChiW/y', 'agency', 2, NULL, 2, 1, '2026-03-01 13:42:27', NULL),
-(13, NULL, 'bu head', 'buhead', '$2y$10$H7BH9OZhxkeItOTEdgg/iOBZXIVHjQjDY3h9CGTWYiphWPX6AiIhe', 'bu_head', NULL, NULL, 4, 1, '2026-03-25 09:50:19', NULL),
-(14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, NULL, 4, 1, '2026-03-29 00:41:42', NULL);
+INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `building_id`, `is_active`, `created_at`, `updated_at`) VALUES
+(1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, 1, '2026-02-15 00:31:47', NULL),
+(2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
+(4, 'USR-004', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
+(8, 'USR-007', 'cabelance30@gmail.com', 'GLOCKE', '$2y$10$P/oQyU12.k59X79mn0YSxe8fNBzwvQ.xV/zIU.xDpTiJhLxChiW/y', 'agency', 2, 2, 1, '2026-03-01 13:42:27', NULL),
+(13, NULL, 'bu head', 'buhead', '$2y$10$H7BH9OZhxkeItOTEdgg/iOBZXIVHjQjDY3h9CGTWYiphWPX6AiIhe', 'bu_head', NULL, 4, 1, '2026-03-25 09:50:19', NULL),
+(14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL);
 
 -- --------------------------------------------------------
 
@@ -802,6 +853,17 @@ ALTER TABLE `leaves`
   ADD KEY `fk_leave_user` (`acted_by`);
 
 --
+-- Indexes for table `manpower_schedule_proposals`
+--
+ALTER TABLE `manpower_schedule_proposals`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_msp_employee` (`employee_id`),
+  ADD KEY `idx_msp_agency` (`agency_id`),
+  ADD KEY `idx_msp_status` (`status`),
+  ADD KEY `idx_msp_requested_by` (`requested_by`),
+  ADD KEY `idx_msp_reviewed_by` (`reviewed_by`);
+
+--
 -- Indexes for table `overtime_requests`
 --
 ALTER TABLE `overtime_requests`
@@ -835,9 +897,11 @@ ALTER TABLE `payroll_items`
 --
 ALTER TABLE `payroll_runs`
   ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_payroll_run_agency_cutoff` (`agency_id`,`cutoff_start`,`cutoff_end`),
   ADD KEY `idx_pr_agency` (`agency_id`),
   ADD KEY `fk_pr_user` (`created_by`),
-  ADD KEY `fk_pr_locked_by` (`locked_by`);
+  ADD KEY `fk_pr_locked_by` (`locked_by`),
+  ADD KEY `idx_payroll_runs_status` (`status`);
 
 --
 -- Indexes for table `reliever_posting_requests`
@@ -864,8 +928,7 @@ ALTER TABLE `users`
   ADD UNIQUE KEY `username` (`username`),
   ADD UNIQUE KEY `uniq_users_user_code` (`user_code`),
   ADD KEY `fk_user_agency` (`agency_id`),
-  ADD KEY `idx_users_building_id` (`building_id`),
-  ADD KEY `idx_users_employee_id` (`employee_id`);
+  ADD KEY `idx_users_building_id` (`building_id`);
 
 --
 -- Indexes for table `user_buildings`
@@ -902,13 +965,13 @@ ALTER TABLE `attendance_corrections`
 -- AUTO_INCREMENT for table `attendance_logs`
 --
 ALTER TABLE `attendance_logs`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=118;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=223;
 
 --
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=183;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=201;
 
 --
 -- AUTO_INCREMENT for table `buildings`
@@ -939,6 +1002,12 @@ ALTER TABLE `holidays`
 --
 ALTER TABLE `leaves`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT for table `manpower_schedule_proposals`
+--
+ALTER TABLE `manpower_schedule_proposals`
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `overtime_requests`
@@ -1030,6 +1099,15 @@ ALTER TABLE `leaves`
   ADD CONSTRAINT `fk_leave_user` FOREIGN KEY (`acted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
+-- Constraints for table `manpower_schedule_proposals`
+--
+ALTER TABLE `manpower_schedule_proposals`
+  ADD CONSTRAINT `fk_msp_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_msp_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_msp_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`),
+  ADD CONSTRAINT `fk_msp_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
 -- Constraints for table `payroll_approvals`
 --
 ALTER TABLE `payroll_approvals`
@@ -1067,8 +1145,7 @@ ALTER TABLE `timesheets`
 --
 ALTER TABLE `users`
   ADD CONSTRAINT `fk_user_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_users_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_users_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `fk_users_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
 -- Constraints for table `user_buildings`
