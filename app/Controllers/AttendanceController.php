@@ -589,12 +589,103 @@ final class AttendanceController extends BaseController {
       }
     }
 
+    $employees = [];
+    if (in_array($u['role'], ['admin','agency'], true)) {
+      $employees = $this->relieverEmployeesForUser($u, $opts['agency_id'] ?? null);
+    }
+
     $this->view('attendance/reliever', [
       'rows' => $rows,
       'status' => $status,
       'agencies' => $agencies,
       'agencyId' => $opts['agency_id'] ?? null,
+      'employees' => $employees,
     ]);
+  }
+
+  public function submitReliever(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $dutyDate = trim((string)($_POST['duty_date'] ?? ''));
+    $relieverName = trim((string)($_POST['reliever_name'] ?? ''));
+    $relieverContact = trim((string)($_POST['reliever_contact'] ?? ''));
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+    $status = $_POST['status'] ?? 'pending';
+
+    if ($u['role'] === 'agency') {
+      $agencyId = (int)($u['agency_id'] ?? 0);
+    }
+
+    if ($agencyId <= 0) {
+      flash_set('error', 'Select agency.');
+      $this->redirect('/attendance/reliever');
+      return;
+    }
+
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ($employeeId <= 0) {
+      flash_set('error', 'Select employee.');
+      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($dutyDate === '') {
+      flash_set('error', 'Duty date is required.');
+      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($relieverName === '') {
+      flash_set('error', 'Reliever name is required.');
+      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($relieverContact === '') {
+      flash_set('error', 'Reliever contact is required.');
+      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $employee = $this->findEmployeeForAgency($employeeId, $agencyId);
+    if (!$employee) {
+      flash_set('error', 'Employee not found for this agency.');
+      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if (!class_exists(RelieverPostingRequest::class) || !method_exists(RelieverPostingRequest::class, 'create')) {
+      flash_set('error', 'Reliever Posting model create support is missing.');
+      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $newId = RelieverPostingRequest::create([
+      'agency_id' => $agencyId,
+      'employee_id' => $employeeId,
+      'duty_date' => $dutyDate,
+      'reliever_name' => $relieverName,
+      'reliever_contact' => $relieverContact,
+      'remarks' => $remarks,
+      'status' => 'pending',
+      'requested_by' => (int)Auth::id(),
+    ]);
+
+    AuditLog::log((int)Auth::id(), 'Reliever Posting Requested',
+      "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDuty Date: {$dutyDate}\nReliever Name: {$relieverName}\nReliever Contact: {$relieverContact}\nRemarks: {$remarks}"
+    );
+
+    flash_set('success', 'Reliever posting request submitted for approval.');
+    $this->redirect('/attendance/reliever?status=pending&agency_id='.urlencode((string)$agencyId));
   }
 
   public function reviewReliever(): void {
@@ -1082,6 +1173,49 @@ final class AttendanceController extends BaseController {
     }
 
     return [];
+  }
+
+  private function relieverEmployeesForUser(array $user, ?int $agencyId): array {
+    if ($agencyId === null || $agencyId <= 0) {
+      return [];
+    }
+
+    if (!$this->canAccessAgency($user, $agencyId)) {
+      return [];
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        e.id,
+        e.employee_no,
+        CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
+      FROM employees e
+      WHERE e.agency_id = ?
+        AND (e.status IS NULL OR e.status = '' OR e.status = 'active')
+      ORDER BY e.first_name ASC, e.last_name ASC, e.id ASC
+    ");
+    $st->execute([$agencyId]);
+
+    $rows = $st->fetchAll();
+    return is_array($rows) ? $rows : [];
+  }
+
+  private function findEmployeeForAgency(int $employeeId, int $agencyId): ?array {
+    $st = DB::pdo()->prepare("
+      SELECT
+        e.id,
+        e.agency_id,
+        e.employee_no,
+        CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
+      FROM employees e
+      WHERE e.id = ?
+        AND e.agency_id = ?
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $agencyId]);
+    $row = $st->fetch();
+
+    return $row ?: null;
   }
 
   private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {

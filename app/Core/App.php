@@ -182,6 +182,7 @@ final class App {
     $this->router->post('/attendance/review-dayoff', fn() => $attendance->reviewDayoff());
 
     $this->router->get('/attendance/reliever', fn() => $attendance->reliever());
+    $this->router->post('/attendance/submit-reliever', fn() => $attendance->submitReliever());
     $this->router->post('/attendance/review-reliever', fn() => $attendance->reviewReliever());
 
     /*
