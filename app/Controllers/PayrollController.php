@@ -98,6 +98,31 @@ final class PayrollController extends BaseController {
       return;
     }
 
+    $attendanceSummary = $this->summaryAttendanceForAgencyRange($agencyId, $from, $to);
+    $rowsCount = (int)($attendanceSummary['rows_count'] ?? 0);
+    $employeesCount = (int)($attendanceSummary['employees_count'] ?? 0);
+
+    if ($rowsCount <= 0 || $employeesCount <= 0) {
+      flash_set(
+        'error',
+        'Payroll cannot be created because the approved attendance for this cutoff has no generated timesheet rows yet.'
+      );
+      $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $items = PayrollCalculator::computeForAgency($agencyId, $from, $to);
+    $items = $this->applyApprovedOvertime($items, $from, $to);
+
+    if (empty($items)) {
+      flash_set(
+        'error',
+        'Payroll voucher was not created because no payroll items were generated for the selected cutoff.'
+      );
+      $this->redirect('/payroll');
+      return;
+    }
+
     $runId = PayrollRun::create([
       'agency_id'     => $agencyId,
       'cutoff_start'  => $from,
@@ -106,17 +131,24 @@ final class PayrollController extends BaseController {
     ]);
 
     PayrollItem::deleteByRun($runId);
-    $items = PayrollCalculator::computeForAgency($agencyId, $from, $to);
-    $items = $this->applyApprovedOvertime($items, $from, $to);
     PayrollItem::insertMany($runId, $items);
-
     PayrollApproval::ensureForRun($runId);
 
+    $itemSummary = $this->summarizePayrollItems($items);
+
     AuditLog::log((int)Auth::id(), 'Payroll Run Created',
-      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: operator_approved"
+      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: operator_approved\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nPayroll Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
     );
 
-    flash_set('success','Payroll voucher created in draft status from operator-approved attendance.');
+    flash_set(
+      'success',
+      'Payroll voucher created in draft status from operator-approved attendance. Employees: '
+      . $itemSummary['employees']
+      . ', total amount: '
+      . number_format((float)$itemSummary['total_amount'], 2)
+      . '.'
+    );
+
     $this->redirect('/payroll/show?id='.$runId);
   }
 
@@ -779,6 +811,31 @@ final class PayrollController extends BaseController {
     ]);
   }
 
+  private function summarizePayrollItems(array $items): array {
+    $summary = [
+      'employees' => 0,
+      'subtotal_pay' => 0.0,
+      'admin_fee' => 0.0,
+      'total_amount' => 0.0,
+      'gross_pay' => 0.0,
+    ];
+
+    foreach ($items as $it) {
+      $summary['employees'] += 1;
+      $summary['subtotal_pay'] += (float)($it['subtotal_pay'] ?? 0);
+      $summary['admin_fee'] += (float)($it['admin_fee'] ?? 0);
+      $summary['total_amount'] += (float)($it['total_amount'] ?? 0);
+      $summary['gross_pay'] += (float)($it['gross_pay'] ?? 0);
+    }
+
+    $summary['subtotal_pay'] = round((float)$summary['subtotal_pay'], 2);
+    $summary['admin_fee'] = round((float)$summary['admin_fee'], 2);
+    $summary['total_amount'] = round((float)$summary['total_amount'], 2);
+    $summary['gross_pay'] = round((float)$summary['gross_pay'], 2);
+
+    return $summary;
+  }
+
   private function canAccessRun(array $user, array $run): bool {
     $role = $user['role'] ?? '';
 
@@ -847,6 +904,35 @@ final class PayrollController extends BaseController {
     $st->execute([$agencyId, $from, $to]);
     $row = $st->fetch();
     return $row ?: null;
+  }
+
+  private function summaryAttendanceForAgencyRange(int $agencyId, string $from, string $to): array {
+    $st = DB::pdo()->prepare("
+      SELECT
+        COUNT(*) AS rows_count,
+        COUNT(DISTINCT t.employee_id) AS employees_count,
+        COALESCE(SUM(COALESCE(t.minutes_worked, 0)), 0) AS total_minutes_worked,
+        COALESCE(SUM(COALESCE(t.minutes_late, 0)), 0) AS total_minutes_late,
+        COALESCE(SUM(COALESCE(t.minutes_ut, 0)), 0) AS total_minutes_ut,
+        COALESCE(SUM(COALESCE(t.minutes_ot, 0)), 0) AS total_minutes_ot,
+        COALESCE(SUM(COALESCE(t.minutes_nd, 0)), 0) AS total_minutes_nd
+      FROM timesheets t
+      INNER JOIN employees e ON e.id = t.employee_id
+      WHERE e.agency_id = ?
+        AND t.work_date BETWEEN ? AND ?
+    ");
+    $st->execute([$agencyId, $from, $to]);
+    $row = $st->fetch();
+
+    return is_array($row) ? $row : [
+      'rows_count' => 0,
+      'employees_count' => 0,
+      'total_minutes_worked' => 0,
+      'total_minutes_late' => 0,
+      'total_minutes_ut' => 0,
+      'total_minutes_ot' => 0,
+      'total_minutes_nd' => 0,
+    ];
   }
 
   private function attendanceWorkflowStage(?array $approval): string {

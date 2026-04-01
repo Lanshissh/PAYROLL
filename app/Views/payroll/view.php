@@ -52,32 +52,89 @@ $stageOrder = [
   'treasury_released' => 5,
 ];
 
+$stagePercentMap = [
+  'draft' => 8,
+  'agency_submitted' => 24,
+  'operator_approved' => 42,
+  'finance_approved' => 60,
+  'bu_head_approved' => 80,
+  'treasury_released' => 100,
+];
+
 $currentStageRank = $stageOrder[$workflowStage] ?? 0;
+$currentStagePercent = $stagePercentMap[$workflowStage] ?? 8;
 
 $fmt = static function ($value): string {
   return number_format((float)$value, 2);
 };
+
+$employeeCount = (int)($summary['employees'] ?? count($items));
+$totalAmount = (float)($summary['total_amount'] ?? 0);
+$totalGross = (float)($summary['gross'] ?? 0);
+$totalHours = (float)($summary['hours'] ?? 0);
+$totalDays = (int)($summary['days'] ?? 0);
+$totalLate = (int)($summary['late_min'] ?? 0);
+$totalUT = (int)($summary['ut_min'] ?? 0);
+$totalOT = (int)($summary['ot_min'] ?? 0);
+$totalND = (int)($summary['nd_min'] ?? 0);
+
+$hasWorkflowAction =
+  $canSubmit ||
+  $canOperatorApprove ||
+  $canFinanceApprove ||
+  $canBuHeadApprove ||
+  $canTreasuryRelease;
 ?>
+
 <h1>Payroll Voucher #<?= e((string)$run['id']) ?></h1>
 
-<div class="grid grid-2">
-  <div class="card">
-    <h2>Details</h2>
-    <div class="small">Agency: <b><?= e($run['agency_name'] ?? '-') ?></b></div>
-    <div class="small">Building: <b><?= e($run['building_name'] ?? '-') ?></b></div>
-    <div class="small">Cutoff: <b><?= e($run['cutoff_start'] ?? '-') ?> → <?= e($run['cutoff_end'] ?? '-') ?></b></div>
-    <div class="small">System Status: <span class="badge"><?= e($status) ?></span></div>
-    <div class="small">Workflow Stage: <span class="badge"><?= e($workflowLabel) ?></span></div>
-    <div class="small">Next Action: <b><?= e($nextActionLabel !== '' ? $nextActionLabel : '—') ?></b></div>
+<div class="card" style="margin-bottom:14px;">
+  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+    <div>
+      <div class="small" style="opacity:.8;">Agency: <b><?= e($run['agency_name'] ?? '-') ?></b></div>
+      <div class="small" style="opacity:.8;">Building: <b><?= e($run['building_name'] ?? '-') ?></b></div>
+      <div class="small" style="opacity:.8;">Cutoff: <b><?= e($run['cutoff_start'] ?? '-') ?> → <?= e($run['cutoff_end'] ?? '-') ?></b></div>
+      <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+        <span class="badge"><?= e($status) ?></span>
+        <span class="badge"><?= e($workflowLabel) ?></span>
+      </div>
+    </div>
 
-    <div style="height:10px"></div>
-
-    <div class="actions">
-      <a class="btn" href="<?= e(Response::url('/payroll/export')) ?>?id=<?= e((string)$run['id']) ?>">Export CSV</a>
-      <a class="btn" href="<?= e(Response::url('/payroll')) ?>">Back</a>
+    <div style="min-width:260px; flex:1; max-width:420px;">
+      <div class="small" style="margin-bottom:6px;">Workflow Progress</div>
+      <div style="height:10px; background:#eef2f7; border-radius:999px; overflow:hidden;">
+        <div style="height:100%; width:<?= e((string)$currentStagePercent) ?>%; background:#2563eb;"></div>
+      </div>
+      <div class="small" style="margin-top:8px;">
+        <?= e((string)$currentStagePercent) ?>% complete • Next Action:
+        <b><?= e($nextActionLabel !== '' ? $nextActionLabel : '—') ?></b>
+      </div>
     </div>
   </div>
 
+  <div style="height:12px"></div>
+
+  <?php if ($isReleased): ?>
+    <div style="padding:12px; border:1px solid #86efac; background:#ecfdf5; border-radius:10px;">
+      <div style="font-weight:700; margin-bottom:4px;">Treasury Released</div>
+      <div class="small">This payroll voucher has already been released by Treasury. Payslips are now available for the covered employees.</div>
+    </div>
+  <?php else: ?>
+    <div style="padding:12px; border:1px solid #bfdbfe; background:#eff6ff; border-radius:10px;">
+      <div style="font-weight:700; margin-bottom:4px;">Voucher In Workflow</div>
+      <div class="small">This payroll voucher is still moving through the approval chain and payslips will only be available after Treasury release.</div>
+    </div>
+  <?php endif; ?>
+
+  <div style="height:12px"></div>
+
+  <div class="actions">
+    <a class="btn" href="<?= e(Response::url('/payroll/export')) ?>?id=<?= e((string)$run['id']) ?>">Export CSV</a>
+    <a class="btn" href="<?= e(Response::url('/payroll')) ?>">Back</a>
+  </div>
+</div>
+
+<div class="grid grid-2">
   <div class="card">
     <h2>Approval Workflow</h2>
 
@@ -108,55 +165,70 @@ $fmt = static function ($value): string {
         </div>
       <?php endforeach; ?>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>Available Action</h2>
+
+    <?php if ($hasWorkflowAction): ?>
+      <div class="small" style="margin-bottom:12px; opacity:.85;">
+        Only the correct role at the correct workflow stage can continue this payroll voucher.
+      </div>
+
+      <div class="actions">
+        <?php if ($canSubmit): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>" data-confirm="Submit payroll voucher to Operator?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <button class="btn primary" type="submit">Submit to Operator</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canOperatorApprove): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/operator-approve')) ?>" data-confirm="Approve payroll voucher as Operator?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <button class="btn primary" type="submit">Approve (Operator)</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canFinanceApprove): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll voucher in Finance?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <button class="btn primary" type="submit">Approve (Finance)</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canBuHeadApprove): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/bu-head-approve')) ?>" data-confirm="Approve payroll voucher as BU Head?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <button class="btn primary" type="submit">Approve (BU Head)</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canTreasuryRelease): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" data-confirm="Release payroll for payment as Treasury?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <button class="btn danger" type="submit">Release Payment (Treasury)</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    <?php else: ?>
+      <div style="padding:12px; border:1px solid #e5e7eb; background:#f9fafb; border-radius:10px;">
+        <div style="font-weight:700; margin-bottom:4px;">No Available Action</div>
+        <div class="small" style="opacity:.85;">
+          No workflow action is available for your role at this stage.
+        </div>
+      </div>
+    <?php endif; ?>
 
     <div style="height:12px"></div>
 
-    <div class="actions">
-      <?php if ($canSubmit): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>" data-confirm="Submit payroll voucher to Operator?">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <button class="btn primary" type="submit">Submit to Operator</button>
-        </form>
-      <?php endif; ?>
-
-      <?php if ($canOperatorApprove): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/operator-approve')) ?>" data-confirm="Approve payroll voucher as Operator?">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <button class="btn primary" type="submit">Approve (Operator)</button>
-        </form>
-      <?php endif; ?>
-
-      <?php if ($canFinanceApprove): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll voucher in Finance?">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <button class="btn primary" type="submit">Approve (Finance)</button>
-        </form>
-      <?php endif; ?>
-
-      <?php if ($canBuHeadApprove): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/bu-head-approve')) ?>" data-confirm="Approve payroll voucher as BU Head?">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <button class="btn primary" type="submit">Approve (BU Head)</button>
-        </form>
-      <?php endif; ?>
-
-      <?php if ($canTreasuryRelease): ?>
-        <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" data-confirm="Release payroll for payment as Treasury?">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <button class="btn danger" type="submit">Release Payment (Treasury)</button>
-        </form>
-      <?php endif; ?>
-
-      <?php if (!$canSubmit && !$canOperatorApprove && !$canFinanceApprove && !$canBuHeadApprove && !$canTreasuryRelease): ?>
-        <div class="small" style="opacity:.85;">
-          No workflow action available for your role at this stage.
-        </div>
-      <?php endif; ?>
+    <div class="small" style="opacity:.85;">
+      Workflow order: Draft → Agency Submission → Operator Approval → Finance Approval → BU Head Approval → Treasury Release
     </div>
   </div>
 </div>
@@ -169,22 +241,22 @@ $fmt = static function ($value): string {
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px;">
     <div>
       <div class="small">Employees</div>
-      <div style="font-size:22px; font-weight:700"><?= e((string)($summary['employees'] ?? count($items))) ?></div>
+      <div style="font-size:22px; font-weight:700"><?= e((string)$employeeCount) ?></div>
     </div>
 
     <div>
       <div class="small">Total Amount</div>
-      <div style="font-size:22px; font-weight:800"><?= e($fmt($summary['total_amount'] ?? 0)) ?></div>
+      <div style="font-size:22px; font-weight:800"><?= e($fmt($totalAmount)) ?></div>
     </div>
 
     <div>
       <div class="small">Total Gross</div>
-      <div style="font-size:22px; font-weight:800"><?= e($fmt($summary['gross'] ?? 0)) ?></div>
+      <div style="font-size:22px; font-weight:800"><?= e($fmt($totalGross)) ?></div>
     </div>
 
     <div>
       <div class="small">Total Hours</div>
-      <div style="font-size:22px; font-weight:700"><?= e($fmt($summary['hours'] ?? 0)) ?></div>
+      <div style="font-size:22px; font-weight:700"><?= e($fmt($totalHours)) ?></div>
     </div>
   </div>
 
@@ -208,7 +280,7 @@ $fmt = static function ($value): string {
         <tr>
           <td data-label="Component">OT Pay</td>
           <td data-label="Amount"><b><?= e($fmt($summary['regular_ot_pay'] ?? 0)) ?></b></td>
-          <td data-label="Notes" class="small">Regular OT minutes: <?= e((string)($summary['ot_min'] ?? 0)) ?> min total</td>
+          <td data-label="Notes" class="small">Regular OT minutes: <?= e((string)$totalOT) ?> min total</td>
         </tr>
         <tr>
           <td data-label="Component">Holiday</td>
@@ -243,7 +315,7 @@ $fmt = static function ($value): string {
         <tr>
           <td data-label="Component">OT Night Differential</td>
           <td data-label="Amount"><b><?= e($fmt($summary['night_diff_pay'] ?? 0)) ?></b></td>
-          <td data-label="Notes" class="small">ND minutes: <?= e((string)($summary['nd_min'] ?? 0)) ?> min</td>
+          <td data-label="Notes" class="small">ND minutes: <?= e((string)$totalND) ?> min</td>
         </tr>
         <tr>
           <td data-label="Component">Subtotal</td>
@@ -277,112 +349,130 @@ $fmt = static function ($value): string {
   </div>
 
   <div class="small" style="margin-top:10px; opacity:.85">
-    Quick stats: Days <?= e((string)($summary['days'] ?? 0)) ?> • Late <?= e((string)($summary['late_min'] ?? 0)) ?> min • Undertime <?= e((string)($summary['ut_min'] ?? 0)) ?> min
+    Quick stats: Days <?= e((string)$totalDays) ?> • Late <?= e((string)$totalLate) ?> min • Undertime <?= e((string)$totalUT) ?> min
   </div>
 </div>
 
 <div style="height:14px"></div>
 
 <div class="card">
-  <h2>Payroll Items</h2>
+  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
+    <div>
+      <h2 style="margin-bottom:6px;">Payroll Items</h2>
+      <?php if (!$isReleased): ?>
+        <div class="small" style="opacity:.85">
+          Payslips become available only after Treasury releases this payroll run.
+        </div>
+      <?php else: ?>
+        <div class="small" style="opacity:.85">
+          Payslips are available because Treasury already released this payroll run.
+        </div>
+      <?php endif; ?>
+    </div>
 
-  <?php if (!$isReleased): ?>
-    <div class="small" style="margin-bottom:12px; opacity:.85">
-      Payslips become available only after Treasury releases this payroll run.
+    <div class="small" style="opacity:.8;">
+      Employees: <?= e((string)$employeeCount) ?> • OT <?= e((string)$totalOT) ?> min • ND <?= e((string)$totalND) ?> min
+    </div>
+  </div>
+
+  <?php if (empty($items)): ?>
+    <div style="padding:20px; text-align:center; border:1px dashed #d1d5db; border-radius:12px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:6px;">No payroll items found.</div>
+      <div class="small" style="opacity:.85;">This voucher currently has no employee payroll rows.</div>
+    </div>
+  <?php else: ?>
+    <div class="table-wrap">
+      <table class="table responsive-table">
+        <thead>
+          <tr>
+            <th style="min-width:110px;">Emp No</th>
+            <th style="min-width:180px;">Name</th>
+            <th style="width:70px;">Days</th>
+            <th style="width:80px;">Hours</th>
+            <th style="width:70px;">Late</th>
+            <th style="width:70px;">UT</th>
+            <th style="width:70px;">OT</th>
+            <th style="width:70px;">ND</th>
+            <th style="width:110px;">Regular</th>
+            <th style="width:110px;">OT</th>
+            <th style="width:110px;">Holiday</th>
+            <th style="width:110px;">OT Holiday</th>
+            <th style="width:120px;">Special Holiday</th>
+            <th style="width:130px;">OT Special Holiday</th>
+            <th style="width:100px;">Sunday</th>
+            <th style="width:110px;">OT Sunday</th>
+            <th style="width:100px;">OT ND</th>
+            <th style="width:110px;">Subtotal</th>
+            <th style="width:100px;">Admin Fee</th>
+            <th style="width:120px;">Total Amount</th>
+            <th style="width:90px;">Adj</th>
+            <th style="width:120px;">Gross</th>
+            <th style="min-width:110px;">Action</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <?php
+            $totSubtotal = 0.0;
+            $totAdminFee = 0.0;
+            $totAmount = 0.0;
+            $totGross = 0.0;
+          ?>
+          <?php foreach ($items as $it): ?>
+            <?php
+              $totSubtotal += (float)($it['subtotal_pay'] ?? 0);
+              $totAdminFee += (float)($it['admin_fee'] ?? 0);
+              $totAmount += (float)($it['total_amount'] ?? 0);
+              $totGross += (float)($it['gross_pay'] ?? 0);
+            ?>
+            <tr>
+              <td data-label="Emp No"><?= e($it['employee_no'] ?? '') ?></td>
+              <td data-label="Name"><?= e(($it['last_name'] ?? '') . ', ' . ($it['first_name'] ?? '')) ?></td>
+              <td data-label="Days"><?= e((string)($it['days_present'] ?? '0')) ?></td>
+              <td data-label="Hours"><?= e($fmt($it['hours_worked'] ?? 0)) ?></td>
+              <td data-label="Late"><?= e((string)($it['late_minutes'] ?? '0')) ?></td>
+              <td data-label="UT"><?= e((string)($it['ut_minutes'] ?? '0')) ?></td>
+              <td data-label="OT"><?= e((string)($it['ot_minutes'] ?? '0')) ?></td>
+              <td data-label="ND"><?= e((string)($it['nd_minutes'] ?? '0')) ?></td>
+
+              <td data-label="Regular"><?= e($fmt($it['regular_pay'] ?? 0)) ?></td>
+              <td data-label="OT"><?= e($fmt($it['regular_ot_pay'] ?? 0)) ?></td>
+              <td data-label="Holiday"><?= e($fmt($it['regular_holiday_pay'] ?? 0)) ?></td>
+              <td data-label="OT Holiday"><?= e($fmt($it['regular_holiday_ot_pay'] ?? 0)) ?></td>
+              <td data-label="Special Holiday"><?= e($fmt($it['special_holiday_pay'] ?? 0)) ?></td>
+              <td data-label="OT Special Holiday"><?= e($fmt($it['special_holiday_ot_pay'] ?? 0)) ?></td>
+              <td data-label="Sunday"><?= e($fmt($it['sunday_pay'] ?? 0)) ?></td>
+              <td data-label="OT Sunday"><?= e($fmt($it['sunday_ot_pay'] ?? 0)) ?></td>
+              <td data-label="OT ND"><?= e($fmt($it['night_diff_pay'] ?? 0)) ?></td>
+              <td data-label="Subtotal"><?= e($fmt($it['subtotal_pay'] ?? 0)) ?></td>
+              <td data-label="Admin Fee"><?= e($fmt($it['admin_fee'] ?? 0)) ?></td>
+              <td data-label="Total Amount"><?= e($fmt($it['total_amount'] ?? 0)) ?></td>
+              <td data-label="Adj"><?= e($fmt($it['adjustments'] ?? 0)) ?></td>
+              <td data-label="Gross"><b><?= e($fmt($it['gross_pay'] ?? 0)) ?></b></td>
+
+              <td data-label="Action">
+                <?php if ($isReleased): ?>
+                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$run['id']) ?>&emp=<?= e((string)($it['employee_id'] ?? 0)) ?>">Payslip</a>
+                <?php else: ?>
+                  <span class="small">Not available yet</span>
+                <?php endif; ?>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+
+        <tfoot>
+          <tr>
+            <th colspan="17" style="text-align:right">Totals</th>
+            <th><?= e($fmt($totSubtotal)) ?></th>
+            <th><?= e($fmt($totAdminFee)) ?></th>
+            <th><?= e($fmt($totAmount)) ?></th>
+            <th></th>
+            <th><?= e($fmt($totGross)) ?></th>
+            <th></th>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   <?php endif; ?>
-
-  <div class="table-wrap">
-    <table class="table responsive-table">
-      <thead>
-        <tr>
-          <th style="min-width:110px;">Emp No</th>
-          <th style="min-width:180px;">Name</th>
-          <th style="width:70px;">Days</th>
-          <th style="width:80px;">Hours</th>
-          <th style="width:70px;">Late</th>
-          <th style="width:70px;">UT</th>
-          <th style="width:70px;">OT</th>
-          <th style="width:70px;">ND</th>
-          <th style="width:110px;">Regular</th>
-          <th style="width:110px;">OT</th>
-          <th style="width:110px;">Holiday</th>
-          <th style="width:110px;">OT Holiday</th>
-          <th style="width:120px;">Special Holiday</th>
-          <th style="width:130px;">OT Special Holiday</th>
-          <th style="width:100px;">Sunday</th>
-          <th style="width:110px;">OT Sunday</th>
-          <th style="width:100px;">OT ND</th>
-          <th style="width:110px;">Subtotal</th>
-          <th style="width:100px;">Admin Fee</th>
-          <th style="width:120px;">Total Amount</th>
-          <th style="width:90px;">Adj</th>
-          <th style="width:120px;">Gross</th>
-          <th style="min-width:110px;">Action</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        <?php
-          $totSubtotal = 0.0;
-          $totAdminFee = 0.0;
-          $totAmount = 0.0;
-          $totGross = 0.0;
-        ?>
-        <?php foreach ($items as $it): ?>
-          <?php
-            $totSubtotal += (float)($it['subtotal_pay'] ?? 0);
-            $totAdminFee += (float)($it['admin_fee'] ?? 0);
-            $totAmount += (float)($it['total_amount'] ?? 0);
-            $totGross += (float)($it['gross_pay'] ?? 0);
-          ?>
-          <tr>
-            <td data-label="Emp No"><?= e($it['employee_no'] ?? '') ?></td>
-            <td data-label="Name"><?= e(($it['last_name'] ?? '') . ', ' . ($it['first_name'] ?? '')) ?></td>
-            <td data-label="Days"><?= e((string)($it['days_present'] ?? '0')) ?></td>
-            <td data-label="Hours"><?= e($fmt($it['hours_worked'] ?? 0)) ?></td>
-            <td data-label="Late"><?= e((string)($it['late_minutes'] ?? '0')) ?></td>
-            <td data-label="UT"><?= e((string)($it['ut_minutes'] ?? '0')) ?></td>
-            <td data-label="OT"><?= e((string)($it['ot_minutes'] ?? '0')) ?></td>
-            <td data-label="ND"><?= e((string)($it['nd_minutes'] ?? '0')) ?></td>
-
-            <td data-label="Regular"><?= e($fmt($it['regular_pay'] ?? 0)) ?></td>
-            <td data-label="OT"><?= e($fmt($it['regular_ot_pay'] ?? 0)) ?></td>
-            <td data-label="Holiday"><?= e($fmt($it['regular_holiday_pay'] ?? 0)) ?></td>
-            <td data-label="OT Holiday"><?= e($fmt($it['regular_holiday_ot_pay'] ?? 0)) ?></td>
-            <td data-label="Special Holiday"><?= e($fmt($it['special_holiday_pay'] ?? 0)) ?></td>
-            <td data-label="OT Special Holiday"><?= e($fmt($it['special_holiday_ot_pay'] ?? 0)) ?></td>
-            <td data-label="Sunday"><?= e($fmt($it['sunday_pay'] ?? 0)) ?></td>
-            <td data-label="OT Sunday"><?= e($fmt($it['sunday_ot_pay'] ?? 0)) ?></td>
-            <td data-label="OT ND"><?= e($fmt($it['night_diff_pay'] ?? 0)) ?></td>
-            <td data-label="Subtotal"><?= e($fmt($it['subtotal_pay'] ?? 0)) ?></td>
-            <td data-label="Admin Fee"><?= e($fmt($it['admin_fee'] ?? 0)) ?></td>
-            <td data-label="Total Amount"><?= e($fmt($it['total_amount'] ?? 0)) ?></td>
-            <td data-label="Adj"><?= e($fmt($it['adjustments'] ?? 0)) ?></td>
-            <td data-label="Gross"><b><?= e($fmt($it['gross_pay'] ?? 0)) ?></b></td>
-
-            <td data-label="Action">
-              <?php if ($isReleased): ?>
-                <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$run['id']) ?>&emp=<?= e((string)($it['employee_id'] ?? 0)) ?>">Payslip</a>
-              <?php else: ?>
-                <span class="small">Not available yet</span>
-              <?php endif; ?>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-
-      <tfoot>
-        <tr>
-          <th colspan="17" style="text-align:right">Totals</th>
-          <th><?= e($fmt($totSubtotal)) ?></th>
-          <th><?= e($fmt($totAdminFee)) ?></th>
-          <th><?= e($fmt($totAmount)) ?></th>
-          <th></th>
-          <th><?= e($fmt($totGross)) ?></th>
-          <th></th>
-        </tr>
-      </tfoot>
-    </table>
-  </div>
 </div>
