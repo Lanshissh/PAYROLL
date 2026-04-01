@@ -32,7 +32,7 @@ final class PayrollController extends BaseController {
     unset($run);
 
     $agencies = [];
-    if (in_array($u['role'], ['admin','operator','agency'], true)) {
+    if (in_array($u['role'], ['admin','agency'], true)) {
       if ($u['role'] === 'agency' && !empty($u['agency_id'])) {
         $agency = Agency::find((int)$u['agency_id']);
         $agencies = $agency ? [$agency] : [];
@@ -48,12 +48,12 @@ final class PayrollController extends BaseController {
   }
 
   public function create(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
     $this->redirect('/payroll');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $from = trim((string)($_POST['cutoff_start'] ?? ''));

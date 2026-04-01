@@ -92,7 +92,7 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<?php if (is_role('admin','operator','agency')): ?>
+<?php if (is_role('admin','agency')): ?>
   <div class="actions page-top-actions" style="margin-bottom:14px;">
     <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
   </div>
@@ -122,7 +122,7 @@ foreach ($runs as $runItem) {
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
       <div style="font-weight:700; margin-bottom:4px;">2. Draft Voucher</div>
-      <div class="small">System creates payroll from approved attendance and approved overtime.</div>
+      <div class="small">Agency creates payroll from approved attendance and approved overtime.</div>
     </div>
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
@@ -158,7 +158,8 @@ foreach ($runs as $runItem) {
     • One payroll voucher per agency and cutoff only.<br>
     • Attendance for the selected cutoff must already be <b>approved by Operator</b>.<br>
     • The system uses <b>approved overtime only</b> when building payroll items.<br>
-    • Empty payroll vouchers are blocked automatically.
+    • Empty payroll vouchers are blocked automatically.<br>
+    • Only <b>Agency</b> and <b>Admin</b> can create payroll vouchers.
   </div>
 </div>
 
@@ -252,7 +253,7 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<?php if (is_role('admin','operator','agency')): ?>
+<?php if (is_role('admin','agency')): ?>
 <div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
@@ -307,7 +308,7 @@ foreach ($runs as $runItem) {
         <div style="margin-top:12px; padding:12px; border:1px solid #dbeafe; background:#eff6ff; border-radius:10px;">
           <div style="font-weight:700; margin-bottom:4px;">Workflow reminder</div>
           <div class="small" style="opacity:.9;">
-            Draft voucher → Agency submission → Operator approval → Finance approval → BU Head approval → Treasury release
+            Agency creates draft voucher → Agency submission → Operator approval → Finance approval → BU Head approval → Treasury release
           </div>
         </div>
 

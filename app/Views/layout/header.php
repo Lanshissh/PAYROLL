@@ -53,13 +53,16 @@ $title = $title ?? 'Dashboard';
 
 $att_open = str_starts_with($path, '/attendance');
 
-$canManageEmployees = in_array($role, ['admin','agency'], true);
+$canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
+
+$showManpowerForApproval = in_array($role, ['operator','finance','bu_head'], true);
+$showAgencyManpowerTools = in_array($role, ['agency','admin'], true);
 
 $flashSuccess = function_exists('flash_get') ? flash_get('success') : null;
 $flashError = function_exists('flash_get') ? flash_get('error') : null;
@@ -797,8 +800,24 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <?php if ($canManageEmployees): ?>
             <a class="navitem <?= nav_active('/employees', $path) || nav_active('/manpower', $path) ?>" href="<?= e(Response::url('/employees')) ?>">
               <span class="ico"><?= icon_svg('users') ?></span>
-              <span class="lbl">Manpower</span>
-              <span class="tip">Manpower</span>
+              <span class="lbl">
+                <?php if ($showAgencyManpowerTools): ?>
+                  Manpower & Schedule
+                <?php elseif ($role === 'finance'): ?>
+                  Manpower Rates
+                <?php else: ?>
+                  Manpower Approval
+                <?php endif; ?>
+              </span>
+              <span class="tip">
+                <?php if ($showAgencyManpowerTools): ?>
+                  Manpower & Schedule
+                <?php elseif ($role === 'finance'): ?>
+                  Manpower Rates
+                <?php else: ?>
+                  Manpower Approval
+                <?php endif; ?>
+              </span>
             </a>
           <?php endif; ?>
 
@@ -839,40 +858,45 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
               <button type="button" class="navitem navdrop-toggle <?= $att_open ? 'active' : '' ?>"
                       aria-expanded="<?= $att_open ? 'true' : 'false' ?>" aria-controls="navsub-attendance">
                 <span class="ico"><?= icon_svg('clock') ?></span>
-                <span class="lbl">Attendance</span>
-                <span class="tip">Attendance</span>
+                <span class="lbl">Attendance & Approvals</span>
+                <span class="tip">Attendance & Approvals</span>
                 <span class="navcaret"><?= icon_svg('chevdown') ?></span>
               </button>
 
               <div class="navsub" id="navsub-attendance">
                 <a class="navitem <?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
                   <span class="ico"><?= icon_svg('clock') ?></span>
-                  <span class="lbl">Overview</span>
+                  <span class="lbl">Attendance Overview</span>
                   <span class="tip">Attendance Overview</span>
                 </a>
+
                 <a class="navitem <?= nav_active('/attendance/exceptions', $path) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
                   <span class="ico"><?= icon_svg('shield') ?></span>
-                  <span class="lbl">Exceptions</span>
+                  <span class="lbl">Attendance Exceptions</span>
                   <span class="tip">Attendance Exceptions</span>
                 </a>
+
                 <a class="navitem <?= nav_active('/attendance/corrections', $path) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
                   <span class="ico"><?= icon_svg('calendar') ?></span>
                   <span class="lbl">Corrections</span>
-                  <span class="tip">Attendance Corrections</span>
+                  <span class="tip">Corrections</span>
                 </a>
+
                 <a class="navitem <?= nav_active('/attendance/overtime', $path) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
                   <span class="ico"><?= icon_svg('money') ?></span>
-                  <span class="lbl">OT Approval</span>
+                  <span class="lbl">Overtime Approval</span>
                   <span class="tip">Overtime Approval</span>
                 </a>
+
                 <a class="navitem <?= nav_active('/attendance/dayoff', $path) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
                   <span class="ico"><?= icon_svg('calendar') ?></span>
-                  <span class="lbl">Day-Off Approval</span>
+                  <span class="lbl">Change Day-Off Approval</span>
                   <span class="tip">Change Day-Off Approval</span>
                 </a>
+
                 <a class="navitem <?= nav_active('/attendance/reliever', $path) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
                   <span class="ico"><?= icon_svg('users') ?></span>
-                  <span class="lbl">Reliever Approval</span>
+                  <span class="lbl">Reliever Posting Approval</span>
                   <span class="tip">Reliever Posting Approval</span>
                 </a>
               </div>
@@ -882,8 +906,32 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <?php if ($canSeePayroll): ?>
             <a class="navitem <?= nav_active('/payroll', $path) ?>" href="<?= e(Response::url('/payroll')) ?>">
               <span class="ico"><?= icon_svg('money') ?></span>
-              <span class="lbl">Payroll</span>
-              <span class="tip">Payroll</span>
+              <span class="lbl">
+                <?php if ($role === 'treasury'): ?>
+                  Payment Release
+                <?php elseif ($role === 'finance'): ?>
+                  Payroll Review
+                <?php elseif ($role === 'operator'): ?>
+                  Payroll Approval
+                <?php elseif ($role === 'bu_head'): ?>
+                  Final Payroll Approval
+                <?php else: ?>
+                  Payroll
+                <?php endif; ?>
+              </span>
+              <span class="tip">
+                <?php if ($role === 'treasury'): ?>
+                  Payment Release
+                <?php elseif ($role === 'finance'): ?>
+                  Payroll Review
+                <?php elseif ($role === 'operator'): ?>
+                  Payroll Approval
+                <?php elseif ($role === 'bu_head'): ?>
+                  Final Payroll Approval
+                <?php else: ?>
+                  Payroll
+                <?php endif; ?>
+              </span>
             </a>
           <?php endif; ?>
         <?php endif; ?>
