@@ -12,17 +12,38 @@ use App\Models\ManpowerScheduleProposal;
 final class EmployeesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','operator','agency','finance');
 
     $u = Auth::user();
-    $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
+    $agencyId = null;
+
+    if (($u['role'] ?? '') === 'agency') {
+      $agencyId = (int)$u['agency_id'];
+    }
+
+    if (($u['role'] ?? '') === 'finance') {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        $agencyId = null;
+      } elseif (!$this->canManageAgencyRates($u, $agencyId)) {
+        http_response_code(403);
+        echo "Forbidden";
+        exit;
+      }
+    }
+
+    $agencies = $this->agenciesForUser($u);
 
     $this->view('employees/index', [
       'employees' => Employee::all($agencyId),
-      'agencies'  => Agency::all(),
+      'agencies'  => $agencies,
       'lockedAgencyId' => $agencyId,
-      'scheduleProposals' => ManpowerScheduleProposal::all($agencyId),
-      'pendingScheduleProposals' => ManpowerScheduleProposal::pending($agencyId),
+      'scheduleProposals' => in_array(($u['role'] ?? ''), ['admin','operator','agency'], true)
+        ? ManpowerScheduleProposal::all($agencyId)
+        : [],
+      'pendingScheduleProposals' => in_array(($u['role'] ?? ''), ['admin','operator','agency'], true)
+        ? ManpowerScheduleProposal::pending($agencyId)
+        : [],
     ]);
   }
 
@@ -165,6 +186,8 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}\n" .
         "Shift: {$shiftStart} to {$shiftEnd}\n" .
         "Rest Days: {$restDays}\n" .
+        "Daily Rate: {$dailyRate}\n" .
+        "Hourly Rate: {$hourlyRate}\n" .
         "Biometrics UID: " . ($bioUid ?? 'NULL'),
     ]);
 
@@ -261,6 +284,8 @@ final class EmployeesController extends BaseController {
     $oldRestDays = (string)($emp['rest_days'] ?? '0');
     $oldStatus = (string)($emp['status'] ?? 'active');
     $oldBioUid = trim((string)($emp['biometrics_uid'] ?? ''));
+    $oldDailyRate = (float)($emp['daily_rate'] ?? 0);
+    $oldHourlyRate = (float)($emp['hourly_rate'] ?? 0);
 
     Employee::update($id, [
       'agency_id' => $agencyId,
@@ -297,6 +322,12 @@ final class EmployeesController extends BaseController {
     if ($oldBioUid !== (string)($bioUid ?? '')) {
       $changes[] = "Biometrics UID: " . ($oldBioUid !== '' ? $oldBioUid : 'NULL') . " -> " . ($bioUid ?? 'NULL');
     }
+    if ((float)$oldDailyRate !== (float)$dailyRate) {
+      $changes[] = "Daily Rate: {$oldDailyRate} -> {$dailyRate}";
+    }
+    if ((float)$oldHourlyRate !== (float)$hourlyRate) {
+      $changes[] = "Hourly Rate: {$oldHourlyRate} -> {$hourlyRate}";
+    }
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
@@ -311,6 +342,72 @@ final class EmployeesController extends BaseController {
     ]);
 
     flash_set('success', 'Manpower / schedule updated successfully.');
+    $this->redirect('/employees');
+  }
+
+  /**
+   * Finance/Admin dedicated manpower rate entry update.
+   * Only updates daily_rate and hourly_rate.
+   */
+  public function updateRates(): void {
+    Auth::requireRole('admin','finance');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $emp = Employee::find($id);
+    if (!$emp) {
+      flash_set('error', 'Employee not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    $agencyId = (int)($emp['agency_id'] ?? 0);
+
+    if (!$this->canManageAgencyRates($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? $emp['daily_rate'] ?? 0));
+    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? $emp['hourly_rate'] ?? 0));
+
+    $first = (string)($emp['first_name'] ?? '');
+    $last = (string)($emp['last_name'] ?? '');
+    $employeeNo = (string)($emp['employee_no'] ?? '');
+
+    $oldDailyRate = (float)($emp['daily_rate'] ?? 0);
+    $oldHourlyRate = (float)($emp['hourly_rate'] ?? 0);
+
+    Employee::update($id, [
+      'agency_id' => $agencyId,
+      'employee_no' => $employeeNo,
+      'first_name' => $first,
+      'last_name' => $last,
+      'position' => (string)($emp['position'] ?? ''),
+      'daily_rate' => $dailyRate,
+      'hourly_rate' => $hourlyRate,
+      'biometrics_uid' => $emp['biometrics_uid'] ?? null,
+      'status' => (string)($emp['status'] ?? 'active'),
+      'shift_start' => (string)($emp['shift_start'] ?? '08:00'),
+      'shift_end' => (string)($emp['shift_end'] ?? '17:00'),
+      'rest_days' => (string)($emp['rest_days'] ?? '0'),
+    ]);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Rate Updated\n" .
+        "Employee ID: {$id}\n" .
+        "Employee No: {$employeeNo}\n" .
+        "Name: {$first} {$last}\n" .
+        "Agency ID: {$agencyId}\n" .
+        "Daily Rate: {$oldDailyRate} -> {$dailyRate}\n" .
+        "Hourly Rate: {$oldHourlyRate} -> {$hourlyRate}",
+    ]);
+
+    flash_set('success', 'Manpower rates updated successfully.');
     $this->redirect('/employees');
   }
 
@@ -549,6 +646,74 @@ final class EmployeesController extends BaseController {
     }
 
     return false;
+  }
+
+  private function canManageAgencyRates(array $user, int $agencyId): bool {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'admin') {
+      return true;
+    }
+
+    if ($role !== 'finance') {
+      return false;
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency) {
+      return false;
+    }
+
+    $buildingIds = $this->userBuildingIds($user);
+    $agencyBuildingId = (int)($agency['building_id'] ?? 0);
+
+    return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+  }
+
+  private function agenciesForUser(array $user): array {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'admin' || $role === 'operator') {
+      return Agency::all();
+    }
+
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        return [];
+      }
+      $agency = Agency::find($agencyId);
+      return $agency ? [$agency] : [];
+    }
+
+    if ($role === 'finance') {
+      $buildingIds = $this->userBuildingIds($user);
+      if (empty($buildingIds)) {
+        return [];
+      }
+
+      $all = Agency::all();
+      return array_values(array_filter($all, function ($agency) use ($buildingIds) {
+        $buildingId = (int)($agency['building_id'] ?? 0);
+        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+      }));
+    }
+
+    return [];
+  }
+
+  private function userBuildingIds(array $user): array {
+    $ids = $user['building_ids'] ?? [];
+
+    if (!is_array($ids) || empty($ids)) {
+      $single = (int)($user['building_id'] ?? 0);
+      $ids = $single > 0 ? [$single] : [];
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($id) => $id > 0)));
+    sort($ids);
+
+    return $ids;
   }
 
   private function cleanText(string $value): string {

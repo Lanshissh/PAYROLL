@@ -111,6 +111,7 @@ final class App {
     $this->router->get('/employees', fn() => $employees->index());
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
+    $this->router->post('/employees/update-rates', fn() => $employees->updateRates());
     $this->router->post('/employees/deactivate', fn() => $employees->deactivate());
 
     /*
@@ -130,6 +131,7 @@ final class App {
     $this->router->get('/manpower/schedule', fn() => $employees->index());
     $this->router->post('/manpower/store', fn() => $employees->store());
     $this->router->post('/manpower/update', fn() => $employees->update());
+    $this->router->post('/manpower/update-rates', fn() => $employees->updateRates());
     $this->router->post('/manpower/deactivate', fn() => $employees->deactivate());
 
     // Proposal aliases under manpower routes
@@ -179,6 +181,7 @@ final class App {
     $this->router->post('/attendance/review-correction', fn() => $attendance->reviewCorrection());
 
     $this->router->get('/attendance/dayoff', fn() => $attendance->dayoff());
+    $this->router->post('/attendance/submit-dayoff', fn() => $attendance->submitDayoff());
     $this->router->post('/attendance/review-dayoff', fn() => $attendance->reviewDayoff());
 
     $this->router->get('/attendance/reliever', fn() => $attendance->reliever());

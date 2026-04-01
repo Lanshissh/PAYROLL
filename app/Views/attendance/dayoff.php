@@ -6,6 +6,7 @@ $rows = $rows ?? [];
 $status = $status ?? 'pending';
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
+$employees = $employees ?? [];
 
 function dayoff_admin_badge_class(string $status): string {
   return match ($status) {
@@ -60,6 +61,74 @@ function dayoff_admin_badge_class(string $status): string {
     </div>
   </div>
 </div>
+
+<?php if (is_role('admin','agency')): ?>
+  <div style="height:14px"></div>
+
+  <div class="card">
+    <h2>New Change Day-Off Request</h2>
+    <div class="small" style="margin-bottom:10px;">
+      Submit a request to change an employee's scheduled rest days for BU Head approval.
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/attendance/submit-dayoff')) ?>">
+      <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+      <?php if (is_role('admin')): ?>
+        <label>Agency</label>
+        <select class="input" name="agency_id" required>
+          <option value="">-- select agency --</option>
+          <?php foreach ($agencies as $a): ?>
+            <option value="<?= e((string)$a['id']) ?>" <?= ((string)$agencyId === (string)$a['id']) ? 'selected' : '' ?>>
+              <?= e($a['name']) ?><?php if (!empty($a['building_name'])): ?> (<?= e($a['building_name']) ?>)<?php endif; ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <div class="small muted" style="margin-top:6px; margin-bottom:10px;">
+          Select an agency first, then refresh this page to load employees for that agency.
+        </div>
+      <?php else: ?>
+        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+      <?php endif; ?>
+
+      <label>Employee</label>
+      <select class="input" id="dayoff_employee_id" name="employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
+        <option value="">-- select employee --</option>
+        <?php foreach ($employees as $emp): ?>
+          <option
+            value="<?= e((string)$emp['id']) ?>"
+            data-rest-days="<?= e((string)($emp['rest_days'] ?? '')) ?>"
+          >
+            <?= e(trim(($emp['employee_name'] ?? '') . ' - ' . ($emp['employee_no'] ?? ''))) ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+
+      <?php if (empty($employees)): ?>
+        <div class="small muted" style="margin-top:6px; margin-bottom:10px;">
+          No employees available. Select/filter an agency first.
+        </div>
+      <?php endif; ?>
+
+      <label>Current Rest Days</label>
+      <input class="input" id="dayoff_current_rest_days" name="current_rest_days" placeholder="Example: Sat,Sun" readonly>
+
+      <label>Requested Rest Days</label>
+      <input class="input" name="requested_rest_days" placeholder="Example: Mon,Tue" required>
+
+      <label>Effective Date</label>
+      <input class="input" type="date" name="effective_date" required>
+
+      <label>Remarks / Reason</label>
+      <textarea class="input" name="remarks" rows="3" placeholder="Optional remarks or reason for the request"></textarea>
+
+      <div style="height:10px"></div>
+      <button class="btn primary" type="submit" <?= empty($employees) ? 'disabled' : '' ?>>
+        Submit Request
+      </button>
+    </form>
+  </div>
+<?php endif; ?>
 
 <div style="height:14px"></div>
 
@@ -117,7 +186,7 @@ function dayoff_admin_badge_class(string $status): string {
             <td data-label="Status">
               <span class="badge <?= e(dayoff_admin_badge_class($st)) ?>"><?= e($st) ?></span>
             </td>
-            <td data-label="Reason"><?= e($r['reason'] ?? '-') ?></td>
+            <td data-label="Reason"><?= e($r['reason'] ?? $r['remarks'] ?? '-') ?></td>
             <td data-label="Action">
               <?php if ($canReview): ?>
                 <form method="post" action="<?= e(Response::url('/attendance/review-dayoff')) ?>" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -159,3 +228,26 @@ function dayoff_admin_badge_class(string $status): string {
     </table>
   </div>
 </div>
+
+<script>
+  (function () {
+    var employeeSelect = document.getElementById('dayoff_employee_id');
+    var currentRestDaysInput = document.getElementById('dayoff_current_rest_days');
+
+    if (!employeeSelect || !currentRestDaysInput) {
+      return;
+    }
+
+    function syncCurrentRestDays() {
+      var option = employeeSelect.options[employeeSelect.selectedIndex];
+      if (!option) {
+        currentRestDaysInput.value = '';
+        return;
+      }
+      currentRestDaysInput.value = option.getAttribute('data-rest-days') || '';
+    }
+
+    employeeSelect.addEventListener('change', syncCurrentRestDays);
+    syncCurrentRestDays();
+  })();
+</script>

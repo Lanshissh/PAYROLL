@@ -663,13 +663,7 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if (!class_exists(RelieverPostingRequest::class) || !method_exists(RelieverPostingRequest::class, 'create')) {
-      flash_set('error', 'Reliever Posting model create support is missing.');
-      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
-      return;
-    }
-
-    $newId = RelieverPostingRequest::create([
+    $newId = $this->createRelieverPostingRequest([
       'agency_id' => $agencyId,
       'employee_id' => $employeeId,
       'duty_date' => $dutyDate,
@@ -810,12 +804,101 @@ final class AttendanceController extends BaseController {
       }
     }
 
+    $employees = [];
+    if (in_array($u['role'], ['admin','agency'], true)) {
+      $employees = $this->dayOffEmployeesForUser($u, $opts['agency_id'] ?? null);
+    }
+
     $this->view('attendance/dayoff', [
       'rows' => $rows,
       'status' => $status,
       'agencies' => $agencies,
       'agencyId' => $opts['agency_id'] ?? null,
+      'employees' => $employees,
     ]);
+  }
+
+  public function submitDayoff(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $currentRestDays = trim((string)($_POST['current_rest_days'] ?? ''));
+    $requestedRestDays = trim((string)($_POST['requested_rest_days'] ?? ''));
+    $effectiveDate = trim((string)($_POST['effective_date'] ?? ''));
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+    $status = $_POST['status'] ?? 'pending';
+
+    if ($u['role'] === 'agency') {
+      $agencyId = (int)($u['agency_id'] ?? 0);
+    }
+
+    if ($agencyId <= 0) {
+      flash_set('error', 'Select agency.');
+      $this->redirect('/attendance/dayoff');
+      return;
+    }
+
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ($employeeId <= 0) {
+      flash_set('error', 'Select employee.');
+      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($requestedRestDays === '') {
+      flash_set('error', 'Requested rest day-off is required.');
+      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($effectiveDate === '') {
+      flash_set('error', 'Effective date is required.');
+      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $employee = $this->findEmployeeScheduleForAgency($employeeId, $agencyId);
+    if (!$employee) {
+      flash_set('error', 'Employee not found for this agency.');
+      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($currentRestDays === '') {
+      $currentRestDays = (string)($employee['rest_days'] ?? '');
+    }
+
+    if ($currentRestDays === '') {
+      flash_set('error', 'Current rest day-off is required.');
+      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $newId = $this->createDayOffRequest([
+      'agency_id' => $agencyId,
+      'employee_id' => $employeeId,
+      'current_rest_days' => $currentRestDays,
+      'requested_rest_days' => $requestedRestDays,
+      'effective_date' => $effectiveDate,
+      'remarks' => $remarks,
+      'status' => 'pending',
+      'requested_by' => (int)Auth::id(),
+    ]);
+
+    AuditLog::log((int)Auth::id(), 'Change Day-Off Requested',
+      "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nCurrent Rest Days: {$currentRestDays}\nRequested Rest Days: {$requestedRestDays}\nEffective Date: {$effectiveDate}\nRemarks: {$remarks}"
+    );
+
+    flash_set('success', 'Change day-off request submitted for approval.');
+    $this->redirect('/attendance/dayoff?status=pending&agency_id='.urlencode((string)$agencyId));
   }
 
   public function reviewDayoff(): void {
@@ -1200,6 +1283,32 @@ final class AttendanceController extends BaseController {
     return is_array($rows) ? $rows : [];
   }
 
+  private function dayOffEmployeesForUser(array $user, ?int $agencyId): array {
+    if ($agencyId === null || $agencyId <= 0) {
+      return [];
+    }
+
+    if (!$this->canAccessAgency($user, $agencyId)) {
+      return [];
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        e.id,
+        e.employee_no,
+        e.rest_days,
+        CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
+      FROM employees e
+      WHERE e.agency_id = ?
+        AND (e.status IS NULL OR e.status = '' OR e.status = 'active')
+      ORDER BY e.first_name ASC, e.last_name ASC, e.id ASC
+    ");
+    $st->execute([$agencyId]);
+
+    $rows = $st->fetchAll();
+    return is_array($rows) ? $rows : [];
+  }
+
   private function findEmployeeForAgency(int $employeeId, int $agencyId): ?array {
     $st = DB::pdo()->prepare("
       SELECT
@@ -1216,6 +1325,71 @@ final class AttendanceController extends BaseController {
     $row = $st->fetch();
 
     return $row ?: null;
+  }
+
+  private function findEmployeeScheduleForAgency(int $employeeId, int $agencyId): ?array {
+    $st = DB::pdo()->prepare("
+      SELECT
+        e.id,
+        e.agency_id,
+        e.employee_no,
+        e.rest_days,
+        CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
+      FROM employees e
+      WHERE e.id = ?
+        AND e.agency_id = ?
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $agencyId]);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
+  private function createRelieverPostingRequest(array $data): int {
+    $pdo = DB::pdo();
+
+    $st = $pdo->prepare("
+      INSERT INTO reliever_posting_requests
+        (agency_id, employee_id, duty_date, reliever_name, reliever_contact, remarks, status, requested_by, created_at, updated_at)
+      VALUES
+        (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+    ");
+    $st->execute([
+      (int)$data['agency_id'],
+      (int)$data['employee_id'],
+      (string)$data['duty_date'],
+      (string)$data['reliever_name'],
+      (string)$data['reliever_contact'],
+      (string)($data['remarks'] ?? ''),
+      (string)($data['status'] ?? 'pending'),
+      (int)$data['requested_by'],
+    ]);
+
+    return (int)$pdo->lastInsertId();
+  }
+
+  private function createDayOffRequest(array $data): int {
+    $pdo = DB::pdo();
+
+    $st = $pdo->prepare("
+      INSERT INTO change_day_off_requests
+        (agency_id, employee_id, current_rest_days, requested_rest_days, effective_date, remarks, status, requested_by, created_at, updated_at)
+      VALUES
+        (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+    ");
+    $st->execute([
+      (int)$data['agency_id'],
+      (int)$data['employee_id'],
+      (string)$data['current_rest_days'],
+      (string)$data['requested_rest_days'],
+      (string)$data['effective_date'],
+      (string)($data['remarks'] ?? ''),
+      (string)($data['status'] ?? 'pending'),
+      (int)$data['requested_by'],
+    ]);
+
+    return (int)$pdo->lastInsertId();
   }
 
   private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {

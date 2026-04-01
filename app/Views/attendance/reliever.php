@@ -85,12 +85,15 @@ function reliever_admin_badge_class(string $status): string {
             </option>
           <?php endforeach; ?>
         </select>
+        <div class="small muted" style="margin-top:6px; margin-bottom:10px;">
+          Select an agency first, then refresh this page to load employees for that agency.
+        </div>
       <?php elseif (!empty($agencyId)): ?>
         <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
       <?php endif; ?>
 
       <label>Employee</label>
-      <select class="input" name="employee_id" required>
+      <select class="input" name="employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
         <option value="">-- select employee --</option>
         <?php foreach ($employees as $emp): ?>
           <option value="<?= e((string)$emp['id']) ?>">
@@ -101,6 +104,12 @@ function reliever_admin_badge_class(string $status): string {
           </option>
         <?php endforeach; ?>
       </select>
+
+      <?php if (empty($employees)): ?>
+        <div class="small muted" style="margin-top:6px; margin-bottom:10px;">
+          No employees available. Select/filter an agency first.
+        </div>
+      <?php endif; ?>
 
       <label>Duty Date</label>
       <input class="input" type="date" name="duty_date" required>
@@ -115,7 +124,7 @@ function reliever_admin_badge_class(string $status): string {
       <textarea class="input" name="remarks" rows="3" placeholder="Optional notes about the reliever arrangement"></textarea>
 
       <div style="height:10px"></div>
-      <button class="btn primary" type="submit">Submit Reliever Request</button>
+      <button class="btn primary" type="submit" <?= empty($employees) ? 'disabled' : '' ?>>Submit Reliever Request</button>
     </form>
   </div>
 <?php endif; ?>

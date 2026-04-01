@@ -6,6 +6,11 @@ $u = current_user();
 $agencies = $agencies ?? [];
 $runs = $runs ?? [];
 
+$currentAgencyId = null;
+if (($u['role'] ?? '') === 'agency') {
+  $currentAgencyId = (int)($u['agency_id'] ?? 0);
+}
+
 function payroll_stage_badge_class(string $stage): string {
   return match ($stage) {
     'draft' => 'badge',
@@ -30,6 +35,18 @@ function payroll_stage_rank(string $stage): int {
   };
 }
 
+function payroll_stage_percent(string $stage): int {
+  return match (payroll_stage_rank($stage)) {
+    0 => 8,
+    1 => 24,
+    2 => 42,
+    3 => 60,
+    4 => 80,
+    5 => 100,
+    default => 8,
+  };
+}
+
 $totalRuns = count($runs);
 $draftRuns = 0;
 $inProgressRuns = 0;
@@ -46,6 +63,7 @@ foreach ($runs as $runItem) {
   }
 }
 ?>
+
 <h1>Payroll Voucher Workflow</h1>
 
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
@@ -104,7 +122,7 @@ foreach ($runs as $runItem) {
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
       <div style="font-weight:700; margin-bottom:4px;">2. Draft Voucher</div>
-      <div class="small">System creates payroll from approved attendance for the selected cutoff.</div>
+      <div class="small">System creates payroll from approved attendance and approved overtime.</div>
     </div>
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
@@ -124,13 +142,23 @@ foreach ($runs as $runItem) {
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
       <div style="font-weight:700; margin-bottom:4px;">6. BU Head Approval</div>
-      <div class="small">BU Head gives approval before treasury release.</div>
+      <div class="small">BU Head gives final approval before treasury release.</div>
     </div>
 
     <div style="padding:12px; border:1px solid #86efac; border-radius:12px; background:#ecfdf5;">
       <div style="font-weight:700; margin-bottom:4px;">7. Treasury Release</div>
       <div class="small">Voucher is released and payment becomes ready.</div>
     </div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:14px;">
+  <h2 style="margin-bottom:8px;">Creation Rules</h2>
+  <div class="small" style="opacity:.9; line-height:1.7;">
+    • One payroll voucher per agency and cutoff only.<br>
+    • Attendance for the selected cutoff must already be <b>approved by Operator</b>.<br>
+    • The system uses <b>approved overtime only</b> when building payroll items.<br>
+    • Empty payroll vouchers are blocked automatically.
   </div>
 </div>
 
@@ -184,15 +212,7 @@ foreach ($runs as $runItem) {
               };
             }
 
-            $progressPercent = match (payroll_stage_rank($workflowStage)) {
-              0 => 8,
-              1 => 24,
-              2 => 42,
-              3 => 60,
-              4 => 80,
-              5 => 100,
-              default => 8,
-            };
+            $progressPercent = payroll_stage_percent($workflowStage);
           ?>
           <tr>
             <td data-label="ID">#<?= e((string)$r['id']) ?></td>
@@ -208,6 +228,7 @@ foreach ($runs as $runItem) {
                 <div style="height:8px; background:#eef2f7; border-radius:999px; overflow:hidden;">
                   <div style="height:100%; width:<?= e((string)$progressPercent) ?>%; background:#2563eb;"></div>
                 </div>
+                <div class="small" style="opacity:.75;"><?= e((string)$progressPercent) ?>% workflow complete</div>
               </div>
             </td>
             <td data-label="Next Action">
@@ -244,12 +265,25 @@ foreach ($runs as $runItem) {
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
         <label>Agency</label>
-        <select class="input" name="agency_id" required>
-          <option value="" disabled selected>-- Select Agency --</option>
+        <select class="input" name="agency_id" required <?= is_role('agency') ? 'disabled' : '' ?>>
+          <option value="" <?= !is_role('agency') ? 'selected' : '' ?> disabled>-- Select Agency --</option>
           <?php foreach ($agencies as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>"><?= e($a['name']) ?></option>
+            <?php
+              $agencyOptionId = (int)($a['id'] ?? 0);
+              $selected = $currentAgencyId > 0 && $currentAgencyId === $agencyOptionId;
+            ?>
+            <option value="<?= e((string)$agencyOptionId) ?>" <?= $selected ? 'selected' : '' ?>>
+              <?= e($a['name']) ?>
+            </option>
           <?php endforeach; ?>
         </select>
+
+        <?php if (is_role('agency') && $currentAgencyId > 0): ?>
+          <input type="hidden" name="agency_id" value="<?= e((string)$currentAgencyId) ?>">
+          <div class="small" style="opacity:.8; margin-top:6px;">
+            Your agency is preselected automatically.
+          </div>
+        <?php endif; ?>
 
         <div class="grid grid-2">
           <div>
@@ -266,7 +300,7 @@ foreach ($runs as $runItem) {
           <div style="font-weight:700; margin-bottom:4px;">Validation before creation</div>
           <div class="small" style="opacity:.9;">
             The system will only create a payroll voucher if attendance for the selected agency and cutoff is already
-            <b>approved by Operator</b>. Duplicate payroll runs for the same agency and cutoff should also be blocked.
+            <b>approved by Operator</b>. Duplicate payroll runs for the same agency and cutoff are blocked, and empty payroll results are also blocked.
           </div>
         </div>
 
@@ -298,7 +332,7 @@ foreach ($runs as $runItem) {
     if(!overlay) return;
     overlay.classList.add('is-open');
     overlay.setAttribute('aria-hidden','false');
-    var first = overlay.querySelector('input,select,textarea,button');
+    var first = overlay.querySelector('input,select,textarea,button:not([disabled])');
     if(first) setTimeout(function(){ first.focus(); }, 0);
   }
 

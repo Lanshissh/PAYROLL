@@ -10,7 +10,7 @@ $employees = $employees ?? [];
 $scheduleProposals = $scheduleProposals ?? [];
 $pendingScheduleProposals = $pendingScheduleProposals ?? [];
 
-// admin check
+// role checks
 $isAdmin = false;
 if (function_exists('is_role')) {
   $isAdmin = is_role('admin');
@@ -32,10 +32,33 @@ if (function_exists('is_role')) {
   $isAgency = (strtolower((string)($u['role'] ?? '')) === 'agency');
 }
 
+$isFinance = false;
+if (function_exists('is_role')) {
+  $isFinance = is_role('finance');
+} else {
+  $isFinance = (strtolower((string)($u['role'] ?? '')) === 'finance');
+}
+
+$canManageLiveManpower = $isAdmin || $isOperator || $isAgency;
+$canManageRates = $isAdmin || $isFinance;
+$showScheduleWorkflow = $isAdmin || $isOperator || $isAgency;
+
+$selectedAgencyId = null;
+if ($lockedAgencyId !== null && $lockedAgencyId !== '') {
+  $selectedAgencyId = (int)$lockedAgencyId;
+} else {
+  $selectedAgencyId = (int)($_GET['agency_id'] ?? 0);
+  if ($selectedAgencyId <= 0) {
+    $selectedAgencyId = null;
+  }
+}
+
 $totalEmployees = count($employees);
 $activeEmployees = 0;
 $inactiveEmployees = 0;
 $withBiometrics = 0;
+$totalDailyRate = 0.0;
+$totalHourlyRate = 0.0;
 
 foreach ($employees as $emp) {
   $status = strtolower((string)($emp['status'] ?? ''));
@@ -50,6 +73,9 @@ foreach ($employees as $emp) {
   if ($bioUid !== '') {
     $withBiometrics++;
   }
+
+  $totalDailyRate += (float)($emp['daily_rate'] ?? 0);
+  $totalHourlyRate += (float)($emp['hourly_rate'] ?? 0);
 }
 
 $totalProposals = count($scheduleProposals);
@@ -169,9 +195,20 @@ function proposal_status_label(string $status): string {
     border-radius:12px;
     background:#fff;
   }
+  .rate-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:700;
+    border:1px solid #dcfce7;
+    background:#f0fdf4;
+    color:#166534;
+  }
 </style>
 
-<h1>Manpower & Schedule Management</h1>
+<h1><?= $isFinance ? 'Manpower Rate Entry' : 'Manpower & Schedule Management' ?></h1>
 
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
   <div class="mini-kpi">
@@ -195,53 +232,100 @@ function proposal_status_label(string $status): string {
   </div>
 </div>
 
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
-  <div class="proposal-summary-card">
-    <div class="kpi-label">Total Schedule Proposals</div>
-    <div class="kpi-value"><?= e((string)$totalProposals) ?></div>
+<?php if ($isFinance): ?>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
+    <div class="proposal-summary-card">
+      <div class="kpi-label">Total Daily Rate</div>
+      <div class="kpi-value"><?= e(number_format($totalDailyRate, 2)) ?></div>
+    </div>
+    <div class="proposal-summary-card">
+      <div class="kpi-label">Total Hourly Rate</div>
+      <div class="kpi-value"><?= e(number_format($totalHourlyRate, 2)) ?></div>
+    </div>
   </div>
-  <div class="proposal-summary-card">
-    <div class="kpi-label">Pending / Draft</div>
-    <div class="kpi-value"><?= e((string)$pendingProposalCount) ?></div>
+<?php elseif ($showScheduleWorkflow): ?>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
+    <div class="proposal-summary-card">
+      <div class="kpi-label">Total Schedule Proposals</div>
+      <div class="kpi-value"><?= e((string)$totalProposals) ?></div>
+    </div>
+    <div class="proposal-summary-card">
+      <div class="kpi-label">Pending / Draft</div>
+      <div class="kpi-value"><?= e((string)$pendingProposalCount) ?></div>
+    </div>
+    <div class="proposal-summary-card">
+      <div class="kpi-label">Approved</div>
+      <div class="kpi-value"><?= e((string)$approvedProposalCount) ?></div>
+    </div>
+    <div class="proposal-summary-card">
+      <div class="kpi-label">Rejected</div>
+      <div class="kpi-value"><?= e((string)$rejectedProposalCount) ?></div>
+    </div>
   </div>
-  <div class="proposal-summary-card">
-    <div class="kpi-label">Approved</div>
-    <div class="kpi-value"><?= e((string)$approvedProposalCount) ?></div>
-  </div>
-  <div class="proposal-summary-card">
-    <div class="kpi-label">Rejected</div>
-    <div class="kpi-value"><?= e((string)$rejectedProposalCount) ?></div>
-  </div>
-</div>
+<?php endif; ?>
 
-<div class="section-note">
-  <strong>Agency responsibility:</strong> Use this page to manage employee manpower records, shift schedule, and building deployment readiness.
-  The <strong>Shift Start</strong>, <strong>Shift End</strong>, and <strong>Rest Days</strong> here are the basis for attendance interpretation and payroll computation.
-</div>
+<?php if ($isFinance): ?>
+  <div class="section-note">
+    <strong>Business Unit Finance responsibility:</strong> Use this page to manage <strong>manpower rate entries</strong> per employee.
+    Finance can review manpower records and update <strong>daily rate</strong> and <strong>hourly rate</strong> for accessible agencies.
+  </div>
+<?php else: ?>
+  <div class="section-note">
+    <strong>Agency responsibility:</strong> Use this page to manage employee manpower records, shift schedule, and building deployment readiness.
+    The <strong>Shift Start</strong>, <strong>Shift End</strong>, and <strong>Rest Days</strong> here are the basis for attendance interpretation and payroll computation.
+  </div>
 
-<div class="section-note">
-  <strong>Schedule proposal workflow:</strong> Agency can prepare schedule changes as proposals, submit them for review, and admin/operator can approve or reject them. Approved proposals should become the live schedule.
-</div>
+  <div class="section-note">
+    <strong>Schedule proposal workflow:</strong> Agency can prepare schedule changes as proposals, submit them for review, and admin/operator can approve or reject them. Approved proposals should become the live schedule.
+  </div>
+<?php endif; ?>
 
 <div class="section-note">
   <strong>Biometrics UID Mapping:</strong> The <strong>Biometrics UID</strong> must match the exact UID from the ZKTeco device logs
   (example: <strong>1</strong>, <strong>4</strong>). This is how attendance logs are linked to the correct employee.
 </div>
 
-<div class="actions page-top-actions">
-  <button class="btn primary" type="button" data-open-modal="empCreateModal">+ Add Manpower</button>
-</div>
+<?php if ($isFinance): ?>
+  <div class="card" style="margin-bottom:14px;">
+    <form method="get" action="<?= e(Response::url('/employees')) ?>" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap;">
+      <div style="min-width:260px;">
+        <label>Agency</label>
+        <select class="input" name="agency_id">
+          <option value="">-- Select agency --</option>
+          <?php foreach ($agencies as $a): ?>
+            <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
+              <?= e($a['name']) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div>
+        <button class="btn primary" type="submit">Load Agency</button>
+      </div>
+    </form>
+  </div>
+<?php endif; ?>
+
+<?php if ($canManageLiveManpower): ?>
+  <div class="actions page-top-actions">
+    <button class="btn primary" type="button" data-open-modal="empCreateModal">+ Add Manpower</button>
+  </div>
+<?php endif; ?>
 
 <div class="card" style="margin-bottom:14px;">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
-      <h2 style="margin-bottom:6px;">Employee Deployment List</h2>
+      <h2 style="margin-bottom:6px;"><?= $isFinance ? 'Manpower Rate List' : 'Employee Deployment List' ?></h2>
       <div class="small" style="opacity:.85;">
-        Manage manpower profile, shift schedule, rest day setup, and biometrics mapping.
+        <?= $isFinance
+          ? 'Review manpower records and update employee daily/hourly rates.'
+          : 'Manage manpower profile, shift schedule, rest day setup, and biometrics mapping.' ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
-      This data affects attendance generation, OT review, and payroll results.
+      <?= $isFinance
+        ? 'Rate entries here affect payroll voucher amounts.'
+        : 'This data affects attendance generation, OT review, and payroll results.' ?>
     </div>
   </div>
 
@@ -255,6 +339,8 @@ function proposal_status_label(string $status): string {
           <th>Position</th>
           <th>Schedule</th>
           <th>Rest Day</th>
+          <th>Daily Rate</th>
+          <th>Hourly Rate</th>
           <th>Biometrics UID</th>
           <th>Status</th>
           <th style="width:340px">Actions</th>
@@ -282,6 +368,14 @@ function proposal_status_label(string $status): string {
             </span>
           </td>
 
+          <td data-label="Daily Rate">
+            <span class="rate-badge"><?= e(number_format((float)($e['daily_rate'] ?? 0), 2)) ?></span>
+          </td>
+
+          <td data-label="Hourly Rate">
+            <span class="rate-badge"><?= e(number_format((float)($e['hourly_rate'] ?? 0), 2)) ?></span>
+          </td>
+
           <td data-label="Biometrics UID">
             <span class="uid-badge <?= $bioUid === '' ? 'missing' : '' ?>">
               <?= e($bioUid !== '' ? $bioUid : 'Not Mapped') ?>
@@ -295,42 +389,58 @@ function proposal_status_label(string $status): string {
           </td>
 
           <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
-            <button
-              class="btn"
-              type="button"
-              data-open-modal="empEditModal"
-              data-id="<?= e((string)$e['id']) ?>"
-              data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
-              data-first_name="<?= e($e['first_name'] ?? '') ?>"
-              data-last_name="<?= e($e['last_name'] ?? '') ?>"
-              data-position="<?= e($e['position'] ?? '') ?>"
-              data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
-              data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
-              data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
-              data-status="<?= e($e['status'] ?? 'active') ?>"
-              data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
-              data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
-              data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
-            >Edit Live Schedule</button>
+            <?php if ($canManageRates): ?>
+              <button
+                class="btn primary"
+                type="button"
+                data-open-modal="rateEditModal"
+                data-id="<?= e((string)$e['id']) ?>"
+                data-employee_no="<?= e($e['employee_no'] ?? '') ?>"
+                data-employee_name="<?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?>"
+                data-agency="<?= e($e['agency_name'] ?? ($e['agency'] ?? '')) ?>"
+                data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
+                data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
+              >Update Rates</button>
+            <?php endif; ?>
 
-            <button
-              class="btn"
-              type="button"
-              data-open-modal="proposalCreateModal"
-              data-employee_id="<?= e((string)$e['id']) ?>"
-              data-employee_name="<?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?>"
-              data-position="<?= e($e['position'] ?? '') ?>"
-              data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
-              data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
-              data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
-            >Propose Schedule Change</button>
+            <?php if ($canManageLiveManpower): ?>
+              <button
+                class="btn"
+                type="button"
+                data-open-modal="empEditModal"
+                data-id="<?= e((string)$e['id']) ?>"
+                data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
+                data-first_name="<?= e($e['first_name'] ?? '') ?>"
+                data-last_name="<?= e($e['last_name'] ?? '') ?>"
+                data-position="<?= e($e['position'] ?? '') ?>"
+                data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
+                data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
+                data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
+                data-status="<?= e($e['status'] ?? 'active') ?>"
+                data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
+                data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
+                data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
+              >Edit Live Schedule</button>
 
-            <?php if ($isAdmin): ?>
-              <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Delete this employee/manpower record?">
-                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
-                <button class="btn danger" type="submit">Delete</button>
-              </form>
+              <button
+                class="btn"
+                type="button"
+                data-open-modal="proposalCreateModal"
+                data-employee_id="<?= e((string)$e['id']) ?>"
+                data-employee_name="<?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?>"
+                data-position="<?= e($e['position'] ?? '') ?>"
+                data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
+                data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
+                data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
+              >Propose Schedule Change</button>
+
+              <?php if ($isAdmin): ?>
+                <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Delete this employee/manpower record?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
+                  <button class="btn danger" type="submit">Delete</button>
+                </form>
+              <?php endif; ?>
             <?php endif; ?>
           </td>
         </tr>
@@ -338,9 +448,13 @@ function proposal_status_label(string $status): string {
 
       <?php if (empty($employees)): ?>
         <tr>
-          <td colspan="9" style="text-align:center; padding:24px;">
-            <div style="font-weight:700; margin-bottom:6px;">No manpower records found.</div>
-            <div class="small" style="opacity:.8;">Add an employee to start schedule and attendance setup.</div>
+          <td colspan="11" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;"><?= $isFinance ? 'No manpower records loaded.' : 'No manpower records found.' ?></div>
+            <div class="small" style="opacity:.8;">
+              <?= $isFinance
+                ? 'Select an agency first to load employee rates.'
+                : 'Add an employee to start schedule and attendance setup.' ?>
+            </div>
           </td>
         </tr>
       <?php endif; ?>
@@ -349,6 +463,7 @@ function proposal_status_label(string $status): string {
   </div>
 </div>
 
+<?php if ($showScheduleWorkflow): ?>
 <div class="card" style="margin-bottom:14px;">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
@@ -488,7 +603,9 @@ function proposal_status_label(string $status): string {
     </table>
   </div>
 </div>
+<?php endif; ?>
 
+<?php if ($canManageLiveManpower): ?>
 <!-- CREATE MODAL -->
 <div class="modal-overlay" id="empCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
@@ -733,6 +850,52 @@ function proposal_status_label(string $status): string {
     </form>
   </div>
 </div>
+<?php endif; ?>
+
+<?php if ($canManageRates): ?>
+<!-- RATE EDIT MODAL -->
+<div class="modal-overlay" id="rateEditModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Update Manpower Rates</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/employees/update-rates')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="rate_edit_id" value="">
+
+        <div class="section-note" style="margin-bottom:12px;">
+          <div><strong>Employee No:</strong> <span id="rate_edit_employee_no">-</span></div>
+          <div><strong>Employee:</strong> <span id="rate_edit_employee_name">-</span></div>
+          <div><strong>Agency:</strong> <span id="rate_edit_agency">-</span></div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Daily Rate</label>
+            <input class="input" type="number" step="0.01" min="0" name="daily_rate" id="rate_edit_daily_rate" required>
+          </div>
+          <div>
+            <label>Hourly Rate</label>
+            <input class="input" type="number" step="0.01" min="0" name="hourly_rate" id="rate_edit_hourly_rate" required>
+          </div>
+        </div>
+
+        <div class="field-hint">
+          Finance can update only the manpower rates here. These values directly affect payroll voucher computation.
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close-modal>Cancel</button>
+        <button class="btn primary" type="submit">Save Rates</button>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
 
 <script>
 (function(){
@@ -789,6 +952,22 @@ function proposal_status_label(string $status): string {
         document.getElementById('proposal_shift_start').value = openBtn.getAttribute('data-shift_start') || '08:00';
         document.getElementById('proposal_shift_end').value = openBtn.getAttribute('data-shift_end') || '17:00';
         document.getElementById('proposal_rest_days').value = openBtn.getAttribute('data-rest_days') || '0';
+      }
+
+      if(modalId === 'rateEditModal'){
+        var rateId = document.getElementById('rate_edit_id');
+        var rateEmpNo = document.getElementById('rate_edit_employee_no');
+        var rateEmpName = document.getElementById('rate_edit_employee_name');
+        var rateAgency = document.getElementById('rate_edit_agency');
+        var rateDaily = document.getElementById('rate_edit_daily_rate');
+        var rateHourly = document.getElementById('rate_edit_hourly_rate');
+
+        if(rateId) rateId.value = openBtn.getAttribute('data-id') || '';
+        if(rateEmpNo) rateEmpNo.textContent = openBtn.getAttribute('data-employee_no') || '-';
+        if(rateEmpName) rateEmpName.textContent = openBtn.getAttribute('data-employee_name') || '-';
+        if(rateAgency) rateAgency.textContent = openBtn.getAttribute('data-agency') || '-';
+        if(rateDaily) rateDaily.value = openBtn.getAttribute('data-daily_rate') || '0';
+        if(rateHourly) rateHourly.value = openBtn.getAttribute('data-hourly_rate') || '0';
       }
 
       openModal(modalId);
