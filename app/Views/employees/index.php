@@ -39,9 +39,19 @@ if (function_exists('is_role')) {
   $isFinance = (strtolower((string)($u['role'] ?? '')) === 'finance');
 }
 
-$canManageLiveManpower = $isAdmin || $isOperator || $isAgency;
+$isBuHead = false;
+if (function_exists('is_role')) {
+  $isBuHead = is_role('bu_head');
+} else {
+  $isBuHead = (strtolower((string)($u['role'] ?? '')) === 'bu_head');
+}
+
+$canManageLiveManpower = $isAdmin || $isAgency;
 $canManageRates = $isAdmin || $isFinance;
-$showScheduleWorkflow = $isAdmin || $isOperator || $isAgency;
+$showScheduleWorkflow = $isAdmin || $isOperator || $isAgency || $isBuHead;
+$canCreateProposal = $isAdmin || $isAgency;
+$canSubmitProposal = $isAdmin || $isAgency;
+$canReviewProposal = $isAdmin || $isOperator || $isBuHead;
 
 $selectedAgencyId = null;
 if ($lockedAgencyId !== null && $lockedAgencyId !== '') {
@@ -208,7 +218,17 @@ function proposal_status_label(string $status): string {
   }
 </style>
 
-<h1><?= $isFinance ? 'Manpower Rate Entry' : 'Manpower & Schedule Management' ?></h1>
+<h1>
+  <?php if ($isFinance): ?>
+    Manpower Rate Entry
+  <?php elseif ($isBuHead): ?>
+    Manpower Schedule Approval
+  <?php elseif ($isOperator): ?>
+    Manpower Schedule Review
+  <?php else: ?>
+    Manpower & Schedule Management
+  <?php endif; ?>
+</h1>
 
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
   <div class="mini-kpi">
@@ -269,6 +289,14 @@ function proposal_status_label(string $status): string {
     <strong>Business Unit Finance responsibility:</strong> Use this page to manage <strong>manpower rate entries</strong> per employee.
     Finance can review manpower records and update <strong>daily rate</strong> and <strong>hourly rate</strong> for accessible agencies.
   </div>
+<?php elseif ($isBuHead): ?>
+  <div class="section-note">
+    <strong>BU Head responsibility:</strong> Review manpower schedule proposals and give the final approval or rejection for proposed changes before they become the active schedule.
+  </div>
+<?php elseif ($isOperator): ?>
+  <div class="section-note">
+    <strong>Operator responsibility:</strong> Review submitted manpower schedule proposals before final approval. Operator can review proposal details but should not directly manage live manpower records.
+  </div>
 <?php else: ?>
   <div class="section-note">
     <strong>Agency responsibility:</strong> Use this page to manage employee manpower records, shift schedule, and building deployment readiness.
@@ -276,7 +304,7 @@ function proposal_status_label(string $status): string {
   </div>
 
   <div class="section-note">
-    <strong>Schedule proposal workflow:</strong> Agency can prepare schedule changes as proposals, submit them for review, and admin/operator can approve or reject them. Approved proposals should become the live schedule.
+    <strong>Schedule proposal workflow:</strong> Agency can prepare schedule changes as proposals, submit them for review, and operator / BU Head can review them. Approved proposals should become the live schedule.
   </div>
 <?php endif; ?>
 
@@ -315,17 +343,25 @@ function proposal_status_label(string $status): string {
 <div class="card" style="margin-bottom:14px;">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
-      <h2 style="margin-bottom:6px;"><?= $isFinance ? 'Manpower Rate List' : 'Employee Deployment List' ?></h2>
+      <h2 style="margin-bottom:6px;">
+        <?= $isFinance
+          ? 'Manpower Rate List'
+          : ($isBuHead || $isOperator ? 'Manpower Schedule Review List' : 'Employee Deployment List') ?>
+      </h2>
       <div class="small" style="opacity:.85;">
         <?= $isFinance
           ? 'Review manpower records and update employee daily/hourly rates.'
-          : 'Manage manpower profile, shift schedule, rest day setup, and biometrics mapping.' ?>
+          : (($isBuHead || $isOperator)
+            ? 'Review employee schedule details and related proposal records.'
+            : 'Manage manpower profile, shift schedule, rest day setup, and biometrics mapping.') ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
       <?= $isFinance
         ? 'Rate entries here affect payroll voucher amounts.'
-        : 'This data affects attendance generation, OT review, and payroll results.' ?>
+        : (($isBuHead || $isOperator)
+          ? 'Schedule approvals here affect attendance generation and payroll interpretation.'
+          : 'This data affects attendance generation, OT review, and payroll results.') ?>
     </div>
   </div>
 
@@ -422,17 +458,19 @@ function proposal_status_label(string $status): string {
                 data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
               >Edit Live Schedule</button>
 
-              <button
-                class="btn"
-                type="button"
-                data-open-modal="proposalCreateModal"
-                data-employee_id="<?= e((string)$e['id']) ?>"
-                data-employee_name="<?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?>"
-                data-position="<?= e($e['position'] ?? '') ?>"
-                data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
-                data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
-                data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
-              >Propose Schedule Change</button>
+              <?php if ($canCreateProposal): ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="proposalCreateModal"
+                  data-employee_id="<?= e((string)$e['id']) ?>"
+                  data-employee_name="<?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?>"
+                  data-position="<?= e($e['position'] ?? '') ?>"
+                  data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
+                  data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
+                  data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
+                >Propose Schedule Change</button>
+              <?php endif; ?>
 
               <?php if ($isAdmin): ?>
                 <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Delete this employee/manpower record?">
@@ -441,6 +479,8 @@ function proposal_status_label(string $status): string {
                   <button class="btn danger" type="submit">Delete</button>
                 </form>
               <?php endif; ?>
+            <?php elseif (!$canManageRates): ?>
+              <span class="small">Review only</span>
             <?php endif; ?>
           </td>
         </tr>
@@ -469,7 +509,7 @@ function proposal_status_label(string $status): string {
     <div>
       <h2 style="margin-bottom:6px;">Schedule Proposal Workflow</h2>
       <div class="small" style="opacity:.85;">
-        Draft, submit, approve, or reject manpower schedule changes.
+        Draft, submit, review, approve, or reject manpower schedule changes.
       </div>
     </div>
     <div class="small" style="opacity:.8;">
@@ -480,7 +520,7 @@ function proposal_status_label(string $status): string {
   <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px;">
     <div class="proposal-box">
       <div style="font-weight:700;">1. Draft Proposal</div>
-      <div class="small">Agency/admin/operator prepares proposed position, shift, and rest day changes.</div>
+      <div class="small">Agency or admin prepares proposed position, shift, and rest day changes.</div>
     </div>
     <div class="proposal-box">
       <div style="font-weight:700;">2. Submit Proposal</div>
@@ -488,7 +528,7 @@ function proposal_status_label(string $status): string {
     </div>
     <div class="proposal-box">
       <div style="font-weight:700;">3. Review</div>
-      <div class="small">Admin or operator reviews the submitted manpower change request.</div>
+      <div class="small">Operator and BU Head review the submitted manpower change request.</div>
     </div>
     <div class="proposal-box">
       <div style="font-weight:700;">4. Approval / Rejection</div>
@@ -528,8 +568,8 @@ function proposal_status_label(string $status): string {
         <?php foreach ($scheduleProposals as $p): ?>
           <?php
             $proposalStatus = strtolower((string)($p['status'] ?? 'draft'));
-            $canSubmit = in_array($proposalStatus, ['draft', 'rejected'], true) && ($isAgency || $isAdmin || $isOperator);
-            $canReview = $proposalStatus === 'submitted' && ($isAdmin || $isOperator);
+            $canSubmit = in_array($proposalStatus, ['draft', 'rejected'], true) && $canSubmitProposal;
+            $canReview = $proposalStatus === 'submitted' && $canReviewProposal;
           ?>
           <tr>
             <td data-label="ID">#<?= e((string)$p['id']) ?></td>
@@ -793,6 +833,7 @@ function proposal_status_label(string $status): string {
   </div>
 </div>
 
+<?php if ($canCreateProposal): ?>
 <!-- PROPOSAL CREATE MODAL -->
 <div class="modal-overlay" id="proposalCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
@@ -850,6 +891,7 @@ function proposal_status_label(string $status): string {
     </form>
   </div>
 </div>
+<?php endif; ?>
 <?php endif; ?>
 
 <?php if ($canManageRates): ?>

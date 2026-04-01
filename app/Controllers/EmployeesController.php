@@ -12,20 +12,21 @@ use App\Models\ManpowerScheduleProposal;
 final class EmployeesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','agency','finance');
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
 
     $u = Auth::user();
+    $role = (string)($u['role'] ?? '');
     $agencyId = null;
 
-    if (($u['role'] ?? '') === 'agency') {
-      $agencyId = (int)$u['agency_id'];
+    if ($role === 'agency') {
+      $agencyId = (int)($u['agency_id'] ?? 0);
     }
 
-    if (($u['role'] ?? '') === 'finance') {
+    if ($role === 'finance' || $role === 'bu_head') {
       $agencyId = (int)($_GET['agency_id'] ?? 0);
       if ($agencyId <= 0) {
         $agencyId = null;
-      } elseif (!$this->canManageAgencyRates($u, $agencyId)) {
+      } elseif (!$this->canViewAgencyScoped($u, $agencyId)) {
         http_response_code(403);
         echo "Forbidden";
         exit;
@@ -34,21 +35,32 @@ final class EmployeesController extends BaseController {
 
     $agencies = $this->agenciesForUser($u);
 
+    $employees = [];
+    if ($role === 'agency') {
+      $employees = Employee::all($agencyId);
+    } elseif (in_array($role, ['finance', 'bu_head'], true)) {
+      $employees = $agencyId ? Employee::all($agencyId) : [];
+    } else {
+      $employees = Employee::all($agencyId);
+    }
+
+    $canSeeProposalLists = in_array($role, ['admin','operator','agency','bu_head'], true);
+
     $this->view('employees/index', [
-      'employees' => Employee::all($agencyId),
+      'employees' => $employees,
       'agencies'  => $agencies,
       'lockedAgencyId' => $agencyId,
-      'scheduleProposals' => in_array(($u['role'] ?? ''), ['admin','operator','agency'], true)
+      'scheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::all($agencyId)
         : [],
-      'pendingScheduleProposals' => in_array(($u['role'] ?? ''), ['admin','operator','agency'], true)
+      'pendingScheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::pending($agencyId)
         : [],
     ]);
   }
 
   public function create(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
     $this->redirect('/employees');
   }
 
@@ -62,7 +74,7 @@ final class EmployeesController extends BaseController {
    * - If only INACTIVE employee has it => free old UID and allow reuse
    */
   public function store(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
     $u = Auth::user();
 
     $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
@@ -201,7 +213,7 @@ final class EmployeesController extends BaseController {
   }
 
   public function edit(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
     $this->redirect('/employees');
   }
 
@@ -209,7 +221,7 @@ final class EmployeesController extends BaseController {
    * Update employee + enforce Biometrics UID policy
    */
   public function update(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
 
     $id = (int)($_POST['id'] ?? 0);
     $emp = Employee::find($id);
@@ -415,7 +427,7 @@ final class EmployeesController extends BaseController {
    * Create a manpower/schedule proposal instead of directly applying live changes.
    */
   public function storeScheduleProposal(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
 
     $employeeId = (int)($_POST['employee_id'] ?? 0);
     $employee = Employee::find($employeeId);
@@ -470,7 +482,7 @@ final class EmployeesController extends BaseController {
   }
 
   public function submitScheduleProposal(): void {
-    Auth::requireRole('admin','operator','agency');
+    Auth::requireRole('admin','agency');
 
     $id = (int)($_POST['id'] ?? 0);
     $proposal = ManpowerScheduleProposal::find($id);
@@ -514,7 +526,7 @@ final class EmployeesController extends BaseController {
   }
 
   public function approveScheduleProposal(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operator','bu_head');
 
     $id = (int)($_POST['id'] ?? 0);
     $proposal = ManpowerScheduleProposal::find($id);
@@ -529,6 +541,13 @@ final class EmployeesController extends BaseController {
       flash_set('error', 'Only submitted proposals can be approved.');
       $this->redirect('/employees');
       return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canViewAgencyScoped($u, (int)($proposal['agency_id'] ?? 0))) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
     }
 
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
@@ -550,7 +569,7 @@ final class EmployeesController extends BaseController {
   }
 
   public function rejectScheduleProposal(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operator','bu_head');
 
     $id = (int)($_POST['id'] ?? 0);
     $proposal = ManpowerScheduleProposal::find($id);
@@ -565,6 +584,13 @@ final class EmployeesController extends BaseController {
       flash_set('error', 'Only submitted proposals can be rejected.');
       $this->redirect('/employees');
       return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canViewAgencyScoped($u, (int)($proposal['agency_id'] ?? 0))) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
     }
 
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
@@ -637,7 +663,7 @@ final class EmployeesController extends BaseController {
   private function canManageAgency(array $user, int $agencyId): bool {
     $role = (string)($user['role'] ?? '');
 
-    if ($role === 'admin' || $role === 'operator') {
+    if ($role === 'admin') {
       return true;
     }
 
@@ -670,6 +696,32 @@ final class EmployeesController extends BaseController {
     return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
   }
 
+  private function canViewAgencyScoped(array $user, int $agencyId): bool {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'admin' || $role === 'operator') {
+      return true;
+    }
+
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === $agencyId;
+    }
+
+    if (in_array($role, ['finance','bu_head'], true)) {
+      $agency = Agency::find($agencyId);
+      if (!$agency) {
+        return false;
+      }
+
+      $buildingIds = $this->userBuildingIds($user);
+      $agencyBuildingId = (int)($agency['building_id'] ?? 0);
+
+      return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+    }
+
+    return false;
+  }
+
   private function agenciesForUser(array $user): array {
     $role = (string)($user['role'] ?? '');
 
@@ -686,7 +738,7 @@ final class EmployeesController extends BaseController {
       return $agency ? [$agency] : [];
     }
 
-    if ($role === 'finance') {
+    if (in_array($role, ['finance','bu_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
