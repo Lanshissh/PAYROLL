@@ -37,23 +37,9 @@ final class User extends BaseModel {
   }
 
   public static function findByEmployeeId(int $employeeId): ?array {
-    $st = self::pdo()->prepare(
-      "SELECT u.*,
-              GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv,
-              GROUP_CONCAT(DISTINCT b2.name ORDER BY b2.name SEPARATOR ', ') AS building_names
-       FROM users u
-       LEFT JOIN user_buildings ub ON ub.user_id = u.id
-       LEFT JOIN buildings b2 ON b2.id = ub.building_id
-       WHERE u.employee_id = ?
-       GROUP BY u.id
-       LIMIT 1"
-    );
-    $st->execute([$employeeId]);
-    $row = $st->fetch();
-    if (!$row) return null;
-
-    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
-    return $row;
+    // Current users table does not have employee_id.
+    // Keep method for backward compatibility and return null.
+    return null;
   }
 
   public static function find(int $id): ?array {
@@ -61,14 +47,11 @@ final class User extends BaseModel {
       "SELECT u.*,
               a.name AS agency_name,
               b.name AS building_name,
-              e.employee_no AS employee_no,
-              CONCAT(e.last_name, ', ', e.first_name) AS employee_name,
               GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv,
               GROUP_CONCAT(DISTINCT b2.name ORDER BY b2.name SEPARATOR ', ') AS multi_building_names
        FROM users u
        LEFT JOIN agencies a ON a.id = u.agency_id
        LEFT JOIN buildings b ON b.id = u.building_id
-       LEFT JOIN employees e ON e.id = u.employee_id
        LEFT JOIN user_buildings ub ON ub.user_id = u.id
        LEFT JOIN buildings b2 ON b2.id = ub.building_id
        WHERE u.id = ?
@@ -81,6 +64,8 @@ final class User extends BaseModel {
 
     $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
     $row['building_names'] = $row['multi_building_names'] ?: ($row['building_name'] ?? '');
+    $row['employee_no'] = null;
+    $row['employee_name'] = null;
     return $row;
   }
 
@@ -89,14 +74,11 @@ final class User extends BaseModel {
       "SELECT u.*,
               a.name AS agency_name,
               b.name AS building_name,
-              e.employee_no AS employee_no,
-              CONCAT(e.last_name, ', ', e.first_name) AS employee_name,
               GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv,
               GROUP_CONCAT(DISTINCT b2.name ORDER BY b2.name SEPARATOR ', ') AS multi_building_names
        FROM users u
        LEFT JOIN agencies a ON a.id = u.agency_id
        LEFT JOIN buildings b ON b.id = u.building_id
-       LEFT JOIN employees e ON e.id = u.employee_id
        LEFT JOIN user_buildings ub ON ub.user_id = u.id
        LEFT JOIN buildings b2 ON b2.id = ub.building_id
        GROUP BY u.id
@@ -106,6 +88,8 @@ final class User extends BaseModel {
     foreach ($rows as &$row) {
       $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
       $row['building_names'] = $row['multi_building_names'] ?: ($row['building_name'] ?? '');
+      $row['employee_no'] = null;
+      $row['employee_name'] = null;
     }
     unset($row);
 
@@ -117,8 +101,8 @@ final class User extends BaseModel {
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
     $st = self::pdo()->prepare(
-      "INSERT INTO users (name, username, password_hash, role, agency_id, building_id, employee_id, is_active, created_at)
-       VALUES (?,?,?,?,?,?,?,?,NOW())"
+      "INSERT INTO users (name, username, password_hash, role, agency_id, building_id, is_active, created_at)
+       VALUES (?,?,?,?,?,?,?,NOW())"
     );
     $st->execute([
       $data['name'],
@@ -127,7 +111,6 @@ final class User extends BaseModel {
       $data['role'],
       self::nullableInt($data['agency_id'] ?? null),
       $primaryBuildingId,
-      self::nullableInt($data['employee_id'] ?? null),
       (int)($data['is_active'] ?? 1),
     ]);
 
@@ -143,7 +126,7 @@ final class User extends BaseModel {
 
     $st = self::pdo()->prepare(
       "UPDATE users
-       SET name=?, username=?, role=?, agency_id=?, building_id=?, employee_id=?, is_active=?
+       SET name=?, username=?, role=?, agency_id=?, building_id=?, is_active=?
        WHERE id=?"
     );
     $st->execute([
@@ -152,7 +135,6 @@ final class User extends BaseModel {
       $data['role'],
       self::nullableInt($data['agency_id'] ?? null),
       $primaryBuildingId,
-      self::nullableInt($data['employee_id'] ?? null),
       (int)($data['is_active'] ?? 1),
       $id
     ]);
