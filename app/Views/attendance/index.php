@@ -362,21 +362,15 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
       <h2>Attendance Filter</h2>
 
       <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-        <?php if (!is_role('agency')): ?>
-          <label>Agency</label>
-          <select class="input" name="agency_id">
-            <option value="">-- select --</option>
-            <?php foreach ($agencies as $a): ?>
-              <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
-                <?= e($a['name']) ?><?= !empty($a['building_name']) ? ' (' . e($a['building_name']) . ')' : '' ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        <?php else: ?>
+        <?php if (is_role('agency')): ?>
           <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
           <div class="small" style="margin-bottom:10px;">
             Agency:
             <b><?= e($selectedAgencyName) ?></b>
+          </div>
+        <?php else: ?>
+          <div class="small" style="margin-bottom:10px; color:#64748b;">
+            Use the <strong>Agency</strong> control in the top bar to choose an agency.
           </div>
         <?php endif; ?>
 

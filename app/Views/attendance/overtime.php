@@ -17,15 +17,7 @@ $agencyId = $agencyId ?? null;
     <form method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
 
       <?php if (is_role('admin','operator','bu_head')): ?>
-        <label>Agency</label>
-        <select class="input" name="agency_id">
-          <option value="">-- all agencies --</option>
-          <?php foreach ($agencies as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>" <?= ((string)($agencyId ?? '') === (string)$a['id']) ? 'selected' : '' ?>>
-              <?= e($a['name']) ?> (<?= e($a['building_name'] ?? '') ?>)
-            </option>
-          <?php endforeach; ?>
-        </select>
+        <div class="small muted" style="margin-bottom:10px;">Use the <strong>Agency</strong> control in the top bar to filter by agency.</div>
       <?php endif; ?>
 
       <div class="row">

@@ -223,7 +223,11 @@ final class TimesheetService
         return strtotime("1970-01-01 {$end}") <= strtotime("1970-01-01 {$start}");
     }
 
-    private static function parseRestDays(string $csv): array
+    /**
+     * Rest days as weekday numbers matching PHP date('w'): 0=Sunday … 6=Saturday.
+     * Comma-separated in DB; empty/invalid falls back to [0] (Sunday) per timesheet logic.
+     */
+    public static function parseRestDays(string $csv): array
     {
         $out = [];
         foreach (explode(',', $csv) as $p) {

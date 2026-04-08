@@ -68,6 +68,7 @@ final class AttendanceController extends BaseController {
     }
 
     $this->view('attendance/index', [
+      'title' => 'Attendance',
       'logs' => $logs,
       'from' => $from,
       'to' => $to,

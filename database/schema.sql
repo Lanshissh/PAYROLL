@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 01, 2026 at 08:33 AM
+-- Generation Time: Apr 08, 2026 at 06:02 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -315,7 +315,8 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (197, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: ZKNetworkError: [WinError 10054] An existing connection was forcibly closed by the remote host', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:42:40'),
 (198, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 52\nInserted: 5\nDuplicates/Skipped: 47\nDevice Time: 2026-03-29 13:47:08\nServer Time: 2026-03-29 13:47:18\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:46:44', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:47:18'),
 (199, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 53\nInserted: 1\nDuplicates/Skipped: 52\nDevice Time: 2026-03-29 13:53:12\nServer Time: 2026-03-29 13:53:23\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:53:06', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:53:23'),
-(200, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 01:29:40');
+(200, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 01:29:40'),
+(201, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 14:44:45');
 
 -- --------------------------------------------------------
 
@@ -971,7 +972,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=201;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=202;
 
 --
 -- AUTO_INCREMENT for table `buildings`
