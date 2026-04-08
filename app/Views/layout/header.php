@@ -50,8 +50,20 @@ function role_label(string $role): string {
   };
 }
 
+function dashboard_label(string $role): string {
+  return match ($role) {
+    'admin' => 'Admin Dashboard',
+    'operator' => 'Operator Dashboard',
+    'finance' => 'Finance Dashboard',
+    'agency' => 'Agency Dashboard',
+    'bu_head' => 'BU Head Dashboard',
+    'treasury' => 'Treasury Dashboard',
+    default => 'Dashboard',
+  };
+}
+
 $role  = $u['role'] ?? 'user';
-$title = $title ?? 'Dashboard';
+$title = $title ?? dashboard_label($role);
 
 $att_open = str_starts_with($path, '/attendance');
 
@@ -60,13 +72,11 @@ $canSeeBuildings = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
-$canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head'], true);
+$canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
 
-/** Top-bar attendance section menu: only /attendance* */
 $showAttendanceHeaderNav = $canSeeAttendance && $att_open;
 
-/** Agency picker in top bar (when controller passes $agencies; not for agency role) */
 $hdrShowAgencyPick = $showAttendanceHeaderNav
   && isset($agencies)
   && is_array($agencies)
@@ -74,7 +84,6 @@ $hdrShowAgencyPick = $showAttendanceHeaderNav
   && function_exists('is_role')
   && !is_role('agency');
 
-$showManpowerForApproval = in_array($role, ['operator','finance','bu_head'], true);
 $showAgencyManpowerTools = in_array($role, ['agency','admin'], true);
 
 $flashSuccess = function_exists('flash_get') ? flash_get('success') : null;
@@ -1095,7 +1104,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
   <div class="layout-shell" id="layoutShell">
     <aside class="sb" id="appSidebar" aria-label="Sidebar">
       <div class="sb-head">
-        <a class="brand" href="<?= e(Response::url('/')) ?>" title="Dashboard">
+        <a class="brand" href="<?= e(Response::url('/')) ?>" title="<?= e(dashboard_label($role)) ?>">
           <img src="<?= e(Response::url('/assets/images/logo.png')) ?>" alt="JDN">
           <span class="bt">
             <strong>JDN PAYROLL</strong>
@@ -1109,8 +1118,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
         <a class="navitem <?= nav_active('/', $path) ?>" href="<?= e(Response::url('/')) ?>">
           <span class="ico"><?= icon_svg('home') ?></span>
-          <span class="lbl">Dashboard</span>
-          <span class="tip">Dashboard</span>
+          <span class="lbl"><?= e(dashboard_label($role)) ?></span>
+          <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
         <?php if ($canManageEmployees || $canSeeBuildings || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeAttendance || $canSeePayroll): ?>
@@ -1290,6 +1299,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
               <?php if (isset($status)): ?><input type="hidden" name="status" value="<?= e((string)$status) ?>"><?php endif; ?>
             </form>
           <?php endif; ?>
+
           <?php if ($showAttendanceHeaderNav): ?>
             <details class="att-topdrop" id="attTopNavDrop">
               <summary aria-label="Attendance sections menu">
@@ -1319,6 +1329,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
               </nav>
             </details>
           <?php endif; ?>
+
           <span class="chip"><?= e(role_label($role)) ?></span>
         </div>
       </header>
