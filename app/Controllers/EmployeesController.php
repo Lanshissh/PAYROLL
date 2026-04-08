@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Models\AuditLog;
 use App\Models\ManpowerScheduleProposal;
+use App\Services\TimesheetService;
 
 final class EmployeesController extends BaseController {
 
@@ -56,6 +57,135 @@ final class EmployeesController extends BaseController {
       'pendingScheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::pending($agencyId)
         : [],
+    ]);
+  }
+
+  /**
+   * Month calendar for agency schedules: team headcount per day or one employee's work/rest pattern.
+   * Uses employees.shift_start / shift_end / rest_days (same rules as attendance timesheets).
+   */
+  public function scheduleCalendar(): void {
+    Auth::requireRole('admin','operator','agency','finance','bu_head');
+
+    $u = Auth::user();
+    $role = (string)($u['role'] ?? '');
+    $agencyId = null;
+
+    if ($role === 'agency') {
+      $agencyId = (int)($u['agency_id'] ?? 0);
+    }
+
+    if ($role === 'finance' || $role === 'bu_head') {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        $agencyId = null;
+      } elseif (!$this->canViewAgencyScoped($u, $agencyId)) {
+        http_response_code(403);
+        echo "Forbidden";
+        exit;
+      }
+    }
+
+    $agencies = $this->agenciesForUser($u);
+
+    $employees = [];
+    if ($role === 'agency') {
+      $employees = Employee::all($agencyId);
+    } elseif (in_array($role, ['finance', 'bu_head'], true)) {
+      $employees = $agencyId ? Employee::all($agencyId) : [];
+    } else {
+      $employees = Employee::all($agencyId);
+    }
+
+    $activeEmployees = array_values(array_filter($employees, static function (array $e): bool {
+      return strtolower((string)($e['status'] ?? '')) === 'active';
+    }));
+
+    $year = (int)($_GET['year'] ?? date('Y'));
+    $month = (int)($_GET['month'] ?? date('n'));
+    if ($year < 1970 || $year > 2100) {
+      $year = (int)date('Y');
+    }
+    if ($month < 1 || $month > 12) {
+      $month = (int)date('n');
+    }
+
+    $employeeId = (int)($_GET['employee_id'] ?? 0);
+    $selectedEmployee = null;
+    if ($employeeId > 0) {
+      $selectedEmployee = Employee::find($employeeId);
+      if (!$selectedEmployee || !$this->canAccessEmployeeRecord($u, $selectedEmployee)) {
+        http_response_code(403);
+        echo "Forbidden";
+        exit;
+      }
+    }
+
+    $first = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+    $daysInMonth = (int)$first->format('t');
+    $startDow = (int)$first->format('w');
+
+    $cells = [];
+    for ($i = 0; $i < $startDow; $i++) {
+      $cells[] = ['kind' => 'pad'];
+    }
+    for ($d = 1; $d <= $daysInMonth; $d++) {
+      $dateStr = sprintf('%04d-%02d-%02d', $year, $month, $d);
+      $dow = (int)date('w', strtotime($dateStr));
+      $isToday = ($dateStr === date('Y-m-d'));
+
+      if ($selectedEmployee) {
+        $restNums = TimesheetService::parseRestDays((string)($selectedEmployee['rest_days'] ?? '0'));
+        $isRest = in_array($dow, $restNums, true);
+        $cells[] = [
+          'kind' => 'day',
+          'day' => $d,
+          'date' => $dateStr,
+          'isToday' => $isToday,
+          'isRest' => $isRest,
+          'workCount' => null,
+        ];
+      } else {
+        $workCount = 0;
+        foreach ($activeEmployees as $e) {
+          $restNums = TimesheetService::parseRestDays((string)($e['rest_days'] ?? '0'));
+          if (!in_array($dow, $restNums, true)) {
+            $workCount++;
+          }
+        }
+        $cells[] = [
+          'kind' => 'day',
+          'day' => $d,
+          'date' => $dateStr,
+          'isToday' => $isToday,
+          'isRest' => false,
+          'workCount' => $workCount,
+        ];
+      }
+    }
+    while (count($cells) % 7 !== 0) {
+      $cells[] = ['kind' => 'pad'];
+    }
+
+    $weeks = array_chunk($cells, 7);
+
+    $prev = $first->modify('-1 month');
+    $next = $first->modify('+1 month');
+
+    $this->view('employees/schedule_calendar', [
+      'title' => 'Schedule calendar',
+      'agencies' => $agencies,
+      'lockedAgencyId' => $agencyId,
+      'employees' => $employees,
+      'activeEmployees' => $activeEmployees,
+      'selectedEmployee' => $selectedEmployee,
+      'year' => $year,
+      'month' => $month,
+      'weeks' => $weeks,
+      'prevYear' => (int)$prev->format('Y'),
+      'prevMonth' => (int)$prev->format('n'),
+      'nextYear' => (int)$next->format('Y'),
+      'nextMonth' => (int)$next->format('n'),
     ]);
   }
 
@@ -694,6 +824,25 @@ final class EmployeesController extends BaseController {
     $agencyBuildingId = (int)($agency['building_id'] ?? 0);
 
     return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+  }
+
+  private function canAccessEmployeeRecord(array $user, array $employee): bool {
+    $role = (string)($user['role'] ?? '');
+    $empAgency = (int)($employee['agency_id'] ?? 0);
+
+    if ($role === 'admin' || $role === 'operator') {
+      return true;
+    }
+
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === $empAgency;
+    }
+
+    if (in_array($role, ['finance', 'bu_head'], true)) {
+      return $this->canViewAgencyScoped($user, $empAgency);
+    }
+
+    return false;
   }
 
   private function canViewAgencyScoped(array $user, int $agencyId): bool {

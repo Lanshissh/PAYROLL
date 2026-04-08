@@ -23,17 +23,7 @@ $u = current_user();
   <form method="get" action="<?= e(Response::url('/attendance/exceptions')) ?>">
     <div class="row">
       <?php if (!is_role('agency')): ?>
-      <div>
-        <label>Agency</label>
-        <select class="input" name="agency_id">
-          <option value="">-- select --</option>
-          <?php foreach (($agencies ?? []) as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>" <?= ((string)($agencyId ?? '') === (string)$a['id']) ? 'selected' : '' ?>>
-              <?= e($a['name']) ?> (<?= e($a['building_name'] ?? '') ?>)
-            </option>
-          <?php endforeach; ?>
-        </select>
-      </div>
+        <div class="small muted" style="margin-bottom:10px;">Use the <strong>Agency</strong> control in the top bar to filter by agency.</div>
       <?php endif; ?>
 
       <div>

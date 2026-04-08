@@ -230,6 +230,16 @@ function proposal_status_label(string $status): string {
   <?php endif; ?>
 </h1>
 
+<?php
+$calHref = Response::url('/employees/schedule');
+if ($selectedAgencyId) {
+  $calHref .= '?agency_id=' . (int)$selectedAgencyId;
+}
+?>
+<div class="actions" style="margin-bottom:14px;">
+  <a class="btn" href="<?= e($calHref) ?>">Schedule calendar</a>
+</div>
+
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
   <div class="mini-kpi">
     <div class="kpi-label">Total Employees</div>

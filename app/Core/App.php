@@ -109,6 +109,7 @@ final class App {
     |--------------------------------------------------------------------------
     */
     $this->router->get('/employees', fn() => $employees->index());
+    $this->router->get('/employees/schedule', fn() => $employees->scheduleCalendar());
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
     $this->router->post('/employees/update-rates', fn() => $employees->updateRates());
@@ -128,7 +129,7 @@ final class App {
 
     // Route aliases for manpower / schedule management
     $this->router->get('/manpower', fn() => $employees->index());
-    $this->router->get('/manpower/schedule', fn() => $employees->index());
+    $this->router->get('/manpower/schedule', fn() => $employees->scheduleCalendar());
     $this->router->post('/manpower/store', fn() => $employees->store());
     $this->router->post('/manpower/update', fn() => $employees->update());
     $this->router->post('/manpower/update-rates', fn() => $employees->updateRates());

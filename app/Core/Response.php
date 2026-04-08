@@ -15,6 +15,33 @@ final class Response {
   }
 
   /**
+   * Request path relative to the app root (same normalization as App::run).
+   * Use for nav active state and route checks when the app lives in a subfolder.
+   */
+  public static function requestPath(): string {
+    $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+    $base = rtrim(str_replace('\\', '/', dirname($scriptName)), '/');
+
+    if ($base !== '' && $base !== '/' && str_starts_with($uri, $base)) {
+      $uri = substr($uri, strlen($base));
+      if ($uri === '') {
+        $uri = '/';
+      }
+    }
+
+    if ($uri === '/index.php') {
+      $uri = '/';
+    }
+
+    if ($uri !== '/' && str_ends_with($uri, '/')) {
+      $uri = rtrim($uri, '/');
+    }
+
+    return $uri;
+  }
+
+  /**
    * Build a URL that works even if the app is installed in a subfolder.
    * - If $path is an absolute URL, it is returned as-is.
    * - If $path starts with "/", it is prefixed with basePath().

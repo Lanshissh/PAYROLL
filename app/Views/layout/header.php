@@ -5,7 +5,7 @@ use App\Core\Response;
 
 $u = Auth::user();
 
-$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$path = Response::requestPath();
 
 $isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false;
 
@@ -32,6 +32,8 @@ function icon_svg(string $name): string {
     case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
     case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
     case 'menu': return "<svg $common><path d='M4 7h16'/><path d='M4 12h16'/><path d='M4 17h16'/></svg>";
+    case 'chevright': return "<svg $common><path d='M9 6l6 6-6 6'/></svg>";
+    case 'chevleft': return "<svg $common><path d='M15 6l-6 6 6 6'/></svg>";
     default: return '';
   }
 }
@@ -61,6 +63,17 @@ $canSeeLeaves = in_array($role, ['admin','agency'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
 
+/** Top-bar attendance section menu: only /attendance* */
+$showAttendanceHeaderNav = $canSeeAttendance && $att_open;
+
+/** Agency picker in top bar (when controller passes $agencies; not for agency role) */
+$hdrShowAgencyPick = $showAttendanceHeaderNav
+  && isset($agencies)
+  && is_array($agencies)
+  && $agencies !== []
+  && function_exists('is_role')
+  && !is_role('agency');
+
 $showManpowerForApproval = in_array($role, ['operator','finance','bu_head'], true);
 $showAgencyManpowerTools = in_array($role, ['agency','admin'], true);
 
@@ -76,41 +89,49 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
   <title><?= e($title) ?></title>
 
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@500&display=swap');
+
     :root{
-      --top-h: 72px;
-      --sb-w: 96px;
-      --sb-w-open: 290px;
+      --top-h: 68px;
+      --sb-w: 80px;
+      --sb-w-open: 268px;
+      --rail-item: 48px;
+      --sb-pad-x: 14px;
+      --sb-head-gap: 10px;
+      --sb-nav-gap: 6px;
+      --sb-foot-pad-y: 10px;
 
-      --sb-border: rgba(255,255,255,.16);
-      --sb-text: rgba(255,255,255,.96);
-      --sb-muted: rgba(255,255,255,.72);
-      --sb-item-hover: rgba(255,255,255,.10);
-      --sb-active-bg: rgba(255,255,255,.96);
-      --sb-active-text: #0f172a;
+      --sb-border: rgba(255,255,255,.12);
+      --sb-text: rgba(255,255,255,.92);
+      --sb-muted: rgba(255,255,255,.52);
+      --sb-item-hover: rgba(255,255,255,.08);
+      --sb-active-bg: rgba(255,255,255,.97);
+      --sb-active-text: #002fa8;
 
-      --accent: var(--international-klein-blue);
-      --accent-strong: #0032c9;
-      --accent-soft: rgba(0,47,170,.10);
-
-      --shell-bg: #f3f6fb;
-      --surface: #ffffff;
-      --surface-soft: rgba(255,255,255,.84);
-      --surface-border: rgba(15,23,42,.08);
-      --surface-shadow: 0 16px 42px rgba(15,23,42,.08);
+      --accent: #002faa;
+      --accent-light: rgba(0,47,170,.10);
+      --shell-bg: #eef3fb;
+      --surface-shadow: 0 8px 32px rgba(15,23,42,.09);
       --text-main: #0f172a;
       --text-muted: #64748b;
+
+      --sb-bg-top: #0033c4;
+      --sb-bg-bot: #00228a;
     }
+
+    *, *::before, *::after { box-sizing: border-box; }
 
     html, body{
       min-height:100%;
-      background: var(--shell-bg);
+      font-family: 'DM Sans', system-ui, sans-serif;
     }
 
     body{
       margin:0;
-      background:
-        radial-gradient(circle at top right, rgba(0,47,170,.08), transparent 24%),
-        linear-gradient(180deg, #f7fafe 0%, #eef4fb 100%);
+      background: var(--shell-bg);
+      background-image:
+        radial-gradient(ellipse 60% 40% at 80% 0%, rgba(0,47,170,.07) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 30% at 10% 100%, rgba(0,47,170,.05) 0%, transparent 60%);
       color: var(--text-main);
     }
 
@@ -122,47 +143,60 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .sb{
       position:fixed;
-      top:0;
-      left:0;
-      bottom:0;
+      top:12px;
+      left:12px;
+      bottom:12px;
       width:var(--sb-w);
-      background:
-        linear-gradient(180deg, rgba(0,47,170,.88) 0%, rgba(0,35,130,.84) 100%);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-right:1px solid rgba(255,255,255,.14);
-      border-radius:0 26px 26px 0;
+      background: linear-gradient(160deg, var(--sb-bg-top) 0%, var(--sb-bg-bot) 100%);
+      border-radius:20px;
       display:flex;
       flex-direction:column;
       z-index:70;
       overflow:hidden;
-      transition: width .22s ease, transform .22s ease, box-shadow .22s ease;
-      box-shadow: 0 24px 60px rgba(2,6,23,.18);
+      isolation:isolate;
+      transition: width .26s cubic-bezier(.4,0,.2,1), box-shadow .26s ease;
+      box-shadow:
+        0 2px 4px rgba(0,0,0,.04),
+        0 8px 24px rgba(0,34,138,.22),
+        0 24px 56px rgba(0,34,138,.18);
     }
 
     .sb::before{
       content:"";
       position:absolute;
-      inset:0;
-      background:
-        radial-gradient(circle at top left, rgba(255,255,255,.14), transparent 22%),
-        linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0));
+      top:0; left:0; right:0;
+      height:180px;
+      background: linear-gradient(180deg, rgba(255,255,255,.10) 0%, transparent 100%);
+      border-radius:20px 20px 0 0;
+      pointer-events:none;
+    }
+
+    .sb::after{
+      content:"";
+      position:absolute;
+      top:20px; bottom:20px; right:0;
+      width:1px;
+      background: linear-gradient(180deg, transparent, rgba(255,255,255,.14) 30%, rgba(255,255,255,.14) 70%, transparent);
       pointer-events:none;
     }
 
     .sb.is-open{
       width:var(--sb-w-open);
+      box-shadow:
+        0 2px 4px rgba(0,0,0,.06),
+        0 8px 24px rgba(0,34,138,.26),
+        0 32px 64px rgba(0,34,138,.22);
     }
 
     .content{
-      margin-left: calc(var(--sb-w) + 20px);
-      padding: calc(var(--top-h) + 34px) 24px 28px;
+      margin-left: calc(var(--sb-w) + 24px);
+      padding: calc(var(--top-h) + 36px) 24px 32px;
       min-width:0;
-      transition: margin-left .22s ease, padding .22s ease;
+      transition: margin-left .26s cubic-bezier(.4,0,.2,1);
     }
 
     .layout-shell.sidebar-open .content{
-      margin-left: calc(var(--sb-w-open) + 20px);
+      margin-left: calc(var(--sb-w) + 24px);
     }
 
     .content-inner{
@@ -173,14 +207,14 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     .app-flash-stack{
       display:grid;
       gap:10px;
-      margin-bottom:14px;
+      margin-bottom:16px;
     }
 
     .app-flash{
-      border-radius:18px;
+      border-radius:14px;
       border:1px solid;
-      padding:14px 16px;
-      box-shadow: 0 12px 26px rgba(15,23,42,.05);
+      padding:14px 18px;
+      box-shadow: 0 4px 16px rgba(15,23,42,.06);
       display:flex;
       align-items:flex-start;
       justify-content:space-between;
@@ -189,20 +223,22 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .app-flash-success{
-      background:#ecfdf5;
-      border-color:#86efac;
-      color:#166534;
+      background:#f0fdf4;
+      border-color:#bbf7d0;
+      color:#15803d;
     }
 
     .app-flash-error{
-      background:#fef2f2;
-      border-color:#fca5a5;
-      color:#991b1b;
+      background:#fff5f5;
+      border-color:#fecaca;
+      color:#b91c1c;
     }
 
     .app-flash-title{
-      font-weight:800;
-      margin-bottom:4px;
+      font-weight:700;
+      font-size:13px;
+      margin-bottom:3px;
+      letter-spacing:.01em;
     }
 
     .app-flash-close{
@@ -213,29 +249,28 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       line-height:1;
       cursor:pointer;
       padding:0;
-      opacity:.8;
+      opacity:.6;
+      flex:0 0 auto;
     }
 
-    .app-flash-close:hover{
-      opacity:1;
-    }
+    .app-flash-close:hover{ opacity:1; }
 
     .sb-head{
       position:relative;
       z-index:1;
       display:flex;
       align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      padding:18px 16px 12px;
-      min-height:82px;
+      justify-content:center;
+      gap:var(--sb-head-gap);
+      padding:16px var(--sb-pad-x) 10px;
+      min-height:76px;
       flex:0 0 auto;
     }
 
     .brand{
       display:flex;
       align-items:center;
-      gap:12px;
+      gap:11px;
       text-decoration:none;
       color:var(--sb-text);
       min-width:0;
@@ -243,25 +278,24 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand img{
-      width:46px;
-      height:46px;
+      width:44px;
+      height:44px;
       object-fit:contain;
-      border-radius:16px;
-      background: linear-gradient(180deg, #1aa1ff 0%, #0b65ff 100%);
-      padding:8px;
-      border:1px solid rgba(255,255,255,.12);
+      border-radius:13px;
+      background: rgba(255,255,255,.14);
+      padding:7px;
+      border:1px solid rgba(255,255,255,.18);
       flex:0 0 auto;
-      box-shadow: 0 10px 22px rgba(0,47,170,.28);
     }
 
     .brand .bt{
       display:flex;
       flex-direction:column;
-      line-height:1.05;
+      line-height:1.1;
       min-width:0;
       opacity:0;
-      transform: translateX(-8px);
-      transition: .18s ease;
+      transform: translateX(-6px);
+      transition: opacity .2s ease, transform .2s ease;
       pointer-events:none;
     }
 
@@ -272,8 +306,10 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand .bt strong{
-      font-size:13px;
-      letter-spacing:.04em;
+      font-size:12.5px;
+      font-weight:800;
+      letter-spacing:.05em;
+      text-transform:uppercase;
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
@@ -281,8 +317,9 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand .bt span{
-      margin-top:4px;
+      margin-top:3px;
       font-size:11px;
+      font-weight:500;
       color:var(--sb-muted);
       white-space:nowrap;
       overflow:hidden;
@@ -290,49 +327,55 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .collapse-btn{
-      width:38px;
-      height:38px;
-      border-radius:12px;
-      border:1px solid rgba(255,255,255,.12);
-      background:#fff;
-      color:#111827;
+      width:36px;
+      height:36px;
+      border-radius:10px;
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.10);
+      color:rgba(255,255,255,.80);
       display:grid;
       place-items:center;
       cursor:pointer;
       flex:0 0 auto;
-      box-shadow: 0 8px 20px rgba(15,23,42,.16);
-      transition: transform .08s ease, box-shadow .15s ease;
+      transition: background .15s ease, color .15s ease;
     }
 
     .collapse-btn:hover{
-      box-shadow: 0 12px 24px rgba(15,23,42,.20);
+      background:rgba(255,255,255,.18);
+      color:#fff;
     }
 
-    .sb:not(.is-open) .collapse-btn{
-      display:none;
-    }
+    .collapse-btn .icon-expand{ display:none; }
+    .sb.is-open .collapse-btn .icon-collapse{ display:block; }
+    .sb.is-open .collapse-btn .icon-expand{ display:none; }
+    .sb:not(.is-open) .collapse-btn .icon-collapse{ display:none; }
+    .sb:not(.is-open) .collapse-btn .icon-expand{ display:block; }
 
     .sb-nav{
       position:relative;
       z-index:1;
-      padding: 4px 12px 10px;
-      overflow:visible;
+      padding: 2px var(--sb-pad-x) 10px;
+      overflow-y: auto;
+      overflow-x: hidden;
       flex:1 1 auto;
       display:flex;
       flex-direction:column;
-      gap:2px;
+      gap:1px;
+      scrollbar-width:none;
     }
 
+    .sb-nav::-webkit-scrollbar{ display:none; }
+
     .navgrp-title{
-      font-size:10px;
-      letter-spacing:.18em;
+      font-size:9.5px;
+      letter-spacing:.20em;
       text-transform:uppercase;
       color:var(--sb-muted);
-      padding:10px 12px 6px;
+      padding:12px 10px 5px;
       opacity:0;
-      transform: translateX(-8px);
-      transition: .18s ease;
-      font-weight:800;
+      transform: translateX(-6px);
+      transition: opacity .2s ease, transform .2s ease;
+      font-weight:700;
       flex:0 0 auto;
     }
 
@@ -341,22 +384,27 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       transform:none;
     }
 
+    .navgrp-title:not(:first-child){
+      margin-top:6px;
+    }
+
     .navitem{
       display:flex;
       align-items:center;
-      gap:14px;
-      min-height:44px;
-      padding:10px 14px;
-      border-radius:16px;
+      gap:12px;
+      min-height:42px;
+      padding:9px 10px;
+      border-radius:12px;
       color:var(--sb-text);
       text-decoration:none;
-      border:1px solid transparent;
+      border:none;
       background:transparent;
       user-select:none;
       position:relative;
       outline:none;
-      transition: background .15s ease, border-color .15s ease, transform .08s ease, color .15s ease, box-shadow .15s ease;
+      transition: background .14s ease, color .14s ease;
       flex:0 0 auto;
+      cursor:pointer;
     }
 
     .navitem:hover{
@@ -364,36 +412,45 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navitem:active{
-      transform: translateY(1px);
+      opacity:.85;
     }
 
     .navitem.active{
       background: var(--sb-active-bg);
       color: var(--sb-active-text);
-      border-color: rgba(255,255,255,.18);
-      box-shadow: 0 10px 24px rgba(15,23,42,.14);
+      box-shadow: 0 4px 14px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+    }
+
+    .navitem.active .ico{
+      color: var(--sb-active-text);
     }
 
     .navitem .ico{
-      width:22px;
-      height:22px;
+      width:20px;
+      height:20px;
       display:grid;
       place-items:center;
-      color: currentColor;
       flex:0 0 auto;
+      color: rgba(255,255,255,.80);
+      transition: color .14s ease;
+    }
+
+    .navitem:hover .ico{
+      color:#fff;
     }
 
     .navitem .lbl{
-      font-weight:700;
+      font-weight:600;
       font-size:13px;
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
-      letter-spacing:.01em;
+      letter-spacing:.005em;
       opacity:0;
-      transform: translateX(-8px);
-      transition: .18s ease;
+      transform: translateX(-6px);
+      transition: opacity .2s ease, transform .2s ease;
       pointer-events:none;
+      flex:1;
     }
 
     .sb.is-open .navitem .lbl{
@@ -402,12 +459,9 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       pointer-events:auto;
     }
 
-    .tip{
-      display:none !important;
-    }
+    .tip{ display:none !important; }
 
     .navdrop{
-      margin-top: 2px;
       flex:0 0 auto;
     }
 
@@ -422,15 +476,16 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .navcaret{
       margin-left:auto;
-      width:18px;
-      height:18px;
+      width:16px;
+      height:16px;
       display:grid;
       place-items:center;
       opacity:0;
-      transform: translateX(-8px);
-      transition: .18s ease;
+      transform: translateX(-6px);
+      transition: opacity .2s ease, transform .2s ease, rotate .2s ease;
       pointer-events:none;
       color:var(--sb-muted);
+      flex:0 0 auto;
     }
 
     .sb.is-open .navcaret{
@@ -440,13 +495,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navdrop.open .navcaret{
-      transform: rotate(180deg);
+      rotate: 180deg;
     }
 
     .navsub{
-      margin: 4px 0 8px 18px;
+      margin: 3px 0 6px 14px;
       padding-left: 10px;
-      border-left: 1px solid rgba(255,255,255,.14);
+      border-left: 1px solid rgba(255,255,255,.12);
       display:none;
     }
 
@@ -455,50 +510,76 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navsub .navitem{
-      min-height:38px;
-      border-radius:14px;
-      padding:9px 12px;
+      min-height:36px;
+      border-radius:10px;
+      padding:7px 10px;
+      font-size:12.5px;
     }
 
     .sb-foot{
       position:relative;
       z-index:1;
-      padding: 10px 12px 14px;
+      padding: 8px var(--sb-pad-x) var(--sb-foot-pad-y);
       margin-top:auto;
       flex:0 0 auto;
+      border-top: 1px solid rgba(255,255,255,.08);
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    .sidebar-action{
+      display:flex;
+      justify-content:center;
+    }
+
+    .sidebar-action .collapse-btn{
+      width:100%;
+      height:46px;
+      border-radius:13px;
     }
 
     .me{
       display:flex;
       align-items:center;
-      gap:12px;
-      padding:10px 12px;
-      border-radius:18px;
+      gap:10px;
+      padding:8px 10px;
+      border-radius:13px;
       color:var(--sb-text);
-      background: rgba(255,255,255,.06);
-      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.10);
       position:relative;
+      cursor:default;
+      transition: background .15s ease;
+    }
+
+    .me:hover{
+      background: rgba(255,255,255,.12);
     }
 
     .avatar{
-      width:40px;
-      height:40px;
-      border-radius:14px;
-      background: linear-gradient(135deg, #19a1ff, #0b65ff);
+      width:38px;
+      height:38px;
+      border-radius:11px;
+      background: rgba(255,255,255,.22);
+      border: 1.5px solid rgba(255,255,255,.28);
       display:grid;
       place-items:center;
-      font-weight:900;
+      font-weight:800;
+      font-size:15px;
       color:#fff;
       flex:0 0 auto;
-      box-shadow: 0 10px 22px rgba(0,47,170,.30);
+      font-family: 'DM Mono', monospace;
+      letter-spacing:0;
     }
 
     .me .meta{
       min-width:0;
       opacity:0;
-      transform: translateX(-8px);
-      transition: .18s ease;
+      transform: translateX(-6px);
+      transition: opacity .2s ease, transform .2s ease;
       pointer-events:none;
+      flex:1;
     }
 
     .sb.is-open .me .meta{
@@ -509,7 +590,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .me .meta strong{
       display:block;
-      font-size:12px;
+      font-size:12.5px;
+      font-weight:700;
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
@@ -518,8 +600,9 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .me .meta span{
       display:block;
-      margin-top:3px;
+      margin-top:2px;
       font-size:11px;
+      font-weight:500;
       color:var(--sb-muted);
       white-space:nowrap;
       overflow:hidden;
@@ -528,83 +611,96 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .profile-toggle{
       margin-left:auto;
-      width:34px;
-      height:34px;
-      border-radius:12px;
-      border:1px solid transparent;
-      background:transparent;
-      color:inherit;
+      width:30px;
+      height:30px;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.08);
+      color:rgba(255,255,255,.70);
       display:grid;
       place-items:center;
       cursor:pointer;
-      transition: background .15s ease, border-color .15s ease;
+      flex:0 0 auto;
+      transition: background .15s ease, color .15s ease;
     }
 
     .profile-toggle:hover{
-      background: rgba(255,255,255,.08);
-      border-color: rgba(255,255,255,.08);
+      background: rgba(255,255,255,.16);
+      color:#fff;
     }
 
     .memenu{
       position:absolute;
-      left: 12px;
-      right: 12px;
-      bottom: 74px;
+      left: 10px;
+      right: 10px;
+      bottom: calc(100% + 8px);
       background: #fff;
-      border: 1px solid rgba(15,23,42,.10);
-      border-radius: 16px;
-      padding: 8px;
-      box-shadow: 0 22px 50px rgba(15,23,42,.16);
+      border: 1px solid rgba(15,23,42,.08);
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 16px 48px rgba(15,23,42,.18), 0 4px 12px rgba(15,23,42,.08);
       display:none;
     }
 
-    .memenu.open{
-      display:block;
-    }
+    .memenu.open{ display:block; }
 
     .memenu button{
       width:100%;
       display:flex;
       align-items:center;
       gap:10px;
-      padding:11px 12px;
-      border-radius: 12px;
-      text-decoration:none;
+      padding:10px 12px;
+      border-radius: 10px;
       color:#0f172a;
-      font-weight:700;
+      font-weight:600;
       font-size:13px;
       background:transparent;
       border:0;
       cursor:pointer;
+      font-family: inherit;
+      transition: background .12s ease;
     }
 
     .memenu button:hover{
-      background:#f8fafc;
+      background:#f1f5f9;
     }
 
     .topbar{
       position:fixed;
-      top: 16px;
-      left: calc(var(--sb-w) + 20px);
-      right: 24px;
-      min-height: var(--top-h);
+      top: 12px;
+      left: calc(var(--sb-w) + 36px);
+      right: 20px;
+      height: var(--top-h);
       display:flex;
       align-items:center;
       justify-content:space-between;
       gap:14px;
-      background: rgba(255,255,255,.78);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border:1px solid rgba(255,255,255,.62);
-      border-radius: 22px;
-      padding: 12px 14px;
-      box-shadow: var(--surface-shadow);
+      overflow:visible;
+      background: rgba(255,255,255,.82);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border:1px solid rgba(255,255,255,.72);
+      border-radius: 18px;
+      padding: 0 16px;
+      box-shadow:
+        0 1px 2px rgba(15,23,42,.04),
+        0 4px 16px rgba(15,23,42,.07),
+        0 0 0 1px rgba(0,47,170,.04) inset;
       z-index: 60;
-      transition: left .22s ease;
+      transition: left .26s cubic-bezier(.4,0,.2,1);
+    }
+
+    .topbar::after{
+      content:"";
+      position:absolute;
+      bottom:0; left:20%; right:20%;
+      height:2px;
+      background: linear-gradient(90deg, transparent, rgba(0,47,170,.18), transparent);
+      border-radius:999px;
     }
 
     .layout-shell.sidebar-open .topbar{
-      left: calc(var(--sb-w-open) + 20px);
+      left: calc(var(--sb-w) + 36px);
     }
 
     .topbar-left{
@@ -616,46 +712,54 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .toggle-btn{
-      width:42px;
-      height:42px;
-      border-radius:14px;
+      width:40px;
+      height:40px;
+      border-radius:12px;
       border:1px solid rgba(15,23,42,.08);
-      background:#fff;
-      color:#0f172a;
+      background:rgba(255,255,255,.9);
+      color:#334155;
       display:grid;
       place-items:center;
       cursor:pointer;
-      box-shadow: 0 8px 18px rgba(15,23,42,.05);
-      transition: transform .08s ease, background .15s ease, border-color .15s ease;
+      transition: background .14s ease, color .14s ease, border-color .14s ease;
       flex:0 0 auto;
     }
 
     .toggle-btn:hover{
-      background:#f8fafc;
-      border-color:rgba(0,47,170,.18);
+      background:#fff;
+      color: var(--accent);
+      border-color:rgba(0,47,170,.16);
     }
 
     .toggle-btn:active{
-      transform:translateY(1px);
+      background:#f1f5f9;
     }
 
     .ptitle{
       display:flex;
       align-items:center;
-      gap:12px;
+      gap:10px;
       min-width:0;
     }
 
+    .ptitle::before{
+      content:"";
+      width:1px;
+      height:22px;
+      background: rgba(15,23,42,.10);
+      flex:0 0 auto;
+    }
+
     .ptitle h1{
-      font-size:20px;
+      font-size:18px;
       margin:0;
       line-height:1.1;
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
       color:#0f172a;
-      font-weight:900;
-      letter-spacing:-.02em;
+      font-weight:800;
+      letter-spacing:-.025em;
     }
 
     .topbar-right{
@@ -663,18 +767,118 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       align-items:center;
       gap:10px;
       flex:0 0 auto;
+      min-width:0;
+    }
+
+    .att-header-agency{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 1 auto;
+      min-width:0;
+    }
+
+    .att-header-agency label{
+      font-size:11px;
+      font-weight:800;
+      text-transform:uppercase;
+      letter-spacing:.04em;
+      color:#64748b;
+    }
+
+    .att-header-agency .input{
+      min-width:140px;
+      max-width:min(240px, 36vw);
+      padding:7px 10px;
+      min-height:36px;
+      font-size:13px;
+    }
+
+    @media (max-width: 720px){
+      .att-header-agency label{ display:none; }
     }
 
     .chip{
-      padding: 9px 14px;
-      border-radius: 999px;
+      padding: 7px 14px;
+      border-radius: 8px;
       border: 1px solid rgba(0,47,170,.14);
-      background: rgba(0,47,170,.08);
+      background: rgba(0,47,170,.07);
       color: var(--accent);
-      font-weight:900;
-      font-size:12px;
+      font-weight:700;
+      font-size:11.5px;
+      letter-spacing:.02em;
       white-space:nowrap;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+    }
+
+    .att-topdrop{
+      position:relative;
+      flex:0 0 auto;
+    }
+
+    .att-topdrop > summary{
+      list-style:none;
+      cursor:pointer;
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:7px 12px;
+      border-radius:12px;
+      border:1px solid rgba(15,23,42,.10);
+      background:rgba(255,255,255,.95);
+      font-weight:700;
+      font-size:12.5px;
+      color:#0f172a;
+      font-family:inherit;
+      transition: border-color .15s ease, background .15s ease;
+    }
+
+    .att-topdrop > summary::-webkit-details-marker{ display:none; }
+
+    .att-topdrop > summary:hover{
+      border-color:rgba(0,47,170,.22);
+      background:#fff;
+    }
+
+    .att-topdrop[open] > summary{
+      border-color:rgba(0,47,170,.28);
+      background:#fff;
+    }
+
+    .att-topdrop-panel{
+      position:absolute;
+      top: calc(100% + 8px);
+      right:0;
+      min-width:min(300px, calc(100vw - 48px));
+      background:#fff;
+      border:1px solid rgba(15,23,42,.10);
+      border-radius:14px;
+      padding:6px;
+      box-shadow:
+        0 16px 48px rgba(15,23,42,.14),
+        0 4px 12px rgba(15,23,42,.08);
+      z-index:80;
+    }
+
+    .att-topdrop-panel a{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 12px;
+      border-radius:10px;
+      text-decoration:none;
+      color:#0f172a;
+      font-weight:600;
+      font-size:13px;
+      transition: background .12s ease;
+    }
+
+    .att-topdrop-panel a:hover{
+      background:#f1f5f9;
+    }
+
+    .att-topdrop-panel a.active{
+      background:rgba(0,47,170,.08);
+      color:var(--accent);
     }
 
     .page-section{
@@ -683,38 +887,155 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .content .card{
-      border-radius: 20px;
+      border-radius: 16px;
       border: 1px solid rgba(15,23,42,.06);
-      box-shadow: 0 10px 24px rgba(15,23,42,.04);
+      box-shadow: 0 2px 8px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.04);
+    }
+
+    .sb:not(.is-open) .sb-head{
+      padding:16px var(--sb-pad-x) 8px;
+      min-height:auto;
+      display:grid;
+      justify-items:center;
+      align-content:start;
+      gap:0;
+    }
+
+    .sb:not(.is-open) .brand{
+      width:var(--rail-item);
+      height:var(--rail-item);
+      flex:none;
+      display:grid;
+      place-items:center;
+      margin:0 auto;
+      padding:0;
+    }
+
+    .sb:not(.is-open) .brand img{
+      width:38px;
+      height:38px;
+      margin:0;
+      display:block;
+      padding:6px;
+      border-radius:11px;
+    }
+
+    .sb:not(.is-open) .navgrp-title{ display:none; }
+
+    .sb:not(.is-open) .sb-nav{
+      padding:4px var(--sb-pad-x) 8px;
+      display:grid;
+      justify-items:center;
+      align-content:start;
+      gap:2px;
+    }
+
+    .sb:not(.is-open) .navdrop{ margin-top:0; }
+
+    .sb:not(.is-open) .navitem,
+    .sb:not(.is-open) .navdrop-toggle{
+      width:var(--rail-item);
+      height:42px;
+      min-height:42px;
+      padding:0;
+      display:grid;
+      place-items:center;
+      gap:0;
+      margin:0 auto;
+      border-radius:12px;
+      text-align:center;
+    }
+
+    .sb:not(.is-open) .navitem .ico{
+      width:20px;
+      height:20px;
+      margin:0;
+      color: rgba(255,255,255,.80);
+    }
+
+    .sb:not(.is-open) .navitem.active .ico{
+      color: var(--sb-active-text);
+    }
+
+    .sb:not(.is-open) .navsub,
+    .sb:not(.is-open) .navcaret,
+    .sb:not(.is-open) .navitem .lbl,
+    .sb:not(.is-open) .tip{
+      display:none !important;
+    }
+
+    .sb:not(.is-open) .sb-foot{
+      padding:8px var(--sb-pad-x) var(--sb-foot-pad-y);
+      border-top: 1px solid rgba(255,255,255,.08);
+      display:grid;
+      justify-items:center;
+      gap:10px;
+    }
+
+    .sb:not(.is-open) .sidebar-action{
+      width:100%;
+    }
+
+    .sb:not(.is-open) .sidebar-action .collapse-btn{
+      width:var(--rail-item);
+      height:var(--rail-item);
+      margin:0 auto;
+      border-radius:12px;
+    }
+
+    .sb:not(.is-open) .me{
+      width:var(--rail-item);
+      height:var(--rail-item);
+      min-height:var(--rail-item);
+      padding:0;
+      margin:0 auto;
+      display:grid;
+      place-items:center;
+      border-radius:13px;
+    }
+
+    .sb:not(.is-open) .avatar{
+      width:38px;
+      height:38px;
+      margin:0;
+      border-radius:11px;
+    }
+
+    .sb:not(.is-open) .profile-toggle{ display:none; }
+
+    .sb:not(.is-open) .memenu{
+      left:6px;
+      right:6px;
+      bottom: calc(100% + 6px);
     }
 
     @media (max-height: 820px){
       .navitem{
-        min-height:40px;
-        padding:8px 12px;
-      }
-
-      .navsub .navitem{
-        min-height:34px;
+        min-height:38px;
         padding:7px 10px;
       }
 
-      .sb-head{
-        min-height:74px;
-        padding:16px 14px 10px;
+      .navsub .navitem{
+        min-height:33px;
+        padding:6px 10px;
       }
 
-      .sb-foot{
-        padding:8px 12px 12px;
+      .sb-head{
+        min-height:68px;
+        padding:13px 14px 8px;
+      }
+
+      .sb:not(.is-open) .navitem,
+      .sb:not(.is-open) .navdrop-toggle{
+        height:38px;
+        min-height:38px;
       }
     }
 
     @media (max-width: 980px){
       .sb{
-        top:0;
-        left:0;
-        bottom:0;
-        border-radius:0 28px 28px 0;
+        top:0; left:0; bottom:0;
+        border-radius:0 20px 20px 0;
         transform: translateX(-100%);
         width: var(--sb-w-open);
       }
@@ -723,13 +1044,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
         transform: translateX(0);
       }
 
-      .collapse-btn{
+      .sidebar-action{
         display:none;
       }
 
       .content{
         margin-left: 0;
-        padding: calc(var(--top-h) + 30px) 14px 20px;
+        padding: calc(var(--top-h) + 28px) 14px 20px;
       }
 
       .layout-shell.sidebar-open .content{
@@ -737,32 +1058,34 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       }
 
       .topbar{
-        left: 14px;
-        right: 14px;
+        top: 10px;
+        left: 12px;
+        right: 12px;
       }
 
       .layout-shell.sidebar-open .topbar{
-        left: 14px;
+        left: 12px;
       }
     }
 
     @media (max-width: 640px){
       .topbar{
-        min-height: var(--top-h);
-        padding: 12px;
+        height: var(--top-h);
+        padding: 0 12px;
+        border-radius: 14px;
       }
 
       .chip{
         font-size:11px;
-        padding: 8px 11px;
+        padding: 6px 10px;
       }
 
       .ptitle h1{
-        font-size:17px;
+        font-size:15px;
       }
 
       .content{
-        padding: calc(var(--top-h) + 26px) 12px 18px;
+        padding: calc(var(--top-h) + 22px) 12px 16px;
       }
     }
   </style>
@@ -779,10 +1102,6 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
             <span><?= e(role_label($role)) ?></span>
           </span>
         </a>
-
-        <button id="sidebarCollapseBtn" class="collapse-btn" type="button" aria-label="Collapse sidebar">
-          <?= icon_svg('chevdown') ?>
-        </button>
       </div>
 
       <nav class="sb-nav" aria-label="Navigation">
@@ -802,7 +1121,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
               <span class="ico"><?= icon_svg('users') ?></span>
               <span class="lbl">
                 <?php if ($showAgencyManpowerTools): ?>
-                  Manpower & Schedule
+                  Employee
                 <?php elseif ($role === 'finance'): ?>
                   Manpower Rates
                 <?php else: ?>
@@ -811,7 +1130,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
               </span>
               <span class="tip">
                 <?php if ($showAgencyManpowerTools): ?>
-                  Manpower & Schedule
+                  Employee
                 <?php elseif ($role === 'finance'): ?>
                   Manpower Rates
                 <?php else: ?>
@@ -854,53 +1173,11 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <?php endif; ?>
 
           <?php if ($canSeeAttendance): ?>
-            <div class="navdrop <?= $att_open ? 'open' : '' ?>" data-navdrop="attendance">
-              <button type="button" class="navitem navdrop-toggle <?= $att_open ? 'active' : '' ?>"
-                      aria-expanded="<?= $att_open ? 'true' : 'false' ?>" aria-controls="navsub-attendance">
-                <span class="ico"><?= icon_svg('clock') ?></span>
-                <span class="lbl">Attendance & Approvals</span>
-                <span class="tip">Attendance & Approvals</span>
-                <span class="navcaret"><?= icon_svg('chevdown') ?></span>
-              </button>
-
-              <div class="navsub" id="navsub-attendance">
-                <a class="navitem <?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
-                  <span class="ico"><?= icon_svg('clock') ?></span>
-                  <span class="lbl">Attendance Overview</span>
-                  <span class="tip">Attendance Overview</span>
-                </a>
-
-                <a class="navitem <?= nav_active('/attendance/exceptions', $path) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
-                  <span class="ico"><?= icon_svg('shield') ?></span>
-                  <span class="lbl">Attendance Exceptions</span>
-                  <span class="tip">Attendance Exceptions</span>
-                </a>
-
-                <a class="navitem <?= nav_active('/attendance/corrections', $path) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
-                  <span class="ico"><?= icon_svg('calendar') ?></span>
-                  <span class="lbl">Corrections</span>
-                  <span class="tip">Corrections</span>
-                </a>
-
-                <a class="navitem <?= nav_active('/attendance/overtime', $path) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
-                  <span class="ico"><?= icon_svg('money') ?></span>
-                  <span class="lbl">Overtime Approval</span>
-                  <span class="tip">Overtime Approval</span>
-                </a>
-
-                <a class="navitem <?= nav_active('/attendance/dayoff', $path) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
-                  <span class="ico"><?= icon_svg('calendar') ?></span>
-                  <span class="lbl">Change Day-Off Approval</span>
-                  <span class="tip">Change Day-Off Approval</span>
-                </a>
-
-                <a class="navitem <?= nav_active('/attendance/reliever', $path) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
-                  <span class="ico"><?= icon_svg('users') ?></span>
-                  <span class="lbl">Reliever Posting Approval</span>
-                  <span class="tip">Reliever Posting Approval</span>
-                </a>
-              </div>
-            </div>
+            <a class="navitem <?= $att_open ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
+              <span class="ico"><?= icon_svg('clock') ?></span>
+              <span class="lbl">Attendance</span>
+              <span class="tip">Attendance</span>
+            </a>
           <?php endif; ?>
 
           <?php if ($canSeePayroll): ?>
@@ -952,6 +1229,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       </nav>
 
       <div class="sb-foot">
+        <div class="sidebar-action">
+          <button id="sidebarCollapseBtn" class="collapse-btn" type="button" aria-label="Expand sidebar">
+            <span class="icon-collapse"><?= icon_svg('chevleft') ?></span>
+            <span class="icon-expand"><?= icon_svg('chevright') ?></span>
+          </button>
+        </div>
+
         <div class="me">
           <div class="avatar"><?= e(strtoupper(substr($u['name'] ?? 'U', 0, 1))) ?></div>
 
@@ -980,7 +1264,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     <main class="content">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="sidebarToggle" class="toggle-btn" type="button" aria-label="Toggle sidebar" aria-expanded="false">
+          <button id="sidebarToggle" class="toggle-btn" type="button" aria-label="Expand sidebar" aria-expanded="false">
             <?= icon_svg('menu') ?>
           </button>
 
@@ -990,6 +1274,51 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
         </div>
 
         <div class="topbar-right">
+          <?php if ($hdrShowAgencyPick): ?>
+            <form method="get" action="<?= e(Response::url($path)) ?>" class="att-header-agency">
+              <label for="hdr_agency_id">Agency</label>
+              <select class="input" name="agency_id" id="hdr_agency_id" autocomplete="organization" onchange="this.form.submit()">
+                <option value="">-- select --</option>
+                <?php foreach ($agencies as $a): ?>
+                  <option value="<?= e((string)$a['id']) ?>" <?= isset($agencyId) && (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
+                    <?= e($a['name']) ?><?= !empty($a['building_name']) ? ' (' . e($a['building_name']) . ')' : '' ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+              <?php if (isset($from)): ?><input type="hidden" name="from" value="<?= e((string)$from) ?>"><?php endif; ?>
+              <?php if (isset($to)): ?><input type="hidden" name="to" value="<?= e((string)$to) ?>"><?php endif; ?>
+              <?php if (isset($status)): ?><input type="hidden" name="status" value="<?= e((string)$status) ?>"><?php endif; ?>
+            </form>
+          <?php endif; ?>
+          <?php if ($showAttendanceHeaderNav): ?>
+            <details class="att-topdrop" id="attTopNavDrop">
+              <summary aria-label="Attendance sections menu">
+                <span style="display:inline-flex;opacity:.85;"><?= icon_svg('clock') ?></span>
+                <span>Attendance</span>
+                <span style="display:inline-flex;opacity:.65;"><?= icon_svg('chevdown') ?></span>
+              </summary>
+              <nav class="att-topdrop-panel" aria-label="Attendance sections">
+                <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
+                  <?= icon_svg('clock') ?> Attendance Overview
+                </a>
+                <a class="<?= e(nav_active('/attendance/exceptions', $path)) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
+                  <?= icon_svg('shield') ?> Attendance Exceptions
+                </a>
+                <a class="<?= e(nav_active('/attendance/corrections', $path)) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
+                  <?= icon_svg('calendar') ?> Corrections
+                </a>
+                <a class="<?= e(nav_active('/attendance/overtime', $path)) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
+                  <?= icon_svg('money') ?> Overtime Approval
+                </a>
+                <a class="<?= e(nav_active('/attendance/dayoff', $path)) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
+                  <?= icon_svg('calendar') ?> Change Day-Off Approval
+                </a>
+                <a class="<?= e(nav_active('/attendance/reliever', $path)) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
+                  <?= icon_svg('users') ?> Reliever Posting Approval
+                </a>
+              </nav>
+            </details>
+          <?php endif; ?>
           <span class="chip"><?= e(role_label($role)) ?></span>
         </div>
       </header>
@@ -1028,16 +1357,25 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
   function applySidebarState(open){
     if(!shell || !sidebar) return;
+
     shell.classList.toggle('sidebar-open', open);
     sidebar.classList.toggle('is-open', open);
+
     if(sidebarToggle){
       sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      sidebarToggle.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
+    }
+
+    if(sidebarCollapseBtn){
+      sidebarCollapseBtn.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
     }
   }
 
   function getSavedDesktopState(){
     try {
-      return localStorage.getItem('jdn_sidebar_open') === '1';
+      const saved = localStorage.getItem('jdn_sidebar_open');
+      if (saved === null) return false;
+      return saved === '1';
     } catch (e) {
       return false;
     }
@@ -1057,22 +1395,28 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
   }
 
+  function toggleSidebar(forceOpen = null){
+    if (!sidebar) return;
+    const open = typeof forceOpen === 'boolean'
+      ? forceOpen
+      : !sidebar.classList.contains('is-open');
+
+    applySidebarState(open);
+
+    if (desktopMedia.matches) {
+      saveDesktopState(open);
+    }
+  }
+
   if (sidebarToggle) {
     sidebarToggle.addEventListener('click', function(){
-      const open = !sidebar.classList.contains('is-open');
-      applySidebarState(open);
-      if (desktopMedia.matches) {
-        saveDesktopState(open);
-      }
+      toggleSidebar();
     });
   }
 
   if (sidebarCollapseBtn) {
     sidebarCollapseBtn.addEventListener('click', function(){
-      applySidebarState(false);
-      if (desktopMedia.matches) {
-        saveDesktopState(false);
-      }
+      toggleSidebar();
     });
   }
 
@@ -1109,14 +1453,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 })();
 
 (function(){
-  const btns = document.querySelectorAll('.navdrop[data-navdrop] .navdrop-toggle');
-  btns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const wrap = btn.closest('.navdrop');
-      if(!wrap) return;
-      const open = wrap.classList.toggle('open');
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
+  const attDrop = document.getElementById('attTopNavDrop');
+  if(!attDrop) return;
+  document.addEventListener('click', function(e){
+    if(!attDrop.contains(e.target)) attDrop.removeAttribute('open');
+  });
+  attDrop.querySelectorAll('a').forEach(function(a){
+    a.addEventListener('click', function(){ attDrop.removeAttribute('open'); });
   });
 })();
 
