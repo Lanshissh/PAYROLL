@@ -3,7 +3,7 @@ use App\Core\Response;
 
 $u = $user ?? current_user();
 $stats = $stats ?? [];
-$role = $role ?? ($u['role'] ?? '');
+$role = $role ?? ($u['role'] ?? 'treasury');
 
 $h = (int) date('H');
 $greet = ($h < 12) ? 'Good morning' : (($h < 18) ? 'Good afternoon' : 'Good evening');
@@ -14,6 +14,14 @@ $today = date('l, F j, Y');
 $S = function (string $k, $default = 0) use ($stats) {
     return $stats[$k] ?? $default;
 };
+
+$payrollRuns = (int) $S('payroll_runs', 0);
+$forTreasuryRelease = (int) $S('for_treasury_release', 0);
+$releasedPayrolls = (int) $S('released_payrolls', 0);
+
+$releaseVisibility = $forTreasuryRelease + $releasedPayrolls;
+$treasuryMode = $forTreasuryRelease >= 10 ? 'Heavy release load' : ($forTreasuryRelease >= 4 ? 'Release queue active' : 'Release queue manageable');
+$releaseSignal = $releasedPayrolls > 0 ? 'Released payrolls recorded' : 'No releases recorded yet';
 
 function dash_icon(string $name): string {
     $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -42,225 +50,321 @@ function dash_icon(string $name): string {
             return '<svg '.$common.'><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"></path></svg>';
         case 'arrow':
             return '<svg '.$common.'><path d="M5 12h14"></path><path d="M13 5l7 7-7 7"></path></svg>';
+        case 'wallet':
+            return '<svg '.$common.'><path d="M3 7h15a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path><path d="M16 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2"></path><circle cx="16" cy="13" r="1"></circle></svg>';
+        case 'bank':
+            return '<svg '.$common.'><path d="M3 10h18"></path><path d="M5 10v8"></path><path d="M9 10v8"></path><path d="M15 10v8"></path><path d="M19 10v8"></path><path d="M2 18h20"></path><path d="M12 3 2 8h20L12 3z"></path></svg>';
+        case 'send':
+            return '<svg '.$common.'><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg>';
         default:
             return '<svg '.$common.'><circle cx="12" cy="12" r="9"></circle></svg>';
     }
 }
-
-$roleLabel = ucfirst(str_replace('_', ' ', (string) $role));
-$isAdminOperator = in_array($role, ['admin', 'operator'], true);
-$isAgency = ($role === 'agency');
-$isFinance = ($role === 'finance');
-$isBuHead = ($role === 'bu_head');
-$isTreasury = ($role === 'treasury');
 ?>
 
 <style>
-  .db{
+  .tr-db{
+    --accent:#7c3aed;
+    --accent-2:#a78bfa;
+    --accent-3:#c4b5fd;
+    --accent-soft:#ede9fe;
+    --accent-surface:#f5f3ff;
+    --accent-border:#ddd6fe;
+    --hero-from:#2e1065;
+    --hero-mid:#4c1d95;
+    --hero-to:#6d28d9;
+    --hero-glow:rgba(167,139,250,.25);
+    --text:#0f172a;
+    --muted:#64748b;
+    --panel-border:rgba(124,58,237,.12);
+    --page-tint:#faf7ff;
+    --shadow:0 20px 44px rgba(76,29,149,.22);
     display:grid;
-    gap:18px;
+    gap:20px;
   }
 
-  .db-hero{
+  .tr-db,
+  .tr-db *{
+    box-sizing:border-box;
+  }
+
+  .tr-hero{
     position:relative;
     overflow:hidden;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:24px;
-    background:
-      radial-gradient(circle at top right, rgba(59,130,246,.18), transparent 28%),
-      linear-gradient(135deg, #0f172a 0%, #111827 55%, #1e293b 100%);
+    border-radius:28px;
+    padding:30px;
     color:#fff;
-    padding:28px;
-    box-shadow:0 18px 40px rgba(15,23,42,.10);
+    background:
+      radial-gradient(circle at 100% 0%, var(--hero-glow), transparent 34%),
+      linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 45%, var(--hero-to) 100%);
+    box-shadow:var(--shadow);
+    border:1px solid rgba(255,255,255,.06);
+    isolation:isolate;
   }
 
-  .db-hero::after{
+  .tr-hero::before,
+  .tr-hero::after{
     content:"";
     position:absolute;
-    right:-40px;
-    top:-40px;
-    width:180px;
-    height:180px;
+    pointer-events:none;
+  }
+
+  .tr-hero::before{
+    width:260px;
+    height:260px;
+    right:-95px;
+    top:-110px;
     border-radius:999px;
     background:rgba(255,255,255,.05);
   }
 
-  .db-hero-inner{
+  .tr-hero::after{
+    left:0;
+    right:0;
+    bottom:0;
+    height:92px;
+    background:linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,.06));
+  }
+
+  .tr-hero-inner{
     position:relative;
     z-index:1;
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:20px;
-    flex-wrap:wrap;
+    display:grid;
+    grid-template-columns:minmax(0, 1.45fr) minmax(280px, .82fr);
+    gap:18px;
+    align-items:start;
   }
 
-  .db-hero-copy{
-    max-width:760px;
+  @media (max-width: 980px){
+    .tr-hero-inner{
+      grid-template-columns:1fr;
+    }
   }
 
-  .db-badge{
+  .tr-badge{
     display:inline-flex;
     align-items:center;
     gap:8px;
-    padding:8px 12px;
+    padding:8px 13px;
     border-radius:999px;
     background:rgba(255,255,255,.08);
-    border:1px solid rgba(255,255,255,.10);
+    border:1px solid rgba(255,255,255,.12);
     font-size:11px;
     font-weight:900;
     text-transform:uppercase;
     letter-spacing:.08em;
-    color:#dbeafe;
+    color:#ede9fe;
+    backdrop-filter:blur(8px);
   }
 
-  .db-title{
-    margin:14px 0 8px;
+  .tr-title{
+    margin:16px 0 8px;
     font-size:34px;
     line-height:1.05;
-    letter-spacing:-.04em;
+    letter-spacing:-.045em;
     font-weight:900;
     color:#fff;
   }
 
-  .db-sub{
+  .tr-sub{
     margin:0;
-    max-width:650px;
+    max-width:760px;
     font-size:14px;
-    line-height:1.7;
-    color:rgba(255,255,255,.78);
+    line-height:1.8;
+    color:rgba(255,255,255,.84);
   }
 
-  .db-meta{
-    display:grid;
+  .hero-pills{
+    display:flex;
+    flex-wrap:wrap;
     gap:10px;
-    min-width:250px;
+    margin-top:18px;
   }
 
-  .db-meta-card{
+  .hero-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:10px 14px;
+    border-radius:999px;
+    background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.12);
+    color:#fff;
+    font-size:12px;
+    font-weight:800;
+  }
+
+  .hero-summary{
+    display:grid;
+    gap:12px;
+  }
+
+  .hero-card{
     border:1px solid rgba(255,255,255,.12);
     border-radius:18px;
-    background:rgba(255,255,255,.06);
-    padding:14px 16px;
+    background:rgba(255,255,255,.08);
+    padding:15px 16px;
+    backdrop-filter:blur(10px);
   }
 
-  .db-meta-label{
+  .hero-card-label{
     font-size:11px;
-    font-weight:800;
+    font-weight:900;
     text-transform:uppercase;
     letter-spacing:.08em;
-    color:rgba(255,255,255,.62);
+    color:rgba(255,255,255,.66);
     margin-bottom:6px;
   }
 
-  .db-meta-value{
-    font-size:14px;
-    font-weight:800;
+  .hero-card-value{
+    font-size:15px;
+    font-weight:900;
     color:#fff;
   }
 
-  .kpi-grid{
+  .hero-card-sub{
+    margin-top:4px;
+    font-size:12px;
+    line-height:1.55;
+    color:rgba(255,255,255,.76);
+  }
+
+  .stats-grid{
     display:grid;
     grid-template-columns:repeat(4, minmax(0, 1fr));
     gap:14px;
-    align-items:stretch;
   }
 
   @media (max-width: 1200px){
-    .kpi-grid{
+    .stats-grid{
       grid-template-columns:repeat(2, minmax(0, 1fr));
     }
   }
 
   @media (max-width: 720px){
-    .kpi-grid{
+    .stats-grid{
       grid-template-columns:1fr;
     }
   }
 
-  .kpi{
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:20px;
-    background:#fff;
+  .stat-card{
+    position:relative;
+    border:1px solid var(--panel-border);
+    border-radius:22px;
+    background:linear-gradient(180deg, #ffffff 0%, #faf7ff 100%);
     padding:18px;
-    box-shadow:0 8px 20px rgba(15,23,42,.04);
-    transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+    box-shadow:0 10px 24px rgba(15,23,42,.05);
+    transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
     display:flex;
     flex-direction:column;
     min-height:100%;
   }
 
-  .kpi:hover{
-    transform:translateY(-2px);
-    box-shadow:0 16px 30px rgba(15,23,42,.07);
-    border-color:rgba(37,99,235,.20);
+  .stat-card:hover{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
   }
 
-  .kpi-top{
+  .stat-top{
     display:flex;
     align-items:flex-start;
     justify-content:space-between;
     gap:12px;
   }
 
-  .kpi-label{
+  .stat-label,
+  .section-eyebrow,
+  .mini-label{
     font-size:11px;
     font-weight:900;
     text-transform:uppercase;
     letter-spacing:.08em;
-    color:#64748b;
+    color:var(--muted);
   }
 
-  .kpi-value{
+  .stat-value{
     margin-top:8px;
     font-size:38px;
     line-height:1;
     font-weight:900;
     letter-spacing:-.04em;
-    color:#0f172a;
+    color:var(--text);
   }
 
-  .kpi-desc{
+  .stat-desc{
     margin-top:10px;
     font-size:13px;
-    line-height:1.6;
-    color:#64748b;
+    line-height:1.65;
+    color:var(--muted);
     min-height:62px;
   }
 
-  .kpi-icon{
+  .stat-icon,
+  .quick-icon,
+  .list-icon{
     width:46px;
     height:46px;
-    border-radius:14px;
+    border-radius:15px;
     display:grid;
     place-items:center;
-    background:#eff6ff;
-    color:#2563eb;
-    border:1px solid #bfdbfe;
+    background:var(--accent-surface);
+    color:var(--accent);
+    border:1px solid var(--accent-border);
     flex:0 0 auto;
   }
 
-  .kpi-link{
+  .quick-icon{
+    width:42px;
+    height:42px;
+    border-radius:14px;
+  }
+
+  .list-icon.alert{
+    background:#fff7ed;
+    color:#ea580c;
+    border-color:#fed7aa;
+  }
+
+  .stat-link,
+  .text-link{
     display:inline-flex;
     align-items:center;
     gap:8px;
-    margin-top:auto;
-    padding-top:14px;
-    text-decoration:none;
-    font-size:12px;
+    color:var(--accent);
     font-weight:900;
-    color:#2563eb;
+    text-decoration:none;
   }
 
-  .kpi-link:hover{
+  .stat-link{
+    margin-top:auto;
+    padding-top:14px;
+    font-size:12px;
+  }
+
+  .stat-link:hover,
+  .text-link:hover{
     text-decoration:underline;
   }
 
+  .main-grid{
+    display:grid;
+    grid-template-columns:1.18fr .82fr;
+    gap:18px;
+    align-items:start;
+  }
+
+  @media (max-width: 980px){
+    .main-grid{
+      grid-template-columns:1fr;
+    }
+  }
+
   .panel{
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:22px;
-    background:#fff;
-    box-shadow:0 8px 20px rgba(15,23,42,.04);
+    border:1px solid var(--panel-border);
+    border-radius:24px;
+    background:linear-gradient(180deg, #ffffff 0%, #fbf8ff 100%);
+    box-shadow:0 10px 24px rgba(15,23,42,.05);
     overflow:hidden;
   }
 
@@ -269,7 +373,7 @@ $isTreasury = ($role === 'treasury');
     align-items:flex-start;
     justify-content:space-between;
     gap:12px;
-    padding:20px 20px 0;
+    padding:21px 21px 0;
     flex-wrap:wrap;
   }
 
@@ -278,70 +382,90 @@ $isTreasury = ($role === 'treasury');
     font-size:20px;
     font-weight:900;
     letter-spacing:-.02em;
-    color:#0f172a;
+    color:var(--text);
+  }
+
+  .panel-sub,
+  .item-text,
+  .mini-text{
+    color:var(--muted);
   }
 
   .panel-sub{
     margin:6px 0 0;
     font-size:13px;
     line-height:1.6;
-    color:#64748b;
   }
 
   .panel-body{
-    padding:18px 20px 20px;
+    padding:18px 21px 21px;
   }
 
-  .overview-grid{
+  .quick-grid{
     display:grid;
     grid-template-columns:repeat(2, minmax(0, 1fr));
-    gap:14px;
+    gap:12px;
   }
 
-  @media (max-width: 760px){
-    .overview-grid{
+  @media (max-width: 640px){
+    .quick-grid{
       grid-template-columns:1fr;
     }
   }
 
-  .overview-card{
-    border:1px solid rgba(15,23,42,.08);
+  .quick-card{
+    border:1px solid var(--panel-border);
     border-radius:18px;
-    background:#f8fafc;
+    background:linear-gradient(180deg, #fff, #faf7ff);
     padding:16px;
-  }
-
-  .overview-top{
     display:flex;
     gap:12px;
     align-items:flex-start;
+    min-height:100%;
   }
 
-  .overview-no{
-    width:38px;
-    height:38px;
-    border-radius:12px;
-    background:#0f172a;
-    color:#fff;
-    display:grid;
-    place-items:center;
-    font-size:12px;
-    font-weight:900;
-    flex:0 0 auto;
-  }
-
-  .overview-title{
+  .quick-title{
     margin:0;
     font-size:15px;
     font-weight:900;
-    color:#0f172a;
+    color:var(--text);
+    line-height:1.35;
   }
 
-  .overview-text{
-    margin:5px 0 0;
+  .quick-text{
+    margin-top:5px;
     font-size:13px;
-    line-height:1.6;
-    color:#64748b;
+    line-height:1.65;
+    color:var(--muted);
+  }
+
+  .list{
+    display:grid;
+    gap:12px;
+  }
+
+  .list-item{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    border:1px solid var(--panel-border);
+    border-radius:18px;
+    background:linear-gradient(180deg, #fff, var(--page-tint));
+    padding:14px;
+  }
+
+  .item-title{
+    margin:0;
+    font-size:15px;
+    font-weight:900;
+    line-height:1.35;
+    color:var(--text);
+  }
+
+  .item-text{
+    margin-top:5px;
+    font-size:13px;
+    line-height:1.65;
   }
 
   .mini-strip{
@@ -357,18 +481,10 @@ $isTreasury = ($role === 'treasury');
   }
 
   .mini-box{
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:16px;
-    background:#f8fafc;
+    border:1px solid var(--panel-border);
+    border-radius:18px;
+    background:linear-gradient(180deg, #fff, var(--page-tint));
     padding:14px;
-  }
-
-  .mini-label{
-    font-size:11px;
-    font-weight:900;
-    text-transform:uppercase;
-    letter-spacing:.08em;
-    color:#64748b;
   }
 
   .mini-value{
@@ -376,380 +492,321 @@ $isTreasury = ($role === 'treasury');
     font-size:24px;
     line-height:1;
     font-weight:900;
-    color:#0f172a;
+    color:var(--text);
   }
 
   .mini-text{
     margin-top:6px;
     font-size:12px;
     line-height:1.55;
-    color:#64748b;
   }
 
-  .bottom-grid{
-    display:grid;
-    grid-template-columns:repeat(2, minmax(0, 1fr));
-    gap:18px;
-    align-items:start;
-  }
-
-  @media (max-width: 980px){
-    .bottom-grid{
-      grid-template-columns:1fr;
-    }
-  }
-
-  .action-list{
+  .workflow{
     display:grid;
     gap:12px;
   }
 
-  .action{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-    border:1px solid rgba(15,23,42,.08);
+  .workflow-step{
+    position:relative;
+    border:1px solid var(--panel-border);
     border-radius:18px;
     background:#fff;
-    padding:14px;
+    padding:14px 14px 14px 52px;
   }
 
-  .action-icon{
-    width:42px;
-    height:42px;
-    border-radius:14px;
-    display:grid;
-    place-items:center;
-    flex:0 0 auto;
+  .workflow-step::before{
+    content:"";
+    position:absolute;
+    left:20px;
+    top:18px;
+    bottom:-12px;
+    width:2px;
+    background:linear-gradient(180deg, var(--accent-border), transparent);
   }
 
-  .action-icon.queue{
-    background:#eff6ff;
-    color:#2563eb;
-    border:1px solid #bfdbfe;
+  .workflow-step:last-child::before{
+    display:none;
   }
 
-  .action-icon.alert{
-    background:#fff7ed;
-    color:#ea580c;
-    border:1px solid #fed7aa;
+  .workflow-bullet{
+    position:absolute;
+    left:12px;
+    top:14px;
+    width:18px;
+    height:18px;
+    border-radius:999px;
+    background:var(--accent-soft);
+    border:2px solid var(--accent);
   }
 
-  .action-title{
+  .workflow-title{
     margin:0;
-    font-size:15px;
+    font-size:14px;
     font-weight:900;
-    line-height:1.35;
-    color:#0f172a;
+    color:var(--text);
   }
 
-  .action-text{
+  .workflow-text{
     margin-top:5px;
     font-size:13px;
     line-height:1.65;
-    color:#64748b;
+    color:var(--muted);
   }
 
-  .action-text a{
-    color:#2563eb;
-    font-weight:900;
-    text-decoration:none;
+  .checklist{
+    display:grid;
+    gap:10px;
   }
 
-  .action-text a:hover{
-    text-decoration:underline;
+  .check-item{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    border:1px solid var(--panel-border);
+    border-radius:16px;
+    background:#fff;
+    padding:12px 14px;
+  }
+
+  .check-mark{
+    width:28px;
+    height:28px;
+    border-radius:999px;
+    display:grid;
+    place-items:center;
+    background:var(--accent-surface);
+    color:var(--accent);
+    border:1px solid var(--accent-border);
+    flex:0 0 auto;
+  }
+
+  .check-copy strong{
+    display:block;
+    color:var(--text);
+    font-size:14px;
+    line-height:1.35;
+    margin-bottom:4px;
+  }
+
+  .check-copy span{
+    color:var(--muted);
+    font-size:13px;
+    line-height:1.55;
+  }
+
+  .footer-note{
+    padding:14px 16px;
+    border:1px dashed var(--accent-border);
+    border-radius:18px;
+    background:var(--accent-surface);
+    color:#6d28d9;
+    font-size:13px;
+    line-height:1.65;
+  }
+
+  @media (max-width: 720px){
+    .tr-hero{ padding:24px; }
+    .tr-title{ font-size:30px; }
+    .panel-head{ padding:18px 18px 0; }
+    .panel-body{ padding:16px 18px 18px; }
   }
 </style>
 
-<div class="db">
-  <section class="db-hero">
-    <div class="db-hero-inner">
-      <div class="db-hero-copy">
-        <div class="db-badge">
-          <?= dash_icon('spark') ?>
-          Payroll Dashboard
-        </div>
-
-        <h1 class="db-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
-        <p class="db-sub">
-          Welcome to your dashboard. This page serves as the shared fallback dashboard and overview screen
-          for roles that do not yet have a fully customized dashboard layout.
-        </p>
-      </div>
-
-      <div class="db-meta">
-        <div class="db-meta-card">
-          <div class="db-meta-label">Role</div>
-          <div class="db-meta-value"><?= e($roleLabel) ?></div>
-        </div>
-        <div class="db-meta-card">
-          <div class="db-meta-label">Date</div>
-          <div class="db-meta-value"><?= e($today) ?></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="kpi-grid">
-    <article class="kpi">
-      <div class="kpi-top">
-        <div>
-          <div class="kpi-label">Manpower</div>
-          <div class="kpi-value"><?= e((string) $S('employees', 0)) ?></div>
-          <div class="kpi-desc">Track employee and manpower records available in the system.</div>
-        </div>
-        <div class="kpi-icon"><?= dash_icon('users') ?></div>
-      </div>
-      <a class="kpi-link" href="<?= e(Response::url('/employees')) ?>">
-        Open Manpower
-        <?= dash_icon('arrow') ?>
-      </a>
-    </article>
-
-    <article class="kpi">
-      <div class="kpi-top">
-        <div>
-          <div class="kpi-label">Attendance</div>
-          <div class="kpi-value"><?= e((string) $S('attendance_records', 0)) ?></div>
-          <div class="kpi-desc">Review attendance logs, validation records, and payroll input readiness.</div>
-        </div>
-        <div class="kpi-icon"><?= dash_icon('clock') ?></div>
-      </div>
-      <a class="kpi-link" href="<?= e(Response::url('/attendance')) ?>">
-        Open Attendance
-        <?= dash_icon('arrow') ?>
-      </a>
-    </article>
-
-    <article class="kpi">
-      <div class="kpi-top">
-        <div>
-          <div class="kpi-label">Leaves</div>
-          <div class="kpi-value"><?= e((string) $S('leaves', 0)) ?></div>
-          <div class="kpi-desc">Monitor leave requests and manpower impact across payroll processing.</div>
-        </div>
-        <div class="kpi-icon"><?= dash_icon('calendar') ?></div>
-      </div>
-      <a class="kpi-link" href="<?= e(Response::url('/leaves')) ?>">
-        Open Leaves
-        <?= dash_icon('arrow') ?>
-      </a>
-    </article>
-
-    <article class="kpi">
-      <div class="kpi-top">
-        <div>
-          <div class="kpi-label">Payroll Runs</div>
-          <div class="kpi-value"><?= e((string) $S('payroll_runs', 0)) ?></div>
-          <div class="kpi-desc">Monitor payroll generation, approvals, finalization, and release status.</div>
-        </div>
-        <div class="kpi-icon"><?= dash_icon('money') ?></div>
-      </div>
-      <a class="kpi-link" href="<?= e(Response::url('/payroll')) ?>">
-        Open Payroll
-        <?= dash_icon('arrow') ?>
-      </a>
-    </article>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
+<div class="tr-db">
+  <section class="tr-hero">
+    <div class="tr-hero-inner">
       <div>
-        <h2 class="panel-title">System Workflow Overview</h2>
-        <p class="panel-sub">
-          High-level flow across attendance validation, leave review, payroll processing, and release.
+        <div class="tr-badge">
+          <?= dash_icon('bank') ?>
+          Treasury Release Dashboard
+        </div>
+
+        <h1 class="tr-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
+
+        <p class="tr-sub">
+          Track finalized payroll runs, focus on items waiting for treasury release, and maintain visibility
+          over released payroll activity and release-side workload.
         </p>
-      </div>
-    </div>
 
-    <div class="panel-body">
-      <div class="overview-grid">
-        <div class="overview-card">
-          <div class="overview-top">
-            <div class="overview-no">01</div>
-            <div>
-              <h3 class="overview-title">Attendance Validation</h3>
-              <div class="overview-text">Import logs, validate punches, and resolve missing or inconsistent records.</div>
-            </div>
+        <div class="hero-pills">
+          <div class="hero-pill">
+            <?= dash_icon('wallet') ?>
+            Role: Treasury
           </div>
-        </div>
-
-        <div class="overview-card">
-          <div class="overview-top">
-            <div class="overview-no">02</div>
-            <div>
-              <h3 class="overview-title">Leave and Adjustment Review</h3>
-              <div class="overview-text">Review leaves, overtime, and other attendance-related changes before payroll.</div>
-            </div>
+          <div class="hero-pill">
+            <?= dash_icon('calendar') ?>
+            <?= e($today) ?>
           </div>
-        </div>
-
-        <div class="overview-card">
-          <div class="overview-top">
-            <div class="overview-no">03</div>
-            <div>
-              <h3 class="overview-title">Payroll Processing</h3>
-              <div class="overview-text">Prepare payroll runs, review computations, and move records through workflow.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="overview-card">
-          <div class="overview-top">
-            <div class="overview-no">04</div>
-            <div>
-              <h3 class="overview-title">Approval and Release</h3>
-              <div class="overview-text">Complete acknowledgement, approval, finalization, and payment release steps.</div>
-            </div>
+          <div class="hero-pill">
+            <?= dash_icon('trend') ?>
+            <?= e($treasuryMode) ?>
           </div>
         </div>
       </div>
 
-      <div class="mini-strip" style="margin-top:14px;">
-        <div class="mini-box">
-          <div class="mini-label">Employees</div>
-          <div class="mini-value"><?= e((string) $S('employees', 0)) ?></div>
-          <div class="mini-text">Active manpower records visible to this dashboard.</div>
+      <div class="hero-summary">
+        <div class="hero-card">
+          <div class="hero-card-label">Release queue</div>
+          <div class="hero-card-value"><?= e((string) $forTreasuryRelease) ?></div>
+          <div class="hero-card-sub">Finalized payroll runs currently waiting for treasury release action.</div>
         </div>
 
-        <div class="mini-box">
-          <div class="mini-label">Attendance Records</div>
-          <div class="mini-value"><?= e((string) $S('attendance_records', 0)) ?></div>
-          <div class="mini-text">Attendance data currently available for review.</div>
+        <div class="hero-card">
+          <div class="hero-card-label">Release signal</div>
+          <div class="hero-card-value"><?= e($releaseSignal) ?></div>
+          <div class="hero-card-sub">A quick indicator of already completed payroll release activity.</div>
         </div>
 
-        <div class="mini-box">
-          <div class="mini-label">Payroll Runs</div>
-          <div class="mini-value"><?= e((string) $S('payroll_runs', 0)) ?></div>
-          <div class="mini-text">Payroll activity currently tracked in the system.</div>
+        <div class="hero-card">
+          <div class="hero-card-label">Release visibility</div>
+          <div class="hero-card-value"><?= e((string) $releaseVisibility) ?></div>
+          <div class="hero-card-sub">Combined visibility of release-ready and already released payroll runs.</div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="bottom-grid">
+  <section class="stats-grid">
+    <article class="stat-card">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Payroll Runs</div>
+          <div class="stat-value"><?= e((string) $payrollRuns) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('money') ?></div>
+      </div>
+      <div class="stat-desc">
+        Overall payroll activity currently visible to treasury users for release-side monitoring.
+      </div>
+      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
+        Open Payroll <?= dash_icon('arrow') ?>
+      </a>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">For Treasury Release</div>
+          <div class="stat-value"><?= e((string) $forTreasuryRelease) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('file') ?></div>
+      </div>
+      <div class="stat-desc">
+        Finalized payroll runs currently waiting for treasury release action and confirmation.
+      </div>
+      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
+        Review Releases <?= dash_icon('arrow') ?>
+      </a>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Released Payrolls</div>
+          <div class="stat-value"><?= e((string) $releasedPayrolls) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('check') ?></div>
+      </div>
+      <div class="stat-desc">
+        Payroll runs already marked as released and recorded in the system.
+      </div>
+      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
+        View Released Runs <?= dash_icon('arrow') ?>
+      </a>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Release Readiness</div>
+          <div class="stat-value"><?= e((string) $releaseVisibility) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('trend') ?></div>
+      </div>
+      <div class="stat-desc">
+        Combined visibility of release-ready and already released payroll runs.
+      </div>
+      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
+        Monitor Payroll <?= dash_icon('arrow') ?>
+      </a>
+    </article>
+  </section>
+
+  <section class="main-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
-          <h2 class="panel-title">Role Queue Summary</h2>
-          <p class="panel-sub">Fallback queue display for shared dashboard users.</p>
+          <div class="section-eyebrow">Quick access</div>
+          <h2 class="panel-title">Treasury workbench</h2>
+          <p class="panel-sub">Fast access to the release queue and completed treasury-side payroll activity.</p>
         </div>
       </div>
 
       <div class="panel-body">
-        <div class="action-list">
-          <?php if ($isAdminOperator): ?>
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('inbox') ?></div>
-              <div>
-                <h3 class="action-title">Pending payroll submissions</h3>
-                <div class="action-text">
-                  Runs still in draft and waiting for submission:
-                  <b><?= e((string) $S('pending_submit', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
-                </div>
+        <div class="quick-grid">
+          <div class="quick-card">
+            <div class="quick-icon"><?= dash_icon('file') ?></div>
+            <div>
+              <h3 class="quick-title">Review release-ready payroll</h3>
+              <div class="quick-text">
+                Open finalized payroll runs waiting for treasury action.<br>
+                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
               </div>
             </div>
+          </div>
 
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('file') ?></div>
-              <div>
-                <h3 class="action-title">Pending agency receive</h3>
-                <div class="action-text">
-                  Submitted payroll runs waiting for agency receiving:
-                  <b><?= e((string) $S('pending_agency_receive', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Track Runs</a>
-                </div>
+          <div class="quick-card">
+            <div class="quick-icon"><?= dash_icon('send') ?></div>
+            <div>
+              <h3 class="quick-title">Process treasury releases</h3>
+              <div class="quick-text">
+                Focus on payroll items ready for release and move them through treasury completion.<br>
+                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Review Queue</a>
               </div>
             </div>
+          </div>
 
-          <?php elseif ($isAgency): ?>
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('inbox') ?></div>
-              <div>
-                <h3 class="action-title">Payroll runs to receive</h3>
-                <div class="action-text">
-                  Waiting for agency receiving:
-                  <b><?= e((string) $S('pending_agency_receive', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
-                </div>
+          <div class="quick-card">
+            <div class="quick-icon"><?= dash_icon('check') ?></div>
+            <div>
+              <h3 class="quick-title">Track released payroll history</h3>
+              <div class="quick-text">
+                Keep visibility on payroll runs that have already been released.<br>
+                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View Released Runs</a>
               </div>
             </div>
+          </div>
 
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('calendar') ?></div>
-              <div>
-                <h3 class="action-title">Pending leave requests</h3>
-                <div class="action-text">
-                  Leave items waiting for agency action:
-                  <b><?= e((string) $S('pending_leaves', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/leaves')) ?>">Open Leaves</a>
-                </div>
+          <div class="quick-card">
+            <div class="quick-icon"><?= dash_icon('money') ?></div>
+            <div>
+              <h3 class="quick-title">Monitor release workload</h3>
+              <div class="quick-text">
+                Watch the balance between pending release items and completed releases.<br>
+                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Monitor Payroll</a>
               </div>
             </div>
+          </div>
+        </div>
 
-          <?php elseif ($isFinance): ?>
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('file') ?></div>
-              <div>
-                <h3 class="action-title">For finance acknowledgement</h3>
-                <div class="action-text">
-                  Payroll runs waiting for finance review:
-                  <b><?= e((string) $S('pending_finance_ack', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
-                </div>
-              </div>
-            </div>
+        <div class="mini-strip" style="margin-top:14px;">
+          <div class="mini-box">
+            <div class="mini-label">For Release</div>
+            <div class="mini-value"><?= e((string) $forTreasuryRelease) ?></div>
+            <div class="mini-text">Finalized payroll runs waiting for treasury release.</div>
+          </div>
 
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('check') ?></div>
-              <div>
-                <h3 class="action-title">Ready to finalize</h3>
-                <div class="action-text">
-                  Payroll runs ready for final completion:
-                  <b><?= e((string) $S('pending_finalize', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Finalize Runs</a>
-                </div>
-              </div>
-            </div>
+          <div class="mini-box">
+            <div class="mini-label">Released</div>
+            <div class="mini-value"><?= e((string) $releasedPayrolls) ?></div>
+            <div class="mini-text">Payroll runs already completed on the release side.</div>
+          </div>
 
-          <?php elseif ($isBuHead): ?>
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('shield') ?></div>
-              <div>
-                <h3 class="action-title">For BU Head approval</h3>
-                <div class="action-text">
-                  Payroll runs waiting for BU Head review:
-                  <b><?= e((string) $S('for_bu_approval', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
-                </div>
-              </div>
-            </div>
-
-          <?php elseif ($isTreasury): ?>
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('money') ?></div>
-              <div>
-                <h3 class="action-title">For treasury release</h3>
-                <div class="action-text">
-                  Finalized payroll runs waiting for release:
-                  <b><?= e((string) $S('for_treasury_release', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
-                </div>
-              </div>
-            </div>
-
-          <?php else: ?>
-            <div class="action">
-              <div class="action-icon queue"><?= dash_icon('trend') ?></div>
-              <div>
-                <h3 class="action-title">No queued items</h3>
-                <div class="action-text">
-                  This is the shared fallback dashboard. Add a dedicated role dashboard for a more focused queue.
-                </div>
-              </div>
-            </div>
-          <?php endif; ?>
+          <div class="mini-box">
+            <div class="mini-label">Total Payroll Runs</div>
+            <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
+            <div class="mini-text">Overall payroll activity under treasury visibility.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -757,60 +814,148 @@ $isTreasury = ($role === 'treasury');
     <div class="panel">
       <div class="panel-head">
         <div>
-          <h2 class="panel-title">General Reminders</h2>
-          <p class="panel-sub">Shared reminders for the default dashboard.</p>
+          <div class="section-eyebrow">Queue</div>
+          <h2 class="panel-title">Treasury action queue</h2>
+          <p class="panel-sub">Primary release-related payroll items that usually need treasury action.</p>
         </div>
       </div>
 
       <div class="panel-body">
-        <div class="action-list">
-          <div class="action">
-            <div class="action-icon alert"><?= dash_icon('alert') ?></div>
+        <div class="list">
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="action-title">Validate attendance before payroll</h3>
-              <div class="action-text">
-                Check missing logs, invalid punches, and imported attendance records before payroll processing.
-                <a href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
+              <h3 class="item-title">Payroll runs for treasury release</h3>
+              <div class="item-text">
+                Finalized payroll runs waiting for treasury release:
+                <b><?= e((string) $forTreasuryRelease) ?></b>
+                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
               </div>
             </div>
           </div>
 
-          <div class="action">
-            <div class="action-icon alert"><?= dash_icon('calendar') ?></div>
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('check') ?></div>
             <div>
-              <h3 class="action-title">Review leave movements</h3>
-              <div class="action-text">
-                Ensure leave requests and manpower impacts are updated before payroll generation.
-                <a href="<?= e(Response::url('/leaves')) ?>">Open Leaves</a>
+              <h3 class="item-title">Released payroll runs</h3>
+              <div class="item-text">
+                Payroll runs already marked as released:
+                <b><?= e((string) $releasedPayrolls) ?></b>
+                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View Released Runs</a>
               </div>
             </div>
           </div>
 
-          <div class="action">
-            <div class="action-icon alert"><?= dash_icon('money') ?></div>
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('file') ?></div>
             <div>
-              <h3 class="action-title">Monitor payroll processing</h3>
-              <div class="action-text">
-                Current payroll runs in system:
-                <b><?= e((string) $S('payroll_runs', 0)) ?></b>
-                • <a href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+              <h3 class="item-title">Overall payroll release visibility</h3>
+              <div class="item-text">
+                Total payroll runs currently visible to treasury:
+                <b><?= e((string) $payrollRuns) ?></b>
+                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Monitor Payroll</a>
               </div>
             </div>
           </div>
+        </div>
 
-          <?php if ($isTreasury): ?>
-            <div class="action">
-              <div class="action-icon alert"><?= dash_icon('check') ?></div>
-              <div>
-                <h3 class="action-title">Released payrolls</h3>
-                <div class="action-text">
-                  Payroll runs already marked as released:
-                  <b><?= e((string) $S('released_payrolls', 0)) ?></b>
-                  • <a href="<?= e(Response::url('/payroll')) ?>">View Releases</a>
-                </div>
-              </div>
+        <div class="footer-note" style="margin-top:14px;">
+          This dashboard should stay focused on treasury release tracking and release execution.
+          Approval, finance validation, and operator preparation should remain in their own dashboards.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="main-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">Release flow</div>
+          <h2 class="panel-title">Treasury release workflow</h2>
+          <p class="panel-sub">A simple view of the treasury-side steps from finalized payroll to released payroll.</p>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="workflow">
+          <div class="workflow-step">
+            <div class="workflow-bullet"></div>
+            <h3 class="workflow-title">1. Review finalized payroll runs</h3>
+            <div class="workflow-text">
+              Start with payroll runs that are fully finalized and already prepared for treasury action.
             </div>
-          <?php endif; ?>
+          </div>
+
+          <div class="workflow-step">
+            <div class="workflow-bullet"></div>
+            <h3 class="workflow-title">2. Check release-ready queue</h3>
+            <div class="workflow-text">
+              Focus on items waiting for treasury release and verify they are ready to move.
+            </div>
+          </div>
+
+          <div class="workflow-step">
+            <div class="workflow-bullet"></div>
+            <h3 class="workflow-title">3. Complete treasury release</h3>
+            <div class="workflow-text">
+              Process approved release-ready payroll runs and mark them accordingly in the workflow.
+            </div>
+          </div>
+
+          <div class="workflow-step">
+            <div class="workflow-bullet"></div>
+            <h3 class="workflow-title">4. Maintain release history visibility</h3>
+            <div class="workflow-text">
+              Track released payroll runs to keep treasury-side release activity controlled and traceable.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">Checklist</div>
+          <h2 class="panel-title">Treasury reminders</h2>
+          <p class="panel-sub">Checks that help keep payroll release processing controlled and traceable.</p>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="checklist">
+          <div class="check-item">
+            <div class="check-mark"><?= dash_icon('check') ?></div>
+            <div class="check-copy">
+              <strong>Release only finalized payroll runs</strong>
+              <span>Confirm payroll runs are fully finalized before treasury release is completed.</span>
+            </div>
+          </div>
+
+          <div class="check-item">
+            <div class="check-mark"><?= dash_icon('check') ?></div>
+            <div class="check-copy">
+              <strong>Review release-ready queue</strong>
+              <span>Keep watch on finalized payroll runs waiting for treasury action.</span>
+            </div>
+          </div>
+
+          <div class="check-item">
+            <div class="check-mark"><?= dash_icon('check') ?></div>
+            <div class="check-copy">
+              <strong>Track released payroll history</strong>
+              <span>Maintain visibility on payroll runs that have already been released.</span>
+            </div>
+          </div>
+
+          <div class="check-item">
+            <div class="check-mark"><?= dash_icon('check') ?></div>
+            <div class="check-copy">
+              <strong>Monitor treasury release workload</strong>
+              <span>Follow the balance between pending release items and completed payroll releases.</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
