@@ -8,7 +8,7 @@ final class BuildingsController extends BaseController {
 
   public function index(): void {
     Auth::requireRole('admin','operator');
-    $this->view('buildings/index', ['buildings'=>Building::all()]);
+    $this->view('buildings/index', ['buildings' => Building::all()]);
   }
 
   // MODAL-BASED UX: no separate create page anymore
@@ -22,17 +22,20 @@ final class BuildingsController extends BaseController {
 
     $name = trim($_POST['name'] ?? '');
     if ($name === '') {
-      flash_set('error','Name required.');
-      $this->redirect('/buildings'); // changed from /buildings/create
+      flash_set('error', 'Name required.');
+      $this->redirect('/buildings');
     }
+
+    $buildingCode = $this->makeBuildingCode($name);
 
     // Address is no longer used in Buildings (store empty string for compatibility)
     Building::create([
+      'building_code' => $buildingCode,
       'name' => $name,
       'address' => ''
     ]);
 
-    flash_set('success','Building added.');
+    flash_set('success', 'Building added.');
     $this->redirect('/buildings');
   }
 
@@ -47,23 +50,26 @@ final class BuildingsController extends BaseController {
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
-      flash_set('error','Invalid building.');
+      flash_set('error', 'Invalid building.');
       $this->redirect('/buildings');
     }
 
     $name = trim($_POST['name'] ?? '');
     if ($name === '') {
-      flash_set('error','Name required.');
+      flash_set('error', 'Name required.');
       $this->redirect('/buildings');
     }
 
+    $buildingCode = $this->makeBuildingCode($name, $id);
+
     // Address is no longer used in Buildings (keep empty string for compatibility)
     Building::update($id, [
+      'building_code' => $buildingCode,
       'name' => $name,
       'address' => ''
     ]);
 
-    flash_set('success','Updated.');
+    flash_set('success', 'Updated.');
     $this->redirect('/buildings');
   }
 
@@ -73,7 +79,22 @@ final class BuildingsController extends BaseController {
     $id = (int)($_POST['id'] ?? 0);
     if ($id) Building::delete($id);
 
-    flash_set('success','Deleted.');
+    flash_set('success', 'Deleted.');
     $this->redirect('/buildings');
+  }
+
+  private function makeBuildingCode(string $name, int $id = 0): string {
+    $base = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $name));
+    $base = substr($base, 0, 12);
+
+    if ($base === '') {
+      $base = 'BLDG';
+    }
+
+    if ($id > 0) {
+      return $base . '-' . $id;
+    }
+
+    return $base . '-' . date('YmdHis');
   }
 }

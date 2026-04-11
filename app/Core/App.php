@@ -5,6 +5,7 @@ use App\Controllers\AuthController;
 use App\Controllers\DashboardController;
 use App\Controllers\UsersController;
 use App\Controllers\BuildingsController;
+use App\Controllers\CompaniesController;
 use App\Controllers\AgenciesController;
 use App\Controllers\EmployeesController;
 use App\Controllers\HolidaysController;
@@ -54,6 +55,7 @@ final class App {
     $users = new UsersController();
     $auditLogs = new AuditLogsController();
     $buildings = new BuildingsController();
+    $companies = new CompaniesController();
     $agencies = new AgenciesController();
     $employees = new EmployeesController();
     $holidays = new HolidaysController();
@@ -92,6 +94,16 @@ final class App {
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());
+
+    /*
+    |--------------------------------------------------------------------------
+    | Companies
+    |--------------------------------------------------------------------------
+    */
+    $this->router->get('/companies', fn() => $companies->index());
+    $this->router->post('/companies/store', fn() => $companies->store());
+    $this->router->post('/companies/update', fn() => $companies->update());
+    $this->router->post('/companies/delete', fn() => $companies->delete());
 
     /*
     |--------------------------------------------------------------------------

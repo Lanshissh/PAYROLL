@@ -14,14 +14,30 @@ final class Building extends BaseModel {
   }
 
   public static function create(array $data): int {
-    $st = self::pdo()->prepare("INSERT INTO buildings (name, address, created_at) VALUES (?,?,NOW())");
-    $st->execute([$data['name'], $data['address']]);
+    $st = self::pdo()->prepare("
+      INSERT INTO buildings (building_code, name, address, created_at)
+      VALUES (?, ?, ?, NOW())
+    ");
+    $st->execute([
+      $data['building_code'] ?? '',
+      $data['name'] ?? '',
+      $data['address'] ?? ''
+    ]);
     return (int)self::pdo()->lastInsertId();
   }
 
   public static function update(int $id, array $data): void {
-    $st = self::pdo()->prepare("UPDATE buildings SET name=?, address=? WHERE id=?");
-    $st->execute([$data['name'], $data['address'], $id]);
+    $st = self::pdo()->prepare("
+      UPDATE buildings
+      SET building_code = ?, name = ?, address = ?
+      WHERE id = ?
+    ");
+    $st->execute([
+      $data['building_code'] ?? '',
+      $data['name'] ?? '',
+      $data['address'] ?? '',
+      $id
+    ]);
   }
 
   public static function delete(int $id): void {

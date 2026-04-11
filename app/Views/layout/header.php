@@ -13,53 +13,61 @@ if ($isAuthPage) {
   return;
 }
 
-function nav_active(string $p, string $path): string {
-  if ($p === '/') return $path === '/' ? 'active' : '';
-  return str_starts_with($path, $p) ? 'active' : '';
-}
-
-function icon_svg(string $name): string {
-  $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-  switch ($name) {
-    case 'home': return "<svg $common><path d='M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10.5Z'/></svg>";
-    case 'users': return "<svg $common><path d='M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>";
-    case 'building': return "<svg $common><path d='M3 21h18'/><path d='M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16'/><path d='M10 7h4'/><path d='M10 11h4'/><path d='M10 15h4'/></svg>";
-    case 'briefcase': return "<svg $common><path d='M10 6V5a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v1'/><path d='M3 8h18v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z'/><path d='M3 13h18'/></svg>";
-    case 'calendar': return "<svg $common><path d='M8 2v4'/><path d='M16 2v4'/><path d='M3 9h18'/><path d='M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'/></svg>";
-    case 'clock': return "<svg $common><circle cx='12' cy='12' r='10'/><path d='M12 6v6l4 2'/></svg>";
-    case 'money': return "<svg $common><path d='M3 7h18v10H3V7Z'/><path d='M7 7V5h10v2'/><circle cx='12' cy='12' r='2'/></svg>";
-    case 'shield': return "<svg $common><path d='M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z'/></svg>";
-    case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
-    case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
-    case 'menu': return "<svg $common><path d='M4 7h16'/><path d='M4 12h16'/><path d='M4 17h16'/></svg>";
-    case 'chevright': return "<svg $common><path d='M9 6l6 6-6 6'/></svg>";
-    case 'chevleft': return "<svg $common><path d='M15 6l-6 6 6 6'/></svg>";
-    default: return '';
+if (!function_exists('nav_active')) {
+  function nav_active(string $p, string $path): string {
+    if ($p === '/') return $path === '/' ? 'active' : '';
+    return str_starts_with($path, $p) ? 'active' : '';
   }
 }
 
-function role_label(string $role): string {
-  return match ($role) {
-    'admin' => 'Admin',
-    'operator' => 'Operator',
-    'finance' => 'Finance',
-    'agency' => 'Agency',
-    'bu_head' => 'BU Head',
-    'treasury' => 'Treasury',
-    default => ucfirst(str_replace('_', ' ', $role)),
-  };
+if (!function_exists('icon_svg')) {
+  function icon_svg(string $name): string {
+    $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    switch ($name) {
+      case 'home': return "<svg $common><path d='M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10.5Z'/></svg>";
+      case 'users': return "<svg $common><path d='M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>";
+      case 'building': return "<svg $common><path d='M3 21h18'/><path d='M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16'/><path d='M10 7h4'/><path d='M10 11h4'/><path d='M10 15h4'/></svg>";
+      case 'briefcase': return "<svg $common><path d='M10 6V5a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v1'/><path d='M3 8h18v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z'/><path d='M3 13h18'/></svg>";
+      case 'calendar': return "<svg $common><path d='M8 2v4'/><path d='M16 2v4'/><path d='M3 9h18'/><path d='M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'/></svg>";
+      case 'clock': return "<svg $common><circle cx='12' cy='12' r='10'/><path d='M12 6v6l4 2'/></svg>";
+      case 'money': return "<svg $common><path d='M3 7h18v10H3V7Z'/><path d='M7 7V5h10v2'/><circle cx='12' cy='12' r='2'/></svg>";
+      case 'shield': return "<svg $common><path d='M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z'/></svg>";
+      case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
+      case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
+      case 'menu': return "<svg $common><path d='M4 7h16'/><path d='M4 12h16'/><path d='M4 17h16'/></svg>";
+      case 'chevright': return "<svg $common><path d='M9 6l6 6-6 6'/></svg>";
+      case 'chevleft': return "<svg $common><path d='M15 6l-6 6 6 6'/></svg>";
+      default: return '';
+    }
+  }
 }
 
-function dashboard_label(string $role): string {
-  return match ($role) {
-    'admin' => 'Admin Dashboard',
-    'operator' => 'Operator Dashboard',
-    'finance' => 'Finance Dashboard',
-    'agency' => 'Agency Dashboard',
-    'bu_head' => 'BU Head Dashboard',
-    'treasury' => 'Treasury Dashboard',
-    default => 'Dashboard',
-  };
+if (!function_exists('role_label')) {
+  function role_label(string $role): string {
+    return match ($role) {
+      'admin' => 'Admin',
+      'operator' => 'Operator',
+      'finance' => 'Finance',
+      'agency' => 'Agency',
+      'bu_head' => 'BU Head',
+      'treasury' => 'Treasury',
+      default => ucfirst(str_replace('_', ' ', $role)),
+    };
+  }
+}
+
+if (!function_exists('dashboard_label')) {
+  function dashboard_label(string $role): string {
+    return match ($role) {
+      'admin' => 'Admin Dashboard',
+      'operator' => 'Operator Dashboard',
+      'finance' => 'Finance Dashboard',
+      'agency' => 'Agency Dashboard',
+      'bu_head' => 'BU Head Dashboard',
+      'treasury' => 'Treasury Dashboard',
+      default => 'Dashboard',
+    };
+  }
 }
 
 $role  = $u['role'] ?? 'user';
@@ -69,6 +77,7 @@ $att_open = str_starts_with($path, '/attendance');
 
 $canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
+$canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
@@ -1122,7 +1131,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeAttendance || $canSeePayroll): ?>
+        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeAttendance || $canSeePayroll): ?>
           <div class="navgrp-title">Management</div>
 
           <?php if ($canManageEmployees): ?>
@@ -1154,6 +1163,14 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
               <span class="ico"><?= icon_svg('building') ?></span>
               <span class="lbl">Buildings</span>
               <span class="tip">Buildings</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeCompanies): ?>
+            <a class="navitem <?= nav_active('/companies', $path) ?>" href="<?= e(Response::url('/companies')) ?>">
+              <span class="ico"><?= icon_svg('briefcase') ?></span>
+              <span class="lbl">Companies</span>
+              <span class="tip">Companies</span>
             </a>
           <?php endif; ?>
 

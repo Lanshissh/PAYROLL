@@ -1,0 +1,117 @@
+<?php
+namespace App\Controllers;
+
+use App\Core\Auth;
+use App\Models\Company;
+use App\Models\Building;
+
+final class CompaniesController extends BaseController {
+
+  public function index(): void {
+    Auth::requireRole('admin','operator');
+
+    $companies = Company::all();
+    $buildings = Building::all();
+
+    foreach ($companies as &$c) {
+      $c['building_ids'] = Company::getBuildingIds((int)$c['id']);
+    }
+
+    $this->view('companies/index', [
+      'companies' => $companies,
+      'buildings' => $buildings
+    ]);
+  }
+
+  public function store(): void {
+    Auth::requireRole('admin','operator');
+
+    $name = trim($_POST['name'] ?? '');
+    $buildingIds = $_POST['building_ids'] ?? [];
+
+    if ($name === '') {
+      flash_set('error', 'Name is required.');
+      $this->redirect('/companies');
+    }
+
+    if (!is_array($buildingIds)) {
+      $buildingIds = [];
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), function ($id) {
+      return $id > 0;
+    })));
+
+    foreach ($buildingIds as $buildingId) {
+      if (Company::isBuildingAssignedToAnotherCompany($buildingId)) {
+        flash_set('error', 'One or more selected buildings are already assigned to another company.');
+        $this->redirect('/companies');
+      }
+    }
+
+    $code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name), 0, 6));
+
+    $companyId = Company::create([
+      'company_code' => $code,
+      'name' => $name
+    ]);
+
+    Company::syncBuildings($companyId, $buildingIds);
+
+    flash_set('success', 'Company added.');
+    $this->redirect('/companies');
+  }
+
+  public function update(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $name = trim($_POST['name'] ?? '');
+    $buildingIds = $_POST['building_ids'] ?? [];
+
+    if ($id <= 0 || $name === '') {
+      flash_set('error', 'Invalid data.');
+      $this->redirect('/companies');
+    }
+
+    if (!is_array($buildingIds)) {
+      $buildingIds = [];
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), function ($idValue) {
+      return $idValue > 0;
+    })));
+
+    foreach ($buildingIds as $buildingId) {
+      if (Company::isBuildingAssignedToAnotherCompany($buildingId, $id)) {
+        flash_set('error', 'One or more selected buildings are already assigned to another company.');
+        $this->redirect('/companies');
+      }
+    }
+
+    $code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name), 0, 6));
+
+    Company::update($id, [
+      'company_code' => $code,
+      'name' => $name
+    ]);
+
+    Company::syncBuildings($id, $buildingIds);
+
+    flash_set('success', 'Updated.');
+    $this->redirect('/companies');
+  }
+
+  public function delete(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+
+    if ($id) {
+      Company::delete($id);
+    }
+
+    flash_set('success', 'Deleted.');
+    $this->redirect('/companies');
+  }
+}
