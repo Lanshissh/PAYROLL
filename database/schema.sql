@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 08, 2026 at 06:02 AM
+-- Generation Time: Apr 11, 2026 at 06:14 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -44,7 +44,7 @@ CREATE TABLE `agencies` (
 
 INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `created_at`, `updated_at`) VALUES
 (2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', '2026-02-17 01:46:38', NULL),
-(7, 'AGY-TEST-PAY', 4, 'TEST AGENCY', 'SYSTEM', '00000000000', '2026-03-28 19:09:57', NULL);
+(7, 'AGY-TEST-PAY', 4, 'CCS', 'SYSTEM', '00000000000', '2026-03-28 19:09:57', NULL);
 
 -- --------------------------------------------------------
 
@@ -316,7 +316,12 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (198, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 52\nInserted: 5\nDuplicates/Skipped: 47\nDevice Time: 2026-03-29 13:47:08\nServer Time: 2026-03-29 13:47:18\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:46:44', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:47:18'),
 (199, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 53\nInserted: 1\nDuplicates/Skipped: 52\nDevice Time: 2026-03-29 13:53:12\nServer Time: 2026-03-29 13:53:23\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:53:06', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:53:23'),
 (200, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 01:29:40'),
-(201, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 14:44:45');
+(201, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 14:44:45'),
+(202, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-09 23:16:50'),
+(203, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-10 09:40:26'),
+(204, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-10 16:21:55'),
+(205, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-11 11:23:02'),
+(206, 1, 'create', 'User created\nUser ID: 15\nUsername: CCS\nRole: agency\nAgency ID: 7\nBuilding ID: NULL\nBuilding IDs: NULL', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-11 11:59:51');
 
 -- --------------------------------------------------------
 
@@ -338,10 +343,15 @@ CREATE TABLE `buildings` (
 --
 
 INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`, `updated_at`) VALUES
-(1, 'BLDG-001', 'Main Building', 'Sample address', '2026-02-15 00:31:47', NULL),
-(2, 'BLDG-002', 'Nepo Mall', 'Angeles', '2026-02-17 01:46:07', NULL),
+(1, 'BLDG-001', 'NewPoint', '', '2026-02-15 00:31:47', NULL),
+(2, 'BLDG-002', 'Nepo Mart JCS', '', '2026-02-17 01:46:07', NULL),
 (3, 'BLDG-003', 'eNtec1', '', '2026-02-18 16:32:57', NULL),
-(4, 'BLDG-TEST-PAY', 'TEST BUILDING', 'Seeded for payroll computation test', '2026-03-28 19:09:57', NULL);
+(4, 'BLDG-TEST-PAY', 'Head Office', '', '2026-03-28 19:09:57', NULL),
+(5, '', 'Nepo Mall', '', '2026-04-11 12:08:02', NULL),
+(8, 'NEPOMARTTCS-20260411', 'Nepo Mart TCS', '', '2026-04-11 12:12:07', NULL),
+(9, 'NEPOMALLDAGU-2026041', 'Nepo Mall Dagupan', '', '2026-04-11 12:12:25', NULL),
+(10, 'NEPOMALLJAEN-2026041', 'Nepo Mall Jaen', '', '2026-04-11 12:12:30', NULL),
+(11, 'NEPOMARTALAM-2026041', 'Nepo Mart Alaminos', '', '2026-04-11 12:12:39', NULL);
 
 -- --------------------------------------------------------
 
@@ -364,6 +374,50 @@ CREATE TABLE `change_dayoff_requests` (
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `companies`
+--
+
+CREATE TABLE `companies` (
+  `id` int(11) NOT NULL,
+  `company_code` varchar(20) NOT NULL,
+  `name` varchar(160) NOT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `companies`
+--
+
+INSERT INTO `companies` (`id`, `company_code`, `name`, `created_at`, `updated_at`) VALUES
+(1, 'JUANDN', 'Juan D. Nepomuceno Sons, Inc.', '2026-04-11 11:54:03', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `company_buildings`
+--
+
+CREATE TABLE `company_buildings` (
+  `id` int(11) NOT NULL,
+  `company_id` int(11) NOT NULL,
+  `building_id` int(11) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `company_buildings`
+--
+
+INSERT INTO `company_buildings` (`id`, `company_id`, `building_id`, `created_at`) VALUES
+(1, 1, 4, '2026-04-11 11:54:03'),
+(2, 1, 3, '2026-04-11 11:54:03'),
+(3, 1, 2, '2026-04-11 11:54:03'),
+(4, 1, 1, '2026-04-11 11:54:03');
 
 -- --------------------------------------------------------
 
@@ -737,7 +791,8 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 (4, 'USR-004', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
 (8, 'USR-007', 'cabelance30@gmail.com', 'GLOCKE', '$2y$10$P/oQyU12.k59X79mn0YSxe8fNBzwvQ.xV/zIU.xDpTiJhLxChiW/y', 'agency', 2, 2, 1, '2026-03-01 13:42:27', NULL),
 (13, NULL, 'bu head', 'buhead', '$2y$10$H7BH9OZhxkeItOTEdgg/iOBZXIVHjQjDY3h9CGTWYiphWPX6AiIhe', 'bu_head', NULL, 4, 1, '2026-03-25 09:50:19', NULL),
-(14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL);
+(14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL),
+(15, NULL, 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, '2026-04-11 11:59:51', NULL);
 
 -- --------------------------------------------------------
 
@@ -829,6 +884,21 @@ ALTER TABLE `change_dayoff_requests`
   ADD KEY `idx_employee_id` (`employee_id`),
   ADD KEY `idx_agency_id` (`agency_id`),
   ADD KEY `idx_status` (`status`);
+
+--
+-- Indexes for table `companies`
+--
+ALTER TABLE `companies`
+  ADD PRIMARY KEY (`id`);
+
+--
+-- Indexes for table `company_buildings`
+--
+ALTER TABLE `company_buildings`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_company_building` (`company_id`,`building_id`),
+  ADD KEY `idx_cb_company` (`company_id`),
+  ADD KEY `idx_cb_building` (`building_id`);
 
 --
 -- Indexes for table `employees`
@@ -972,19 +1042,31 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=202;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=207;
 
 --
 -- AUTO_INCREMENT for table `buildings`
 --
 ALTER TABLE `buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- AUTO_INCREMENT for table `change_dayoff_requests`
 --
 ALTER TABLE `change_dayoff_requests`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `companies`
+--
+ALTER TABLE `companies`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
+-- AUTO_INCREMENT for table `company_buildings`
+--
+ALTER TABLE `company_buildings`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT for table `employees`
@@ -1044,7 +1126,7 @@ ALTER TABLE `timesheets`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
 
 --
 -- AUTO_INCREMENT for table `user_buildings`
@@ -1085,6 +1167,13 @@ ALTER TABLE `attendance_corrections`
 --
 ALTER TABLE `audit_logs`
   ADD CONSTRAINT `audit_logs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `company_buildings`
+--
+ALTER TABLE `company_buildings`
+  ADD CONSTRAINT `fk_cb_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_cb_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `employees`
