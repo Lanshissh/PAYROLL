@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 11, 2026 at 06:14 AM
+-- Generation Time: Apr 11, 2026 at 07:57 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -34,6 +34,7 @@ CREATE TABLE `agencies` (
   `name` varchar(160) NOT NULL,
   `contact_person` varchar(120) DEFAULT NULL,
   `contact_number` varchar(60) DEFAULT NULL,
+  `admin_rate` decimal(10,4) NOT NULL DEFAULT 0.0000,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -42,9 +43,9 @@ CREATE TABLE `agencies` (
 -- Dumping data for table `agencies`
 --
 
-INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `created_at`, `updated_at`) VALUES
-(2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', '2026-02-17 01:46:38', NULL),
-(7, 'AGY-TEST-PAY', 4, 'CCS', 'SYSTEM', '00000000000', '2026-03-28 19:09:57', NULL);
+INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `admin_rate`, `created_at`, `updated_at`) VALUES
+(2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', 0.1500, '2026-02-17 01:46:38', NULL),
+(7, 'AGY-TEST-PAY', 4, 'CCS', 'SYSTEM', '00000000000', 0.1500, '2026-03-28 19:09:57', NULL);
 
 -- --------------------------------------------------------
 
@@ -74,7 +75,8 @@ CREATE TABLE `attendance_approvals` (
 
 INSERT INTO `attendance_approvals` (`id`, `agency_id`, `period_start`, `period_end`, `status`, `generated_by`, `generated_at`, `submitted_by`, `submitted_at`, `operator_approved_by`, `operator_approved_at`, `created_at`, `updated_at`) VALUES
 (1, 7, '2026-03-01', '2026-03-04', 'operator_approved', 1, '2026-03-28 23:32:15', 1, '2026-03-28 23:32:32', 1, '2026-03-28 23:35:30', '2026-03-28 23:32:15', '2026-03-28 23:35:30'),
-(4, 7, '2026-03-28', '2026-03-28', 'operator_approved', 1, '2026-03-28 23:39:06', 1, '2026-03-28 23:39:09', 1, '2026-03-28 23:39:12', '2026-03-28 23:39:06', '2026-03-28 23:39:12');
+(4, 7, '2026-03-28', '2026-03-28', 'operator_approved', 1, '2026-03-28 23:39:06', 1, '2026-03-28 23:39:09', 1, '2026-03-28 23:39:12', '2026-03-28 23:39:06', '2026-03-28 23:39:12'),
+(7, 7, '2026-04-01', '2026-04-11', 'draft', 1, '2026-04-11 22:48:57', NULL, NULL, NULL, NULL, '2026-04-11 22:48:57', '2026-04-11 22:48:57');
 
 -- --------------------------------------------------------
 
@@ -202,127 +204,7 @@ CREATE TABLE `audit_logs` (
 --
 
 INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`, `user_agent`, `created_at`) VALUES
-(1, NULL, 'login_failed', 'Username: admin@company.com', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:21:39'),
-(88, NULL, 'login_failed', 'Username: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:26:29'),
-(89, NULL, 'login_failed', 'Username: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:26:35'),
-(90, NULL, 'login_failed', 'Username: admin@company.com', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:26:43'),
-(91, NULL, 'login_failed', 'Username: admin@company.com', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:26:56'),
-(92, NULL, 'login_failed', 'Username: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:35:02'),
-(93, NULL, 'login_failed', 'Username: admin@company.com', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:35:09'),
-(94, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:35:53'),
-(95, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 12:13:04'),
-(96, NULL, 'login_failed', 'Username: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 12:31:02'),
-(97, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 12:31:09'),
-(98, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 12:58:56'),
-(99, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 12:59:03'),
-(100, 1, 'login_failed', 'Failed login attempt\nUsername: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-24 18:35:48'),
-(101, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-24 18:36:01'),
-(102, 1, 'deactivate', 'User Deactivated\nUser ID: 8\nUsername: GLOCKE\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-24 22:28:47'),
-(103, 1, 'activate', 'User Activated\nUser ID: 8\nUsername: GLOCKE\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-24 23:06:33'),
-(104, 1, 'Timesheets Generated', 'Agency ID: 2\nRange: 2026-03-01 to 2026-03-24\nGenerated: 0\nEmployees: 2\nOT Synced: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-24 23:33:03'),
-(105, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:31:51'),
-(106, 1, 'update', 'User updated\nUser ID: 4\nUsername: finance\nRole: finance\nAgency ID: NULL\nBuilding ID: 1\nBuilding IDs: 1,2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:32:47'),
-(107, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 2\nBuilding IDs: 2,3', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:32:58'),
-(108, 1, 'create', 'User created\nUser ID: 13\nUsername: buhead\nRole: bu_head\nAgency ID: NULL\nBuilding ID: 2\nBuilding IDs: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:50:19'),
-(109, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:51:00'),
-(110, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:51:08'),
-(111, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:51:19'),
-(112, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 09:51:25'),
-(113, 1, 'update', 'User updated\nUser ID: 13\nUsername: buhead\nRole: bu_head\nAgency ID: NULL\nBuilding ID: 2\nBuilding IDs: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-25 11:10:02'),
-(114, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-27 22:43:49'),
-(115, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 14:32:49'),
-(116, 1, 'Payroll Run Created', 'Run ID: 2\nAgency ID: 7\nCutoff: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 19:11:24'),
-(117, 1, 'Payroll Export CSV', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 19:29:18'),
-(118, 1, 'Payroll Submitted by Agency', 'Run ID: 2\nAgency ID: 7\nCutoff: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:18'),
-(119, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:41'),
-(120, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:49'),
-(121, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:31:57'),
-(122, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:05'),
-(123, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:08'),
-(124, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 2\nBuilding IDs: 2,3', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:23'),
-(125, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:28'),
-(126, 2, 'login', 'User logged in\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:34'),
-(127, 2, 'logout', 'User logged out\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:45'),
-(128, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:32:54'),
-(129, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:33:07'),
-(130, 1, 'update', 'User updated\nUser ID: 4\nUsername: finance\nRole: finance\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:33:13'),
-(131, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:33'),
-(132, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:43'),
-(133, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:49'),
-(134, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:34:56'),
-(135, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:09'),
-(136, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:12'),
-(137, 2, 'login', 'User logged in\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:35:17'),
-(138, 2, 'logout', 'User logged out\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:26'),
-(139, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 20:41:29'),
-(140, 1, 'deactivate', 'User Deactivated\nUser ID: 6\nUsername: EMP-003\nRole: employee', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 21:07:02'),
-(141, 1, 'deactivate', 'User Deactivated\nUser ID: 7\nUsername: EMP-004\nRole: employee', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 21:07:03'),
-(142, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:05:44'),
-(143, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:06:55'),
-(144, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:07:21'),
-(145, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:12:58'),
-(146, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:46:35'),
-(147, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:48:26'),
-(148, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:51:16'),
-(149, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:53:12'),
-(150, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:53:56'),
-(151, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 22:54:22'),
-(152, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nInserted: 47', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:06:09'),
-(153, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-03-01 to 2026-03-04\nGenerated: 1\nEmployees: 10\nOT Synced: 9', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:32:15'),
-(154, 1, 'Attendance Submitted by Agency', 'Agency ID: 7\nRange: 2026-03-01 to 2026-03-04\nTimesheets: 14', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:32:32'),
-(155, 1, 'Attendance Approved by Operator', 'Agency ID: 7\nRange: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:30'),
-(156, 1, 'Payroll Approved by Operator', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:54'),
-(157, 1, 'Payroll Approved by Finance', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:56'),
-(158, 1, 'Payroll Approved by BU Head', 'Run ID: 2\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:35:58'),
-(159, 1, 'Payroll Released by Treasury', 'Run ID: 2\nAgency ID: 7\nCutoff: 2026-03-01 to 2026-03-04', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:36:01'),
-(160, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28\nGenerated: 2\nEmployees: 10\nOT Synced: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:06'),
-(161, 1, 'Attendance Submitted by Agency', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28\nTimesheets: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:09'),
-(162, 1, 'Attendance Approved by Operator', 'Agency ID: 7\nRange: 2026-03-28 to 2026-03-28', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:12'),
-(163, 1, 'Payroll Run Created', 'Run ID: 3\nAgency ID: 7\nCutoff: 2026-03-28 to 2026-03-28\nAttendance Status: operator_approved', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-28 23:39:27'),
-(164, 1, 'update', 'User updated\nUser ID: 13\nUsername: buhead\nRole: bu_head\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:39:52'),
-(165, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:39:56'),
-(166, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:02'),
-(167, 13, 'Overtime Approved', 'OT ID: 11\nTimesheet ID: 16\nEmployee ID: 50\nDate: 2026-03-28\nMinutes OT: 353\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:32'),
-(168, 13, 'Overtime Approved', 'OT ID: 10\nTimesheet ID: 15\nEmployee ID: 47\nDate: 2026-03-28\nMinutes OT: 354\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:35'),
-(169, 13, 'Overtime Approved', 'OT ID: 9\nTimesheet ID: 14\nEmployee ID: 47\nDate: 2026-03-04\nMinutes OT: 408\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:36'),
-(170, 13, 'Overtime Approved', 'OT ID: 8\nTimesheet ID: 13\nEmployee ID: 56\nDate: 2026-03-04\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:36'),
-(171, 13, 'Overtime Approved', 'OT ID: 7\nTimesheet ID: 12\nEmployee ID: 56\nDate: 2026-03-03\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:37'),
-(172, 13, 'Overtime Approved', 'OT ID: 6\nTimesheet ID: 11\nEmployee ID: 56\nDate: 2026-03-02\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:37'),
-(173, 13, 'Overtime Approved', 'OT ID: 5\nTimesheet ID: 10\nEmployee ID: 56\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:38'),
-(174, 13, 'Overtime Approved', 'OT ID: 4\nTimesheet ID: 8\nEmployee ID: 54\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:38'),
-(175, 13, 'Overtime Approved', 'OT ID: 3\nTimesheet ID: 6\nEmployee ID: 52\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:38'),
-(176, 13, 'Overtime Approved', 'OT ID: 2\nTimesheet ID: 4\nEmployee ID: 50\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:39'),
-(177, 13, 'Overtime Approved', 'OT ID: 1\nTimesheet ID: 2\nEmployee ID: 48\nDate: 2026-03-01\nMinutes OT: 120\nRemarks: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:40:39'),
-(178, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:16'),
-(179, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:19'),
-(180, 1, 'create', 'User created\nUser ID: 14\nUsername: treasury\nRole: treasury\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:42'),
-(181, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:46'),
-(182, 14, 'login', 'User logged in\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 00:41:54'),
-(183, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:28:48'),
-(184, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:29:03'),
-(185, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:29:58'),
-(186, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:37:53'),
-(187, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:46:52'),
-(188, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:49:14'),
-(189, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 10:56:44'),
-(190, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:05:47'),
-(191, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:05:54'),
-(192, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function socket_create()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:06:25'),
-(193, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Call to undefined function each()', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:09:06'),
-(194, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Unable to connect to device 192.168.100.22:4370', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:27:01'),
-(195, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Unable to connect to device 192.168.100.22:4370 [library ping=down; tcp test=10060 A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond]', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:34:23'),
-(196, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: Python sync script not found: C:\\xampp\\htdocs\\JDN-PAYROLL\\app/storage/zk_py_sync.py', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:42:12'),
-(197, 1, 'Attendance Sync Failed', 'Device: 192.168.100.22:4370\nError: ZKNetworkError: [WinError 10054] An existing connection was forcibly closed by the remote host', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 11:42:40'),
-(198, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 52\nInserted: 5\nDuplicates/Skipped: 47\nDevice Time: 2026-03-29 13:47:08\nServer Time: 2026-03-29 13:47:18\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:46:44', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:47:18'),
-(199, 1, 'Attendance Sync', 'Device: 192.168.100.22:4370\nFetched: 53\nInserted: 1\nDuplicates/Skipped: 52\nDevice Time: 2026-03-29 13:53:12\nServer Time: 2026-03-29 13:53:23\nClock Drift Minutes: 0\nLatest Device Log: 2026-03-29 13:53:06', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-29 13:53:23'),
-(200, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 01:29:40'),
-(201, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-04-01 14:44:45'),
-(202, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-09 23:16:50'),
-(203, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-10 09:40:26'),
-(204, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-10 16:21:55'),
-(205, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-11 11:23:02'),
-(206, 1, 'create', 'User created\nUser ID: 15\nUsername: CCS\nRole: agency\nAgency ID: 7\nBuilding ID: NULL\nBuilding IDs: NULL', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-11 11:59:51');
-
+(1, NULL, 'login_failed', 'Username: admin@company.com', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36', '2026-03-20 09:21:39');
 -- --------------------------------------------------------
 
 --
@@ -347,7 +229,7 @@ INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`,
 (2, 'BLDG-002', 'Nepo Mart JCS', '', '2026-02-17 01:46:07', NULL),
 (3, 'BLDG-003', 'eNtec1', '', '2026-02-18 16:32:57', NULL),
 (4, 'BLDG-TEST-PAY', 'Head Office', '', '2026-03-28 19:09:57', NULL),
-(5, '', 'Nepo Mall', '', '2026-04-11 12:08:02', NULL),
+(5, 'NEPOMALLANGE-5', 'Nepo Mall Angeles', '', '2026-04-11 12:08:02', NULL),
 (8, 'NEPOMARTTCS-20260411', 'Nepo Mart TCS', '', '2026-04-11 12:12:07', NULL),
 (9, 'NEPOMALLDAGU-2026041', 'Nepo Mall Dagupan', '', '2026-04-11 12:12:25', NULL),
 (10, 'NEPOMALLJAEN-2026041', 'Nepo Mall Jaen', '', '2026-04-11 12:12:30', NULL),
@@ -394,7 +276,10 @@ CREATE TABLE `companies` (
 --
 
 INSERT INTO `companies` (`id`, `company_code`, `name`, `created_at`, `updated_at`) VALUES
-(1, 'JUANDN', 'Juan D. Nepomuceno Sons, Inc.', '2026-04-11 11:54:03', NULL);
+(1, 'JUANDN', 'Juan D. Nepomuceno Sons, Inc.', '2026-04-11 11:54:03', NULL),
+(3, 'TGNREA', 'TGN Realty Corporation', '2026-04-11 17:40:44', NULL),
+(4, 'BOREAL', 'Borealis Corporation', '2026-04-11 17:41:00', NULL),
+(5, 'WESPAN', 'Wespan Development Corporation', '2026-04-11 17:41:14', NULL);
 
 -- --------------------------------------------------------
 
@@ -414,10 +299,15 @@ CREATE TABLE `company_buildings` (
 --
 
 INSERT INTO `company_buildings` (`id`, `company_id`, `building_id`, `created_at`) VALUES
-(1, 1, 4, '2026-04-11 11:54:03'),
-(2, 1, 3, '2026-04-11 11:54:03'),
-(3, 1, 2, '2026-04-11 11:54:03'),
-(4, 1, 1, '2026-04-11 11:54:03');
+(6, 3, 8, '2026-04-11 17:40:44'),
+(7, 4, 10, '2026-04-11 17:41:00'),
+(8, 4, 9, '2026-04-11 17:41:00'),
+(9, 5, 11, '2026-04-11 17:41:14'),
+(10, 1, 5, '2026-04-11 17:41:46'),
+(11, 1, 4, '2026-04-11 17:41:46'),
+(12, 1, 3, '2026-04-11 17:41:46'),
+(13, 1, 2, '2026-04-11 17:41:46'),
+(14, 1, 1, '2026-04-11 17:41:46');
 
 -- --------------------------------------------------------
 
@@ -435,9 +325,6 @@ CREATE TABLE `employees` (
   `daily_rate` decimal(10,2) NOT NULL DEFAULT 0.00,
   `hourly_rate` decimal(10,2) NOT NULL DEFAULT 0.00,
   `biometrics_uid` varchar(30) DEFAULT NULL,
-  `shift_start` char(5) NOT NULL DEFAULT '08:00',
-  `shift_end` char(5) NOT NULL DEFAULT '17:00',
-  `rest_days` varchar(20) NOT NULL DEFAULT '0',
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
@@ -447,17 +334,77 @@ CREATE TABLE `employees` (
 -- Dumping data for table `employees`
 --
 
-INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `shift_start`, `shift_end`, `rest_days`, `status`, `created_at`, `updated_at`) VALUES
-(47, 7, 'EMP001', 'REGULAR_ONLY', 'TEST', 'Guard', 1541.67, 192.71, '1', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(48, 7, 'EMP002', 'REG_OT', 'TEST', 'Guard', 1541.67, 192.71, '2', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(49, 7, 'EMP003', 'HOLIDAY', 'TEST', 'Guard', 1541.67, 192.71, '3', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(50, 7, 'EMP004', 'HOLIDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, '4', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(51, 7, 'EMP005', 'SPECIAL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP005', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(52, 7, 'EMP006', 'SPECIAL_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP006', '08:00', '17:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(53, 7, 'EMP007', 'SUNDAY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP007', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL),
-(54, 7, 'EMP008', 'SUNDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP008', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL),
-(55, 7, 'EMP009', 'ND_ONLY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP009', '22:00', '06:00', '0', 'active', '2026-03-28 19:09:57', NULL),
-(56, 7, 'EMP010', 'MIXED_ALL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP010', '08:00', '17:00', '1', 'active', '2026-03-28 19:09:57', NULL);
+INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `status`, `created_at`, `updated_at`) VALUES
+(47, 7, 'EMP001', 'Juan', 'Dela Cruz', 'Janitorial', 1346.15, 168.27, '1', 'active', '2026-03-28 19:09:57', '2026-04-12 01:06:49'),
+(48, 7, 'EMP002', 'REG_OT', 'TEST', 'Guard', 1541.67, 192.71, '2', 'active', '2026-03-28 19:09:57', NULL),
+(49, 7, 'EMP003', 'HOLIDAY', 'TEST', 'Guard', 1541.67, 192.71, '3', 'active', '2026-03-28 19:09:57', NULL),
+(50, 7, 'EMP004', 'HOLIDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, '4', 'active', '2026-03-28 19:09:57', NULL),
+(51, 7, 'EMP005', 'SPECIAL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP005', 'active', '2026-03-28 19:09:57', NULL),
+(52, 7, 'EMP006', 'SPECIAL_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP006', 'active', '2026-03-28 19:09:57', NULL),
+(53, 7, 'EMP007', 'SUNDAY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP007', 'active', '2026-03-28 19:09:57', NULL),
+(54, 7, 'EMP008', 'SUNDAY_OT', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP008', 'active', '2026-03-28 19:09:57', NULL),
+(55, 7, 'EMP009', 'ND_ONLY', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP009', 'active', '2026-03-28 19:09:57', NULL),
+(56, 7, 'EMP010', 'MIXED_ALL', 'TEST', 'Guard', 1541.67, 192.71, 'TEST-EMP010', 'active', '2026-03-28 19:09:57', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `employee_schedules`
+--
+
+CREATE TABLE `employee_schedules` (
+  `id` int(11) NOT NULL,
+  `agency_id` int(11) NOT NULL,
+  `building_id` int(11) DEFAULT NULL,
+  `pc_from` date DEFAULT NULL,
+  `pc_to` date DEFAULT NULL,
+  `employee_id` int(11) NOT NULL,
+  `work_date` date NOT NULL,
+  `first_duty_in` time DEFAULT NULL,
+  `first_duty_out` time DEFAULT NULL,
+  `second_duty_in` time DEFAULT NULL,
+  `second_duty_out` time DEFAULT NULL,
+  `overtime_in` time DEFAULT NULL,
+  `overtime_out` time DEFAULT NULL,
+  `created_at` datetime DEFAULT NULL,
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `employee_schedules`
+--
+
+INSERT INTO `employee_schedules` (`id`, `agency_id`, `building_id`, `pc_from`, `pc_to`, `employee_id`, `work_date`, `first_duty_in`, `first_duty_out`, `second_duty_in`, `second_duty_out`, `overtime_in`, `overtime_out`, `created_at`, `updated_at`) VALUES
+(1, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-01', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(2, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-02', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(3, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-03', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(4, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-04', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(5, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-05', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(6, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-06', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(7, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-07', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(8, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-08', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(9, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-09', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(10, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-10', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(11, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-11', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(12, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-12', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(13, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-13', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(14, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-14', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(15, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-15', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(16, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-16', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(17, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-17', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(18, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-18', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(19, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-19', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(20, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-20', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(21, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-21', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(22, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-22', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(23, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-23', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(24, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-24', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(25, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-25', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(26, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-26', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(27, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-27', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(28, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-28', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(29, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-29', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-12 01:07:07', '2026-04-12 01:31:48'),
+(30, 7, 4, '2026-01-01', '2026-01-30', 47, '2026-01-30', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-12 01:07:07', '2026-04-12 01:31:48');
 
 -- --------------------------------------------------------
 
@@ -666,6 +613,73 @@ INSERT INTO `payroll_items` (`id`, `payroll_run_id`, `employee_id`, `days_presen
 (19, 3, 54, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
 (20, 3, 55, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
 (21, 3, 56, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_multiplier_profiles`
+--
+
+CREATE TABLE `payroll_multiplier_profiles` (
+  `id` int(11) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `regular` decimal(10,4) NOT NULL,
+  `regular_ot` decimal(10,4) NOT NULL,
+  `holiday` decimal(10,4) NOT NULL,
+  `holiday_ot` decimal(10,4) NOT NULL,
+  `special_holiday` decimal(10,4) NOT NULL,
+  `special_holiday_ot` decimal(10,4) NOT NULL,
+  `sunday` decimal(10,4) NOT NULL,
+  `sunday_ot` decimal(10,4) NOT NULL,
+  `ot_night_diff` decimal(10,4) NOT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `payroll_multiplier_profiles`
+--
+
+INSERT INTO `payroll_multiplier_profiles` (`id`, `name`, `description`, `regular`, `regular_ot`, `holiday`, `holiday_ot`, `special_holiday`, `special_holiday_ot`, `sunday`, `sunday_ot`, `ot_night_diff`, `created_by`, `updated_by`, `created_at`, `updated_at`) VALUES
+(1, 'Default', NULL, 1.0000, 1.2500, 1.0000, 2.6000, 1.3000, 1.6900, 1.3000, 1.6900, 0.1000, 1, 1, '2026-04-11 17:28:29', '2026-04-11 17:28:29'),
+(2, 'Custom', 'this is a custom rate', 1.0000, 1.3000, 1.0000, 2.7000, 1.3000, 1.6900, 1.3000, 1.6900, 0.2000, 1, 1, '2026-04-11 19:03:49', '2026-04-11 19:03:49');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_positions`
+--
+
+CREATE TABLE `payroll_positions` (
+  `id` int(11) NOT NULL,
+  `position_name` varchar(120) NOT NULL,
+  `rates_description` varchar(255) DEFAULT NULL,
+  `monthly_salary` decimal(12,2) NOT NULL,
+  `monthly_no_of_days` decimal(10,2) NOT NULL,
+  `daily_rate` decimal(12,2) NOT NULL,
+  `hourly_rate` decimal(12,2) NOT NULL,
+  `multiplier_profile_id` int(11) NOT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `payroll_positions`
+--
+
+INSERT INTO `payroll_positions` (`id`, `position_name`, `rates_description`, `monthly_salary`, `monthly_no_of_days`, `daily_rate`, `hourly_rate`, `multiplier_profile_id`, `created_by`, `updated_by`, `created_at`, `updated_at`) VALUES
+(1, 'DC', 'DC', 40000.00, 24.00, 1666.67, 208.33, 1, 1, 1, '2026-04-11 17:28:57', '2026-04-11 19:01:37'),
+(2, 'Security Guard', 'Security Guard', 33000.00, 26.00, 1269.23, 158.65, 1, 1, 1, '2026-04-11 18:18:00', '2026-04-11 19:01:44'),
+(3, 'SIC', 'SIC', 35000.00, 24.00, 1458.33, 182.29, 1, 1, 1, '2026-04-11 18:30:34', '2026-04-11 19:01:41'),
+(4, 'Supervisor', 'Supervisor', 45000.00, 26.00, 1730.77, 216.35, 1, 1, 1, '2026-04-11 18:30:50', '2026-04-11 19:01:47'),
+(5, 'Team Leader', 'Team Leader', 50000.00, 26.00, 1923.08, 240.38, 1, 1, 1, '2026-04-11 18:31:04', '2026-04-11 18:31:04'),
+(6, 'Janitorial', 'Janitorial', 35000.00, 26.00, 1346.15, 168.27, 1, 1, 1, '2026-04-11 18:31:16', '2026-04-11 19:01:34'),
+(9, 'DC2', 'DC', 35000.00, 24.00, 1458.33, 182.29, 1, 1, 1, '2026-04-11 19:01:27', '2026-04-11 19:01:27');
 
 -- --------------------------------------------------------
 
@@ -909,6 +923,15 @@ ALTER TABLE `employees`
   ADD KEY `idx_emp_agency` (`agency_id`);
 
 --
+-- Indexes for table `employee_schedules`
+--
+ALTER TABLE `employee_schedules`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_employee_schedule_date` (`employee_id`,`work_date`),
+  ADD KEY `idx_employee_schedules_agency_date` (`agency_id`,`work_date`),
+  ADD KEY `idx_employee_schedules_building` (`building_id`);
+
+--
 -- Indexes for table `holidays`
 --
 ALTER TABLE `holidays`
@@ -962,6 +985,25 @@ ALTER TABLE `payroll_items`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_pi_run` (`payroll_run_id`),
   ADD KEY `fk_pi_emp` (`employee_id`);
+
+--
+-- Indexes for table `payroll_multiplier_profiles`
+--
+ALTER TABLE `payroll_multiplier_profiles`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_payroll_multiplier_profiles_name` (`name`),
+  ADD KEY `fk_pmp_created_by` (`created_by`),
+  ADD KEY `fk_pmp_updated_by` (`updated_by`);
+
+--
+-- Indexes for table `payroll_positions`
+--
+ALTER TABLE `payroll_positions`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_payroll_positions_name` (`position_name`),
+  ADD KEY `fk_pp_multiplier_profile` (`multiplier_profile_id`),
+  ADD KEY `fk_pp_created_by` (`created_by`),
+  ADD KEY `fk_pp_updated_by` (`updated_by`);
 
 --
 -- Indexes for table `payroll_runs`
@@ -1024,7 +1066,7 @@ ALTER TABLE `agencies`
 -- AUTO_INCREMENT for table `attendance_approvals`
 --
 ALTER TABLE `attendance_approvals`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
 
 --
 -- AUTO_INCREMENT for table `attendance_corrections`
@@ -1042,7 +1084,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=207;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=233;
 
 --
 -- AUTO_INCREMENT for table `buildings`
@@ -1060,19 +1102,25 @@ ALTER TABLE `change_dayoff_requests`
 -- AUTO_INCREMENT for table `companies`
 --
 ALTER TABLE `companies`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT for table `company_buildings`
 --
 ALTER TABLE `company_buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
 
 --
 -- AUTO_INCREMENT for table `employees`
 --
 ALTER TABLE `employees`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=57;
+
+--
+-- AUTO_INCREMENT for table `employee_schedules`
+--
+ALTER TABLE `employee_schedules`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=31;
 
 --
 -- AUTO_INCREMENT for table `holidays`
@@ -1103,6 +1151,18 @@ ALTER TABLE `overtime_requests`
 --
 ALTER TABLE `payroll_items`
   MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
+
+--
+-- AUTO_INCREMENT for table `payroll_multiplier_profiles`
+--
+ALTER TABLE `payroll_multiplier_profiles`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
+-- AUTO_INCREMENT for table `payroll_positions`
+--
+ALTER TABLE `payroll_positions`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT for table `payroll_runs`
@@ -1182,6 +1242,14 @@ ALTER TABLE `employees`
   ADD CONSTRAINT `fk_employee_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`);
 
 --
+-- Constraints for table `employee_schedules`
+--
+ALTER TABLE `employee_schedules`
+  ADD CONSTRAINT `fk_employee_schedules_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_employee_schedules_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_employee_schedules_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE;
+
+--
 -- Constraints for table `leaves`
 --
 ALTER TABLE `leaves`
@@ -1215,6 +1283,21 @@ ALTER TABLE `payroll_approvals`
 ALTER TABLE `payroll_items`
   ADD CONSTRAINT `fk_pi_emp` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`),
   ADD CONSTRAINT `fk_pi_run` FOREIGN KEY (`payroll_run_id`) REFERENCES `payroll_runs` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `payroll_multiplier_profiles`
+--
+ALTER TABLE `payroll_multiplier_profiles`
+  ADD CONSTRAINT `fk_pmp_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_pmp_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `payroll_positions`
+--
+ALTER TABLE `payroll_positions`
+  ADD CONSTRAINT `fk_pp_created_by` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_pp_multiplier_profile` FOREIGN KEY (`multiplier_profile_id`) REFERENCES `payroll_multiplier_profiles` (`id`),
+  ADD CONSTRAINT `fk_pp_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `payroll_runs`

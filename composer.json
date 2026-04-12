@@ -3,7 +3,8 @@
   "description": "Standard multi-building, multi-agency payroll (PH) in PHP + MySQL",
   "type": "project",
   "require": {
-    "php": ">=8.0"
+    "php": ">=8.0",
+    "phpoffice/phpspreadsheet": "^5.6"
   },
   "autoload": {
     "psr-4": {

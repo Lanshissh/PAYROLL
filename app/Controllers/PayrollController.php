@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Models\OvertimeRequest;
 use App\Services\ExportService;
 use App\Services\PayrollCalculator;
+use RuntimeException;
 
 final class PayrollController extends BaseController {
 
@@ -45,6 +46,203 @@ final class PayrollController extends BaseController {
       'runs' => $runs,
       'agencies' => $agencies,
     ]);
+  }
+
+  public function rates(): void {
+    Auth::requireRole('admin','agency');
+
+    $selectedId = (int)($_GET['id'] ?? 0);
+
+    $profilesRaw = DB::pdo()->query("
+      SELECT *
+      FROM payroll_multiplier_profiles
+      ORDER BY name ASC
+    ")->fetchAll();
+
+    $rateProfiles = [];
+    if (is_array($profilesRaw)) {
+      foreach ($profilesRaw as $row) {
+        if (is_array($row)) {
+          $rateProfiles[] = $row;
+        }
+      }
+    }
+
+    $rateSettings = null;
+    if ($selectedId > 0) {
+      $st = DB::pdo()->prepare("
+        SELECT *
+        FROM payroll_multiplier_profiles
+        WHERE id = ?
+        LIMIT 1
+      ");
+      $st->execute([$selectedId]);
+      $row = $st->fetch();
+      $rateSettings = is_array($row) ? $row : null;
+    }
+
+    $this->view('rate/index', [
+      'title' => 'Payroll Rates',
+      'rateProfiles' => $rateProfiles,
+      'rateSettings' => $rateSettings,
+    ]);
+  }
+
+  public function saveRates(): void {
+    Auth::requireRole('admin','agency');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $name = trim((string)($_POST['name'] ?? ''));
+    $description = trim((string)($_POST['description'] ?? ''));
+
+    if ($name === '') {
+      flash_set('error', 'Multiplier name is required.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    $fields = [
+      'regular',
+      'regular_ot',
+      'holiday',
+      'holiday_ot',
+      'special_holiday',
+      'special_holiday_ot',
+      'sunday',
+      'sunday_ot',
+      'ot_night_diff',
+      'admin_rate',
+    ];
+
+    $values = [];
+    foreach ($fields as $field) {
+      $raw = trim((string)($_POST[$field] ?? ''));
+      if ($raw === '' || !is_numeric($raw)) {
+        flash_set('error', 'All multiplier fields are required and must be numeric.');
+        $this->redirect('/rates');
+        return;
+      }
+
+      $num = (float)$raw;
+      if ($num < 0) {
+        flash_set('error', 'Multiplier values cannot be negative.');
+        $this->redirect('/rates');
+        return;
+      }
+
+      $values[$field] = $num;
+    }
+
+    $pdo = DB::pdo();
+
+    // Prevent duplicate multiplier names before saving.
+    if ($id > 0) {
+      $duplicateCheck = $pdo->prepare("
+        SELECT id
+        FROM payroll_multiplier_profiles
+        WHERE name = ?
+          AND id <> ?
+        LIMIT 1
+      ");
+      $duplicateCheck->execute([$name, $id]);
+    } else {
+      $duplicateCheck = $pdo->prepare("
+        SELECT id
+        FROM payroll_multiplier_profiles
+        WHERE name = ?
+        LIMIT 1
+      ");
+      $duplicateCheck->execute([$name]);
+    }
+
+    if ($duplicateCheck->fetch()) {
+      flash_set('error', 'Multiplier profile already exists.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    if ($id > 0) {
+      $stmt = $pdo->prepare("
+        UPDATE payroll_multiplier_profiles SET
+          name = ?,
+          description = ?,
+          regular = ?,
+          regular_ot = ?,
+          holiday = ?,
+          holiday_ot = ?,
+          special_holiday = ?,
+          special_holiday_ot = ?,
+          sunday = ?,
+          sunday_ot = ?,
+          ot_night_diff = ?,
+          admin_rate = ?,
+          updated_by = ?,
+          updated_at = NOW()
+        WHERE id = ?
+      ");
+      $stmt->execute([
+        $name,
+        $description !== '' ? $description : null,
+        $values['regular'],
+        $values['regular_ot'],
+        $values['holiday'],
+        $values['holiday_ot'],
+        $values['special_holiday'],
+        $values['special_holiday_ot'],
+        $values['sunday'],
+        $values['sunday_ot'],
+        $values['ot_night_diff'],
+        $values['admin_rate'],
+        (int)Auth::id(),
+        $id,
+      ]);
+    } else {
+      $stmt = $pdo->prepare("
+        INSERT INTO payroll_multiplier_profiles (
+          name,
+          description,
+          regular,
+          regular_ot,
+          holiday,
+          holiday_ot,
+          special_holiday,
+          special_holiday_ot,
+          sunday,
+          sunday_ot,
+          ot_night_diff,
+          admin_rate,
+          created_by,
+          updated_by,
+          created_at,
+          updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+      ");
+      $stmt->execute([
+        $name,
+        $description !== '' ? $description : null,
+        $values['regular'],
+        $values['regular_ot'],
+        $values['holiday'],
+        $values['holiday_ot'],
+        $values['special_holiday'],
+        $values['special_holiday_ot'],
+        $values['sunday'],
+        $values['sunday_ot'],
+        $values['ot_night_diff'],
+        $values['admin_rate'],
+        (int)Auth::id(),
+        (int)Auth::id(),
+      ]);
+    }
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Payroll Multiplier Profile Saved',
+      "Name: {$name}\nDescription: {$description}\nRegular: {$values['regular']}\nRegular OT: {$values['regular_ot']}\nHoliday: {$values['holiday']}\nHoliday OT: {$values['holiday_ot']}\nSpecial Holiday: {$values['special_holiday']}\nSpecial Holiday OT: {$values['special_holiday_ot']}\nSunday: {$values['sunday']}\nSunday OT: {$values['sunday_ot']}\nNight Diff: {$values['ot_night_diff']}\nAdmin Rate: {$values['admin_rate']}"
+    );
+
+    flash_set('success', 'Multiplier profile saved successfully.');
+    $this->redirect('/rates');
   }
 
   public function create(): void {
@@ -111,8 +309,14 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    $items = PayrollCalculator::computeForAgency($agencyId, $from, $to);
-    $items = $this->applyApprovedOvertime($items, $from, $to);
+    try {
+      $items = PayrollCalculator::computeForAgency($agencyId, $from, $to);
+      $items = $this->applyApprovedOvertime($items, $from, $to, $agencyId);
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/position');
+      return;
+    }
 
     if (empty($items)) {
       flash_set(
@@ -181,7 +385,6 @@ final class PayrollController extends BaseController {
       'ut_min'                    => 0,
       'ot_min'                    => 0,
       'nd_min'                    => 0,
-
       'regular_pay'               => 0.0,
       'regular_ot_pay'            => 0.0,
       'regular_holiday_pay'       => 0.0,
@@ -194,7 +397,6 @@ final class PayrollController extends BaseController {
       'subtotal_pay'              => 0.0,
       'admin_fee'                 => 0.0,
       'total_amount'              => 0.0,
-
       'base'                      => 0.0,
       'holiday'                   => 0.0,
       'ot_pay'                    => 0.0,
@@ -211,7 +413,6 @@ final class PayrollController extends BaseController {
       $summary['ut_min']                 += (int)($it['ut_minutes'] ?? 0);
       $summary['ot_min']                 += (int)($it['ot_minutes'] ?? 0);
       $summary['nd_min']                 += (int)($it['nd_minutes'] ?? 0);
-
       $summary['regular_pay']            += (float)($it['regular_pay'] ?? 0);
       $summary['regular_ot_pay']         += (float)($it['regular_ot_pay'] ?? 0);
       $summary['regular_holiday_pay']    += (float)($it['regular_holiday_pay'] ?? 0);
@@ -224,7 +425,6 @@ final class PayrollController extends BaseController {
       $summary['subtotal_pay']           += (float)($it['subtotal_pay'] ?? 0);
       $summary['admin_fee']              += (float)($it['admin_fee'] ?? 0);
       $summary['total_amount']           += (float)($it['total_amount'] ?? 0);
-
       $summary['base']                   += (float)($it['base_pay'] ?? 0);
       $summary['holiday']                += (float)($it['holiday_pay'] ?? 0);
       $summary['ot_pay']                 += (float)($it['ot_pay'] ?? 0);
@@ -234,25 +434,10 @@ final class PayrollController extends BaseController {
     }
 
     foreach ([
-      'hours',
-      'regular_pay',
-      'regular_ot_pay',
-      'regular_holiday_pay',
-      'regular_holiday_ot_pay',
-      'special_holiday_pay',
-      'special_holiday_ot_pay',
-      'sunday_pay',
-      'sunday_ot_pay',
-      'night_diff_pay',
-      'subtotal_pay',
-      'admin_fee',
-      'total_amount',
-      'base',
-      'holiday',
-      'ot_pay',
-      'nd_pay',
-      'adjustments',
-      'gross'
+      'hours','regular_pay','regular_ot_pay','regular_holiday_pay','regular_holiday_ot_pay',
+      'special_holiday_pay','special_holiday_ot_pay','sunday_pay','sunday_ot_pay',
+      'night_diff_pay','subtotal_pay','admin_fee','total_amount','base','holiday',
+      'ot_pay','nd_pay','adjustments','gross'
     ] as $k) {
       $summary[$k] = round((float)$summary[$k], 2);
     }
@@ -510,14 +695,9 @@ final class PayrollController extends BaseController {
     $this->redirect('/payroll/show?id='.$id);
   }
 
-  private function applyApprovedOvertime(array $items, string $from, string $to): array {
+  private function applyApprovedOvertime(array $items, string $from, string $to, int $agencyId): array {
     foreach ($items as &$it) {
-      $empId = (int)($it['employee_id'] ?? 0);
-      if ($empId <= 0) {
-        continue;
-      }
-
-      $approved = (int)OvertimeRequest::approvedMinutesForEmployeeRange($empId, $from, $to);
+      $approved = (int)OvertimeRequest::approvedMinutesForEmployeeRange((int)($it['employee_id'] ?? 0), $from, $to);
 
       $oldRegularOtMinutes         = (int)($it['regular_ot_minutes'] ?? 0);
       $oldRegularHolidayOtMinutes  = (int)($it['regular_holiday_ot_minutes'] ?? 0);
@@ -606,26 +786,10 @@ final class PayrollController extends BaseController {
         $it['sunday_ot_minutes'] = $newMinutes['sunday_ot'];
         $it['ot_minutes'] = array_sum($newMinutes);
 
-        $it['regular_ot_pay'] = $this->recomputePayFromMinuteRatio(
-          (float)($it['regular_ot_pay'] ?? 0),
-          $oldRegularOtMinutes,
-          $newMinutes['regular_ot']
-        );
-        $it['regular_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio(
-          (float)($it['regular_holiday_ot_pay'] ?? 0),
-          $oldRegularHolidayOtMinutes,
-          $newMinutes['regular_holiday_ot']
-        );
-        $it['special_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio(
-          (float)($it['special_holiday_ot_pay'] ?? 0),
-          $oldSpecialHolidayOtMinutes,
-          $newMinutes['special_holiday_ot']
-        );
-        $it['sunday_ot_pay'] = $this->recomputePayFromMinuteRatio(
-          (float)($it['sunday_ot_pay'] ?? 0),
-          $oldSundayOtMinutes,
-          $newMinutes['sunday_ot']
-        );
+        $it['regular_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['regular_ot_pay'] ?? 0), $oldRegularOtMinutes, $newMinutes['regular_ot']);
+        $it['regular_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['regular_holiday_ot_pay'] ?? 0), $oldRegularHolidayOtMinutes, $newMinutes['regular_holiday_ot']);
+        $it['special_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['special_holiday_ot_pay'] ?? 0), $oldSpecialHolidayOtMinutes, $newMinutes['special_holiday_ot']);
+        $it['sunday_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['sunday_ot_pay'] ?? 0), $oldSundayOtMinutes, $newMinutes['sunday_ot']);
       }
 
       $it['ot_pay'] = round(
@@ -649,22 +813,6 @@ final class PayrollController extends BaseController {
         2
       );
 
-      $adminRate = 0.15;
-      $it['admin_fee'] = round((float)$it['subtotal_pay'] * $adminRate, 2);
-      $it['total_amount'] = round((float)$it['subtotal_pay'] + (float)$it['admin_fee'], 2);
-
-      $it['base_pay'] = round(
-        (float)($it['regular_pay'] ?? 0) + (float)($it['sunday_pay'] ?? 0),
-        2
-      );
-
-      $it['holiday_pay'] = round(
-        (float)($it['regular_holiday_pay'] ?? 0) + (float)($it['special_holiday_pay'] ?? 0),
-        2
-      );
-
-      $it['nd_pay'] = round((float)($it['night_diff_pay'] ?? 0), 2);
-
       $adjustments = (float)($it['adjustments'] ?? 0);
       $it['gross_pay'] = round((float)$it['total_amount'] + $adjustments, 2);
     }
@@ -677,7 +825,6 @@ final class PayrollController extends BaseController {
     if ($oldPay <= 0 || $oldMinutes <= 0 || $newMinutes <= 0) {
       return 0.00;
     }
-
     return round(($oldPay / $oldMinutes) * $newMinutes, 2);
   }
 
@@ -706,29 +853,10 @@ final class PayrollController extends BaseController {
     );
 
     $header = [
-      'Employee No',
-      'Name',
-      'Position',
-      'Days Present',
-      'Hours Worked',
-      'Late(min)',
-      'UT(min)',
-      'OT(min)',
-      'ND(min)',
-      'Regular Pay',
-      'OT Pay',
-      'Holiday',
-      'OT Holiday',
-      'Special Holiday',
-      'OT Special Holiday',
-      'Sunday',
-      'OT Sunday',
-      'OT ND',
-      'Subtotal',
-      'Admin Fee',
-      'Total Amount',
-      'Adjustments',
-      'Gross Pay'
+      'Employee No','Name','Position','Days Present','Hours Worked','Late(min)','UT(min)',
+      'OT(min)','ND(min)','Regular Pay','OT Pay','Holiday','OT Holiday','Special Holiday',
+      'OT Special Holiday','Sunday','OT Sunday','OT ND','Subtotal','Admin Fee','Total Amount',
+      'Adjustments','Gross Pay'
     ];
 
     $rows = [];
@@ -897,10 +1025,7 @@ final class PayrollController extends BaseController {
   }
 
   private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {
-    $st = DB::pdo()->prepare("SELECT *
-      FROM attendance_approvals
-      WHERE agency_id = ? AND period_start = ? AND period_end = ?
-      LIMIT 1");
+    $st = DB::pdo()->prepare("SELECT * FROM attendance_approvals WHERE agency_id = ? AND period_start = ? AND period_end = ? LIMIT 1");
     $st->execute([$agencyId, $from, $to]);
     $row = $st->fetch();
     return $row ?: null;
@@ -939,15 +1064,12 @@ final class PayrollController extends BaseController {
     if (!$approval) {
       return 'draft';
     }
-
     if (!empty($approval['operator_approved_at'])) {
       return 'operator_approved';
     }
-
     if (!empty($approval['submitted_at'])) {
       return 'agency_submitted';
     }
-
     return 'draft';
   }
 

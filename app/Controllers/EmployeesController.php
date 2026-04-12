@@ -57,12 +57,17 @@ final class EmployeesController extends BaseController {
       'pendingScheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::pending($agencyId)
         : [],
+      'positionProfiles' => $this->payrollPositionProfiles(),
     ]);
   }
 
   /**
-   * Month calendar for agency schedules: team headcount per day or one employee's work/rest pattern.
-   * Uses employees.shift_start / shift_end / rest_days (same rules as attendance timesheets).
+   * Month calendar for agency schedules.
+   *
+   * Note:
+   * Current employees table does not contain shift_start / shift_end / rest_days.
+   * This method now defaults to treating active employees as scheduled to work
+   * unless schedule data is provided from another source/table.
    */
   public function scheduleCalendar(): void {
     Auth::requireRole('admin','operator','agency','finance','bu_head');
@@ -129,30 +134,22 @@ final class EmployeesController extends BaseController {
     for ($i = 0; $i < $startDow; $i++) {
       $cells[] = ['kind' => 'pad'];
     }
+
     for ($d = 1; $d <= $daysInMonth; $d++) {
       $dateStr = sprintf('%04d-%02d-%02d', $year, $month, $d);
-      $dow = (int)date('w', strtotime($dateStr));
       $isToday = ($dateStr === date('Y-m-d'));
 
       if ($selectedEmployee) {
-        $restNums = TimesheetService::parseRestDays((string)($selectedEmployee['rest_days'] ?? '0'));
-        $isRest = in_array($dow, $restNums, true);
         $cells[] = [
           'kind' => 'day',
           'day' => $d,
           'date' => $dateStr,
           'isToday' => $isToday,
-          'isRest' => $isRest,
+          'isRest' => false,
           'workCount' => null,
         ];
       } else {
-        $workCount = 0;
-        foreach ($activeEmployees as $e) {
-          $restNums = TimesheetService::parseRestDays((string)($e['rest_days'] ?? '0'));
-          if (!in_array($dow, $restNums, true)) {
-            $workCount++;
-          }
-        }
+        $workCount = count($activeEmployees);
         $cells[] = [
           'kind' => 'day',
           'day' => $d,
@@ -163,6 +160,7 @@ final class EmployeesController extends BaseController {
         ];
       }
     }
+
     while (count($cells) % 7 !== 0) {
       $cells[] = ['kind' => 'pad'];
     }
@@ -231,9 +229,6 @@ final class EmployeesController extends BaseController {
     }
 
     $status = $this->normalizeStatus($_POST['status'] ?? 'active');
-    $shiftStart = $this->normalizeTime($_POST['shift_start'] ?? '08:00', '08:00');
-    $shiftEnd = $this->normalizeTime($_POST['shift_end'] ?? '17:00', '17:00');
-    $restDays = $this->normalizeRestDays($_POST['rest_days'] ?? '0');
     $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
     $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
 
@@ -270,9 +265,6 @@ final class EmployeesController extends BaseController {
       'hourly_rate' => $hourlyRate,
       'biometrics_uid' => $bioUid,
       'status' => $status,
-      'shift_start' => $shiftStart,
-      'shift_end' => $shiftEnd,
-      'rest_days' => $restDays,
     ]);
 
     $existingPortal = User::findByEmployeeId($newEmpId);
@@ -326,8 +318,6 @@ final class EmployeesController extends BaseController {
         "Name: {$first} {$last}\n" .
         "Position: {$position}\n" .
         "Agency ID: {$agencyId}\n" .
-        "Shift: {$shiftStart} to {$shiftEnd}\n" .
-        "Rest Days: {$restDays}\n" .
         "Daily Rate: {$dailyRate}\n" .
         "Hourly Rate: {$hourlyRate}\n" .
         "Biometrics UID: " . ($bioUid ?? 'NULL'),
@@ -387,9 +377,6 @@ final class EmployeesController extends BaseController {
     }
 
     $status = $this->normalizeStatus($_POST['status'] ?? ($emp['status'] ?? 'active'));
-    $shiftStart = $this->normalizeTime($_POST['shift_start'] ?? ($emp['shift_start'] ?? '08:00'), '08:00');
-    $shiftEnd = $this->normalizeTime($_POST['shift_end'] ?? ($emp['shift_end'] ?? '17:00'), '17:00');
-    $restDays = $this->normalizeRestDays($_POST['rest_days'] ?? ($emp['rest_days'] ?? '0'));
     $dailyRate = max(0, (float)($_POST['daily_rate'] ?? $emp['daily_rate'] ?? 0));
     $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? $emp['hourly_rate'] ?? 0));
 
@@ -421,9 +408,6 @@ final class EmployeesController extends BaseController {
 
     $oldAgencyId = (int)($emp['agency_id'] ?? 0);
     $oldPosition = (string)($emp['position'] ?? '');
-    $oldShiftStart = (string)($emp['shift_start'] ?? '08:00');
-    $oldShiftEnd = (string)($emp['shift_end'] ?? '17:00');
-    $oldRestDays = (string)($emp['rest_days'] ?? '0');
     $oldStatus = (string)($emp['status'] ?? 'active');
     $oldBioUid = trim((string)($emp['biometrics_uid'] ?? ''));
     $oldDailyRate = (float)($emp['daily_rate'] ?? 0);
@@ -439,9 +423,6 @@ final class EmployeesController extends BaseController {
       'hourly_rate' => $hourlyRate,
       'biometrics_uid' => $bioUid,
       'status' => $status,
-      'shift_start' => $shiftStart,
-      'shift_end' => $shiftEnd,
-      'rest_days' => $restDays,
     ]);
 
     $changes = [];
@@ -451,12 +432,6 @@ final class EmployeesController extends BaseController {
     }
     if ($oldPosition !== $position) {
       $changes[] = "Position: {$oldPosition} -> {$position}";
-    }
-    if ($oldShiftStart !== $shiftStart || $oldShiftEnd !== $shiftEnd) {
-      $changes[] = "Shift: {$oldShiftStart}-{$oldShiftEnd} -> {$shiftStart}-{$shiftEnd}";
-    }
-    if ($oldRestDays !== (string)$restDays) {
-      $changes[] = "Rest Days: {$oldRestDays} -> {$restDays}";
     }
     if ($oldStatus !== $status) {
       $changes[] = "Status: {$oldStatus} -> {$status}";
@@ -483,7 +458,7 @@ final class EmployeesController extends BaseController {
         (!empty($changes) ? implode("\n", $changes) : "No material field changes captured"),
     ]);
 
-    flash_set('success', 'Manpower / schedule updated successfully.');
+    flash_set('success', 'Manpower updated successfully.');
     $this->redirect('/employees');
   }
 
@@ -531,9 +506,6 @@ final class EmployeesController extends BaseController {
       'hourly_rate' => $hourlyRate,
       'biometrics_uid' => $emp['biometrics_uid'] ?? null,
       'status' => (string)($emp['status'] ?? 'active'),
-      'shift_start' => (string)($emp['shift_start'] ?? '08:00'),
-      'shift_end' => (string)($emp['shift_end'] ?? '17:00'),
-      'rest_days' => (string)($emp['rest_days'] ?? '0'),
     ]);
 
     AuditLog::create([
@@ -555,6 +527,9 @@ final class EmployeesController extends BaseController {
 
   /**
    * Create a manpower/schedule proposal instead of directly applying live changes.
+   *
+   * Current employee table does not contain shift_start / shift_end / rest_days,
+   * so proposal current values are left null/blank unless sourced elsewhere.
    */
   public function storeScheduleProposal(): void {
     Auth::requireRole('admin','agency');
@@ -582,12 +557,12 @@ final class EmployeesController extends BaseController {
       'agency_id' => $agencyId,
       'current_position' => $employee['position'] ?? null,
       'proposed_position' => $this->cleanText($_POST['proposed_position'] ?? ($employee['position'] ?? '')),
-      'current_shift_start' => $employee['shift_start'] ?? null,
+      'current_shift_start' => null,
       'proposed_shift_start' => $this->normalizeTimeOrNull($_POST['proposed_shift_start'] ?? null),
-      'current_shift_end' => $employee['shift_end'] ?? null,
+      'current_shift_end' => null,
       'proposed_shift_end' => $this->normalizeTimeOrNull($_POST['proposed_shift_end'] ?? null),
-      'current_rest_days' => (string)($employee['rest_days'] ?? ''),
-      'proposed_rest_days' => $this->normalizeRestDays($_POST['proposed_rest_days'] ?? ($employee['rest_days'] ?? '0')),
+      'current_rest_days' => '',
+      'proposed_rest_days' => $this->normalizeRestDays($_POST['proposed_rest_days'] ?? '0'),
       'effective_date' => $this->normalizeDateOrNull($_POST['effective_date'] ?? null),
       'reason' => $this->cleanNullableText($_POST['reason'] ?? null),
       'status' => 'draft',
@@ -915,6 +890,45 @@ final class EmployeesController extends BaseController {
     sort($ids);
 
     return $ids;
+  }
+
+  private function payrollPositionProfiles(): array {
+    $st = DB::pdo()->query("
+      SELECT
+        position_name,
+        rates_description,
+        monthly_salary,
+        daily_rate,
+        hourly_rate
+      FROM payroll_positions
+      ORDER BY position_name ASC
+    ");
+
+    $rows = $st ? $st->fetchAll() : [];
+    $profiles = [];
+
+    if (is_array($rows)) {
+      foreach ($rows as $row) {
+        if (!is_array($row)) {
+          continue;
+        }
+
+        $name = trim((string)($row['position_name'] ?? ''));
+        if ($name === '') {
+          continue;
+        }
+
+        $profiles[] = [
+          'position_name' => $name,
+          'rates_description' => (string)($row['rates_description'] ?? ''),
+          'monthly_salary' => (float)($row['monthly_salary'] ?? 0),
+          'daily_rate' => (float)($row['daily_rate'] ?? 0),
+          'hourly_rate' => (float)($row['hourly_rate'] ?? 0),
+        ];
+      }
+    }
+
+    return $profiles;
   }
 
   private function cleanText(string $value): string {

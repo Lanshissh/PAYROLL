@@ -27,6 +27,7 @@ final class AgenciesController extends BaseController {
 
     $building_id = (int)($_POST['building_id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
+    $admin_rate = trim($_POST['admin_rate'] ?? '');
 
     if ($building_id <= 0) {
       flash_set('error', 'Building is required.');
@@ -38,11 +39,17 @@ final class AgenciesController extends BaseController {
       $this->redirect('/agencies');
     }
 
+    if ($admin_rate === '' || !is_numeric($admin_rate)) {
+      flash_set('error', 'Admin rate is required.');
+      $this->redirect('/agencies');
+    }
+
     Agency::create([
       'building_id'     => $building_id,
       'name'            => $name,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
+      'admin_rate'      => (float)$admin_rate,
     ]);
 
     flash_set('success', 'Agency added.');
@@ -66,6 +73,7 @@ final class AgenciesController extends BaseController {
 
     $building_id = (int)($_POST['building_id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
+    $admin_rate = trim($_POST['admin_rate'] ?? '');
 
     if ($building_id <= 0) {
       flash_set('error', 'Building is required.');
@@ -77,11 +85,17 @@ final class AgenciesController extends BaseController {
       $this->redirect('/agencies');
     }
 
+    if ($admin_rate === '' || !is_numeric($admin_rate)) {
+      flash_set('error', 'Admin rate is required.');
+      $this->redirect('/agencies');
+    }
+
     Agency::update($id, [
       'building_id'     => $building_id,
       'name'            => $name,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
+      'admin_rate'      => (float)$admin_rate,
     ]);
 
     flash_set('success', 'Updated.');
