@@ -111,7 +111,6 @@ final class PayrollController extends BaseController {
       'sunday',
       'sunday_ot',
       'ot_night_diff',
-      'admin_rate',
     ];
 
     $values = [];
@@ -135,7 +134,6 @@ final class PayrollController extends BaseController {
 
     $pdo = DB::pdo();
 
-    // Prevent duplicate multiplier names before saving.
     if ($id > 0) {
       $duplicateCheck = $pdo->prepare("
         SELECT id
@@ -175,7 +173,6 @@ final class PayrollController extends BaseController {
           sunday = ?,
           sunday_ot = ?,
           ot_night_diff = ?,
-          admin_rate = ?,
           updated_by = ?,
           updated_at = NOW()
         WHERE id = ?
@@ -192,7 +189,6 @@ final class PayrollController extends BaseController {
         $values['sunday'],
         $values['sunday_ot'],
         $values['ot_night_diff'],
-        $values['admin_rate'],
         (int)Auth::id(),
         $id,
       ]);
@@ -210,12 +206,11 @@ final class PayrollController extends BaseController {
           sunday,
           sunday_ot,
           ot_night_diff,
-          admin_rate,
           created_by,
           updated_by,
           created_at,
           updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
       ");
       $stmt->execute([
         $name,
@@ -229,7 +224,6 @@ final class PayrollController extends BaseController {
         $values['sunday'],
         $values['sunday_ot'],
         $values['ot_night_diff'],
-        $values['admin_rate'],
         (int)Auth::id(),
         (int)Auth::id(),
       ]);
@@ -238,7 +232,7 @@ final class PayrollController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Payroll Multiplier Profile Saved',
-      "Name: {$name}\nDescription: {$description}\nRegular: {$values['regular']}\nRegular OT: {$values['regular_ot']}\nHoliday: {$values['holiday']}\nHoliday OT: {$values['holiday_ot']}\nSpecial Holiday: {$values['special_holiday']}\nSpecial Holiday OT: {$values['special_holiday_ot']}\nSunday: {$values['sunday']}\nSunday OT: {$values['sunday_ot']}\nNight Diff: {$values['ot_night_diff']}\nAdmin Rate: {$values['admin_rate']}"
+      "Name: {$name}\nDescription: {$description}\nRegular: {$values['regular']}\nRegular OT: {$values['regular_ot']}\nHoliday: {$values['holiday']}\nHoliday OT: {$values['holiday_ot']}\nSpecial Holiday: {$values['special_holiday']}\nSpecial Holiday OT: {$values['special_holiday_ot']}\nSunday: {$values['sunday']}\nSunday OT: {$values['sunday_ot']}\nNight Diff: {$values['ot_night_diff']}"
     );
 
     flash_set('success', 'Multiplier profile saved successfully.');
