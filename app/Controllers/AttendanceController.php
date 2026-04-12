@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Agency;
 use App\Models\ChangeDayOffRequest;
 use App\Models\Employee;
+use App\Models\EmployeeSchedule;
 use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
 use App\Models\OvertimeRequest;
@@ -52,6 +53,7 @@ final class AttendanceController extends BaseController {
 
     $agencies = $this->agenciesForUser($u);
     $attendanceApproval = null;
+    $timesheets = [];
     $attendanceSummary = [
       'rows_count' => 0,
       'employees_count' => 0,
@@ -65,11 +67,13 @@ final class AttendanceController extends BaseController {
     if ($agencyId) {
       $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
       $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
+      $timesheets = Timesheet::rangeForAgencyWithEmployee($agencyId, $from, $to);
     }
 
     $this->view('attendance/index', [
       'title' => 'Attendance',
       'logs' => $logs,
+      'timesheets' => $timesheets,
       'from' => $from,
       'to' => $to,
       'agencies' => $agencies,
@@ -79,6 +83,517 @@ final class AttendanceController extends BaseController {
       'attendanceWorkflowLabel' => $this->attendanceWorkflowLabel($attendanceApproval),
       'attendanceSummary' => $attendanceSummary,
     ]);
+  }
+
+  /**
+   * Separate Scheduling page
+   * Agency manages daily employee scheduling here.
+   */
+  public function scheduling(): void {
+    Auth::requireRole('admin', 'agency', 'operator', 'bu_head');
+
+    $u = Auth::user();
+    $agencyId = null;
+    $from = $_GET['from'] ?? date('Y-m-01');
+    $to = $_GET['to'] ?? date('Y-m-d');
+
+    if (($u['role'] ?? '') === 'agency') {
+      $agencyId = (int)($u['agency_id'] ?? 0);
+    } else {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        $agencyId = null;
+      }
+    }
+
+    if ($agencyId !== null && $agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $agencies = $this->agenciesForUser($u);
+    $employees = [];
+    $schedules = [];
+    $scheduleSummary = [
+      'total_rows' => 0,
+      'total_employees' => 0,
+    ];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $employees = EmployeeSchedule::employeesForAgency($agencyId);
+      $schedules = EmployeeSchedule::all($agencyId, $from, $to);
+      $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to);
+    }
+
+    $this->view('timekeeping/index', [
+      'title' => 'Scheduling',
+      'agencies' => $agencies,
+      'agencyId' => $agencyId,
+      'from' => $from,
+      'to' => $to,
+      'employees' => $employees,
+      'schedules' => $schedules,
+      'scheduleSummary' => $scheduleSummary,
+    ]);
+  }
+
+  /**
+   * Create new daily schedule row
+   */
+  public function storeScheduling(): void {
+    Auth::requireRole('admin', 'agency');
+
+    $u = Auth::user();
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $workDate = trim((string)($_POST['work_date'] ?? ''));
+    $pcFrom = trim((string)($_POST['pc_from'] ?? ''));
+    $pcTo = trim((string)($_POST['pc_to'] ?? ''));
+
+    if ($employeeId <= 0) {
+      flash_set('error', 'Employee is required.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    if ($workDate === '') {
+      flash_set('error', 'Date is required.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    $ctx = $this->findEmployeeScheduleContext($employeeId);
+    if (!$ctx) {
+      flash_set('error', 'Employee schedule context not found.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    $agencyId = (int)($ctx['agency_id'] ?? 0);
+    $buildingId = (int)($ctx['building_id'] ?? 0);
+
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ($pcFrom !== '' && $pcTo !== '') {
+      $pcFromNorm = $this->normalizeImportDateValue($pcFrom);
+      $pcToNorm = $this->normalizeImportDateValue($pcTo);
+      $workDateNorm = $this->normalizeImportDateValue($workDate);
+
+      if ($pcFromNorm && $pcToNorm && $workDateNorm && ($workDateNorm < $pcFromNorm || $workDateNorm > $pcToNorm)) {
+        flash_set('error', 'Date must be within PC From and PC To.');
+        $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
+        return;
+      }
+    }
+
+    $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
+    if ($existing) {
+      flash_set('error', 'A schedule already exists for this employee on the selected date.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($workDate).'&to='.urlencode($workDate));
+      return;
+    }
+
+    $newId = EmployeeSchedule::create([
+      'agency_id' => $agencyId,
+      'building_id' => $buildingId > 0 ? $buildingId : null,
+      'employee_id' => $employeeId,
+      'pc_from' => $pcFrom !== '' ? $pcFrom : null,
+      'pc_to' => $pcTo !== '' ? $pcTo : null,
+      'work_date' => $workDate,
+      'first_duty_in' => $_POST['first_duty_in'] ?? null,
+      'first_duty_out' => $_POST['first_duty_out'] ?? null,
+      'second_duty_in' => $_POST['second_duty_in'] ?? null,
+      'second_duty_out' => $_POST['second_duty_out'] ?? null,
+      'overtime_in' => $_POST['overtime_in'] ?? null,
+      'overtime_out' => $_POST['overtime_out'] ?? null,
+    ]);
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Employee Scheduling Created',
+      "Schedule ID: {$newId}\nAgency ID: {$agencyId}\nBuilding ID: {$buildingId}\nEmployee ID: {$employeeId}\nWork Date: {$workDate}\nPC From: {$pcFrom}\nPC To: {$pcTo}"
+    );
+
+    flash_set('success', 'Schedule created successfully.');
+    $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($workDate).'&to='.urlencode($workDate));
+  }
+
+  /**
+   * Bulk import scheduling template.
+   * Template columns:
+   * Employee | Agency | Building | PC From | PC To | Date | In | Out | In | Out | In | Out
+   */
+  public function importScheduling(): void {
+    Auth::requireRole('admin', 'agency');
+
+    $u = Auth::user();
+    $agencyIdFilter = null;
+
+    if (($u['role'] ?? '') === 'agency') {
+      $agencyIdFilter = (int)($u['agency_id'] ?? 0);
+    } else {
+      $postedAgencyId = (int)($_POST['agency_id'] ?? 0);
+      if ($postedAgencyId > 0) {
+        $agencyIdFilter = $postedAgencyId;
+      }
+    }
+
+    if (($u['role'] ?? '') !== 'agency' && ($agencyIdFilter === null || $agencyIdFilter <= 0)) {
+      flash_set('error', 'Please select an agency before importing schedules.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    if (
+      !isset($_FILES['schedule_import_file']) ||
+      !is_array($_FILES['schedule_import_file']) ||
+      (int)($_FILES['schedule_import_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+    ) {
+      flash_set('error', 'Please upload a valid import file.');
+      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+      return;
+    }
+
+    $upload = $_FILES['schedule_import_file'];
+    $tmpName = (string)($upload['tmp_name'] ?? '');
+    $originalName = (string)($upload['name'] ?? 'schedule_import');
+    $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+
+    if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
+      flash_set('error', 'Supported import formats are CSV, XLSX, and XLS.');
+      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+      return;
+    }
+
+    try {
+      $rows = $this->readSchedulingImportRows($tmpName, $ext);
+    } catch (\Throwable $e) {
+      flash_set('error', 'Unable to read import file. ' . $e->getMessage());
+      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+      return;
+    }
+
+    if (count($rows) <= 1) {
+      flash_set('error', 'The import file is empty or has no data rows.');
+      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+      return;
+    }
+
+    $created = 0;
+    $updated = 0;
+    $skipped = 0;
+    $errors = [];
+    $firstWorkDate = null;
+    $lastWorkDate = null;
+
+    foreach ($rows as $index => $row) {
+      if ($index === 0) {
+        continue;
+      }
+
+      $employeeCell = trim((string)($row[0] ?? ''));
+      $agencyCell = trim((string)($row[1] ?? ''));
+      $buildingCell = trim((string)($row[2] ?? ''));
+      $pcFromCell = $row[3] ?? null;
+      $pcToCell = $row[4] ?? null;
+      $dateCell = $row[5] ?? null;
+
+      $firstDutyInCell = $row[6] ?? null;
+      $firstDutyOutCell = $row[7] ?? null;
+      $secondDutyInCell = $row[8] ?? null;
+      $secondDutyOutCell = $row[9] ?? null;
+      $overtimeInCell = $row[10] ?? null;
+      $overtimeOutCell = $row[11] ?? null;
+
+      if ($this->isSchedulingImportRowEmpty($row)) {
+        continue;
+      }
+
+      $lineNo = $index + 1;
+
+      if ($employeeCell === '') {
+        $errors[] = "Row {$lineNo}: Employee is required.";
+        $skipped++;
+        continue;
+      }
+
+      $employee = $this->findEmployeeForScheduleImport($employeeCell, $agencyIdFilter);
+      if (!$employee) {
+        $errors[] = "Row {$lineNo}: Employee '{$employeeCell}' was not found.";
+        $skipped++;
+        continue;
+      }
+
+      $employeeId = (int)($employee['id'] ?? 0);
+      $ctx = $this->findEmployeeScheduleContext($employeeId);
+      if (!$ctx) {
+        $errors[] = "Row {$lineNo}: Employee schedule context not found for '{$employeeCell}'.";
+        $skipped++;
+        continue;
+      }
+
+      $agencyId = (int)($ctx['agency_id'] ?? 0);
+      $buildingId = (int)($ctx['building_id'] ?? 0);
+
+      if ($agencyIdFilter && $agencyId !== $agencyIdFilter) {
+        $errors[] = "Row {$lineNo}: Employee '{$employeeCell}' does not belong to the selected agency.";
+        $skipped++;
+        continue;
+      }
+
+      if (!$this->canAccessAgency($u, $agencyId)) {
+        $errors[] = "Row {$lineNo}: You do not have access to import schedules for '{$employeeCell}'.";
+        $skipped++;
+        continue;
+      }
+
+      $pcFrom = $this->normalizeImportDateValue($pcFromCell);
+      $pcTo = $this->normalizeImportDateValue($pcToCell);
+      $workDate = $this->normalizeImportDateValue($dateCell);
+
+      if ($workDate === null) {
+        $errors[] = "Row {$lineNo}: Date is required and must be a valid date.";
+        $skipped++;
+        continue;
+      }
+
+      if ($pcFrom !== null && $pcTo !== null && ($workDate < $pcFrom || $workDate > $pcTo)) {
+        $errors[] = "Row {$lineNo}: Date {$workDate} is outside PC From {$pcFrom} and PC To {$pcTo}.";
+        $skipped++;
+        continue;
+      }
+
+      if ($agencyCell !== '' && strcasecmp(trim((string)($ctx['agency_name'] ?? '')), $agencyCell) !== 0) {
+        $errors[] = "Row {$lineNo}: Agency '{$agencyCell}' does not match employee agency '" . (string)($ctx['agency_name'] ?? '') . "'.";
+        $skipped++;
+        continue;
+      }
+
+      if ($buildingCell !== '' && strcasecmp(trim((string)($ctx['building_name'] ?? '')), $buildingCell) !== 0) {
+        $errors[] = "Row {$lineNo}: Building '{$buildingCell}' does not match employee building '" . (string)($ctx['building_name'] ?? '') . "'.";
+        $skipped++;
+        continue;
+      }
+
+      $payload = [
+        'agency_id' => $agencyId,
+        'building_id' => $buildingId > 0 ? $buildingId : null,
+        'employee_id' => $employeeId,
+        'pc_from' => $pcFrom,
+        'pc_to' => $pcTo,
+        'work_date' => $workDate,
+        'first_duty_in' => $this->normalizeImportTimeValue($firstDutyInCell),
+        'first_duty_out' => $this->normalizeImportTimeValue($firstDutyOutCell),
+        'second_duty_in' => $this->normalizeImportTimeValue($secondDutyInCell),
+        'second_duty_out' => $this->normalizeImportTimeValue($secondDutyOutCell),
+        'overtime_in' => $this->normalizeImportTimeValue($overtimeInCell),
+        'overtime_out' => $this->normalizeImportTimeValue($overtimeOutCell),
+      ];
+
+      $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
+
+      if ($existing) {
+        EmployeeSchedule::update((int)$existing['id'], $payload);
+        $updated++;
+      } else {
+        EmployeeSchedule::create($payload);
+        $created++;
+      }
+
+      if ($firstWorkDate === null || $workDate < $firstWorkDate) {
+        $firstWorkDate = $workDate;
+      }
+      if ($lastWorkDate === null || $workDate > $lastWorkDate) {
+        $lastWorkDate = $workDate;
+      }
+    }
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Employee Scheduling Imported',
+      "File: {$originalName}\nCreated: {$created}\nUpdated: {$updated}\nSkipped: {$skipped}\nAgency Filter: " . ($agencyIdFilter ?: 'ALL') . "\nFrom Date: " . ($firstWorkDate ?? '-') . "\nTo Date: " . ($lastWorkDate ?? '-')
+    );
+
+    if ($created === 0 && $updated === 0 && !empty($errors)) {
+      flash_set('error', 'Import failed. ' . $errors[0]);
+      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+      return;
+    }
+
+    $message = "Import completed. Created {$created}, updated {$updated}, skipped {$skipped}.";
+    if (!empty($errors)) {
+      $message .= ' First issue: ' . $errors[0];
+    }
+
+    flash_set('success', $message);
+
+    $redirect = '/timekeeping';
+    $query = [];
+
+    if ($agencyIdFilter !== null && $agencyIdFilter > 0) {
+      $query['agency_id'] = (string)$agencyIdFilter;
+    }
+    if ($firstWorkDate !== null) {
+      $query['from'] = $firstWorkDate;
+    }
+    if ($lastWorkDate !== null) {
+      $query['to'] = $lastWorkDate;
+    }
+    if (!empty($query)) {
+      $redirect .= '?' . http_build_query($query);
+    }
+
+    $this->redirect($redirect);
+  }
+
+  /**
+   * Update existing daily schedule row
+   */
+  public function updateScheduling(): void {
+    Auth::requireRole('admin', 'agency');
+
+    $u = Auth::user();
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid schedule.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    $row = EmployeeSchedule::find($id);
+    if (!$row) {
+      flash_set('error', 'Schedule not found.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    $agencyId = (int)($row['agency_id'] ?? 0);
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $employeeId = (int)($_POST['employee_id'] ?? ($row['employee_id'] ?? 0));
+    $workDate = trim((string)($_POST['work_date'] ?? ($row['work_date'] ?? '')));
+
+    if ($employeeId <= 0 || $workDate === '') {
+      flash_set('error', 'Employee and date are required.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $ctx = $this->findEmployeeScheduleContext($employeeId);
+    if (!$ctx) {
+      flash_set('error', 'Employee schedule context not found.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $newAgencyId = (int)($ctx['agency_id'] ?? 0);
+    $buildingId = (int)($ctx['building_id'] ?? 0);
+
+    if (!$this->canAccessAgency($u, $newAgencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $pcFrom = trim((string)($_POST['pc_from'] ?? ($row['pc_from'] ?? '')));
+    $pcTo = trim((string)($_POST['pc_to'] ?? ($row['pc_to'] ?? '')));
+
+    $pcFromNorm = $pcFrom !== '' ? $this->normalizeImportDateValue($pcFrom) : null;
+    $pcToNorm = $pcTo !== '' ? $this->normalizeImportDateValue($pcTo) : null;
+    $workDateNorm = $this->normalizeImportDateValue($workDate);
+
+    if ($workDateNorm === null) {
+      flash_set('error', 'Date is invalid.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId));
+      return;
+    }
+
+    if ($pcFromNorm !== null && $pcToNorm !== null && ($workDateNorm < $pcFromNorm || $workDateNorm > $pcToNorm)) {
+      flash_set('error', 'Date must be within PC From and PC To.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId));
+      return;
+    }
+
+    $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDateNorm);
+    if ($existing && (int)($existing['id'] ?? 0) !== $id) {
+      flash_set('error', 'Another schedule already exists for this employee on the selected date.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId).'&from='.urlencode($workDateNorm).'&to='.urlencode($workDateNorm));
+      return;
+    }
+
+    EmployeeSchedule::update($id, [
+      'agency_id' => $newAgencyId,
+      'building_id' => $buildingId > 0 ? $buildingId : null,
+      'employee_id' => $employeeId,
+      'pc_from' => $pcFromNorm,
+      'pc_to' => $pcToNorm,
+      'work_date' => $workDateNorm,
+      'first_duty_in' => $_POST['first_duty_in'] ?? ($row['first_duty_in'] ?? null),
+      'first_duty_out' => $_POST['first_duty_out'] ?? ($row['first_duty_out'] ?? null),
+      'second_duty_in' => $_POST['second_duty_in'] ?? ($row['second_duty_in'] ?? null),
+      'second_duty_out' => $_POST['second_duty_out'] ?? ($row['second_duty_out'] ?? null),
+      'overtime_in' => $_POST['overtime_in'] ?? ($row['overtime_in'] ?? null),
+      'overtime_out' => $_POST['overtime_out'] ?? ($row['overtime_out'] ?? null),
+    ]);
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Employee Scheduling Updated',
+      "Schedule ID: {$id}\nAgency ID: {$newAgencyId}\nBuilding ID: {$buildingId}\nEmployee ID: {$employeeId}\nWork Date: {$workDateNorm}\nPC From: " . ($pcFromNorm ?? '') . "\nPC To: " . ($pcToNorm ?? '')
+    );
+
+    flash_set('success', 'Schedule updated successfully.');
+    $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId).'&from='.urlencode($workDateNorm).'&to='.urlencode($workDateNorm));
+  }
+
+  /**
+   * Delete schedule row
+   */
+  public function deleteScheduling(): void {
+    Auth::requireRole('admin', 'agency');
+
+    $u = Auth::user();
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid schedule.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    $row = EmployeeSchedule::find($id);
+    if (!$row) {
+      flash_set('error', 'Schedule not found.');
+      $this->redirect('/timekeeping');
+      return;
+    }
+
+    $agencyId = (int)($row['agency_id'] ?? 0);
+    $workDate = (string)($row['work_date'] ?? date('Y-m-d'));
+
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    EmployeeSchedule::delete($id);
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Employee Scheduling Deleted',
+      "Schedule ID: {$id}\nAgency ID: {$agencyId}\nEmployee ID: " . (int)($row['employee_id'] ?? 0) . "\nWork Date: {$workDate}"
+    );
+
+    flash_set('success', 'Schedule deleted successfully.');
+    $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($workDate).'&to='.urlencode($workDate));
   }
 
   public function sync(): void {
@@ -1347,6 +1862,30 @@ final class AttendanceController extends BaseController {
     return $row ?: null;
   }
 
+  private function findEmployeeScheduleContext(int $employeeId): ?array {
+    $st = DB::pdo()->prepare("
+      SELECT
+        e.id,
+        e.agency_id,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        a.building_id,
+        b.name AS building_name
+      FROM employees e
+      JOIN agencies a ON a.id = e.agency_id
+      LEFT JOIN buildings b ON b.id = a.building_id
+      WHERE e.id = ?
+      LIMIT 1
+    ");
+    $st->execute([$employeeId]);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
   private function createRelieverPostingRequest(array $data): int {
     $pdo = DB::pdo();
 
@@ -1474,5 +2013,156 @@ final class AttendanceController extends BaseController {
       'operator_approved' => 'Approved by Operator / Ready for Payroll',
       default => 'Draft',
     };
+  }
+
+  private function readSchedulingImportRows(string $tmpName, string $ext): array {
+    if ($ext === 'csv') {
+      $rows = [];
+      if (($handle = fopen($tmpName, 'r')) === false) {
+        throw new \RuntimeException('CSV file could not be opened.');
+      }
+
+      while (($data = fgetcsv($handle)) !== false) {
+        $rows[] = is_array($data) ? $data : [];
+      }
+
+      fclose($handle);
+      return $rows;
+    }
+
+    $ioFactoryClass = '\\PhpOffice\\PhpSpreadsheet\\IOFactory';
+
+    if (!class_exists($ioFactoryClass)) {
+      throw new \RuntimeException('XLSX/XLS import requires PhpSpreadsheet. Install it or upload the file as CSV.');
+    }
+
+    $spreadsheet = $ioFactoryClass::load($tmpName);
+    $sheet = $spreadsheet->getActiveSheet();
+
+    $rows = [];
+    foreach ($sheet->toArray(null, true, true, false) as $row) {
+      $rows[] = is_array($row) ? $row : [];
+    }
+
+    return $rows;
+  }
+
+  private function isSchedulingImportRowEmpty(array $row): bool {
+    foreach ($row as $cell) {
+      if (trim((string)$cell) !== '') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private function findEmployeeForScheduleImport(string $employeeCell, ?int $agencyId = null): ?array {
+    $employeeCell = trim(preg_replace('/\s+/', ' ', $employeeCell));
+    if ($employeeCell === '') {
+      return null;
+    }
+
+    $sql = "
+      SELECT
+        e.id,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.agency_id,
+        CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
+      FROM employees e
+      WHERE (e.status IS NULL OR e.status = '' OR e.status = 'active')
+    ";
+    $params = [];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $sql .= " AND e.agency_id = ? ";
+      $params[] = $agencyId;
+    }
+
+    $sql .= " AND (
+      e.employee_no = ?
+      OR CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) = ?
+      OR CONCAT(TRIM(COALESCE(e.last_name, '')), ', ', TRIM(COALESCE(e.first_name, ''))) = ?
+    )
+    LIMIT 1";
+    $params[] = $employeeCell;
+    $params[] = $employeeCell;
+    $params[] = $employeeCell;
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
+  private function normalizeImportDateValue($value): ?string {
+    if ($value === null) {
+      return null;
+    }
+
+    if (is_numeric($value)) {
+      $numeric = (float)$value;
+
+      if ($numeric > 20000 && $numeric < 100000) {
+        $timestamp = (int)round(($numeric - 25569) * 86400);
+        return gmdate('Y-m-d', $timestamp);
+      }
+    }
+
+    $value = trim((string)$value);
+    if ($value === '') {
+      return null;
+    }
+
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+      return $value;
+    }
+
+    $ts = strtotime(str_replace('/', '-', $value));
+    if ($ts === false) {
+      return null;
+    }
+
+    return date('Y-m-d', $ts);
+  }
+
+  private function normalizeImportTimeValue($value): ?string {
+    if ($value === null) {
+      return null;
+    }
+
+    if (is_numeric($value)) {
+      $numeric = (float)$value;
+
+      if ($numeric >= 0 && $numeric < 1) {
+        $seconds = (int)round($numeric * 86400);
+        $hours = (int)floor($seconds / 3600);
+        $minutes = (int)floor(($seconds % 3600) / 60);
+        return sprintf('%02d:%02d', $hours, $minutes);
+      }
+
+      $value = (string)$value;
+    }
+
+    $value = trim((string)$value);
+    if ($value === '') {
+      return null;
+    }
+
+    if (preg_match('/^\d{1,2}:\d{2}$/', $value)) {
+      [$h, $m] = array_map('intval', explode(':', $value));
+      if ($h >= 0 && $h <= 23 && $m >= 0 && $m <= 59) {
+        return sprintf('%02d:%02d', $h, $m);
+      }
+    }
+
+    $ts = strtotime($value);
+    if ($ts === false) {
+      return null;
+    }
+
+    return date('H:i', $ts);
   }
 }

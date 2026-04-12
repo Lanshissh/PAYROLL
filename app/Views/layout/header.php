@@ -74,6 +74,8 @@ $role  = $u['role'] ?? 'user';
 $title = $title ?? dashboard_label($role);
 
 $att_open = str_starts_with($path, '/attendance');
+$timekeeping_open = str_starts_with($path, '/timekeeping') || str_starts_with($path, '/scheduling');
+$workforce_open = $att_open || $timekeeping_open;
 
 $canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
@@ -82,9 +84,12 @@ $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator'], true);
 $canSeeLeaves = in_array($role, ['admin','agency'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
+$canSeeTimekeeping = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
+$canSeeRates = in_array($role, ['admin','agency'], true);
+$canSeePosition = in_array($role, ['admin','agency'], true);
 
-$showAttendanceHeaderNav = $canSeeAttendance && $att_open;
+$showAttendanceHeaderNav = ($canSeeAttendance || $canSeeTimekeeping) && $workforce_open;
 
 $hdrShowAgencyPick = $showAttendanceHeaderNav
   && isset($agencies)
@@ -866,7 +871,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       position:absolute;
       top: calc(100% + 8px);
       right:0;
-      min-width:min(300px, calc(100vw - 48px));
+      min-width:min(320px, calc(100vw - 48px));
       background:#fff;
       border:1px solid rgba(15,23,42,.10);
       border-radius:14px;
@@ -1131,7 +1136,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeAttendance || $canSeePayroll): ?>
+        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeePosition): ?>
           <div class="navgrp-title">Management</div>
 
           <?php if ($canManageEmployees): ?>
@@ -1206,6 +1211,14 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
             </a>
           <?php endif; ?>
 
+          <?php if ($canSeeTimekeeping): ?>
+            <a class="navitem <?= $timekeeping_open ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
+              <span class="ico"><?= icon_svg('calendar') ?></span>
+              <span class="lbl">Timekeeping</span>
+              <span class="tip">Timekeeping</span>
+            </a>
+          <?php endif; ?>
+
           <?php if ($canSeePayroll): ?>
             <a class="navitem <?= nav_active('/payroll', $path) ?>" href="<?= e(Response::url('/payroll')) ?>">
               <span class="ico"><?= icon_svg('money') ?></span>
@@ -1235,6 +1248,22 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
                   Payroll
                 <?php endif; ?>
               </span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeePosition): ?>
+            <a class="navitem <?= nav_active('/position', $path) ?>" href="<?= e(Response::url('/position')) ?>">
+              <span class="ico"><?= icon_svg('briefcase') ?></span>
+              <span class="lbl">Position / Designation</span>
+              <span class="tip">Position / Designation</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeRates): ?>
+            <a class="navitem <?= nav_active('/rates', $path) ?>" href="<?= e(Response::url('/rates')) ?>">
+              <span class="ico"><?= icon_svg('money') ?></span>
+              <span class="lbl">Payroll Rates</span>
+              <span class="tip">Payroll Rates</span>
             </a>
           <?php endif; ?>
         <?php endif; ?>
@@ -1319,30 +1348,41 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
           <?php if ($showAttendanceHeaderNav): ?>
             <details class="att-topdrop" id="attTopNavDrop">
-              <summary aria-label="Attendance sections menu">
+              <summary aria-label="Workforce sections menu">
                 <span style="display:inline-flex;opacity:.85;"><?= icon_svg('clock') ?></span>
-                <span>Attendance</span>
+                <span>Workforce</span>
                 <span style="display:inline-flex;opacity:.65;"><?= icon_svg('chevdown') ?></span>
               </summary>
-              <nav class="att-topdrop-panel" aria-label="Attendance sections">
-                <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
-                  <?= icon_svg('clock') ?> Attendance Overview
-                </a>
-                <a class="<?= e(nav_active('/attendance/exceptions', $path)) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
-                  <?= icon_svg('shield') ?> Attendance Exceptions
-                </a>
-                <a class="<?= e(nav_active('/attendance/corrections', $path)) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
-                  <?= icon_svg('calendar') ?> Corrections
-                </a>
-                <a class="<?= e(nav_active('/attendance/overtime', $path)) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
-                  <?= icon_svg('money') ?> Overtime Approval
-                </a>
-                <a class="<?= e(nav_active('/attendance/dayoff', $path)) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
-                  <?= icon_svg('calendar') ?> Change Day-Off Approval
-                </a>
-                <a class="<?= e(nav_active('/attendance/reliever', $path)) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
-                  <?= icon_svg('users') ?> Reliever Posting Approval
-                </a>
+              <nav class="att-topdrop-panel" aria-label="Workforce sections">
+                <?php if ($canSeeAttendance): ?>
+                  <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
+                    <?= icon_svg('clock') ?> Attendance Overview
+                  </a>
+                <?php endif; ?>
+
+                <?php if ($canSeeTimekeeping): ?>
+                  <a class="<?= $timekeeping_open ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
+                    <?= icon_svg('calendar') ?> Scheduling / Timekeeping
+                  </a>
+                <?php endif; ?>
+
+                <?php if ($canSeeAttendance): ?>
+                  <a class="<?= e(nav_active('/attendance/exceptions', $path)) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
+                    <?= icon_svg('shield') ?> Attendance Exceptions
+                  </a>
+                  <a class="<?= e(nav_active('/attendance/corrections', $path)) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
+                    <?= icon_svg('calendar') ?> Corrections
+                  </a>
+                  <a class="<?= e(nav_active('/attendance/overtime', $path)) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
+                    <?= icon_svg('money') ?> Overtime Approval
+                  </a>
+                  <a class="<?= e(nav_active('/attendance/dayoff', $path)) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
+                    <?= icon_svg('calendar') ?> Change Day-Off Approval
+                  </a>
+                  <a class="<?= e(nav_active('/attendance/reliever', $path)) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
+                    <?= icon_svg('users') ?> Reliever Posting Approval
+                  </a>
+                <?php endif; ?>
               </nav>
             </details>
           <?php endif; ?>

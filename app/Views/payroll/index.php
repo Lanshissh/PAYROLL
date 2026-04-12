@@ -93,8 +93,9 @@ foreach ($runs as $runItem) {
 </div>
 
 <?php if (is_role('admin','agency')): ?>
-  <div class="actions page-top-actions" style="margin-bottom:14px;">
+  <div class="actions page-top-actions" style="margin-bottom:14px; display:flex; gap:10px; flex-wrap:wrap;">
     <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
+    <a class="btn" href="<?= e(Response::url('/rates')) ?>">Manage Payroll Rates</a>
   </div>
 <?php endif; ?>
 
@@ -158,6 +159,7 @@ foreach ($runs as $runItem) {
     • One payroll voucher per agency and cutoff only.<br>
     • Attendance for the selected cutoff must already be <b>approved by Operator</b>.<br>
     • The system uses <b>approved overtime only</b> when building payroll items.<br>
+    • Payroll rates must already be saved in the <b>Payroll Rates</b> page before creating a voucher.<br>
     • Empty payroll vouchers are blocked automatically.<br>
     • Only <b>Agency</b> and <b>Admin</b> can create payroll vouchers.
   </div>
@@ -301,7 +303,8 @@ foreach ($runs as $runItem) {
           <div style="font-weight:700; margin-bottom:4px;">Validation before creation</div>
           <div class="small" style="opacity:.9;">
             The system will only create a payroll voucher if attendance for the selected agency and cutoff is already
-            <b>approved by Operator</b>. Duplicate payroll runs for the same agency and cutoff are blocked, and empty payroll results are also blocked.
+            <b>approved by Operator</b>. Duplicate payroll runs for the same agency and cutoff are blocked, empty payroll results are blocked,
+            and payroll rates must already be saved for the selected agency.
           </div>
         </div>
 
@@ -313,7 +316,7 @@ foreach ($runs as $runItem) {
         </div>
 
         <div class="small" style="opacity:.8; margin-top:10px">
-          This will generate payroll items based on approved attendance and approved overtime for the selected cutoff.
+          This will generate payroll items based on approved attendance, approved overtime, and the saved payroll rates for the selected agency.
         </div>
       </div>
 

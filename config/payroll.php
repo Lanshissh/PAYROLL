@@ -22,12 +22,8 @@ return [
   // Matches Excel logic:
   // IF regular hours = 104, use semi-monthly base instead of hourly * 104
   'period' => [
-    'regular_hours'         => 104,
-    'semimonthly_day_factor'=> 12,
-  ],
-
-  'fees' => [
-    'admin_rate' => 0.15,
+    'regular_hours'          => 104,
+    'semimonthly_day_factor' => 12,
   ],
 
   'rounding' => [

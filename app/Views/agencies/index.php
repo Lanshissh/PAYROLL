@@ -46,6 +46,7 @@ $buildings = $buildings ?? [];
               data-name="<?= e($a['name'] ?? '') ?>"
               data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
               data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
+              data-admin-rate="<?= e((string)($a['admin_rate'] ?? '')) ?>"
             >Edit</button>
 
             <form method="post" action="<?= e(Response::url('/agencies/delete')) ?>" data-confirm="Delete agency?">
@@ -70,8 +71,7 @@ $buildings = $buildings ?? [];
   title="How to use Agencies"
 >?</button>
 
-<!-- ✅ Guided Tour Overlay (blur background with spotlight cut-out)
-     Uses the global tour CSS already in public/assets/style.css -->
+<!-- Guided Tour Overlay -->
 <div class="tour-overlay" id="agenciesTour" aria-hidden="true"
      style="--hole-x: 0px; --hole-y: 0px; --hole-w: 0px; --hole-h: 0px; --hole-r: 14px;">
   <div class="tour-spotlight" id="agenciesTourSpotlight" aria-hidden="true"></div>
@@ -131,6 +131,13 @@ $buildings = $buildings ?? [];
             <input class="input" name="contact_number" placeholder="Optional">
           </div>
         </div>
+
+        <div class="row">
+          <div>
+            <label>Admin Rate</label>
+            <input class="input" type="number" step="0.0001" name="admin_rate" required>
+          </div>
+        </div>
       </div>
 
       <div class="modal-actions">
@@ -175,6 +182,13 @@ $buildings = $buildings ?? [];
             <input class="input" name="contact_number" id="edit_agency_contact_number" placeholder="Optional">
           </div>
         </div>
+
+        <div class="row">
+          <div>
+            <label>Admin Rate</label>
+            <input class="input" type="number" step="0.0001" name="admin_rate" id="edit_agency_admin_rate" required>
+          </div>
+        </div>
       </div>
 
       <div class="modal-actions">
@@ -215,12 +229,14 @@ $buildings = $buildings ?? [];
         var nameEl = document.getElementById('edit_agency_name');
         var cpEl = document.getElementById('edit_agency_contact_person');
         var cnEl = document.getElementById('edit_agency_contact_number');
+        var adminRateEl = document.getElementById('edit_agency_admin_rate');
         var sel = document.getElementById('edit_agency_building_id');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
         if(cpEl) cpEl.value = openBtn.getAttribute('data-contact-person') || '';
         if(cnEl) cnEl.value = openBtn.getAttribute('data-contact-number') || '';
+        if(adminRateEl) adminRateEl.value = openBtn.getAttribute('data-admin-rate') || '';
 
         var bId = openBtn.getAttribute('data-building-id') || '';
         if(sel) sel.value = bId;
@@ -277,7 +293,7 @@ $buildings = $buildings ?? [];
     tour.steps = [
       {
         title: "Step 1: Add an agency",
-        text: "Click “+ Add Agency”, choose the Building, fill in Agency Name, then click Save.",
+        text: "Click “+ Add Agency”, choose the Building, fill in Agency Name, contact info, admin rate, then click Save.",
         getTarget: function(){ return document.getElementById('tourAddAgencyBtn'); }
       },
       {
@@ -287,7 +303,7 @@ $buildings = $buildings ?? [];
       },
       {
         title: "Step 3: Edit an agency",
-        text: "Click Edit to update the agency info (building, name, contact), then click Update.",
+        text: "Click Edit to update the agency info (building, name, contact, admin rate), then click Update.",
         getTarget: function(){ return findFirst('.tour-edit-btn'); }
       },
       {
@@ -462,7 +478,6 @@ $buildings = $buildings ?? [];
   if(tour.btnExit) tour.btnExit.addEventListener('click', closeTour);
   if(tour.btnExitTop) tour.btnExitTop.addEventListener('click', closeTour);
 
-  // block clicks passing through
   if(tour.overlay){
     tour.overlay.addEventListener('click', function(e){
       e.preventDefault();

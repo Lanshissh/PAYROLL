@@ -9,6 +9,27 @@ $agencies = $agencies ?? [];
 $employees = $employees ?? [];
 $scheduleProposals = $scheduleProposals ?? [];
 $pendingScheduleProposals = $pendingScheduleProposals ?? [];
+$positionProfiles = isset($positionProfiles) && is_array($positionProfiles) ? $positionProfiles : [];
+
+$positionProfileMap = [];
+foreach ($positionProfiles as $profile) {
+  if (!is_array($profile)) {
+    continue;
+  }
+
+  $positionName = trim((string)($profile['position_name'] ?? ''));
+  if ($positionName === '') {
+    continue;
+  }
+
+  $positionProfileMap[$positionName] = [
+    'position_name' => $positionName,
+    'rates_description' => (string)($profile['rates_description'] ?? ''),
+    'monthly_salary' => (float)($profile['monthly_salary'] ?? 0),
+    'daily_rate' => (float)($profile['daily_rate'] ?? 0),
+    'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
+  ];
+}
 
 // role checks
 $isAdmin = false;
@@ -309,8 +330,7 @@ if ($selectedAgencyId) {
   </div>
 <?php else: ?>
   <div class="section-note">
-    <strong>Agency responsibility:</strong> Use this page to manage employee manpower records, shift schedule, and building deployment readiness.
-    The <strong>Shift Start</strong>, <strong>Shift End</strong>, and <strong>Rest Days</strong> here are the basis for attendance interpretation and payroll computation.
+    <strong>Agency responsibility:</strong> Use this page to manage employee manpower records and building deployment readiness.
   </div>
 
   <div class="section-note">
@@ -363,7 +383,7 @@ if ($selectedAgencyId) {
           ? 'Review manpower records and update employee daily/hourly rates.'
           : (($isBuHead || $isOperator)
             ? 'Review employee schedule details and related proposal records.'
-            : 'Manage manpower profile, shift schedule, rest day setup, and biometrics mapping.') ?>
+            : 'Manage manpower profile and biometrics mapping.') ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
@@ -371,7 +391,7 @@ if ($selectedAgencyId) {
         ? 'Rate entries here affect payroll voucher amounts.'
         : (($isBuHead || $isOperator)
           ? 'Schedule approvals here affect attendance generation and payroll interpretation.'
-          : 'This data affects attendance generation, OT review, and payroll results.') ?>
+          : 'This data affects attendance review and payroll results.') ?>
     </div>
   </div>
 
@@ -383,8 +403,6 @@ if ($selectedAgencyId) {
           <th>Name</th>
           <th>Agency</th>
           <th>Position</th>
-          <th>Schedule</th>
-          <th>Rest Day</th>
           <th>Daily Rate</th>
           <th>Hourly Rate</th>
           <th>Biometrics UID</th>
@@ -396,23 +414,12 @@ if ($selectedAgencyId) {
       <tbody>
       <?php foreach ($employees as $e): ?>
         <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
+        <?php $matchedProfile = $positionProfileMap[(string)($e['position'] ?? '')] ?? null; ?>
         <tr>
           <td data-label="Employee No"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
           <td data-label="Name"><?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?></td>
           <td data-label="Agency"><?= e($e['agency_name'] ?? ($e['agency'] ?? '')) ?></td>
           <td data-label="Position"><?= e($e['position'] ?? '') ?></td>
-
-          <td data-label="Schedule">
-            <span class="schedule-chip">
-              <?= e(($e['shift_start'] ?? '08:00') . ' → ' . ($e['shift_end'] ?? '17:00')) ?>
-            </span>
-          </td>
-
-          <td data-label="Rest Day">
-            <span class="schedule-chip">
-              <?= e((string)($e['rest_days'] ?? '0')) ?>
-            </span>
-          </td>
 
           <td data-label="Daily Rate">
             <span class="rate-badge"><?= e(number_format((float)($e['daily_rate'] ?? 0), 2)) ?></span>
@@ -459,14 +466,12 @@ if ($selectedAgencyId) {
                 data-first_name="<?= e($e['first_name'] ?? '') ?>"
                 data-last_name="<?= e($e['last_name'] ?? '') ?>"
                 data-position="<?= e($e['position'] ?? '') ?>"
+                data-monthly_salary="<?= e((string)($matchedProfile['monthly_salary'] ?? '0')) ?>"
                 data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
                 data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
                 data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
                 data-status="<?= e($e['status'] ?? 'active') ?>"
-                data-shift_start="<?= e($e['shift_start'] ?? '08:00') ?>"
-                data-shift_end="<?= e($e['shift_end'] ?? '17:00') ?>"
-                data-rest_days="<?= e((string)($e['rest_days'] ?? '0')) ?>"
-              >Edit Live Schedule</button>
+              >Edit Manpower</button>
 
               <?php if ($canCreateProposal): ?>
                 <button
@@ -498,12 +503,12 @@ if ($selectedAgencyId) {
 
       <?php if (empty($employees)): ?>
         <tr>
-          <td colspan="11" style="text-align:center; padding:24px;">
+          <td colspan="9" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;"><?= $isFinance ? 'No manpower records loaded.' : 'No manpower records found.' ?></div>
             <div class="small" style="opacity:.8;">
               <?= $isFinance
                 ? 'Select an agency first to load employee rates.'
-                : 'Add an employee to start schedule and attendance setup.' ?>
+                : 'Add an employee to start manpower setup.' ?>
             </div>
           </td>
         </tr>
@@ -695,7 +700,19 @@ if ($selectedAgencyId) {
         <div class="row">
           <div>
             <label>Position / Designation</label>
-            <input class="input" name="position" required>
+            <select class="input js-position-select" name="position" id="emp_create_position" required>
+              <option value="" selected disabled>Select position/designation…</option>
+              <?php foreach ($positionProfiles as $profile): ?>
+                <option
+                  value="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
+                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
+                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
+                >
+                  <?= e((string)($profile['position_name'] ?? '')) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
           </div>
           <div>
             <label>Biometrics UID</label>
@@ -708,31 +725,21 @@ if ($selectedAgencyId) {
 
         <div class="row">
           <div>
-            <label>Daily Rate</label>
-            <input class="input" type="number" step="0.01" name="daily_rate" value="0" required>
+            <label>Monthly Rate</label>
+            <input class="input js-monthly-rate" type="number" step="0.01" value="0" readonly>
           </div>
           <div>
-            <label>Hourly Rate</label>
-            <input class="input" type="number" step="0.01" name="hourly_rate" value="0" required>
+            <label>Daily Rate</label>
+            <input class="input js-daily-rate" type="number" step="0.01" name="daily_rate" value="0" required>
           </div>
         </div>
 
         <div class="row">
           <div>
-            <label>Shift Start</label>
-            <input class="input" type="time" name="shift_start" value="08:00">
+            <label>Hourly Rate</label>
+            <input class="input js-hourly-rate" type="number" step="0.01" name="hourly_rate" value="0" required>
           </div>
-          <div>
-            <label>Shift End</label>
-            <input class="input" type="time" name="shift_end" value="17:00">
-          </div>
-        </div>
-
-        <label>Rest Days (0–6)</label>
-        <input class="input" type="number" min="0" max="6" name="rest_days" value="0">
-
-        <div class="field-hint" style="margin-bottom:10px;">
-          Set the manpower schedule here. These values are used when computing late, undertime, overtime, and payroll.
+          <div></div>
         </div>
 
         <label>Status</label>
@@ -754,7 +761,7 @@ if ($selectedAgencyId) {
 <div class="modal-overlay" id="empEditModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
-      <h3 class="modal-title">Edit Manpower / Schedule</h3>
+      <h3 class="modal-title">Edit Manpower</h3>
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
@@ -788,7 +795,19 @@ if ($selectedAgencyId) {
         <div class="row">
           <div>
             <label>Position / Designation</label>
-            <input class="input" name="position" id="emp_edit_position" required>
+            <select class="input js-position-select" name="position" id="emp_edit_position" required>
+              <option value="" disabled>Select position/designation…</option>
+              <?php foreach ($positionProfiles as $profile): ?>
+                <option
+                  value="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
+                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
+                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
+                >
+                  <?= e((string)($profile['position_name'] ?? '')) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
           </div>
           <div>
             <label>Biometrics UID</label>
@@ -801,31 +820,21 @@ if ($selectedAgencyId) {
 
         <div class="row">
           <div>
-            <label>Daily Rate</label>
-            <input class="input" type="number" step="0.01" name="daily_rate" id="emp_edit_daily_rate" required>
+            <label>Monthly Rate</label>
+            <input class="input js-monthly-rate" type="number" step="0.01" id="emp_edit_monthly_salary" value="0" readonly>
           </div>
           <div>
-            <label>Hourly Rate</label>
-            <input class="input" type="number" step="0.01" name="hourly_rate" id="emp_edit_hourly_rate" required>
+            <label>Daily Rate</label>
+            <input class="input js-daily-rate" type="number" step="0.01" name="daily_rate" id="emp_edit_daily_rate" required>
           </div>
         </div>
 
         <div class="row">
           <div>
-            <label>Shift Start</label>
-            <input class="input" type="time" name="shift_start" id="emp_edit_shift_start">
+            <label>Hourly Rate</label>
+            <input class="input js-hourly-rate" type="number" step="0.01" name="hourly_rate" id="emp_edit_hourly_rate" required>
           </div>
-          <div>
-            <label>Shift End</label>
-            <input class="input" type="time" name="shift_end" id="emp_edit_shift_end">
-          </div>
-        </div>
-
-        <label>Rest Days (0–6)</label>
-        <input class="input" type="number" min="0" max="6" name="rest_days" id="emp_edit_rest_days">
-
-        <div class="field-hint" style="margin-bottom:10px;">
-          Update the manpower schedule here. Changes here directly affect attendance interpretation and payroll computation.
+          <div></div>
         </div>
 
         <label>Status</label>
@@ -966,6 +975,47 @@ if ($selectedAgencyId) {
     overlay.setAttribute('aria-hidden', 'true');
   }
 
+  function applyPositionProfile(selectEl){
+    if(!selectEl) return;
+    var form = selectEl.closest('form');
+    if(!form) return;
+
+    var option = selectEl.options[selectEl.selectedIndex];
+    if(!option) return;
+
+    var monthlySalary = option.getAttribute('data-monthly-salary');
+    var dailyRate = option.getAttribute('data-daily-rate');
+    var hourlyRate = option.getAttribute('data-hourly-rate');
+
+    var monthlyEl = form.querySelector('.js-monthly-rate');
+    var dailyEl = form.querySelector('.js-daily-rate');
+    var hourlyEl = form.querySelector('.js-hourly-rate');
+
+    if(monthlyEl && monthlySalary !== null) monthlyEl.value = monthlySalary || '0';
+    if(dailyEl && dailyRate !== null) dailyEl.value = dailyRate || '0';
+    if(hourlyEl && hourlyRate !== null) hourlyEl.value = hourlyRate || '0';
+  }
+
+  function resetCreateEmployeeModal(){
+    var form = document.querySelector('#empCreateModal form');
+    if(!form) return;
+    form.reset();
+
+    var monthlyEl = form.querySelector('.js-monthly-rate');
+    var dailyEl = form.querySelector('.js-daily-rate');
+    var hourlyEl = form.querySelector('.js-hourly-rate');
+
+    if(monthlyEl) monthlyEl.value = '0';
+    if(dailyEl) dailyEl.value = '0';
+    if(hourlyEl) hourlyEl.value = '0';
+  }
+
+  document.addEventListener('change', function(e){
+    if(e.target.matches('.js-position-select')){
+      applyPositionProfile(e.target);
+    }
+  });
+
   document.addEventListener('submit', function(e){
     var form = e.target;
     if(form && form.hasAttribute('data-confirm')){
@@ -979,18 +1029,26 @@ if ($selectedAgencyId) {
     if(openBtn){
       var modalId = openBtn.getAttribute('data-open-modal');
 
+      if(modalId === 'empCreateModal'){
+        resetCreateEmployeeModal();
+      }
+
       if(modalId === 'empEditModal'){
         document.getElementById('emp_edit_id').value = openBtn.getAttribute('data-id') || '';
         document.getElementById('emp_edit_first_name').value = openBtn.getAttribute('data-first_name') || '';
         document.getElementById('emp_edit_last_name').value = openBtn.getAttribute('data-last_name') || '';
-        document.getElementById('emp_edit_position').value = openBtn.getAttribute('data-position') || '';
+
+        var editPosition = document.getElementById('emp_edit_position');
+        if(editPosition) {
+          editPosition.value = openBtn.getAttribute('data-position') || '';
+          applyPositionProfile(editPosition);
+        }
+
+        document.getElementById('emp_edit_monthly_salary').value = openBtn.getAttribute('data-monthly_salary') || '0';
         document.getElementById('emp_edit_daily_rate').value = openBtn.getAttribute('data-daily_rate') || '0';
         document.getElementById('emp_edit_hourly_rate').value = openBtn.getAttribute('data-hourly_rate') || '0';
         document.getElementById('emp_edit_biometrics_uid').value = openBtn.getAttribute('data-biometrics_uid') || '';
         document.getElementById('emp_edit_status').value = openBtn.getAttribute('data-status') || 'active';
-        document.getElementById('emp_edit_shift_start').value = openBtn.getAttribute('data-shift_start') || '08:00';
-        document.getElementById('emp_edit_shift_end').value = openBtn.getAttribute('data-shift_end') || '17:00';
-        document.getElementById('emp_edit_rest_days').value = openBtn.getAttribute('data-rest_days') || '0';
 
         var agencyId = openBtn.getAttribute('data-agency_id') || '';
         var sel = document.getElementById('emp_edit_agency');

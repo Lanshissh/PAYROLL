@@ -12,6 +12,7 @@ $agencyId = $agencyId ?? null;
 $attendanceApproval = $attendanceApproval ?? null;
 $attendanceWorkflowStage = $attendanceWorkflowStage ?? 'draft';
 $attendanceWorkflowLabel = $attendanceWorkflowLabel ?? 'Draft';
+$timesheets = $timesheets ?? [];
 $attendanceSummary = $attendanceSummary ?? [
   'rows_count' => 0,
   'employees_count' => 0,
@@ -61,6 +62,30 @@ $currentStageRank = $stageOrder[$attendanceWorkflowStage] ?? 1;
 
 $fmtHours = static function (int $minutes): string {
   return number_format($minutes / 60, 2);
+};
+
+$fmtDate = static function (?string $date): string {
+  if (!$date) {
+    return '-';
+  }
+  $ts = strtotime($date);
+  return $ts ? date('M d, Y', $ts) : $date;
+};
+
+$fmtDateTime = static function (?string $value): string {
+  if (!$value) {
+    return '-';
+  }
+  $ts = strtotime($value);
+  return $ts ? date('M d, Y h:i A', $ts) : $value;
+};
+
+$fmtTime = static function (?string $value): string {
+  if (!$value) {
+    return '-';
+  }
+  $ts = strtotime($value);
+  return $ts ? date('h:i A', $ts) : $value;
 };
 
 $selectedAgencyName = '-';
@@ -259,6 +284,81 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
     border-radius:14px;
     overflow:hidden;
     background:#fff;
+  }
+
+  .timekeeping-table-wrap{
+    border:1px solid var(--line);
+    border-radius:14px;
+    overflow:hidden;
+    background:#fff;
+  }
+
+  .time-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:800;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+
+  .metric-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:52px;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:800;
+    border:1px solid #e5e7eb;
+    background:#f8fafc;
+    color:#0f172a;
+  }
+
+  .metric-badge.warn{
+    border-color:#fde68a;
+    background:#fffbeb;
+    color:#92400e;
+  }
+
+  .metric-badge.success{
+    border-color:#bbf7d0;
+    background:#ecfdf5;
+    color:#166534;
+  }
+
+  .metric-badge.muted{
+    border-color:#e5e7eb;
+    background:#f8fafc;
+    color:#64748b;
+  }
+
+  .holiday-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:800;
+    border:1px solid #fecaca;
+    background:#fef2f2;
+    color:#b91c1c;
+  }
+
+  .restday-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:800;
+    border:1px solid #ddd6fe;
+    background:#f5f3ff;
+    color:#6d28d9;
   }
 
   @media (max-width: 1100px){
@@ -636,6 +736,121 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
   <div class="card">
     <div class="attendance-section-title">
       <div>
+        <h2 style="margin:0 0 6px;">Timekeeping Records</h2>
+        <div class="small">Daily employee attendance results generated from synced logs for the selected period.</div>
+      </div>
+
+      <div style="text-align:right;">
+        <form method="get" action="<?= e(Response::url('/attendance')) ?>">
+          <?php if (!empty($agencyId)): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+          <?php endif; ?>
+          <input type="hidden" name="from" value="<?= e($from) ?>">
+          <input type="hidden" name="to" value="<?= e($to) ?>">
+          <button class="btn" type="submit">Refresh</button>
+        </form>
+      </div>
+    </div>
+
+    <?php if (!empty($timesheets)): ?>
+      <div class="timekeeping-table-wrap">
+        <table class="table responsive-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Employee</th>
+              <th>Employee No</th>
+              <th>Position</th>
+              <th>Time In</th>
+              <th>Time Out</th>
+              <th>Worked Hours</th>
+              <th>Late</th>
+              <th>UT</th>
+              <th>OT</th>
+              <th>ND</th>
+              <th>Rest Day</th>
+              <th>Holiday</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($timesheets as $t): ?>
+              <?php
+                $firstName = trim((string)($t['first_name'] ?? ''));
+                $lastName = trim((string)($t['last_name'] ?? ''));
+                $employeeName = '';
+
+                if ($lastName !== '' && $firstName !== '') {
+                  $employeeName = $lastName . ', ' . $firstName;
+                } elseif ($lastName !== '') {
+                  $employeeName = $lastName;
+                } elseif ($firstName !== '') {
+                  $employeeName = $firstName;
+                }
+
+                $lateMinutes = (int)($t['minutes_late'] ?? 0);
+                $utMinutes = (int)($t['minutes_ut'] ?? 0);
+                $otMinutes = (int)($t['minutes_ot'] ?? 0);
+                $ndMinutes = (int)($t['minutes_nd'] ?? 0);
+                $workedMinutes = (int)($t['minutes_worked'] ?? 0);
+                $isRestDay = (int)($t['is_rest_day'] ?? 0) === 1;
+                $holidayType = trim((string)($t['holiday_type'] ?? ''));
+              ?>
+              <tr>
+                <td data-label="Date"><?= e($fmtDate((string)($t['work_date'] ?? ''))) ?></td>
+                <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : '-') ?></td>
+                <td data-label="Employee No"><?= e((string)($t['employee_no'] ?? '-')) ?></td>
+                <td data-label="Position"><?= e((string)($t['position'] ?? '-')) ?></td>
+                <td data-label="Time In">
+                  <span class="time-badge"><?= e($fmtTime($t['time_in'] ?? null)) ?></span>
+                </td>
+                <td data-label="Time Out">
+                  <span class="time-badge"><?= e($fmtTime($t['time_out'] ?? null)) ?></span>
+                </td>
+                <td data-label="Worked Hours">
+                  <span class="metric-badge"><?= e($fmtHours($workedMinutes)) ?></span>
+                </td>
+                <td data-label="Late">
+                  <span class="metric-badge <?= $lateMinutes > 0 ? 'warn' : 'muted' ?>"><?= e((string)$lateMinutes) ?></span>
+                </td>
+                <td data-label="UT">
+                  <span class="metric-badge <?= $utMinutes > 0 ? 'warn' : 'muted' ?>"><?= e((string)$utMinutes) ?></span>
+                </td>
+                <td data-label="OT">
+                  <span class="metric-badge <?= $otMinutes > 0 ? 'success' : 'muted' ?>"><?= e((string)$otMinutes) ?></span>
+                </td>
+                <td data-label="ND">
+                  <span class="metric-badge <?= $ndMinutes > 0 ? 'success' : 'muted' ?>"><?= e((string)$ndMinutes) ?></span>
+                </td>
+                <td data-label="Rest Day">
+                  <?php if ($isRestDay): ?>
+                    <span class="restday-badge">Yes</span>
+                  <?php else: ?>
+                    <span class="metric-badge muted">No</span>
+                  <?php endif; ?>
+                </td>
+                <td data-label="Holiday">
+                  <?php if ($holidayType !== ''): ?>
+                    <span class="holiday-badge"><?= e($holidayType) ?></span>
+                  <?php else: ?>
+                    <span class="metric-badge muted">None</span>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="attendance-empty">
+        <div style="font-weight:800; margin-bottom:6px;">No timekeeping records found</div>
+        <div class="small">Generate timesheets for the selected agency and date range to view daily timekeeping records here.</div>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <div class="card">
+    <div class="attendance-section-title">
+      <div>
         <h2 style="margin:0 0 6px;">Attendance Tools</h2>
         <div class="small">
           Review attendance records, correction requests, and BU Head approval items before payroll.
@@ -717,7 +932,7 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
                 }
               ?>
               <tr>
-                <td data-label="Time"><?= e($l['log_time']) ?></td>
+                <td data-label="Time"><?= e($fmtDateTime($l['log_time'] ?? null)) ?></td>
                 <td data-label="UID"><?= e($l['biometrics_uid']) ?></td>
                 <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
                 <td data-label="Employee No"><?= e(($l['employee_no'] ?? '') !== '' ? $l['employee_no'] : '-') ?></td>
