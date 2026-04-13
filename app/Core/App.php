@@ -14,6 +14,7 @@ use App\Controllers\AttendanceController;
 use App\Controllers\PayrollController;
 use App\Controllers\AuditLogsController;
 use App\Controllers\PositionController;
+use App\Controllers\CalendarController;
 
 final class App {
   private Router $router;
@@ -64,6 +65,7 @@ final class App {
     $attendance = new AttendanceController();
     $payroll = new PayrollController();
     $position = new PositionController();
+    $calendar = new CalendarController();
 
     $this->router->get('/', fn() => $dash->home());
     $this->router->get('/login', fn() => $auth->showLogin());
@@ -93,7 +95,6 @@ final class App {
     $this->router->post('/agencies/delete', fn() => $agencies->delete());
 
     $this->router->get('/employees', fn() => $employees->index());
-    $this->router->get('/employees/schedule', fn() => $employees->scheduleCalendar());
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
     $this->router->post('/employees/update-rates', fn() => $employees->updateRates());
@@ -105,7 +106,6 @@ final class App {
     $this->router->post('/employees/proposals/reject', fn() => $employees->rejectScheduleProposal());
 
     $this->router->get('/manpower', fn() => $employees->index());
-    $this->router->get('/manpower/schedule', fn() => $employees->scheduleCalendar());
     $this->router->post('/manpower/store', fn() => $employees->store());
     $this->router->post('/manpower/update', fn() => $employees->update());
     $this->router->post('/manpower/update-rates', fn() => $employees->updateRates());
@@ -115,6 +115,8 @@ final class App {
     $this->router->post('/manpower/proposals/submit', fn() => $employees->submitScheduleProposal());
     $this->router->post('/manpower/proposals/approve', fn() => $employees->approveScheduleProposal());
     $this->router->post('/manpower/proposals/reject', fn() => $employees->rejectScheduleProposal());
+
+    $this->router->get('/calendar', fn() => $calendar->index());
 
     $this->router->get('/holidays', fn() => $holidays->index());
     $this->router->post('/holidays/store', fn() => $holidays->store());
@@ -146,16 +148,15 @@ final class App {
     $this->router->post('/attendance/submit-reliever', fn() => $attendance->submitReliever());
     $this->router->post('/attendance/review-reliever', fn() => $attendance->reviewReliever());
 
-    /*
-     |------------------------------------------------------------------
-     | Separate Timekeeping / Scheduling Module
-     |------------------------------------------------------------------
-     */
     $this->router->get('/timekeeping', fn() => $attendance->scheduling());
     $this->router->post('/timekeeping/store', fn() => $attendance->storeScheduling());
     $this->router->post('/timekeeping/import', fn() => $attendance->importScheduling());
     $this->router->post('/timekeeping/update', fn() => $attendance->updateScheduling());
     $this->router->post('/timekeeping/delete', fn() => $attendance->deleteScheduling());
+
+    $this->router->get('/timekeeping/overtime', fn() => $attendance->overtime());
+    $this->router->post('/timekeeping/sync-overtime', fn() => $attendance->syncOvertime());
+    $this->router->post('/timekeeping/review-overtime', fn() => $attendance->reviewOvertime());
 
     $this->router->get('/scheduling', fn() => $attendance->scheduling());
     $this->router->post('/scheduling/store', fn() => $attendance->storeScheduling());

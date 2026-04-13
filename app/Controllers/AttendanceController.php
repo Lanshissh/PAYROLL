@@ -224,230 +224,364 @@ final class AttendanceController extends BaseController {
 
   /**
    * Bulk import scheduling template.
-   * Template columns:
-   * Employee | Agency | Building | PC From | PC To | Date | In | Out | In | Out | In | Out
+   * Template columns are mapped by header names for flexibility.
    */
+/**
+ * Bulk import scheduling template.
+ * Template columns are mapped by header names for flexibility.
+ */
   public function importScheduling(): void {
-    Auth::requireRole('admin', 'agency');
+      Auth::requireRole('admin', 'agency');
 
-    $u = Auth::user();
-    $agencyIdFilter = null;
+      $u = Auth::user();
+      $agencyIdFilter = null;
 
-    if (($u['role'] ?? '') === 'agency') {
-      $agencyIdFilter = (int)($u['agency_id'] ?? 0);
-    } else {
-      $postedAgencyId = (int)($_POST['agency_id'] ?? 0);
-      if ($postedAgencyId > 0) {
-        $agencyIdFilter = $postedAgencyId;
-      }
-    }
-
-    if (($u['role'] ?? '') !== 'agency' && ($agencyIdFilter === null || $agencyIdFilter <= 0)) {
-      flash_set('error', 'Please select an agency before importing schedules.');
-      $this->redirect('/timekeeping');
-      return;
-    }
-
-    if (
-      !isset($_FILES['schedule_import_file']) ||
-      !is_array($_FILES['schedule_import_file']) ||
-      (int)($_FILES['schedule_import_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
-    ) {
-      flash_set('error', 'Please upload a valid import file.');
-      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-      return;
-    }
-
-    $upload = $_FILES['schedule_import_file'];
-    $tmpName = (string)($upload['tmp_name'] ?? '');
-    $originalName = (string)($upload['name'] ?? 'schedule_import');
-    $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
-
-    if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
-      flash_set('error', 'Supported import formats are CSV, XLSX, and XLS.');
-      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-      return;
-    }
-
-    try {
-      $rows = $this->readSchedulingImportRows($tmpName, $ext);
-    } catch (\Throwable $e) {
-      flash_set('error', 'Unable to read import file. ' . $e->getMessage());
-      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-      return;
-    }
-
-    if (count($rows) <= 1) {
-      flash_set('error', 'The import file is empty or has no data rows.');
-      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-      return;
-    }
-
-    $created = 0;
-    $updated = 0;
-    $skipped = 0;
-    $errors = [];
-    $firstWorkDate = null;
-    $lastWorkDate = null;
-
-    foreach ($rows as $index => $row) {
-      if ($index === 0) {
-        continue;
-      }
-
-      $employeeCell = trim((string)($row[0] ?? ''));
-      $agencyCell = trim((string)($row[1] ?? ''));
-      $buildingCell = trim((string)($row[2] ?? ''));
-      $pcFromCell = $row[3] ?? null;
-      $pcToCell = $row[4] ?? null;
-      $dateCell = $row[5] ?? null;
-
-      $firstDutyInCell = $row[6] ?? null;
-      $firstDutyOutCell = $row[7] ?? null;
-      $secondDutyInCell = $row[8] ?? null;
-      $secondDutyOutCell = $row[9] ?? null;
-      $overtimeInCell = $row[10] ?? null;
-      $overtimeOutCell = $row[11] ?? null;
-
-      if ($this->isSchedulingImportRowEmpty($row)) {
-        continue;
-      }
-
-      $lineNo = $index + 1;
-
-      if ($employeeCell === '') {
-        $errors[] = "Row {$lineNo}: Employee is required.";
-        $skipped++;
-        continue;
-      }
-
-      $employee = $this->findEmployeeForScheduleImport($employeeCell, $agencyIdFilter);
-      if (!$employee) {
-        $errors[] = "Row {$lineNo}: Employee '{$employeeCell}' was not found.";
-        $skipped++;
-        continue;
-      }
-
-      $employeeId = (int)($employee['id'] ?? 0);
-      $ctx = $this->findEmployeeScheduleContext($employeeId);
-      if (!$ctx) {
-        $errors[] = "Row {$lineNo}: Employee schedule context not found for '{$employeeCell}'.";
-        $skipped++;
-        continue;
-      }
-
-      $agencyId = (int)($ctx['agency_id'] ?? 0);
-      $buildingId = (int)($ctx['building_id'] ?? 0);
-
-      if ($agencyIdFilter && $agencyId !== $agencyIdFilter) {
-        $errors[] = "Row {$lineNo}: Employee '{$employeeCell}' does not belong to the selected agency.";
-        $skipped++;
-        continue;
-      }
-
-      if (!$this->canAccessAgency($u, $agencyId)) {
-        $errors[] = "Row {$lineNo}: You do not have access to import schedules for '{$employeeCell}'.";
-        $skipped++;
-        continue;
-      }
-
-      $pcFrom = $this->normalizeImportDateValue($pcFromCell);
-      $pcTo = $this->normalizeImportDateValue($pcToCell);
-      $workDate = $this->normalizeImportDateValue($dateCell);
-
-      if ($workDate === null) {
-        $errors[] = "Row {$lineNo}: Date is required and must be a valid date.";
-        $skipped++;
-        continue;
-      }
-
-      if ($pcFrom !== null && $pcTo !== null && ($workDate < $pcFrom || $workDate > $pcTo)) {
-        $errors[] = "Row {$lineNo}: Date {$workDate} is outside PC From {$pcFrom} and PC To {$pcTo}.";
-        $skipped++;
-        continue;
-      }
-
-      if ($agencyCell !== '' && strcasecmp(trim((string)($ctx['agency_name'] ?? '')), $agencyCell) !== 0) {
-        $errors[] = "Row {$lineNo}: Agency '{$agencyCell}' does not match employee agency '" . (string)($ctx['agency_name'] ?? '') . "'.";
-        $skipped++;
-        continue;
-      }
-
-      if ($buildingCell !== '' && strcasecmp(trim((string)($ctx['building_name'] ?? '')), $buildingCell) !== 0) {
-        $errors[] = "Row {$lineNo}: Building '{$buildingCell}' does not match employee building '" . (string)($ctx['building_name'] ?? '') . "'.";
-        $skipped++;
-        continue;
-      }
-
-      $payload = [
-        'agency_id' => $agencyId,
-        'building_id' => $buildingId > 0 ? $buildingId : null,
-        'employee_id' => $employeeId,
-        'pc_from' => $pcFrom,
-        'pc_to' => $pcTo,
-        'work_date' => $workDate,
-        'first_duty_in' => $this->normalizeImportTimeValue($firstDutyInCell),
-        'first_duty_out' => $this->normalizeImportTimeValue($firstDutyOutCell),
-        'second_duty_in' => $this->normalizeImportTimeValue($secondDutyInCell),
-        'second_duty_out' => $this->normalizeImportTimeValue($secondDutyOutCell),
-        'overtime_in' => $this->normalizeImportTimeValue($overtimeInCell),
-        'overtime_out' => $this->normalizeImportTimeValue($overtimeOutCell),
-      ];
-
-      $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
-
-      if ($existing) {
-        EmployeeSchedule::update((int)$existing['id'], $payload);
-        $updated++;
+      if (($u['role'] ?? '') === 'agency') {
+          $agencyIdFilter = (int)($u['agency_id'] ?? 0);
       } else {
-        EmployeeSchedule::create($payload);
-        $created++;
+          $postedAgencyId = (int)($_POST['agency_id'] ?? 0);
+          if ($postedAgencyId > 0) {
+              $agencyIdFilter = $postedAgencyId;
+          }
       }
 
-      if ($firstWorkDate === null || $workDate < $firstWorkDate) {
-        $firstWorkDate = $workDate;
+      if (($u['role'] ?? '') !== 'agency' && ($agencyIdFilter === null || $agencyIdFilter <= 0)) {
+          flash_set('error', 'Please select an agency before importing schedules.');
+          $this->redirect('/timekeeping');
+          return;
       }
-      if ($lastWorkDate === null || $workDate > $lastWorkDate) {
-        $lastWorkDate = $workDate;
+
+      if (
+          !isset($_FILES['schedule_import_file']) ||
+          !is_array($_FILES['schedule_import_file']) ||
+          (int)($_FILES['schedule_import_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+      ) {
+          flash_set('error', 'Please upload a valid import file.');
+          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+          return;
+      }
+
+      $upload = $_FILES['schedule_import_file'];
+      $tmpName = (string)($upload['tmp_name'] ?? '');
+      $originalName = (string)($upload['name'] ?? 'schedule_import');
+      $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+
+      if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
+          flash_set('error', 'Supported import formats are CSV, XLSX, and XLS.');
+          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+          return;
+      }
+
+      try {
+          $rows = $this->readSchedulingImportRows($tmpName, $ext);
+      } catch (\Throwable $e) {
+          flash_set('error', 'Unable to read import file. ' . $e->getMessage());
+          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+          return;
+      }
+
+      if (count($rows) <= 1) {
+          flash_set('error', 'The import file is empty or has no data rows.');
+          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+          return;
+      }
+
+      // Map column indexes from header row
+      $header = $rows[0];
+      $colMap = $this->buildColumnMap($header);
+
+      $created = 0;
+      $updated = 0;
+      $skipped = 0;
+      $warnings = [];
+      $errors = [];
+      $skippedReasons = []; // for debugging
+      $firstWorkDate = null;
+      $lastWorkDate = null;
+      $overtimeApprovalCount = 0;
+      $otProcessedDetails = [];
+
+      for ($index = 1; $index < count($rows); $index++) {
+          $row = $rows[$index];
+          $lineNo = $index + 1; // 1-based row number in Excel
+
+          // Get values using column map
+          $employeeCell = $this->getColumnValue($row, $colMap, 'employee');
+          $dateCell = $this->getColumnValue($row, $colMap, 'date');
+          $firstDutyInCell = $this->getColumnValue($row, $colMap, 'in', 0);
+
+          // Skip completely empty rows
+          if ($this->isSchedulingImportRowEmpty($row)) {
+              $skippedReasons[] = "Row {$lineNo}: Empty row, skipped.";
+              continue;
+          }
+
+          // Skip sub-header rows (those with duty labels and no valid date)
+          $employeeTrim = trim((string)$employeeCell);
+          $dateTrim = trim((string)$dateCell);
+          $dutyLabelCheck = trim((string)$firstDutyInCell);
+          if ($employeeTrim === '' && $dateTrim === '' && stripos($dutyLabelCheck, 'duty') !== false) {
+              $skippedReasons[] = "Row {$lineNo}: Sub-header row (duty labels), skipped.";
+              continue;
+          }
+
+          // Also skip rows that look like sub-header but have partial data
+          if ($dateTrim === '' && !empty($dutyLabelCheck) && stripos($dutyLabelCheck, 'duty') !== false) {
+              $skippedReasons[] = "Row {$lineNo}: Sub-header row (no date, has duty label), skipped.";
+              continue;
+          }
+
+          // If employee is empty but date exists? Skip as invalid.
+          if ($employeeTrim === '') {
+              $skippedReasons[] = "Row {$lineNo}: Employee column empty.";
+              $errors[] = "Row {$lineNo}: Employee is required.";
+              $skipped++;
+              continue;
+          }
+
+          $employee = $this->findEmployeeForScheduleImport($employeeTrim, $agencyIdFilter);
+          if (!$employee) {
+              $skippedReasons[] = "Row {$lineNo}: Employee '{$employeeTrim}' not found.";
+              $errors[] = "Row {$lineNo}: Employee '{$employeeTrim}' was not found.";
+              $skipped++;
+              continue;
+          }
+
+          $employeeId = (int)($employee['id'] ?? 0);
+          $ctx = $this->findEmployeeScheduleContext($employeeId);
+          if (!$ctx) {
+              $skippedReasons[] = "Row {$lineNo}: Employee context not found for '{$employeeTrim}'.";
+              $errors[] = "Row {$lineNo}: Employee schedule context not found for '{$employeeTrim}'.";
+              $skipped++;
+              continue;
+          }
+
+          $agencyId = (int)($ctx['agency_id'] ?? 0);
+          $buildingId = (int)($ctx['building_id'] ?? 0);
+
+          if ($agencyIdFilter && $agencyId !== $agencyIdFilter) {
+              $skippedReasons[] = "Row {$lineNo}: Employee agency mismatch.";
+              $errors[] = "Row {$lineNo}: Employee '{$employeeTrim}' does not belong to the selected agency.";
+              $skipped++;
+              continue;
+          }
+
+          if (!$this->canAccessAgency($u, $agencyId)) {
+              $skippedReasons[] = "Row {$lineNo}: Access denied to agency {$agencyId}.";
+              $errors[] = "Row {$lineNo}: You do not have access to import schedules for '{$employeeTrim}'.";
+              $skipped++;
+              continue;
+          }
+
+          // Normalize remaining fields
+          $agencyCell = $this->getColumnValue($row, $colMap, 'agency');
+          $buildingCell = $this->getColumnValue($row, $colMap, 'building');
+          $pcFromCell = $this->getColumnValue($row, $colMap, 'pc from');
+          $pcToCell = $this->getColumnValue($row, $colMap, 'pc to');
+          $firstDutyOutCell = $this->getColumnValue($row, $colMap, 'out', 0);
+          $secondDutyInCell = $this->getColumnValue($row, $colMap, 'in', 1);
+          $secondDutyOutCell = $this->getColumnValue($row, $colMap, 'out', 1);
+          $overtimeInCell = $this->getColumnValue($row, $colMap, 'in', 2);
+          $overtimeOutCell = $this->getColumnValue($row, $colMap, 'out', 2);
+
+          $pcFrom = $this->normalizeImportDateValue($pcFromCell);
+          $pcTo = $this->normalizeImportDateValue($pcToCell);
+          $workDate = $this->normalizeImportDateValue($dateCell);
+
+          if ($workDate === null) {
+              $cellValuePreview = is_scalar($dateCell) ? (string)$dateCell : gettype($dateCell);
+              $skippedReasons[] = "Row {$lineNo}: Invalid date value '{$cellValuePreview}'.";
+              $errors[] = "Row {$lineNo}: Date is required and must be a valid date. (Value: '{$cellValuePreview}')";
+              $skipped++;
+              continue;
+          }
+
+          // Relaxed PC range validation: warn but do not skip
+          if ($pcFrom !== null && $pcTo !== null && ($workDate < $pcFrom || $workDate > $pcTo)) {
+              $warnings[] = "Row {$lineNo}: Date {$workDate} is outside PC From {$pcFrom} and PC To {$pcTo} (still imported).";
+          }
+
+          if ($agencyCell !== '' && strcasecmp(trim((string)($ctx['agency_name'] ?? '')), $agencyCell) !== 0) {
+              $skippedReasons[] = "Row {$lineNo}: Agency name mismatch.";
+              $errors[] = "Row {$lineNo}: Agency '{$agencyCell}' does not match employee agency '" . (string)($ctx['agency_name'] ?? '') . "'.";
+              $skipped++;
+              continue;
+          }
+
+          if ($buildingCell !== '' && strcasecmp(trim((string)($ctx['building_name'] ?? '')), $buildingCell) !== 0) {
+              $skippedReasons[] = "Row {$lineNo}: Building name mismatch.";
+              $errors[] = "Row {$lineNo}: Building '{$buildingCell}' does not match employee building '" . (string)($ctx['building_name'] ?? '') . "'.";
+              $skipped++;
+              continue;
+          }
+
+          $overtimeIn = $this->normalizeImportTimeValue($overtimeInCell);
+          $overtimeOut = $this->normalizeImportTimeValue($overtimeOutCell);
+
+          $payload = [
+              'agency_id' => $agencyId,
+              'building_id' => $buildingId > 0 ? $buildingId : null,
+              'employee_id' => $employeeId,
+              'pc_from' => $pcFrom,
+              'pc_to' => $pcTo,
+              'work_date' => $workDate,
+              'first_duty_in' => $this->normalizeImportTimeValue($firstDutyInCell),
+              'first_duty_out' => $this->normalizeImportTimeValue($firstDutyOutCell),
+              'second_duty_in' => $this->normalizeImportTimeValue($secondDutyInCell),
+              'second_duty_out' => $this->normalizeImportTimeValue($secondDutyOutCell),
+              'overtime_in' => $overtimeIn,
+              'overtime_out' => $overtimeOut,
+          ];
+
+          $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
+
+          if ($existing) {
+              EmployeeSchedule::update((int)$existing['id'], $payload);
+              $updated++;
+          } else {
+              EmployeeSchedule::create($payload);
+              $created++;
+          }
+
+          // Process overtime if both times are provided
+          if ($overtimeIn !== null && $overtimeOut !== null) {
+              $otRequestId = OvertimeRequest::syncFromScheduleImport(
+                  $employeeId,
+                  $agencyId,
+                  $workDate,
+                  $overtimeIn,
+                  $overtimeOut,
+                  'Imported from scheduling template'
+              );
+
+              if ($otRequestId > 0) {
+                  $overtimeApprovalCount++;
+                  $otProcessedDetails[] = "Row {$lineNo} ({$workDate}): OT request #{$otRequestId}";
+              } else {
+                  $otProcessedDetails[] = "Row {$lineNo} ({$workDate}): OT not created (minutes zero or error)";
+              }
+          }
+
+          if ($firstWorkDate === null || $workDate < $firstWorkDate) {
+              $firstWorkDate = $workDate;
+          }
+          if ($lastWorkDate === null || $workDate > $lastWorkDate) {
+              $lastWorkDate = $workDate;
+          }
+      }
+
+      // Build detailed audit description with skipped reasons for debugging
+      $auditDesc = "File: {$originalName}\nCreated: {$created}\nUpdated: {$updated}\nSkipped: {$skipped}\nOT Approvals Created/Updated: {$overtimeApprovalCount}\nAgency Filter: " . ($agencyIdFilter ?: 'ALL') . "\nFrom Date: " . ($firstWorkDate ?? '-') . "\nTo Date: " . ($lastWorkDate ?? '-');
+      if (!empty($skippedReasons)) {
+          $auditDesc .= "\n--- Skipped Rows Detail ---\n" . implode("\n", $skippedReasons);
+      }
+      if (!empty($warnings)) {
+          $auditDesc .= "\n--- Warnings ---\n" . implode("\n", $warnings);
+      }
+      if (!empty($otProcessedDetails)) {
+          $auditDesc .= "\n--- OT Details ---\n" . implode("\n", $otProcessedDetails);
+      }
+
+      AuditLog::log((int)Auth::id(), 'Employee Scheduling Imported', $auditDesc);
+
+      if ($created === 0 && $updated === 0 && !empty($errors)) {
+          flash_set('error', 'Import failed. ' . $errors[0]);
+          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+          return;
+      }
+
+      $message = "Import completed. Created {$created}, updated {$updated}, skipped {$skipped}, OT approvals created/updated {$overtimeApprovalCount}.";
+      if (!empty($warnings)) {
+          $message .= " Warnings: " . count($warnings);
+      }
+      if (!empty($errors)) {
+          $message .= ' First error: ' . $errors[0];
+      }
+
+      flash_set('success', $message);
+
+      $redirect = '/timekeeping';
+      $query = [];
+
+      if ($agencyIdFilter !== null && $agencyIdFilter > 0) {
+          $query['agency_id'] = (string)$agencyIdFilter;
+      }
+      if ($firstWorkDate !== null) {
+          $query['from'] = $firstWorkDate;
+      }
+      if ($lastWorkDate !== null) {
+          $query['to'] = $lastWorkDate;
+      }
+      if (!empty($query)) {
+          $redirect .= '?' . http_build_query($query);
+      }
+
+      $this->redirect($redirect);
+  }
+
+  /**
+   * Build a mapping of column names to indexes based on header row.
+   */
+  private function buildColumnMap(array $headerRow): array {
+    $map = [
+      'employee' => null,
+      'agency' => null,
+      'building' => null,
+      'pc from' => null,
+      'pc to' => null,
+      'date' => null,
+      'in' => [],   // multiple 'In' columns
+      'out' => [],  // multiple 'Out' columns
+    ];
+
+    foreach ($headerRow as $idx => $colName) {
+      $colName = trim((string)$colName);
+      $lower = strtolower($colName);
+
+      if (str_contains($lower, 'employee')) {
+        $map['employee'] = $idx;
+      } elseif (str_contains($lower, 'agency')) {
+        $map['agency'] = $idx;
+      } elseif (str_contains($lower, 'building')) {
+        $map['building'] = $idx;
+      } elseif (str_contains($lower, 'pc from') || $lower === 'pc from') {
+        $map['pc from'] = $idx;
+      } elseif (str_contains($lower, 'pc to') || $lower === 'pc to') {
+        $map['pc to'] = $idx;
+      } elseif ($lower === 'date' || str_contains($lower, 'date')) {
+        $map['date'] = $idx;
+      } elseif ($lower === 'in' || str_starts_with($lower, 'in')) {
+        $map['in'][] = $idx;
+      } elseif ($lower === 'out' || str_starts_with($lower, 'out')) {
+        $map['out'][] = $idx;
       }
     }
 
-    AuditLog::log(
-      (int)Auth::id(),
-      'Employee Scheduling Imported',
-      "File: {$originalName}\nCreated: {$created}\nUpdated: {$updated}\nSkipped: {$skipped}\nAgency Filter: " . ($agencyIdFilter ?: 'ALL') . "\nFrom Date: " . ($firstWorkDate ?? '-') . "\nTo Date: " . ($lastWorkDate ?? '-')
-    );
+    // Fallback to fixed positions if mapping fails
+    if ($map['employee'] === null) $map['employee'] = 0;
+    if ($map['agency'] === null) $map['agency'] = 1;
+    if ($map['building'] === null) $map['building'] = 2;
+    if ($map['pc from'] === null) $map['pc from'] = 3;
+    if ($map['pc to'] === null) $map['pc to'] = 4;
+    if ($map['date'] === null) $map['date'] = 5;
+    if (empty($map['in'])) $map['in'] = [6, 8, 10];
+    if (empty($map['out'])) $map['out'] = [7, 9, 11];
 
-    if ($created === 0 && $updated === 0 && !empty($errors)) {
-      flash_set('error', 'Import failed. ' . $errors[0]);
-      $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-      return;
-    }
+    // Sort to ensure correct order
+    sort($map['in']);
+    sort($map['out']);
 
-    $message = "Import completed. Created {$created}, updated {$updated}, skipped {$skipped}.";
-    if (!empty($errors)) {
-      $message .= ' First issue: ' . $errors[0];
-    }
+    return $map;
+  }
 
-    flash_set('success', $message);
-
-    $redirect = '/timekeeping';
-    $query = [];
-
-    if ($agencyIdFilter !== null && $agencyIdFilter > 0) {
-      $query['agency_id'] = (string)$agencyIdFilter;
+  private function getColumnValue(array $row, array $map, string $key, ?int $occurrence = null) {
+    if ($occurrence !== null) {
+      $idx = $map[$key][$occurrence] ?? null;
+    } else {
+      $idx = $map[$key] ?? null;
     }
-    if ($firstWorkDate !== null) {
-      $query['from'] = $firstWorkDate;
-    }
-    if ($lastWorkDate !== null) {
-      $query['to'] = $lastWorkDate;
-    }
-    if (!empty($query)) {
-      $redirect .= '?' . http_build_query($query);
-    }
-
-    $this->redirect($redirect);
+    if ($idx === null) return null;
+    return $row[$idx] ?? null;
   }
 
   /**
@@ -2097,35 +2231,103 @@ final class AttendanceController extends BaseController {
     return $row ?: null;
   }
 
+  /**
+   * Normalize any date-like input (Excel serial, text, DateTime object) into Y-m-d.
+   */
   private function normalizeImportDateValue($value): ?string {
-    if ($value === null) {
-      return null;
-    }
-
-    if (is_numeric($value)) {
-      $numeric = (float)$value;
-
-      if ($numeric > 20000 && $numeric < 100000) {
-        $timestamp = (int)round(($numeric - 25569) * 86400);
-        return gmdate('Y-m-d', $timestamp);
+      if ($value === null || $value === '') {
+          return null;
       }
-    }
 
-    $value = trim((string)$value);
-    if ($value === '') {
+      // If it's already a string in Y-m-d format, return it.
+      if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+          return $value;
+      }
+
+      // Handle PhpSpreadsheet RichText or other objects that may be returned
+      if (is_object($value) && method_exists($value, '__toString')) {
+          $value = (string)$value;
+      }
+
+      // Handle Excel serial number (float/int)
+      if (is_numeric($value)) {
+          $numeric = (float)$value;
+          // Excel dates are typically > 25569 (1970-01-01) and < 100000 (year 2173)
+          if ($numeric > 25569 && $numeric < 100000) {
+              // Unix timestamp = (Excel serial - 25569) * 86400
+              $timestamp = (int)round(($numeric - 25569) * 86400);
+              return gmdate('Y-m-d', $timestamp);
+          }
+          // Might be a unix timestamp already (e.g., from CSV export)
+          if ($numeric > 1000000000 && $numeric < 2000000000) {
+              return date('Y-m-d', (int)$numeric);
+          }
+      }
+
+      // Clean string input
+      $value = trim((string)$value);
+      if ($value === '') {
+          return null;
+      }
+
+      // Remove time part if present (e.g., "2026-04-01 00:00:00")
+      if (strpos($value, ' ') !== false) {
+          $parts = explode(' ', $value);
+          $value = $parts[0];
+      }
+
+      // Try common separators: slash, dash, dot
+      $separator = null;
+      if (strpos($value, '/') !== false) {
+          $separator = '/';
+      } elseif (strpos($value, '-') !== false) {
+          $separator = '-';
+      } elseif (strpos($value, '.') !== false) {
+          $separator = '.';
+      }
+
+      if ($separator !== null) {
+          $parts = explode($separator, $value);
+          if (count($parts) === 3) {
+              $p1 = (int)$parts[0];
+              $p2 = (int)$parts[1];
+              $p3 = (int)$parts[2];
+
+              // Case 1: yyyy-mm-dd (p1 has 4 digits)
+              if ($p1 >= 1900 && $p1 <= 2100) {
+                  if (checkdate($p2, $p3, $p1)) {
+                      return sprintf('%04d-%02d-%02d', $p1, $p2, $p3);
+                  }
+              }
+              // Case 2: dd-mm-yyyy or mm-dd-yyyy
+              if ($p3 >= 1900 && $p3 <= 2100) {
+                  // Try mm-dd-yyyy (month first)
+                  if (checkdate($p1, $p2, $p3)) {
+                      return sprintf('%04d-%02d-%02d', $p3, $p1, $p2);
+                  }
+                  // Try dd-mm-yyyy (day first)
+                  if (checkdate($p2, $p1, $p3)) {
+                      return sprintf('%04d-%02d-%02d', $p3, $p2, $p1);
+                  }
+              }
+          }
+      }
+
+      // Try strtotime as fallback
+      $ts = strtotime(str_replace('/', '-', $value));
+      if ($ts !== false && $ts > 0) {
+          return date('Y-m-d', $ts);
+      }
+
+      // Try parsing with DateTime to catch more formats
+      try {
+          $dt = new \DateTime($value);
+          return $dt->format('Y-m-d');
+      } catch (\Throwable $e) {
+          // fall through
+      }
+
       return null;
-    }
-
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-      return $value;
-    }
-
-    $ts = strtotime(str_replace('/', '-', $value));
-    if ($ts === false) {
-      return null;
-    }
-
-    return date('Y-m-d', $ts);
   }
 
   private function normalizeImportTimeValue($value): ?string {
@@ -2135,20 +2337,23 @@ final class AttendanceController extends BaseController {
 
     if (is_numeric($value)) {
       $numeric = (float)$value;
-
       if ($numeric >= 0 && $numeric < 1) {
         $seconds = (int)round($numeric * 86400);
         $hours = (int)floor($seconds / 3600);
         $minutes = (int)floor(($seconds % 3600) / 60);
         return sprintf('%02d:%02d', $hours, $minutes);
       }
-
       $value = (string)$value;
     }
 
     $value = trim((string)$value);
     if ($value === '') {
       return null;
+    }
+
+    // Remove extra seconds if present (e.g., "19:00:00")
+    if (preg_match('/^(\d{1,2}:\d{2}):\d{2}$/', $value, $m)) {
+      $value = $m[1];
     }
 
     if (preg_match('/^\d{1,2}:\d{2}$/', $value)) {

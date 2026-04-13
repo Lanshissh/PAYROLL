@@ -77,6 +77,12 @@ final class OvertimeRequest extends BaseModel {
       $agencyId = isset($emp['agency_id']) ? (int)$emp['agency_id'] : null;
     }
 
+    $syntheticTimesheetId = self::makeSyntheticScheduleTimesheetId(
+      $employeeId,
+      (int)($agencyId ?? 0),
+      $workDate
+    );
+
     $st = self::pdo()->prepare("INSERT INTO overtime_requests
       (
         timesheet_id,
@@ -95,9 +101,10 @@ final class OvertimeRequest extends BaseModel {
         updated_at
       )
       VALUES
-      (NULL,?,?,?,?,0,'pending_bu_head',0,?,?,?, ?,NOW(),NOW())");
+      (?,?,?,?,?,0,'pending_bu_head',0,?,?,?, ?,NOW(),NOW())");
 
     $st->execute([
+      $syntheticTimesheetId,
       $employeeId,
       $agencyId,
       $workDate,
@@ -109,6 +116,158 @@ final class OvertimeRequest extends BaseModel {
     ]);
 
     return (int)self::pdo()->lastInsertId();
+  }
+
+  /**
+   * Synchronize overtime from scheduling import.
+   * Sets status to 'pending_bu_head' so BU Head can review and approve/reject.
+   */
+  public static function syncFromScheduleImport(
+    int $employeeId,
+    int $agencyId,
+    string $workDate,
+    ?string $startTime,
+    ?string $endTime,
+    ?string $reason = null
+  ): int {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $workDate = trim($workDate);
+    $startTime = $startTime !== null ? trim($startTime) : null;
+    $endTime = $endTime !== null ? trim($endTime) : null;
+    $reason = trim((string)($reason ?? 'Imported from scheduling template'));
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $workDate === '') {
+      return 0;
+    }
+
+    $syntheticTimesheetId = self::makeSyntheticScheduleTimesheetId($employeeId, $agencyId, $workDate);
+
+    if ($startTime === '' || $endTime === '' || $startTime === null || $endTime === null) {
+      self::deleteImportedScheduleRequests($syntheticTimesheetId);
+      return 0;
+    }
+
+    $minutes = self::calculateMinutesBetweenTimes($startTime, $endTime);
+    if ($minutes <= 0) {
+      self::deleteImportedScheduleRequests($syntheticTimesheetId);
+      return 0;
+    }
+
+    $pdo = self::pdo();
+
+    $st = $pdo->prepare("
+      SELECT id, status, approved_minutes
+      FROM overtime_requests
+      WHERE timesheet_id = ?
+      LIMIT 1
+    ");
+    $st->execute([$syntheticTimesheetId]);
+    $existing = $st->fetch();
+
+    if (!$existing) {
+      $ins = $pdo->prepare("
+        INSERT INTO overtime_requests
+        (
+          timesheet_id,
+          employee_id,
+          agency_id,
+          work_date,
+          minutes_ot,
+          approved_minutes,
+          status,
+          needs_recheck,
+          remarks,
+          start_time,
+          end_time,
+          reason,
+          created_at,
+          updated_at
+        )
+        VALUES
+        (?,?,?,?,?,0,'pending_bu_head',0,?,?,?, ?,NOW(),NOW())
+      ");
+      $ins->execute([
+        $syntheticTimesheetId,
+        $employeeId,
+        $agencyId,
+        $workDate,
+        $minutes,
+        'Imported from scheduling template',
+        $startTime,
+        $endTime,
+        $reason
+      ]);
+
+      return (int)$pdo->lastInsertId();
+    }
+
+    $id = (int)($existing['id'] ?? 0);
+    $status = (string)($existing['status'] ?? '');
+    $approvedMinutes = (int)($existing['approved_minutes'] ?? 0);
+
+    if ($status === 'approved') {
+      $needsRecheck = $minutes !== $approvedMinutes ? 1 : 0;
+      $nextStatus = $needsRecheck ? 'pending_bu_head' : 'approved';
+
+      $up = $pdo->prepare("
+        UPDATE overtime_requests
+        SET employee_id = ?,
+            agency_id = ?,
+            work_date = ?,
+            minutes_ot = ?,
+            status = ?,
+            needs_recheck = ?,
+            remarks = ?,
+            start_time = ?,
+            end_time = ?,
+            reason = ?,
+            updated_at = NOW()
+        WHERE id = ?
+      ");
+      $up->execute([
+        $employeeId,
+        $agencyId,
+        $workDate,
+        $minutes,
+        $nextStatus,
+        $needsRecheck,
+        'Imported from scheduling template',
+        $startTime,
+        $endTime,
+        $reason,
+        $id
+      ]);
+    } else {
+      $up = $pdo->prepare("
+        UPDATE overtime_requests
+        SET employee_id = ?,
+            agency_id = ?,
+            work_date = ?,
+            minutes_ot = ?,
+            status = 'pending_bu_head',
+            needs_recheck = 0,
+            remarks = ?,
+            start_time = ?,
+            end_time = ?,
+            reason = ?,
+            updated_at = NOW()
+        WHERE id = ?
+      ");
+      $up->execute([
+        $employeeId,
+        $agencyId,
+        $workDate,
+        $minutes,
+        'Imported from scheduling template',
+        $startTime,
+        $endTime,
+        $reason,
+        $id
+      ]);
+    }
+
+    return $id;
   }
 
   public static function syncAgencyRange(int $agencyId, string $from, string $to): int {
@@ -278,5 +437,45 @@ final class OvertimeRequest extends BaseModel {
     $st->execute([$employeeId, $from, $to]);
     $r = $st->fetch();
     return (int)($r['m'] ?? 0);
+  }
+
+  private static function deleteImportedScheduleRequests(int $syntheticTimesheetId): void {
+    $st = self::pdo()->prepare("
+      DELETE FROM overtime_requests
+      WHERE timesheet_id = ?
+    ");
+    $st->execute([$syntheticTimesheetId]);
+  }
+
+  private static function calculateMinutesBetweenTimes(string $startTime, string $endTime): int {
+    $start = strtotime('1970-01-01 ' . $startTime . ':00');
+    $end = strtotime('1970-01-01 ' . $endTime . ':00');
+
+    if ($start === false || $end === false) {
+      return 0;
+    }
+
+    if ($end <= $start) {
+      $end = strtotime('+1 day', $end);
+    }
+
+    return max(0, (int)round(($end - $start) / 60));
+  }
+
+  private static function makeSyntheticScheduleTimesheetId(int $employeeId, int $agencyId, string $workDate): int {
+    $key = 'sched|' . $agencyId . '|' . $employeeId . '|' . $workDate;
+    $hash = crc32($key);
+
+    if ($hash < 0) {
+      $hash = $hash * -1;
+    }
+
+    $syntheticId = (int)$hash * -1;
+
+    if ($syntheticId === 0) {
+      $syntheticId = -1;
+    }
+
+    return $syntheticId;
   }
 }

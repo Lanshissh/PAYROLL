@@ -35,12 +35,14 @@ final class PayrollRun extends BaseModel {
 
       $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
 
-      $st = $pdo->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
-        FROM payroll_runs pr
-        JOIN agencies a ON a.id = pr.agency_id
-        JOIN buildings b ON b.id = a.building_id
-        WHERE a.building_id IN ($placeholders)
-        ORDER BY pr.id DESC");
+      $st = $pdo->prepare("
+          SELECT pr.*, a.name AS agency_name, b.name AS building_name, b.id AS building_id
+          FROM payroll_runs pr
+          JOIN agencies a ON a.id = pr.agency_id
+          JOIN buildings b ON b.id = a.building_id
+          WHERE a.building_id IN ($placeholders)
+          ORDER BY pr.id DESC
+      ");
       $st->execute($buildingIds);
       return $st->fetchAll();
     }
@@ -89,15 +91,17 @@ final class PayrollRun extends BaseModel {
   }
 
   public static function find(int $id): ?array {
-    $st = self::pdo()->prepare("SELECT pr.*, a.name AS agency_name, b.name AS building_name
-      FROM payroll_runs pr
-      JOIN agencies a ON a.id = pr.agency_id
-      JOIN buildings b ON b.id = a.building_id
-      WHERE pr.id = ?
-      LIMIT 1");
-    $st->execute([$id]);
-    $row = $st->fetch();
-    return $row ?: null;
+      $st = self::pdo()->prepare("
+          SELECT pr.*, a.name AS agency_name, b.name AS building_name, b.id AS building_id
+          FROM payroll_runs pr
+          JOIN agencies a ON a.id = pr.agency_id
+          JOIN buildings b ON b.id = a.building_id
+          WHERE pr.id = ?
+          LIMIT 1
+      ");
+      $st->execute([$id]);
+      $row = $st->fetch();
+      return $row ?: null;
   }
 
   public static function findByAgencyAndCutoff(int $agencyId, string $cutoffStart, string $cutoffEnd): ?array {
