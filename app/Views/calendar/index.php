@@ -1,0 +1,540 @@
+<?php
+use App\Core\Response;
+
+$agencies = $agencies ?? [];
+$employees = $employees ?? [];
+$agencyId = $agencyId ?? null;
+$employeeId = $employeeId ?? null;
+$selectedEmployee = $selectedEmployee ?? null;
+$year = (int)($year ?? date('Y'));
+$month = (int)($month ?? date('n'));
+$monthLabel = $monthLabel ?? date('F Y');
+$weeks = $weeks ?? [];
+$segmentsByWeek = $segmentsByWeek ?? [];
+$dateEventMap = $dateEventMap ?? [];
+$prevYear = (int)($prevYear ?? $year);
+$prevMonth = (int)($prevMonth ?? max(1, $month - 1));
+$nextYear = (int)($nextYear ?? $year);
+$nextMonth = (int)($nextMonth ?? min(12, $month + 1));
+
+$selectedAgencyId = ($agencyId !== null && (int)$agencyId > 0) ? (int)$agencyId : null;
+$selectedEmployeeId = ($employeeId !== null && (int)$employeeId > 0) ? (int)$employeeId : null;
+
+$buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selectedEmployeeId = null): string {
+  $params = [
+    'year' => $y,
+    'month' => $m,
+  ];
+
+  if ($selectedAgencyId !== null && $selectedAgencyId > 0) {
+    $params['agency_id'] = $selectedAgencyId;
+  }
+
+  if ($selectedEmployeeId !== null && $selectedEmployeeId > 0) {
+    $params['employee_id'] = $selectedEmployeeId;
+  }
+
+  return Response::url('/calendar') . '?' . http_build_query($params);
+};
+?>
+<style>
+  .calendar-shell{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .calendar-toolbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+    background:#ffffff;
+    border:1px solid #dbe3ef;
+    border-radius:18px;
+    padding:16px 18px;
+  }
+  .calendar-toolbar-left,
+  .calendar-toolbar-right{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+  .calendar-title{
+    margin:0;
+    font-size:28px;
+    font-weight:800;
+    color:#0f172a;
+  }
+  .calendar-subtitle{
+    font-size:13px;
+    color:#64748b;
+  }
+  .calendar-nav{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:42px;
+    height:42px;
+    border-radius:12px;
+    border:1px solid #dbe3ef;
+    background:#fff;
+    color:#0f172a;
+    text-decoration:none;
+    font-weight:700;
+  }
+  .calendar-filter{
+    min-width:220px;
+  }
+  .calendar-legend{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+  .legend-chip{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:8px 12px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:700;
+    background:#fff;
+    border:1px solid #dbe3ef;
+    color:#334155;
+  }
+  .legend-dot{
+    width:10px;
+    height:10px;
+    border-radius:999px;
+    flex:0 0 10px;
+  }
+  .calendar-board{
+    background:#ffffff;
+    border:1px solid #dbe3ef;
+    border-radius:22px;
+    overflow:hidden;
+  }
+  .calendar-grid{
+    display:grid;
+    grid-template-columns:repeat(7, minmax(0, 1fr));
+  }
+  .calendar-head{
+    background:#f8fafc;
+    border-bottom:1px solid #dbe3ef;
+  }
+  .calendar-head-cell{
+    padding:14px 10px;
+    text-align:center;
+    font-weight:800;
+    color:#0f172a;
+    border-right:1px solid #dbe3ef;
+  }
+  .calendar-head-cell:last-child{
+    border-right:none;
+  }
+  .calendar-week{
+    position:relative;
+    background:#fff;
+  }
+  .calendar-cells{
+    display:grid;
+    grid-template-columns:repeat(7, minmax(0, 1fr));
+  }
+  .calendar-cell{
+    min-height:170px;
+    padding:10px;
+    border-right:1px solid #e5e7eb;
+    border-bottom:1px solid #e5e7eb;
+    background:#fff;
+    cursor:pointer;
+    transition:background .15s ease;
+  }
+  .calendar-cell:hover{
+    background:#f8fbff;
+  }
+  .calendar-cell:last-child{
+    border-right:none;
+  }
+  .calendar-cell.muted{
+    background:#f8fafc;
+  }
+  .calendar-cell.today{
+    background:#f8fbff;
+  }
+  .calendar-day{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:8px;
+    font-size:14px;
+    font-weight:800;
+    color:#0f172a;
+  }
+  .calendar-day.today-badge{
+    color:#2563eb;
+  }
+  .calendar-day-count{
+    font-size:11px;
+    font-weight:700;
+    color:#64748b;
+    background:#eef2ff;
+    border-radius:999px;
+    padding:4px 8px;
+  }
+  .calendar-bars{
+    position:absolute;
+    left:0;
+    right:0;
+    top:46px;
+    pointer-events:none;
+    padding:0 8px 8px 8px;
+  }
+  .calendar-bar{
+    position:absolute;
+    height:34px;
+    display:flex;
+    align-items:center;
+    padding:0 14px;
+    border-radius:14px;
+    color:#fff;
+    font-size:13px;
+    font-weight:800;
+    line-height:1;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    box-shadow:0 1px 2px rgba(15,23,42,.08);
+    pointer-events:auto;
+  }
+  .event-holiday-regular{ background:#15803d; }
+  .event-holiday-special{ background:#f59e0b; }
+  .event-leave-approved{ background:#4b74a3; }
+  .event-leave-pending{ background:#9333ea; }
+  .event-leave-rejected{ background:#cc2b1d; }
+  .event-duty{ background:#2f6fe4; }
+  .event-dayoff{ background:#64748b; }
+
+  .calendar-layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 320px;
+    gap:16px;
+    align-items:start;
+  }
+  .calendar-sidepanel{
+    background:#fff;
+    border:1px solid #dbe3ef;
+    border-radius:18px;
+    padding:16px;
+    position:sticky;
+    top:16px;
+  }
+  .calendar-sidepanel h3{
+    margin:0 0 6px 0;
+    font-size:18px;
+    color:#0f172a;
+  }
+  .calendar-sidepanel .muted{
+    color:#64748b;
+    font-size:13px;
+    margin-bottom:12px;
+  }
+  .day-event-list{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .day-event-item{
+    border:1px solid #e5e7eb;
+    border-left-width:5px;
+    border-radius:12px;
+    padding:10px 12px;
+    background:#fff;
+  }
+  .day-event-title{
+    font-size:13px;
+    font-weight:800;
+    color:#0f172a;
+    margin-bottom:4px;
+  }
+  .day-event-meta{
+    font-size:12px;
+    color:#64748b;
+  }
+  .day-event-item.event-holiday-regular{ border-left-color:#15803d; }
+  .day-event-item.event-holiday-special{ border-left-color:#f59e0b; }
+  .day-event-item.event-leave-approved{ border-left-color:#4b74a3; }
+  .day-event-item.event-leave-pending{ border-left-color:#9333ea; }
+  .day-event-item.event-leave-rejected{ border-left-color:#cc2b1d; }
+  .day-event-item.event-duty{ border-left-color:#2f6fe4; }
+  .day-event-item.event-dayoff{ border-left-color:#64748b; }
+
+  .selected-filter-note{
+    font-size:13px;
+    color:#334155;
+    background:#eff6ff;
+    border:1px solid #bfdbfe;
+    border-radius:12px;
+    padding:10px 12px;
+  }
+
+  @media (max-width: 1280px){
+    .calendar-layout{
+      grid-template-columns:1fr;
+    }
+    .calendar-sidepanel{
+      position:static;
+    }
+  }
+
+  @media (max-width: 1100px){
+    .calendar-board{
+      overflow-x:auto;
+    }
+    .calendar-grid,
+    .calendar-cells{
+      min-width:980px;
+    }
+  }
+</style>
+
+<div class="calendar-shell">
+  <div class="calendar-toolbar">
+    <div class="calendar-toolbar-left">
+      <a class="calendar-nav" href="<?= e($buildUrl($prevYear, $prevMonth, $selectedAgencyId, $selectedEmployeeId)) ?>">&#10094;</a>
+      <div>
+        <h1 class="calendar-title"><?= e($monthLabel) ?></h1>
+        <div class="calendar-subtitle">
+          <?php if ($selectedEmployeeId && $selectedEmployee): ?>
+            Showing duties, day off, leaves, and holidays for <?= e(trim(($selectedEmployee['first_name'] ?? '') . ' ' . ($selectedEmployee['last_name'] ?? ''))) ?>
+          <?php else: ?>
+            Showing leaves and holidays. Click a date to view duty/day off details.
+          <?php endif; ?>
+        </div>
+      </div>
+      <a class="calendar-nav" href="<?= e($buildUrl($nextYear, $nextMonth, $selectedAgencyId, $selectedEmployeeId)) ?>">&#10095;</a>
+    </div>
+
+    <div class="calendar-toolbar-right">
+      <form method="get" action="<?= e(Response::url('/calendar')) ?>" style="display:flex; gap:10px; flex-wrap:wrap;">
+        <input type="hidden" name="year" value="<?= e((string)$year) ?>">
+        <input type="hidden" name="month" value="<?= e((string)$month) ?>">
+
+        <select class="input calendar-filter" name="agency_id" id="calendar_agency_filter">
+          <option value="">All accessible agencies</option>
+          <?php foreach ($agencies as $agency): ?>
+            <option value="<?= e((string)$agency['id']) ?>" <?= ((string)$selectedAgencyId === (string)$agency['id']) ? 'selected' : '' ?>>
+              <?= e((string)$agency['name']) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+
+        <select class="input calendar-filter" name="employee_id" id="calendar_employee_filter">
+          <option value="">All employees</option>
+          <?php foreach ($employees as $employee): ?>
+            <option
+              value="<?= e((string)$employee['id']) ?>"
+              data-agency-id="<?= e((string)$employee['agency_id']) ?>"
+              <?= ((string)$selectedEmployeeId === (string)$employee['id']) ? 'selected' : '' ?>
+            >
+              <?= e((string)$employee['employee_name']) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+
+        <button class="btn primary" type="submit">Load</button>
+      </form>
+    </div>
+  </div>
+
+  <?php if (!$selectedEmployeeId): ?>
+    <div class="selected-filter-note">
+      Duty and Day Off are hidden until you select an employee. You can still click any date to see the full duty/day off details for that day.
+    </div>
+  <?php endif; ?>
+
+  <div class="calendar-legend">
+    <span class="legend-chip"><span class="legend-dot" style="background:#4b74a3;"></span> Approved Leave</span>
+    <span class="legend-chip"><span class="legend-dot" style="background:#9333ea;"></span> Pending Leave</span>
+    <span class="legend-chip"><span class="legend-dot" style="background:#cc2b1d;"></span> Rejected Leave</span>
+    <span class="legend-chip"><span class="legend-dot" style="background:#2f6fe4;"></span> Duty</span>
+    <span class="legend-chip"><span class="legend-dot" style="background:#64748b;"></span> Day Off</span>
+    <span class="legend-chip"><span class="legend-dot" style="background:#15803d;"></span> Regular Holiday</span>
+    <span class="legend-chip"><span class="legend-dot" style="background:#f59e0b;"></span> Special Holiday</span>
+  </div>
+
+  <div class="calendar-layout">
+    <div class="calendar-board">
+      <div class="calendar-grid calendar-head">
+        <div class="calendar-head-cell">Sun</div>
+        <div class="calendar-head-cell">Mon</div>
+        <div class="calendar-head-cell">Tue</div>
+        <div class="calendar-head-cell">Wed</div>
+        <div class="calendar-head-cell">Thu</div>
+        <div class="calendar-head-cell">Fri</div>
+        <div class="calendar-head-cell">Sat</div>
+      </div>
+
+      <?php foreach ($weeks as $weekIndex => $week): ?>
+        <?php
+          $weekSegments = $segmentsByWeek[$weekIndex] ?? [];
+          $barAreaHeight = max(170, 50 + (count($weekSegments) * 40));
+        ?>
+        <div class="calendar-week">
+          <div class="calendar-cells">
+            <?php foreach ($week as $cell): ?>
+              <?php
+                $cellClasses = ['calendar-cell'];
+                if (!$cell['isCurrentMonth']) {
+                  $cellClasses[] = 'muted';
+                }
+                if ($cell['isToday']) {
+                  $cellClasses[] = 'today';
+                }
+                $cellDate = (string)$cell['date'];
+                $cellEventCount = isset($dateEventMap[$cellDate]) ? count($dateEventMap[$cellDate]) : 0;
+              ?>
+              <div
+                class="<?= e(implode(' ', $cellClasses)) ?> js-calendar-date"
+                style="min-height:<?= e((string)$barAreaHeight) ?>px;"
+                data-date="<?= e($cellDate) ?>"
+              >
+                <div class="calendar-day <?= $cell['isToday'] ? 'today-badge' : '' ?>">
+                  <span><?= e((string)$cell['day']) ?></span>
+                  <?php if ($cellEventCount > 0): ?>
+                    <span class="calendar-day-count"><?= e((string)$cellEventCount) ?></span>
+                  <?php endif; ?>
+                </div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+
+          <div class="calendar-bars" style="height:<?= e((string)max(0, count($weekSegments) * 40)) ?>px;">
+            <?php foreach ($weekSegments as $segment): ?>
+              <?php
+                $leftPercent = (($segment['start_col'] - 1) / 7) * 100;
+                $widthPercent = ($segment['span'] / 7) * 100;
+                $topPx = $segment['lane'] * 40;
+              ?>
+              <div
+                class="calendar-bar event-<?= e($segment['variant']) ?>"
+                title="<?= e($segment['title']) ?><?= $segment['meta'] !== '' ? ' (' . e($segment['meta']) . ')' : '' ?>"
+                style="left:calc(<?= e((string)$leftPercent) ?>% + 8px); width:calc(<?= e((string)$widthPercent) ?>% - 16px); top:<?= e((string)$topPx) ?>px;"
+              >
+                <?= e($segment['title']) ?>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      <?php endforeach; ?>
+    </div>
+
+    <aside class="calendar-sidepanel">
+      <h3 id="calendar-sidepanel-title">Date details</h3>
+      <div class="muted" id="calendar-sidepanel-subtitle">Click a date to view the events and duty/day off details.</div>
+      <div class="day-event-list" id="calendar-day-event-list"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function(){
+  var dateEventMap = <?= json_encode($dateEventMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+  var dateButtons = document.querySelectorAll('.js-calendar-date');
+  var titleEl = document.getElementById('calendar-sidepanel-title');
+  var subtitleEl = document.getElementById('calendar-sidepanel-subtitle');
+  var listEl = document.getElementById('calendar-day-event-list');
+  var agencyFilter = document.getElementById('calendar_agency_filter');
+  var employeeFilter = document.getElementById('calendar_employee_filter');
+
+  function escapeHtml(text){
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  function formatDateLabel(dateText){
+    var date = new Date(dateText + 'T00:00:00');
+    if (isNaN(date.getTime())) {
+      return dateText;
+    }
+
+    return date.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  }
+
+  function renderDateDetails(dateText){
+    var items = dateEventMap[dateText] || [];
+
+    titleEl.textContent = formatDateLabel(dateText);
+    subtitleEl.textContent = items.length > 0
+      ? (items.length + ' event(s) found on this date.')
+      : 'No events found on this date.';
+
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="muted">No leaves, holidays, duty, or day off records for this date.</div>';
+      return;
+    }
+
+    var html = '';
+    items.forEach(function(item){
+      html += ''
+        + '<div class="day-event-item event-' + escapeHtml(item.variant) + '">'
+        +   '<div class="day-event-title">' + escapeHtml(item.title) + '</div>'
+        +   '<div class="day-event-meta">' + escapeHtml(item.meta || '') + '</div>'
+        + '</div>';
+    });
+
+    listEl.innerHTML = html;
+  }
+
+  dateButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var dateText = btn.getAttribute('data-date') || '';
+      if (dateText !== '') {
+        renderDateDetails(dateText);
+      }
+    });
+  });
+
+  if (dateButtons.length > 0) {
+    var firstToday = document.querySelector('.js-calendar-date.today');
+    var firstCell = firstToday || dateButtons[0];
+    if (firstCell) {
+      renderDateDetails(firstCell.getAttribute('data-date') || '');
+    }
+  }
+
+  if (agencyFilter && employeeFilter) {
+    agencyFilter.addEventListener('change', function(){
+      var selectedAgency = agencyFilter.value;
+
+      Array.prototype.forEach.call(employeeFilter.options, function(option, index){
+        if (index === 0) {
+          option.hidden = false;
+          return;
+        }
+
+        var optionAgencyId = option.getAttribute('data-agency-id') || '';
+        option.hidden = (selectedAgency !== '' && optionAgencyId !== selectedAgency);
+      });
+
+      if (employeeFilter.selectedIndex > 0) {
+        var selectedOption = employeeFilter.options[employeeFilter.selectedIndex];
+        if (selectedOption.hidden) {
+          employeeFilter.value = '';
+        }
+      }
+    });
+
+    agencyFilter.dispatchEvent(new Event('change'));
+  }
+})();
+</script>

@@ -133,8 +133,8 @@ final class PositionController extends BaseController {
     $hourlyRate = 0.00;
 
     if ($monthlySalary > 0 && $monthlyNoOfDays > 0) {
-      $dailyRate = $monthlySalary / $monthlyNoOfDays;
-      $hourlyRate = $dailyRate / 8;
+        $dailyRate = (float) bcdiv((string)$monthlySalary, (string)$monthlyNoOfDays, 13);
+        $hourlyRate = (float) bcdiv((string)$dailyRate, '8', 13);
     }
 
     if ($id > 0) {
@@ -156,8 +156,8 @@ final class PositionController extends BaseController {
         $ratesDescription !== '' ? $ratesDescription : null,
         $monthlySalary,
         $monthlyNoOfDays,
-        round($dailyRate, 2),
-        round($hourlyRate, 2),
+        $dailyRate,   // no rounding
+        $hourlyRate,  // no rounding
         $multiplierProfileId,
         (int)Auth::id(),
         $id,
@@ -183,8 +183,8 @@ final class PositionController extends BaseController {
         $ratesDescription !== '' ? $ratesDescription : null,
         $monthlySalary,
         $monthlyNoOfDays,
-        round($dailyRate, 2),
-        round($hourlyRate, 2),
+        $dailyRate,   // no rounding
+        $hourlyRate,  // no rounding
         $multiplierProfileId,
         (int)Auth::id(),
         (int)Auth::id(),

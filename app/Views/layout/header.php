@@ -75,7 +75,8 @@ $title = $title ?? dashboard_label($role);
 
 $att_open = str_starts_with($path, '/attendance');
 $timekeeping_open = str_starts_with($path, '/timekeeping') || str_starts_with($path, '/scheduling');
-$workforce_open = $att_open || $timekeeping_open;
+$overtime_open = str_starts_with($path, '/attendance/overtime') || str_starts_with($path, '/timekeeping/overtime');
+$workforce_open = $att_open || $timekeeping_open || $overtime_open;
 
 $canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
@@ -1212,7 +1213,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <?php endif; ?>
 
           <?php if ($canSeeTimekeeping): ?>
-            <a class="navitem <?= $timekeeping_open ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
+            <a class="navitem <?= ($timekeeping_open || $overtime_open) ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
               <span class="ico"><?= icon_svg('calendar') ?></span>
               <span class="lbl">Timekeeping</span>
               <span class="tip">Timekeeping</span>
@@ -1360,21 +1361,12 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
                   </a>
                 <?php endif; ?>
 
-                <?php if ($canSeeTimekeeping): ?>
-                  <a class="<?= $timekeeping_open ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
-                    <?= icon_svg('calendar') ?> Scheduling / Timekeeping
-                  </a>
-                <?php endif; ?>
-
                 <?php if ($canSeeAttendance): ?>
                   <a class="<?= e(nav_active('/attendance/exceptions', $path)) ?>" href="<?= e(Response::url('/attendance/exceptions')) ?>">
                     <?= icon_svg('shield') ?> Attendance Exceptions
                   </a>
                   <a class="<?= e(nav_active('/attendance/corrections', $path)) ?>" href="<?= e(Response::url('/attendance/corrections')) ?>">
                     <?= icon_svg('calendar') ?> Corrections
-                  </a>
-                  <a class="<?= e(nav_active('/attendance/overtime', $path)) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
-                    <?= icon_svg('money') ?> Overtime Approval
                   </a>
                   <a class="<?= e(nav_active('/attendance/dayoff', $path)) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
                     <?= icon_svg('calendar') ?> Change Day-Off Approval

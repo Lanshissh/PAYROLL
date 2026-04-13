@@ -440,6 +440,26 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
           <strong><?= e((string)($scheduleSummary['total_employees'] ?? 0)) ?></strong>
         </div>
       </div>
+
+      <div style="height:12px;"></div>
+
+      <div class="timekeeping-metric-grid">
+        <div class="timekeeping-metric-card">
+          <div class="small">Overtime Approval</div>
+          <strong style="font-size:18px;">Moved under Timekeeping</strong>
+          <div class="field-hint">Review and approve overtime requests from the scheduling and timesheet workflow.</div>
+          <div style="height:10px;"></div>
+          <a class="btn primary" href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$from) . '&to=' . urlencode((string)$to) . (!empty($agencyId) ? '&agency_id=' . urlencode((string)$agencyId) : ''))) ?>">
+            Open Overtime Approval
+          </a>
+        </div>
+
+        <div class="timekeeping-metric-card">
+          <div class="small">Workflow Link</div>
+          <strong style="font-size:18px;">Scheduling → OT Approval</strong>
+          <div class="field-hint">Imported or scheduled overtime can now be managed from the Timekeeping area.</div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -506,6 +526,7 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
           <div>3. Agency and building are automatically linked to that employee.</div>
           <div>4. PC From and PC To are the schedule control dates for the schedule line.</div>
           <div>5. Save duty schedules for 1st duty, 2nd duty, and overtime.</div>
+          <div>6. Use <strong>Overtime Approval</strong> from this Timekeeping area for OT review.</div>
         </div>
       </div>
     </div>
@@ -542,6 +563,10 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
             PC From and PC To are treated as <strong>date range fields</strong>, and Date must fall within that range.
           </div>
 
+          <div class="field-hint">
+            Imported overtime from this template will flow into <strong>Overtime Approval</strong> under the Timekeeping workflow.
+          </div>
+
           <?php if ($needsAgencySelection): ?>
             <div class="field-hint" style="color:#b45309; font-weight:700;">
               You must choose an agency in the filter first before using bulk import.
@@ -555,12 +580,18 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
             <a class="btn" href="<?= e(Response::url('/assets/templates/timekeeping_schedule_template.xlsx')) ?>" download>
               Download Template
             </a>
+            <a class="btn" href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$from) . '&to=' . urlencode((string)$to) . (!empty($agencyId) ? '&agency_id=' . urlencode((string)$agencyId) : ''))) ?>">
+              Overtime Approval
+            </a>
           </div>
         </form>
       </div>
     </div>
 
     <div class="timekeeping-toolbar">
+      <a class="btn" href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$from) . '&to=' . urlencode((string)$to) . (!empty($agencyId) ? '&agency_id=' . urlencode((string)$agencyId) : ''))) ?>">
+        Overtime Approval
+      </a>
       <button class="btn primary" type="button" data-open-modal="addScheduleModal" <?= $needsAgencySelection ? 'disabled' : '' ?>>Add Schedule</button>
     </div>
   <?php endif; ?>
@@ -633,6 +664,11 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
                       data-agency_name="<?= e((string)($row['agency_name'] ?? '')) ?>"
                       data-building_name="<?= e((string)($row['building_name'] ?? '')) ?>"
                     >Edit</button>
+
+                    <a
+                      class="btn"
+                      href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$row['work_date']) . '&to=' . urlencode((string)$row['work_date']) . (!empty($row['agency_id']) ? '&agency_id=' . urlencode((string)$row['agency_id']) : ''))) ?>"
+                    >OT Approval</a>
 
                     <form method="post" action="<?= e(Response::url('/timekeeping/delete')) ?>" data-confirm="Delete this schedule?">
                       <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
