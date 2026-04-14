@@ -128,4 +128,14 @@ final class TaxSetting extends BaseModel {
       $data['updated_by'],
     ]);
   }
+
+  public static function delete(int $id): void {
+    self::ensureTable();
+
+    $st = self::pdo()->prepare("
+      DELETE FROM tax_settings
+      WHERE id = ?
+    ");
+    $st->execute([$id]);
+  }
 }

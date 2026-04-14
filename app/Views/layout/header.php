@@ -289,38 +289,60 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       align-items:center;
       justify-content:center;
       gap:var(--sb-head-gap);
-      padding:18px var(--sb-pad-x) 12px;
-      min-height:84px;
+      padding:18px var(--sb-pad-x) 14px;
+      min-height:96px;
       flex:0 0 auto;
     }
 
     .brand{
       display:flex;
       align-items:center;
-      gap:11px;
+      justify-content:flex-start;
+      gap:12px;
       text-decoration:none;
       color:var(--sb-text);
       min-width:0;
       flex:1;
+      padding:12px 14px;
+      border-radius:20px;
+      border:1px solid rgba(255,255,255,.18);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06)),
+        radial-gradient(circle at top left, rgba(125, 211, 252, .22), transparent 55%);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.18),
+        0 10px 24px rgba(2, 6, 23, .18);
     }
 
-    .brand img{
-      width:48px;
-      height:48px;
-      object-fit:contain;
-      border-radius:15px;
-      background: rgba(255,255,255,.18);
-      padding:7px;
-      border:1px solid rgba(255,255,255,.22);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+    .brand-mark{
+      width:46px;
+      height:46px;
+      border-radius:16px;
+      display:grid;
+      place-items:center;
+      color:#f8fbff;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.08)),
+        linear-gradient(160deg, rgba(56,189,248,.36), rgba(59,130,246,.14));
+      border:1px solid rgba(255,255,255,.24);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.16),
+        0 8px 18px rgba(15, 23, 42, .18);
       flex:0 0 auto;
+    }
+
+    .brand-mark svg{
+      width:20px;
+      height:20px;
     }
 
     .brand .bt{
       display:flex;
       flex-direction:column;
+      justify-content:center;
       line-height:1.1;
       min-width:0;
+      width:100%;
       opacity:0;
       transform: translateX(-6px);
       transition: opacity .2s ease, transform .2s ease;
@@ -334,24 +356,39 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand .bt strong{
-      font-size:13px;
+      font-size:14px;
       font-weight:800;
-      letter-spacing:.05em;
+      letter-spacing:.08em;
       text-transform:uppercase;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
+      white-space:normal;
+      overflow:visible;
+      text-overflow:clip;
+      text-align:left;
+      line-height:1.18;
       color:#fff;
+      text-wrap:balance;
     }
 
     .brand .bt span{
-      margin-top:3px;
-      font-size:11.5px;
+      margin-top:4px;
+      font-size:11px;
       font-weight:500;
       color:var(--sb-muted);
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
+      white-space:normal;
+      overflow:visible;
+      text-overflow:clip;
+      text-align:left;
+      letter-spacing:.04em;
+      text-transform:uppercase;
+    }
+
+    .brand .bt .brand-role{
+      margin-top:6px;
+      font-size:12px;
+      font-weight:700;
+      letter-spacing:0;
+      text-transform:none;
+      color:rgba(255,255,255,.88);
     }
 
     .collapse-btn{
@@ -940,15 +977,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       place-items:center;
       margin:0 auto;
       padding:0;
+      border-radius:16px;
     }
 
-    .sb:not(.is-open) .brand img{
-      width:38px;
-      height:38px;
-      margin:0;
-      display:block;
-      padding:6px;
-      border-radius:11px;
+    .sb:not(.is-open) .brand-mark{
+      width:42px;
+      height:42px;
+      border-radius:14px;
     }
 
     .sb:not(.is-open) .navgrp-title{ display:none; }
@@ -1144,10 +1179,11 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     <aside class="sb" id="appSidebar" aria-label="Sidebar">
       <div class="sb-head">
         <a class="brand" href="<?= e(Response::url('/')) ?>" title="<?= e(dashboard_label($role)) ?>">
-          <img src="<?= e(Response::url('/assets/images/logo.png')) ?>" alt="JDN">
+          <span class="brand-mark" aria-hidden="true"><?= icon_svg('clock') ?></span>
           <span class="bt">
-            <strong>JDN PAYROLL</strong>
-            <span><?= e(role_label($role)) ?></span>
+            <strong>TIMEKEEPING MANAGEMENT SYSTEM</strong>
+            <span>Workforce operations</span>
+            <span class="brand-role"><?= e(role_label($role)) ?></span>
           </span>
         </a>
       </div>
@@ -1360,10 +1396,6 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     <main class="content">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="sidebarToggle" class="toggle-btn" type="button" aria-label="Expand sidebar" aria-expanded="false">
-            <?= icon_svg('menu') ?>
-          </button>
-
           <div class="ptitle">
             <h1><?= e($title) ?></h1>
           </div>
@@ -1445,7 +1477,6 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 (function(){
   const shell = document.getElementById('layoutShell');
   const sidebar = document.getElementById('appSidebar');
-  const sidebarToggle = document.getElementById('sidebarToggle');
   const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
   const sidebarBackdrop = document.getElementById('sidebarBackdrop');
   const desktopMedia = window.matchMedia('(min-width: 981px)');
@@ -1455,11 +1486,6 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     shell.classList.toggle('sidebar-open', open);
     sidebar.classList.toggle('is-open', open);
-
-    if(sidebarToggle){
-      sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      sidebarToggle.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
-    }
 
     if(sidebarCollapseBtn){
       sidebarCollapseBtn.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
@@ -1501,12 +1527,6 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     if (desktopMedia.matches) {
       saveDesktopState(open);
     }
-  }
-
-  if (sidebarToggle) {
-    sidebarToggle.addEventListener('click', function(){
-      toggleSidebar();
-    });
   }
 
   if (sidebarCollapseBtn) {

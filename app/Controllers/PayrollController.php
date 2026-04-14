@@ -859,7 +859,7 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    $items = PayrollItem::byRun($id);
+    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id));
 
     AuditLog::log((int)Auth::id(), 'Payroll Export CSV',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
@@ -868,7 +868,7 @@ final class PayrollController extends BaseController {
     $header = [
       'Employee No','Name','Position','Days Present','Hours Worked','Late(min)','UT(min)',
       'OT(min)','ND(min)','Regular Pay','OT Pay','Holiday','OT Holiday','Special Holiday',
-      'OT Special Holiday','Sunday','OT Sunday','OT ND','Subtotal','Admin Fee','Total Amount',
+      'OT Special Holiday','Sunday','OT Sunday','OT ND','Subtotal','Agency Fee','VAT','Withholding Tax','Total Amount',
       'Adjustments','Gross Pay'
     ];
 
@@ -895,6 +895,8 @@ final class PayrollController extends BaseController {
         $it['night_diff_pay'] ?? 0,
         $it['subtotal_pay'] ?? 0,
         $it['admin_fee'] ?? 0,
+        $it['vat_amount'] ?? 0,
+        $it['withholding_tax'] ?? 0,
         $it['total_amount'] ?? 0,
         $it['adjustments'],
         $it['gross_pay'],
@@ -942,6 +944,9 @@ final class PayrollController extends BaseController {
       return;
     }
 
+    $hydratedItems = $this->hydratePayrollItemsWithTaxes([$item]);
+    $item = $hydratedItems[0] ?? $item;
+
     AuditLog::log((int)Auth::id(), 'Payslip Viewed',
       "Run ID: {$runId}\nEmployee ID: {$empId}\nAgency ID: " . ((int)$run['agency_id'])
     );
@@ -957,6 +962,8 @@ final class PayrollController extends BaseController {
       'employees' => 0,
       'subtotal_pay' => 0.0,
       'admin_fee' => 0.0,
+      'vat_amount' => 0.0,
+      'withholding_tax' => 0.0,
       'total_amount' => 0.0,
       'gross_pay' => 0.0,
     ];
@@ -965,16 +972,64 @@ final class PayrollController extends BaseController {
       $summary['employees'] += 1;
       $summary['subtotal_pay'] += (float)($it['subtotal_pay'] ?? 0);
       $summary['admin_fee'] += (float)($it['admin_fee'] ?? 0);
+      $summary['vat_amount'] += (float)($it['vat_amount'] ?? 0);
+      $summary['withholding_tax'] += (float)($it['withholding_tax'] ?? 0);
       $summary['total_amount'] += (float)($it['total_amount'] ?? 0);
       $summary['gross_pay'] += (float)($it['gross_pay'] ?? 0);
     }
 
     $summary['subtotal_pay'] = round((float)$summary['subtotal_pay'], 2);
     $summary['admin_fee'] = round((float)$summary['admin_fee'], 2);
+    $summary['vat_amount'] = round((float)$summary['vat_amount'], 2);
+    $summary['withholding_tax'] = round((float)$summary['withholding_tax'], 2);
     $summary['total_amount'] = round((float)$summary['total_amount'], 2);
     $summary['gross_pay'] = round((float)$summary['gross_pay'], 2);
 
     return $summary;
+  }
+
+  private function hydratePayrollItemsWithTaxes(array $items): array {
+    $taxSetting = TaxSetting::current();
+    $vatRate = $this->normalizeTaxRate($taxSetting['vat_rate'] ?? 0);
+    $withholdingRate = $this->normalizeTaxRate($taxSetting['withholding_rate'] ?? 0);
+
+    foreach ($items as &$item) {
+      if (!is_array($item)) {
+        continue;
+      }
+
+      $adminFee = round((float)($item['admin_fee'] ?? 0), 2);
+      $vatAmount = round($adminFee * $vatRate, 2);
+      $withholdingTax = round($adminFee * $withholdingRate, 2);
+      $totalAmount = round(
+        (float)($item['subtotal_pay'] ?? 0)
+        + $adminFee
+        + $vatAmount
+        - $withholdingTax,
+        2
+      );
+      $grossPay = round($totalAmount + (float)($item['adjustments'] ?? 0), 2);
+
+      $item['vat_rate'] = $vatRate;
+      $item['withholding_rate'] = $withholdingRate;
+      $item['vat_amount'] = $vatAmount;
+      $item['withholding_tax'] = $withholdingTax;
+      $item['total_amount'] = $totalAmount;
+      $item['gross_pay'] = max(0.0, $grossPay);
+    }
+    unset($item);
+
+    return $items;
+  }
+
+  private function normalizeTaxRate($value): float {
+    $rate = max(0.0, (float)$value);
+
+    if ($rate > 1) {
+      $rate /= 100.0;
+    }
+
+    return $rate;
   }
 
   private function canAccessRun(array $user, array $run): bool {

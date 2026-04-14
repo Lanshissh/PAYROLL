@@ -28,6 +28,8 @@ $earnings = [
 
 $subtotal = (float)($item['subtotal_pay'] ?? 0);
 $adminFee = (float)($item['admin_fee'] ?? 0);
+$vatAmount = (float)($item['vat_amount'] ?? 0);
+$withholdingTax = (float)($item['withholding_tax'] ?? 0);
 $totalAmount = (float)($item['total_amount'] ?? 0);
 $adjustments = (float)($item['adjustments'] ?? 0);
 $gross = (float)($item['gross_pay'] ?? 0);
@@ -142,8 +144,16 @@ $shiftLabel = (string)(($item['shift_start'] ?? '-') . ' → ' . ($item['shift_e
                 <td style="text-align:right;"><b><?= e(peso($subtotal)) ?></b></td>
               </tr>
               <tr>
-                <td>Administrative Fee</td>
+                <td>Agency Fee</td>
                 <td style="text-align:right;"><?= e(peso($adminFee)) ?></td>
+              </tr>
+              <tr>
+                <td>VAT</td>
+                <td style="text-align:right;"><?= e(peso($vatAmount)) ?></td>
+              </tr>
+              <tr>
+                <td>Withholding Tax</td>
+                <td style="text-align:right;"><?= e(peso($withholdingTax)) ?></td>
               </tr>
               <tr>
                 <td><b>Total Amount</b></td>

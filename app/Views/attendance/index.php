@@ -529,11 +529,13 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
           <span class="attendance-step-chip">Step 1 of 4</span>
         </div>
 
+        <?php $biometricsDevices = $biometricsDevices ?? []; ?>
+
         <div class="attendance-guide">
           <div style="font-weight:800; margin-bottom:8px;">Quick Guide</div>
           <div class="attendance-guide-grid small">
             <div>1. Make sure the device is powered on and connected to the same network.</div>
-            <div>2. Enter the correct device IP address and port.</div>
+            <div>2. Select the saved biometrics device for the building you want to sync.</div>
             <div>3. Click <b>Sync Device Logs</b> to import new logs.</div>
             <div>4. After syncing, go to <b>Generate Timesheets</b> for the selected period.</div>
           </div>
@@ -547,11 +549,33 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
             <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
           <?php endif; ?>
 
+          <label>Saved Biometrics Device</label>
+          <select class="input" name="biometric_device_id" id="attendance_biometric_device_id">
+            <option value="">-- select device --</option>
+            <?php foreach ($biometricsDevices as $device): ?>
+              <option
+                value="<?= e((string)($device['id'] ?? '')) ?>"
+                data-ip="<?= e((string)($device['ip_address'] ?? '')) ?>"
+                data-port="<?= e((string)($device['port'] ?? '4370')) ?>"
+              >
+                <?= e((string)($device['device_name'] ?? '')) ?>
+                <?= !empty($device['building_name']) ? ' - ' . e((string)$device['building_name']) : '' ?>
+                <?= !empty($device['ip_address']) ? ' (' . e((string)$device['ip_address']) . ')' : '' ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+          <div class="small" style="margin-top:6px;">
+            Choose a biometrics device saved under Buildings. The IP address and port below will auto-fill.
+          </div>
+
+          <div style="height:12px"></div>
+
           <div class="row">
             <div>
               <label>Device IP Address</label>
               <input
                 class="input"
+                id="attendance_device_ip"
                 name="device_ip"
                 placeholder="e.g. 192.168.1.201"
                 inputmode="decimal"
@@ -565,6 +589,7 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
               <input
                 class="input"
                 type="number"
+                id="attendance_device_port"
                 name="device_port"
                 value="4370"
                 min="1"
@@ -588,6 +613,23 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
             </div>
           </div>
         </form>
+
+        <script>
+        (function(){
+          var deviceSelect = document.getElementById('attendance_biometric_device_id');
+          var ipInput = document.getElementById('attendance_device_ip');
+          var portInput = document.getElementById('attendance_device_port');
+
+          if (!deviceSelect || !ipInput || !portInput) return;
+
+          deviceSelect.addEventListener('change', function(){
+            var opt = deviceSelect.options[deviceSelect.selectedIndex];
+            if (!opt || !opt.value) return;
+            ipInput.value = opt.getAttribute('data-ip') || '';
+            portInput.value = opt.getAttribute('data-port') || '4370';
+          });
+        })();
+        </script>
       </div>
     <?php else: ?>
       <div class="card">

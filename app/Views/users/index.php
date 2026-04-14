@@ -292,7 +292,7 @@ $pageTitle = 'System Users';
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title">Create System User</h3>
-        <button type="button" class="modal-close" data-close-modal="userCreateModal">Close</button>
+        <button type="button" class="modal-close" data-close-modal="userCreateModal" aria-label="Close">&times;</button>
       </div>
 
       <div class="modal-body">
@@ -360,7 +360,6 @@ $pageTitle = 'System Users';
 
           <div class="modal-actions">
             <button type="submit" class="btn primary">Save</button>
-            <button type="button" class="btn btn-secondary" data-close-modal="userCreateModal">Cancel</button>
           </div>
         </form>
       </div>
@@ -372,7 +371,7 @@ $pageTitle = 'System Users';
     <div class="modal">
       <div class="modal-header">
         <h3 class="modal-title">Edit System User</h3>
-        <button type="button" class="modal-close" data-close-modal="userEditModal">Close</button>
+        <button type="button" class="modal-close" data-close-modal="userEditModal" aria-label="Close">&times;</button>
       </div>
 
       <div class="modal-body">
@@ -440,7 +439,6 @@ $pageTitle = 'System Users';
 
           <div class="modal-actions">
             <button type="submit" class="btn primary">Update</button>
-            <button type="button" class="btn btn-secondary" data-close-modal="userEditModal">Cancel</button>
           </div>
         </form>
       </div>
@@ -581,12 +579,5 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   });
 
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-      document.querySelectorAll('.modal-overlay.open').forEach(function(modal) {
-        closeModal(modal.id);
-      });
-    }
-  });
 });
 </script>

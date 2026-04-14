@@ -85,6 +85,9 @@ final class App {
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());
+    $this->router->post('/buildings/biometrics/store', fn() => $buildings->storeBiometrics());
+    $this->router->post('/buildings/biometrics/update', fn() => $buildings->updateBiometrics());
+    $this->router->post('/buildings/biometrics/delete', fn() => $buildings->deleteBiometrics());
 
     $this->router->get('/companies', fn() => $companies->index());
     $this->router->post('/companies/store', fn() => $companies->store());
@@ -184,5 +187,6 @@ final class App {
 
     $this->router->get('/taxes', fn() => $taxes->index());
     $this->router->post('/taxes/save', fn() => $taxes->save());
+    $this->router->post('/taxes/delete', fn() => $taxes->delete());
   }
 }

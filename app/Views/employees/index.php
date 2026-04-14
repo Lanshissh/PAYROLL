@@ -374,7 +374,7 @@ if ($selectedAgencyId) {
 
 <?php if ($canManageLiveManpower): ?>
 <!-- CREATE MODAL -->
-<div class="modal-overlay" id="empCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
+<div class="modal-overlay" id="empCreateModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <h3 class="modal-title">Add Manpower / Employee</h3>
@@ -462,7 +462,6 @@ if ($selectedAgencyId) {
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save Manpower</button>
       </div>
     </form>
@@ -470,7 +469,7 @@ if ($selectedAgencyId) {
 </div>
 
 <!-- EDIT MODAL -->
-<div class="modal-overlay" id="empEditModal" role="dialog" aria-modal="true" aria-hidden="true">
+<div class="modal-overlay" id="empEditModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <h3 class="modal-title">Edit Manpower</h3>
@@ -557,7 +556,6 @@ if ($selectedAgencyId) {
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save Changes</button>
       </div>
     </form>
@@ -671,18 +669,7 @@ if ($selectedAgencyId) {
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
-    }
-  });
 })();
 </script>

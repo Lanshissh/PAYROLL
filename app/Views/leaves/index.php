@@ -370,7 +370,6 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
 
           <div class="modal-actions">
             <button class="btn primary" type="submit">Save</button>
-            <button class="btn btn-secondary" type="button" data-close-modal>Cancel</button>
           </div>
         </form>
       </div>
@@ -437,7 +436,6 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
 
           <div class="modal-actions">
             <button class="btn primary" type="submit">Update</button>
-            <button class="btn btn-secondary" type="button" data-close-modal>Cancel</button>
           </div>
         </form>
       </div>
@@ -501,18 +499,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
-    }
-  });
 })();
 </script>

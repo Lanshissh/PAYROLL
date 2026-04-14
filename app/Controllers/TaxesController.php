@@ -74,4 +74,33 @@ final class TaxesController extends BaseController {
     flash_set('success', 'Tax settings saved successfully.');
     $this->redirect('/taxes');
   }
+
+  public function delete(): void {
+    Auth::requireRole('admin', 'finance');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid tax record.');
+      $this->redirect('/taxes');
+      return;
+    }
+
+    $tax = TaxSetting::find($id);
+    if (!$tax || empty($tax['id'])) {
+      flash_set('error', 'Tax record not found.');
+      $this->redirect('/taxes');
+      return;
+    }
+
+    TaxSetting::delete($id);
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Tax Settings Deleted',
+      "Tax Name: " . (string)($tax['name'] ?? '-') . "\nTax ID: {$id}"
+    );
+
+    flash_set('success', 'Tax record deleted successfully.');
+    $this->redirect('/taxes');
+  }
 }

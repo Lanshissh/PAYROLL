@@ -10,6 +10,14 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
   }
   return (string)$taxSettings[$field];
 }
+
+function tax_decimal(?array $taxSettings, string $field, string $default = '0.00'): string {
+  if (!is_array($taxSettings) || !array_key_exists($field, $taxSettings) || $taxSettings[$field] === null || $taxSettings[$field] === '') {
+    return $default;
+  }
+
+  return number_format((float)$taxSettings[$field], 2, '.', '');
+}
 ?>
 
 <h1>Taxes</h1>
@@ -19,7 +27,8 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
     <div>
       <h2 style="margin-bottom:8px;">VAT and Withholding</h2>
       <div class="small" style="opacity:.9;">
-        Maintain tax rates used as reference for payroll and billing computation.
+        Maintain decimal tax rates used as reference for payroll and billing computation.
+        Example: VAT `0.12`, Withholding `0.02`.
       </div>
     </div>
 
@@ -52,8 +61,8 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
           <tr>
             <td data-label="Name"><strong><?= e(tax_value($tax, 'name', 'Tax Setting')) ?></strong></td>
             <td data-label="Description"><?= e(tax_value($tax, 'description', '-')) ?></td>
-            <td data-label="VAT"><?= e(tax_value($tax, 'vat_rate', '0.0000')) ?>%</td>
-            <td data-label="Withholding"><?= e(tax_value($tax, 'withholding_rate', '0.0000')) ?>%</td>
+            <td data-label="VAT"><?= e(tax_decimal($tax, 'vat_rate', '0.00')) ?></td>
+            <td data-label="Withholding"><?= e(tax_decimal($tax, 'withholding_rate', '0.00')) ?></td>
             <td data-label="Notes"><?= e(tax_value($tax, 'notes', '-')) ?></td>
             <td data-label="Actions" class="actions row-actions">
               <button
@@ -63,10 +72,15 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
                 data-id="<?= e(tax_value($tax, 'id')) ?>"
                 data-name="<?= e(tax_value($tax, 'name')) ?>"
                 data-description="<?= e(tax_value($tax, 'description')) ?>"
-                data-vat-rate="<?= e(tax_value($tax, 'vat_rate', '0.0000')) ?>"
-                data-withholding-rate="<?= e(tax_value($tax, 'withholding_rate', '0.0000')) ?>"
+                data-vat-rate="<?= e(tax_decimal($tax, 'vat_rate', '0.00')) ?>"
+                data-withholding-rate="<?= e(tax_decimal($tax, 'withholding_rate', '0.00')) ?>"
                 data-notes="<?= e(tax_value($tax, 'notes')) ?>"
               >Edit</button>
+              <form method="post" action="<?= e(Response::url('/taxes/delete')) ?>" data-confirm="Delete tax record?">
+                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                <input type="hidden" name="id" value="<?= e(tax_value($tax, 'id')) ?>">
+                <button class="btn danger" type="submit">Delete</button>
+              </form>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -103,13 +117,13 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
 
         <div class="row">
           <div>
-            <label>VAT Rate (%)</label>
-            <input class="input" type="number" step="0.0001" name="vat_rate" required>
+            <label>VAT Rate</label>
+            <input class="input" type="number" step="0.01" name="vat_rate" placeholder="0.12" required>
           </div>
 
           <div>
-            <label>Withholding Rate (%)</label>
-            <input class="input" type="number" step="0.0001" name="withholding_rate" required>
+            <label>Withholding Rate</label>
+            <input class="input" type="number" step="0.01" name="withholding_rate" placeholder="0.02" required>
           </div>
         </div>
 
@@ -118,7 +132,6 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save</button>
       </div>
     </form>
@@ -145,13 +158,13 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
 
         <div class="row">
           <div>
-            <label>VAT Rate (%)</label>
-            <input class="input" type="number" step="0.0001" name="vat_rate" id="edit_tax_vat_rate" required>
+            <label>VAT Rate (Decimal)</label>
+            <input class="input" type="number" step="0.01" name="vat_rate" id="edit_tax_vat_rate" placeholder="0.12" required>
           </div>
 
           <div>
-            <label>Withholding Rate (%)</label>
-            <input class="input" type="number" step="0.0001" name="withholding_rate" id="edit_tax_withholding_rate" required>
+            <label>Withholding Rate (Decimal)</label>
+            <input class="input" type="number" step="0.01" name="withholding_rate" id="edit_tax_withholding_rate" placeholder="0.02" required>
           </div>
         </div>
 
@@ -160,7 +173,6 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Update</button>
       </div>
     </form>
@@ -219,18 +231,7 @@ function tax_value(?array $taxSettings, string $field, string $default = ''): st
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
-    }
-  });
 })();
 </script>
