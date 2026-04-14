@@ -289,8 +289,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       align-items:center;
       justify-content:center;
       gap:var(--sb-head-gap);
-      padding:18px var(--sb-pad-x) 14px;
-      min-height:96px;
+      padding:14px var(--sb-pad-x) 10px;
+      min-height:78px;
       flex:0 0 auto;
     }
 
@@ -298,13 +298,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       display:flex;
       align-items:center;
       justify-content:flex-start;
-      gap:12px;
+      gap:10px;
       text-decoration:none;
       color:var(--sb-text);
       min-width:0;
       flex:1;
-      padding:12px 14px;
-      border-radius:20px;
+      padding:10px 12px;
+      border-radius:18px;
       border:1px solid rgba(255,255,255,.18);
       background:
         linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06)),
@@ -315,9 +315,9 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand-mark{
-      width:46px;
-      height:46px;
-      border-radius:16px;
+      width:38px;
+      height:38px;
+      border-radius:14px;
       display:grid;
       place-items:center;
       color:#f8fbff;
@@ -332,8 +332,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand-mark svg{
-      width:20px;
-      height:20px;
+      width:17px;
+      height:17px;
     }
 
     .brand .bt{
@@ -356,22 +356,22 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand .bt strong{
-      font-size:14px;
+      font-size:12.5px;
       font-weight:800;
-      letter-spacing:.08em;
+      letter-spacing:.05em;
       text-transform:uppercase;
       white-space:normal;
       overflow:visible;
       text-overflow:clip;
       text-align:left;
-      line-height:1.18;
+      line-height:1.1;
       color:#fff;
       text-wrap:balance;
     }
 
     .brand .bt span{
-      margin-top:4px;
-      font-size:11px;
+      margin-top:2px;
+      font-size:10px;
       font-weight:500;
       color:var(--sb-muted);
       white-space:normal;
@@ -383,8 +383,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .brand .bt .brand-role{
-      margin-top:6px;
-      font-size:12px;
+      margin-top:4px;
+      font-size:11px;
       font-weight:700;
       letter-spacing:0;
       text-transform:none;
@@ -419,13 +419,13 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     .sb-nav{
       position:relative;
       z-index:1;
-      padding: 6px var(--sb-pad-x) 10px;
+      padding: 4px var(--sb-pad-x) 8px;
       overflow-y: auto;
       overflow-x: hidden;
       flex:1 1 auto;
       display:flex;
       flex-direction:column;
-      gap:4px;
+      gap:2px;
       scrollbar-width:none;
     }
 
@@ -436,7 +436,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       letter-spacing:.18em;
       text-transform:uppercase;
       color:rgba(255,255,255,.6);
-      padding:12px 12px 6px;
+      padding:10px 10px 5px;
       opacity:0;
       transform: translateX(-6px);
       transition: opacity .2s ease, transform .2s ease;
@@ -450,16 +450,16 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navgrp-title:not(:first-child){
-      margin-top:6px;
+      margin-top:4px;
     }
 
     .navitem{
       display:flex;
       align-items:center;
-      gap:12px;
-      min-height:46px;
-      padding:10px 12px;
-      border-radius:14px;
+      gap:10px;
+      min-height:40px;
+      padding:8px 10px;
+      border-radius:12px;
       color:var(--sb-text);
       text-decoration:none;
       border:1px solid transparent;
@@ -493,8 +493,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navitem .ico{
-      width:22px;
-      height:22px;
+      width:18px;
+      height:18px;
       display:grid;
       place-items:center;
       flex:0 0 auto;
@@ -508,7 +508,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .navitem .lbl{
       font-weight:600;
-      font-size:14px;
+      font-size:12.5px;
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
@@ -566,8 +566,8 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navsub{
-      margin: 4px 0 8px 16px;
-      padding-left: 12px;
+      margin: 2px 0 6px 14px;
+      padding-left: 10px;
       border-left: 1px solid rgba(255,255,255,.12);
       display:none;
     }
@@ -577,10 +577,10 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
     }
 
     .navsub .navitem{
-      min-height:36px;
+      min-height:32px;
       border-radius:10px;
-      padding:7px 10px;
-      font-size:12.5px;
+      padding:6px 8px;
+      font-size:12px;
     }
 
     .sb-foot{
@@ -702,7 +702,7 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       left: 10px;
       right: 10px;
       bottom: calc(100% + 8px);
-      background: #fff;
+      background: linear-gradient(180deg, #ffffff, #f8fbff);
       border: 1px solid rgba(15,23,42,.08);
       border-radius: 14px;
       padding: 6px;
@@ -712,6 +712,10 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
     .memenu.open{ display:block; }
 
+    .memenu form{
+      margin:0;
+    }
+
     .memenu button{
       width:100%;
       display:flex;
@@ -719,18 +723,45 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
       gap:10px;
       padding:10px 12px;
       border-radius: 10px;
-      color:#0f172a;
+      color:#0b3aa3;
       font-weight:600;
       font-size:13px;
-      background:transparent;
-      border:0;
+      background:#eff6ff;
+      border:1px solid #bfdbfe;
       cursor:pointer;
       font-family: inherit;
-      transition: background .12s ease;
+      text-decoration:none;
+      -webkit-text-fill-color:#0b3aa3;
+      transition: background .12s ease, border-color .12s ease, color .12s ease;
+    }
+
+    .memenu button,
+    .memenu button span,
+    .memenu button svg{
+      color:#0b3aa3 !important;
+    }
+
+    .memenu button svg,
+    .memenu button svg *{
+      stroke:#0b3aa3 !important;
+      fill:none !important;
     }
 
     .memenu button:hover{
-      background:#f1f5f9;
+      background:#dbeafe;
+      border-color:#93c5fd;
+      color:#0a3186 !important;
+      -webkit-text-fill-color:#0a3186;
+    }
+
+    .memenu button:hover svg,
+    .memenu button:hover svg *{
+      stroke:#0a3186 !important;
+    }
+
+    .memenu button svg{
+      flex:0 0 auto;
+      opacity:.9;
     }
 
     .topbar{
@@ -1182,7 +1213,6 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
           <span class="brand-mark" aria-hidden="true"><?= icon_svg('clock') ?></span>
           <span class="bt">
             <strong>TIMEKEEPING MANAGEMENT SYSTEM</strong>
-            <span>Workforce operations</span>
             <span class="brand-role"><?= e(role_label($role)) ?></span>
           </span>
         </a>
