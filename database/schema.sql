@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 12, 2026 at 07:48 PM
+-- Generation Time: Apr 13, 2026 at 08:19 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -116,65 +116,6 @@ CREATE TABLE `attendance_logs` (
   `created_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `attendance_logs`
---
-
-INSERT INTO `attendance_logs` (`id`, `biometrics_uid`, `log_time`, `device_ip`, `created_at`) VALUES
-(71, '1', '2026-03-04 09:12:48', '192.168.100.22', '2026-03-28 23:06:09'),
-(72, '1', '2026-03-04 09:26:47', '192.168.100.22', '2026-03-28 23:06:09'),
-(73, '1', '2026-03-04 09:44:18', '192.168.100.22', '2026-03-28 23:06:09'),
-(74, '1', '2026-03-04 09:57:29', '192.168.100.22', '2026-03-28 23:06:09'),
-(75, '1', '2026-03-04 10:29:18', '192.168.100.22', '2026-03-28 23:06:09'),
-(76, '1', '2026-03-04 11:03:40', '192.168.100.22', '2026-03-28 23:06:09'),
-(77, '1', '2026-03-04 11:16:01', '192.168.100.22', '2026-03-28 23:06:09'),
-(78, '1', '2026-03-04 11:35:05', '192.168.100.22', '2026-03-28 23:06:09'),
-(79, '1', '2026-03-04 11:50:15', '192.168.100.22', '2026-03-28 23:06:09'),
-(80, '1', '2026-03-04 13:19:37', '192.168.100.22', '2026-03-28 23:06:09'),
-(81, '1', '2026-03-04 13:36:58', '192.168.100.22', '2026-03-28 23:06:09'),
-(82, '1', '2026-03-04 13:40:04', '192.168.100.22', '2026-03-28 23:06:09'),
-(83, '1', '2026-03-04 13:55:21', '192.168.100.22', '2026-03-28 23:06:09'),
-(84, '1', '2026-03-04 14:00:06', '192.168.100.22', '2026-03-28 23:06:09'),
-(85, '1', '2026-03-04 14:03:00', '192.168.100.22', '2026-03-28 23:06:09'),
-(86, '1', '2026-03-04 14:15:17', '192.168.100.22', '2026-03-28 23:06:09'),
-(87, '1', '2026-03-04 14:27:58', '192.168.100.22', '2026-03-28 23:06:09'),
-(88, '1', '2026-03-04 14:33:05', '192.168.100.22', '2026-03-28 23:06:09'),
-(89, '1', '2026-03-04 14:58:48', '192.168.100.22', '2026-03-28 23:06:09'),
-(90, '1', '2026-03-04 15:24:30', '192.168.100.22', '2026-03-28 23:06:09'),
-(91, '1', '2026-03-04 15:48:24', '192.168.100.22', '2026-03-28 23:06:09'),
-(92, '2', '2026-03-04 15:50:33', '192.168.100.22', '2026-03-28 23:06:09'),
-(93, '1', '2026-03-04 16:16:06', '192.168.100.22', '2026-03-28 23:06:09'),
-(94, '1', '2026-03-04 16:20:02', '192.168.100.22', '2026-03-28 23:06:09'),
-(95, '1', '2026-03-04 16:21:30', '192.168.100.22', '2026-03-28 23:06:09'),
-(96, '1', '2026-03-04 16:23:24', '192.168.100.22', '2026-03-28 23:06:09'),
-(97, '1', '2026-03-04 16:32:34', '192.168.100.22', '2026-03-28 23:06:09'),
-(98, '1', '2026-03-04 17:24:22', '192.168.100.22', '2026-03-28 23:06:09'),
-(99, '1', '2026-03-04 17:49:52', '192.168.100.22', '2026-03-28 23:06:09'),
-(100, '3', '2026-03-04 23:47:21', '192.168.100.22', '2026-03-28 23:06:09'),
-(101, '1', '2026-03-04 23:48:07', '192.168.100.22', '2026-03-28 23:06:09'),
-(102, '1', '2026-03-12 10:29:09', '192.168.100.22', '2026-03-28 23:06:09'),
-(103, '4', '2026-03-12 10:30:24', '192.168.100.22', '2026-03-28 23:06:09'),
-(104, '4', '2026-03-12 10:34:32', '192.168.100.22', '2026-03-28 23:06:09'),
-(105, '1', '2026-03-12 13:40:41', '192.168.100.22', '2026-03-28 23:06:09'),
-(106, '4', '2026-03-12 13:41:21', '192.168.100.22', '2026-03-28 23:06:09'),
-(107, '1', '2026-03-12 13:42:43', '192.168.100.22', '2026-03-28 23:06:09'),
-(108, '1', '2026-03-20 16:16:45', '192.168.100.22', '2026-03-28 23:06:09'),
-(109, '1', '2026-03-28 22:06:30', '192.168.100.22', '2026-03-28 23:06:09'),
-(110, '1', '2026-03-28 22:07:34', '192.168.100.22', '2026-03-28 23:06:09'),
-(111, '1', '2026-03-28 22:12:23', '192.168.100.22', '2026-03-28 23:06:09'),
-(112, '4', '2026-03-28 22:47:23', '192.168.100.22', '2026-03-28 23:06:09'),
-(113, '1', '2026-03-28 22:48:01', '192.168.100.22', '2026-03-28 23:06:09'),
-(114, '4', '2026-03-28 22:50:53', '192.168.100.22', '2026-03-28 23:06:09'),
-(115, '1', '2026-03-28 22:52:33', '192.168.100.22', '2026-03-28 23:06:09'),
-(116, '4', '2026-03-28 22:52:48', '192.168.100.22', '2026-03-28 23:06:09'),
-(117, '1', '2026-03-28 22:53:33', '192.168.100.22', '2026-03-28 23:06:09'),
-(165, '1', '2026-03-29 10:25:36', '192.168.100.22', '2026-03-29 13:47:18'),
-(166, '1', '2026-03-29 10:28:17', '192.168.100.22', '2026-03-29 13:47:18'),
-(167, '1', '2026-03-29 10:29:24', '192.168.100.22', '2026-03-29 13:47:18'),
-(168, '4', '2026-03-29 10:29:26', '192.168.100.22', '2026-03-29 13:47:18'),
-(169, '1', '2026-03-29 13:46:44', '192.168.100.22', '2026-03-29 13:47:18'),
-(222, '4', '2026-03-29 13:53:06', '192.168.100.22', '2026-03-29 13:53:23');
-
 -- --------------------------------------------------------
 
 --
@@ -190,6 +131,36 @@ CREATE TABLE `audit_logs` (
   `user_agent` varchar(255) DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `audit_logs`
+--
+
+INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`, `user_agent`, `created_at`) VALUES
+(330, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:47:25'),
+(331, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:47:28'),
+(332, 1, 'create', 'Employee Portal Account Auto-Created\nUser ID: 17\nUsername: EMP-001\nEmployee ID: 57\nEmployee No: EMP-001\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:48:51'),
+(333, 1, 'create', 'Manpower Created\nEmployee ID: 57\nEmployee No: EMP-001\nName: Lance Cabe\nPosition: DC\nAgency ID: 7\nDaily Rate: 1666.67\nHourly Rate: 208.33\nBiometrics UID: 1', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:48:51'),
+(334, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:51:04'),
+(335, 15, 'login', 'User logged in\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:51:07'),
+(336, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 30\nUpdated: 0\nSkipped: 0\nOT Approvals Created/Updated: 5\nAgency Filter: 7\nFrom Date: 2026-04-01\nTo Date: 2026-04-30\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.\n--- OT Details ---\nRow 4 (2026-04-02): OT request #54\nRow 6 (2026-04-04): OT request #55\nRow 11 (2026-04-09): OT request #56\nRow 19 (2026-04-17): OT request #57\nRow 22 (2026-04-20): OT request #58', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 08:56:57'),
+(337, 15, 'logout', 'User logged out\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:13:08'),
+(338, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:17:33'),
+(339, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:30:43'),
+(340, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:30:49'),
+(341, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:30:54'),
+(342, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:32:33'),
+(343, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:33:01'),
+(344, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:33:03'),
+(345, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:33:32'),
+(346, 15, 'login', 'User logged in\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:33:35'),
+(347, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 30\nUpdated: 0\nSkipped: 0\nOT Approvals Created/Updated: 5\nAgency Filter: 7\nFrom Date: 2026-04-01\nTo Date: 2026-04-30\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.\n--- OT Details ---\nRow 4 (2026-04-02): OT request #59\nRow 6 (2026-04-04): OT request #60\nRow 11 (2026-04-09): OT request #61\nRow 19 (2026-04-17): OT request #62\nRow 22 (2026-04-20): OT request #63', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:34:26'),
+(348, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:34:37'),
+(349, 15, 'logout', 'User logged out\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:37:47'),
+(350, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:37:50'),
+(351, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 10:11:15'),
+(352, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 10:12:06'),
+(353, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 14:14:06');
 
 -- --------------------------------------------------------
 
@@ -214,12 +185,12 @@ INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`,
 (1, 'BLDG-001', 'NewPoint', '', '2026-02-15 00:31:47', NULL),
 (2, 'BLDG-002', 'Nepo Mart JCS', '', '2026-02-17 01:46:07', NULL),
 (3, 'BLDG-003', 'eNtec1', '', '2026-02-18 16:32:57', NULL),
-(4, 'BLDG-TEST-PAY', 'Head Office', '', '2026-03-28 19:09:57', NULL),
-(5, 'NEPOMALLANGE-5', 'Nepo Mall Angeles', '', '2026-04-11 12:08:02', NULL),
-(8, 'NEPOMARTTCS-20260411', 'Nepo Mart TCS', '', '2026-04-11 12:12:07', NULL),
-(9, 'NEPOMALLDAGU-2026041', 'Nepo Mall Dagupan', '', '2026-04-11 12:12:25', NULL),
-(10, 'NEPOMALLJAEN-2026041', 'Nepo Mall Jaen', '', '2026-04-11 12:12:30', NULL),
-(11, 'NEPOMARTALAM-2026041', 'Nepo Mart Alaminos', '', '2026-04-11 12:12:39', NULL);
+(4, 'BLDG-004', 'Head Office', '', '2026-03-28 19:09:57', NULL),
+(5, 'BLDG-005', 'Nepo Mall Angeles', '', '2026-04-11 12:08:02', NULL),
+(8, 'BLDG-006', 'Nepo Mart TCS', '', '2026-04-11 12:12:07', NULL),
+(9, 'BLDG-007', 'Nepo Mall Dagupan', '', '2026-04-11 12:12:25', NULL),
+(10, 'BLDG-008', 'Nepo Mall Jaen', '', '2026-04-11 12:12:30', NULL),
+(11, 'BLDG-009', 'Nepo Mart Alaminos', '', '2026-04-11 12:12:39', NULL);
 
 -- --------------------------------------------------------
 
@@ -321,16 +292,7 @@ CREATE TABLE `employees` (
 --
 
 INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `status`, `created_at`, `updated_at`) VALUES
-(47, 7, 'EMP001', 'Juan', 'Dela Cruz', 'Janitorial', 1346.1538461538462, 168.2692307692308, '1', 'active', '2026-03-28 19:09:57', '2026-04-12 01:06:49'),
-(48, 7, 'EMP002', 'Jose', 'Santos', 'Supervisor', 1730.7692307692308, 216.3461538461538, '2', 'active', '2026-03-28 19:09:57', '2026-04-12 12:50:56'),
-(49, 7, 'EMP003', 'Carlo', 'Mendoza', 'Team Leader', 1923.0769230769231, 240.3846153846154, '3', 'active', '2026-03-28 19:09:57', '2026-04-12 12:51:15'),
-(50, 7, 'EMP004', 'Daniel', 'Bautista', 'SIC', 1458.3333333333333, 182.2916666666667, '4', 'active', '2026-03-28 19:09:57', '2026-04-12 12:51:33'),
-(51, 7, 'EMP005', 'Kevin', 'Cruz', 'Janitorial', 1346.1538461538462, 168.2692307692308, '5', 'active', '2026-03-28 19:09:57', '2026-04-12 13:12:32'),
-(52, 7, 'EMP006', 'Adrian', 'Flores', 'Janitorial', 1346.1538461538462, 168.2692307692308, '6', 'active', '2026-03-28 19:09:57', '2026-04-12 13:12:37'),
-(53, 7, 'EMP007', 'Patricia', 'Flores', 'Supervisor', 1730.7692307692308, 216.3461538461538, '7', 'active', '2026-03-28 19:09:57', '2026-04-12 13:12:41'),
-(54, 7, 'EMP008', 'Kevin', 'Flores', 'Janitorial', 1346.1538461538462, 168.2692307692308, '8', 'active', '2026-03-28 19:09:57', '2026-04-12 13:12:46'),
-(55, 7, 'EMP009', 'Carlo', 'Mendoza', 'DC2', 1458.3333333333333, 182.2916666666667, '9', 'active', '2026-03-28 19:09:57', '2026-04-12 13:12:49'),
-(56, 7, 'EMP010', 'Mark', 'Reyes', 'DC', 1666.6666666666667, 208.3333333333333, '10', 'active', '2026-03-28 19:09:57', '2026-04-12 13:12:53');
+(57, 7, 'EMP-001', 'Lance', 'Cabe', 'DC', 1666.6700000000000, 208.3300000000000, '1', 'active', '2026-04-13 08:48:51', NULL);
 
 -- --------------------------------------------------------
 
@@ -361,36 +323,36 @@ CREATE TABLE `employee_schedules` (
 --
 
 INSERT INTO `employee_schedules` (`id`, `agency_id`, `building_id`, `pc_from`, `pc_to`, `employee_id`, `work_date`, `first_duty_in`, `first_duty_out`, `second_duty_in`, `second_duty_out`, `overtime_in`, `overtime_out`, `created_at`, `updated_at`) VALUES
-(232, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-01', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(233, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-02', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(234, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-03', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(235, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-04', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(236, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-05', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(237, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-06', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(238, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-07', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(239, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-08', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(240, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-09', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(241, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-10', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(242, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-11', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(243, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-12', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(244, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-13', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(245, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-14', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(246, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-15', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(247, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-16', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(248, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-17', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(249, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-18', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(250, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-19', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(251, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-20', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(252, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-21', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(253, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-22', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(254, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-23', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(255, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-24', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(256, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-25', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(257, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-26', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(258, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-27', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(259, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-28', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(260, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-29', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(261, 7, 4, '2026-04-01', '2026-04-30', 48, '2026-04-30', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 01:07:03', '2026-04-13 01:07:03');
+(292, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-01', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(293, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-02', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(294, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-03', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(295, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-04', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(296, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-05', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(297, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-06', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(298, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-07', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(299, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-08', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(300, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-09', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(301, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-10', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(302, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-11', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(303, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-12', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(304, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-13', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(305, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-14', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(306, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-15', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(307, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-16', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(308, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-17', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(309, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-18', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(310, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-19', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(311, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-20', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(312, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-21', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(313, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-22', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(314, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-23', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(315, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-24', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(316, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-25', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(317, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-26', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(318, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-27', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(319, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-28', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(320, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-29', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(321, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-30', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26');
 
 -- --------------------------------------------------------
 
@@ -495,11 +457,11 @@ CREATE TABLE `overtime_requests` (
 --
 
 INSERT INTO `overtime_requests` (`id`, `timesheet_id`, `employee_id`, `agency_id`, `work_date`, `start_time`, `end_time`, `reason`, `minutes_ot`, `approved_minutes`, `status`, `reviewed_by`, `reviewed_at`, `remarks`, `needs_recheck`, `created_at`, `updated_at`) VALUES
-(49, -823922775, 48, 7, '2026-04-02', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(50, -3632248162, 48, 7, '2026-04-04', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(51, -2798569951, 48, 7, '2026-04-09', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(52, -1483593113, 48, 7, '2026-04-17', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 01:07:03', '2026-04-13 01:07:03'),
-(53, -3978564601, 48, 7, '2026-04-20', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 120, 'approved', 13, '2026-04-13 01:07:38', '', 0, '2026-04-13 01:07:03', '2026-04-13 01:07:38');
+(59, -2652788387, 57, 7, '2026-04-02', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(60, -2004743062, 57, 7, '2026-04-04', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(61, -164400939, 57, 7, '2026-04-09', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(62, -4151284589, 57, 7, '2026-04-17', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(63, -1109808397, 57, 7, '2026-04-20', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26');
 
 -- --------------------------------------------------------
 
@@ -522,14 +484,6 @@ CREATE TABLE `payroll_approvals` (
   `bu_head_received_by` int(11) DEFAULT NULL,
   `bu_head_received_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `payroll_approvals`
---
-
-INSERT INTO `payroll_approvals` (`payroll_run_id`, `submitted_by`, `submitted_at`, `operator_approved_by`, `operator_approved_at`, `agency_received_by`, `agency_received_at`, `finance_ack_by`, `finance_ack_at`, `finalized_by`, `finalized_at`, `bu_head_received_by`, `bu_head_received_at`) VALUES
-(2, 1, '2026-03-28 20:31:18', 1, '2026-03-28 23:35:54', NULL, NULL, 1, '2026-03-28 23:35:56', 1, '2026-03-28 23:36:01', 1, '2026-03-28 23:35:58'),
-(3, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -567,32 +521,6 @@ CREATE TABLE `payroll_items` (
   `gross_pay` decimal(12,2) NOT NULL DEFAULT 0.00,
   `created_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `payroll_items`
---
-
-INSERT INTO `payroll_items` (`id`, `payroll_run_id`, `employee_id`, `days_present`, `hours_worked`, `late_minutes`, `ut_minutes`, `ot_minutes`, `nd_minutes`, `regular_pay`, `regular_ot_pay`, `regular_holiday_pay`, `regular_holiday_ot_pay`, `special_holiday_pay`, `special_holiday_ot_pay`, `sunday_pay`, `sunday_ot_pay`, `night_diff_pay`, `subtotal_pay`, `admin_fee`, `total_amount`, `base_pay`, `holiday_pay`, `ot_pay`, `nd_pay`, `adjustments`, `gross_pay`, `created_at`) VALUES
-(2, 2, 47, 1, 104.00, 0, 0, 0, 0, 18500.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 18500.04, 2775.01, 21275.05, 18500.04, 0.00, 0.00, 0.00, 0.00, 21275.05, '2026-03-28 19:11:24'),
-(3, 2, 48, 1, 8.00, 0, 0, 0, 0, 1156.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1156.26, 173.44, 1329.70, 1156.26, 0.00, 0.00, 0.00, 0.00, 1329.70, '2026-03-28 19:11:24'),
-(4, 2, 49, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 1541.68, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1541.68, 231.25, 1772.93, 0.00, 1541.68, 0.00, 0.00, 0.00, 1772.93, '2026-03-28 19:11:24'),
-(5, 2, 50, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 1156.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1156.26, 173.44, 1329.70, 0.00, 1156.26, 0.00, 0.00, 0.00, 1329.70, '2026-03-28 19:11:24'),
-(6, 2, 51, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 2004.18, 0.00, 0.00, 0.00, 0.00, 2004.18, 300.63, 2304.81, 0.00, 2004.18, 0.00, 0.00, 0.00, 2304.81, '2026-03-28 19:11:24'),
-(7, 2, 52, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 1503.14, 0.00, 0.00, 0.00, 0.00, 1503.14, 225.47, 1728.61, 0.00, 1503.14, 0.00, 0.00, 0.00, 1728.61, '2026-03-28 19:11:24'),
-(8, 2, 53, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 2004.18, 0.00, 0.00, 2004.18, 300.63, 2304.81, 2004.18, 0.00, 0.00, 0.00, 0.00, 2304.81, '2026-03-28 19:11:24'),
-(9, 2, 54, 1, 8.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1503.14, 0.00, 0.00, 1503.14, 225.47, 1728.61, 1503.14, 0.00, 0.00, 0.00, 0.00, 1728.61, '2026-03-28 19:11:24'),
-(10, 2, 55, 1, 8.00, 0, 0, 0, 240, 1541.68, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 77.08, 1618.76, 242.81, 1861.57, 1541.68, 0.00, 0.00, 77.08, 0.00, 1861.57, '2026-03-28 19:11:24'),
-(11, 2, 56, 4, 32.00, 0, 0, 0, 120, 1156.26, 0.00, 1156.26, 0.00, 1503.14, 0.00, 1503.14, 0.00, 38.54, 5357.34, 803.60, 6160.94, 2659.40, 2659.40, 0.00, 38.54, 0.00, 6160.94, '2026-03-28 19:11:24'),
-(12, 3, 47, 1, 0.78, 847, 0, 0, 47, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 15.10, 15.10, 2.27, 17.37, 0.00, 0.00, 0.00, 15.10, -2720.42, -2703.05, '2026-03-28 23:39:27'),
-(13, 3, 48, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(14, 3, 49, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(15, 3, 50, 1, 0.08, 887, 0, 0, 5, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.61, 1.61, 0.24, 1.85, 0.00, 0.00, 0.00, 1.61, -2848.90, -2847.05, '2026-03-28 23:39:27'),
-(16, 3, 51, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(17, 3, 52, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(18, 3, 53, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(19, 3, 54, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(20, 3, 55, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27'),
-(21, 3, 56, 0, 0.00, 0, 0, 0, 0, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, '2026-03-28 23:39:27');
 
 -- --------------------------------------------------------
 
@@ -681,14 +609,6 @@ CREATE TABLE `payroll_runs` (
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `payroll_runs`
---
-
-INSERT INTO `payroll_runs` (`id`, `agency_id`, `cutoff_start`, `cutoff_end`, `status`, `locked_at`, `locked_by`, `created_by`, `created_at`, `updated_at`) VALUES
-(2, 7, '2026-03-01', '2026-03-04', 'treasury_released', NULL, NULL, 1, '2026-03-28 19:11:24', '2026-03-28 23:36:01'),
-(3, 7, '2026-03-28', '2026-03-28', 'draft', NULL, NULL, 1, '2026-03-28 23:39:27', '2026-03-28 23:39:27');
-
 -- --------------------------------------------------------
 
 --
@@ -766,7 +686,8 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 (13, NULL, 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, '2026-03-25 09:50:19', NULL),
 (14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL),
 (15, NULL, 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, '2026-04-11 11:59:51', NULL),
-(16, NULL, 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, '2026-04-13 01:15:47', NULL);
+(16, NULL, 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, '2026-04-13 01:15:47', NULL),
+(17, NULL, 'Lance Cabe', 'EMP-001', '$2y$10$LwHOv974h8lxopDF470tpOjBc1L9fVmMVhq3ae.FL6JNi.e.COi8K', '', 7, NULL, 1, '2026-04-13 08:48:51', NULL);
 
 -- --------------------------------------------------------
 
@@ -1043,7 +964,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=326;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=354;
 
 --
 -- AUTO_INCREMENT for table `buildings`
@@ -1073,13 +994,13 @@ ALTER TABLE `company_buildings`
 -- AUTO_INCREMENT for table `employees`
 --
 ALTER TABLE `employees`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=57;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=58;
 
 --
 -- AUTO_INCREMENT for table `employee_schedules`
 --
 ALTER TABLE `employee_schedules`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=262;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=322;
 
 --
 -- AUTO_INCREMENT for table `holidays`
@@ -1103,7 +1024,7 @@ ALTER TABLE `manpower_schedule_proposals`
 -- AUTO_INCREMENT for table `overtime_requests`
 --
 ALTER TABLE `overtime_requests`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=54;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=64;
 
 --
 -- AUTO_INCREMENT for table `payroll_items`
@@ -1145,7 +1066,7 @@ ALTER TABLE `timesheets`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=17;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=18;
 
 --
 -- AUTO_INCREMENT for table `user_buildings`

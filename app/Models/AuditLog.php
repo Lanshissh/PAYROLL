@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use App\Core\DB;
+use PDOException;
 
 final class AuditLog
 {
@@ -118,20 +119,28 @@ final class AuditLog
 
     public static function create(array $data): bool
     {
-        $pdo = self::pdo();
-
-        $sql = "INSERT INTO audit_logs (user_id, action, description, ip_address, user_agent, created_at)
-                VALUES (:user_id, :action, :description, :ip_address, :user_agent, NOW())";
-
-        $stmt = $pdo->prepare($sql);
-
-        return $stmt->execute([
+        $params = [
             ':user_id' => array_key_exists('user_id', $data) && $data['user_id'] !== null ? (int)$data['user_id'] : null,
             ':action' => $data['action'] ?? 'unknown',
             ':description' => $data['description'] ?? null,
             ':ip_address' => $data['ip_address'] ?? ($_SERVER['REMOTE_ADDR'] ?? null),
             ':user_agent' => $data['user_agent'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? null),
-        ]);
+        ];
+
+        try {
+            return self::insert($params);
+        } catch (PDOException $e) {
+            if (!self::isDisconnected($e)) {
+                return false;
+            }
+
+            try {
+                DB::reconnect();
+                return self::insert($params);
+            } catch (PDOException $retryException) {
+                return false;
+            }
+        }
     }
 
     /**
@@ -144,5 +153,25 @@ final class AuditLog
             'action' => $action,
             'description' => $description,
         ]);
+    }
+
+    private static function insert(array $params): bool
+    {
+        $sql = "INSERT INTO audit_logs (user_id, action, description, ip_address, user_agent, created_at)
+                VALUES (:user_id, :action, :description, :ip_address, :user_agent, NOW())";
+
+        $stmt = self::pdo()->prepare($sql);
+        return $stmt->execute($params);
+    }
+
+    private static function isDisconnected(PDOException $e): bool
+    {
+        $message = strtolower($e->getMessage());
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+
+        return $driverCode === 2006
+            || $driverCode === 2013
+            || str_contains($message, 'server has gone away')
+            || str_contains($message, 'lost connection');
     }
 }
