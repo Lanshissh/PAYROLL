@@ -49,7 +49,7 @@ final class CompaniesController extends BaseController {
       }
     }
 
-    $code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name), 0, 6));
+    $code = Company::nextCompanyCode();
 
     $companyId = Company::create([
       'company_code' => $code,
@@ -89,7 +89,16 @@ final class CompaniesController extends BaseController {
       }
     }
 
-    $code = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name), 0, 6));
+    $company = Company::find($id);
+    if (!$company) {
+      flash_set('error', 'Company not found.');
+      $this->redirect('/companies');
+    }
+
+    $code = (string)($company['company_code'] ?? '');
+    if ($code === '') {
+      $code = Company::nextCompanyCode();
+    }
 
     Company::update($id, [
       'company_code' => $code,

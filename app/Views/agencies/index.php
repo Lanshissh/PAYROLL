@@ -30,7 +30,7 @@ $buildings = $buildings ?? [];
       <?php foreach ($agencies as $a): ?>
         <?php $buildingLabel = $a['building_name'] ?? ('#'.((int)($a['building_id'] ?? 0))); ?>
         <tr>
-          <td data-label="ID"><?= e((string)$a['id']) ?></td>
+          <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
           <td data-label="Agency"><strong><?= e($a['name'] ?? '') ?></strong></td>
           <td data-label="Building"><?= e($buildingLabel) ?></td>
           <td data-label="Contact Person"><?= e($a['contact_person'] ?? '-') ?></td>
@@ -46,7 +46,7 @@ $buildings = $buildings ?? [];
               data-name="<?= e($a['name'] ?? '') ?>"
               data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
               data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
-              data-admin-rate="<?= e((string)($a['admin_rate'] ?? '')) ?>"
+              data-agency-rate="<?= e((string)($a['agency_rate'] ?? '')) ?>"
             >Edit</button>
 
             <form method="post" action="<?= e(Response::url('/agencies/delete')) ?>" data-confirm="Delete agency?">
@@ -134,8 +134,8 @@ $buildings = $buildings ?? [];
 
         <div class="row">
           <div>
-            <label>Admin Rate</label>
-            <input class="input" type="number" step="0.0001" name="admin_rate" required>
+            <label>Agency Rate</label>
+            <input class="input" type="number" step="0.0001" name="agency_rate" required>
           </div>
         </div>
       </div>
@@ -185,8 +185,8 @@ $buildings = $buildings ?? [];
 
         <div class="row">
           <div>
-            <label>Admin Rate</label>
-            <input class="input" type="number" step="0.0001" name="admin_rate" id="edit_agency_admin_rate" required>
+            <label>Agency Rate</label>
+            <input class="input" type="number" step="0.0001" name="agency_rate" id="edit_agency_rate" required>
           </div>
         </div>
       </div>
@@ -229,14 +229,14 @@ $buildings = $buildings ?? [];
         var nameEl = document.getElementById('edit_agency_name');
         var cpEl = document.getElementById('edit_agency_contact_person');
         var cnEl = document.getElementById('edit_agency_contact_number');
-        var adminRateEl = document.getElementById('edit_agency_admin_rate');
+        var agencyRateEl = document.getElementById('edit_agency_rate');
         var sel = document.getElementById('edit_agency_building_id');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
         if(cpEl) cpEl.value = openBtn.getAttribute('data-contact-person') || '';
         if(cnEl) cnEl.value = openBtn.getAttribute('data-contact-number') || '';
-        if(adminRateEl) adminRateEl.value = openBtn.getAttribute('data-admin-rate') || '';
+        if(agencyRateEl) agencyRateEl.value = openBtn.getAttribute('data-agency-rate') || '';
 
         var bId = openBtn.getAttribute('data-building-id') || '';
         if(sel) sel.value = bId;
@@ -293,7 +293,7 @@ $buildings = $buildings ?? [];
     tour.steps = [
       {
         title: "Step 1: Add an agency",
-        text: "Click “+ Add Agency”, choose the Building, fill in Agency Name, contact info, admin rate, then click Save.",
+        text: "Click “+ Add Agency”, choose the Building, fill in Agency Name, contact info, agency rate, then click Save.",
         getTarget: function(){ return document.getElementById('tourAddAgencyBtn'); }
       },
       {
@@ -303,7 +303,7 @@ $buildings = $buildings ?? [];
       },
       {
         title: "Step 3: Edit an agency",
-        text: "Click Edit to update the agency info (building, name, contact, admin rate), then click Update.",
+        text: "Click Edit to update the agency info (building, name, contact, agency rate), then click Update.",
         getTarget: function(){ return findFirst('.tour-edit-btn'); }
       },
       {

@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 13, 2026 at 08:19 AM
+-- Generation Time: Apr 14, 2026 at 06:11 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -34,7 +34,7 @@ CREATE TABLE `agencies` (
   `name` varchar(160) NOT NULL,
   `contact_person` varchar(120) DEFAULT NULL,
   `contact_number` varchar(60) DEFAULT NULL,
-  `admin_rate` decimal(10,4) NOT NULL DEFAULT 0.0000,
+  `agency_rate` decimal(10,4) NOT NULL DEFAULT 0.0000,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -43,10 +43,10 @@ CREATE TABLE `agencies` (
 -- Dumping data for table `agencies`
 --
 
-INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `admin_rate`, `created_at`, `updated_at`) VALUES
+INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `agency_rate`, `created_at`, `updated_at`) VALUES
 (2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', 0.1500, '2026-02-17 01:46:38', NULL),
-(7, 'AGY-TEST-PAY', 4, 'CCS', 'SYSTEM', '00000000000', 0.1500, '2026-03-28 19:09:57', NULL),
-(8, NULL, 5, 'GRANDIOS', 'SYSTEM', '00000000000', 0.1500, '2026-04-13 01:15:20', NULL);
+(7, 'AGY-003', 4, 'CCS', 'SYSTEM', '00000000000', 0.1500, '2026-03-28 19:09:57', NULL),
+(8, 'AGY-004', 5, 'GRANDIOS', 'SYSTEM', '00000000000', 0.1500, '2026-04-13 01:15:20', NULL);
 
 -- --------------------------------------------------------
 
@@ -68,38 +68,6 @@ CREATE TABLE `attendance_approvals` (
   `operator_approved_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `attendance_corrections`
---
-
-CREATE TABLE `attendance_corrections` (
-  `id` bigint(20) NOT NULL,
-  `timesheet_id` bigint(20) NOT NULL,
-  `employee_id` int(11) NOT NULL,
-  `work_date` date NOT NULL,
-  `original_time_in` datetime DEFAULT NULL,
-  `original_time_out` datetime DEFAULT NULL,
-  `proposed_time_in` datetime DEFAULT NULL,
-  `proposed_time_out` datetime DEFAULT NULL,
-  `corrected_time_in` datetime DEFAULT NULL,
-  `corrected_time_out` datetime DEFAULT NULL,
-  `applied_minutes_worked` int(11) NOT NULL DEFAULT 0,
-  `applied_minutes_late` int(11) NOT NULL DEFAULT 0,
-  `applied_minutes_ut` int(11) NOT NULL DEFAULT 0,
-  `applied_minutes_ot` int(11) NOT NULL DEFAULT 0,
-  `applied_minutes_nd` int(11) NOT NULL DEFAULT 0,
-  `reason` text NOT NULL,
-  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-  `requested_by` int(11) NOT NULL,
-  `requested_at` datetime NOT NULL,
-  `reviewed_by` int(11) DEFAULT NULL,
-  `reviewed_at` datetime DEFAULT NULL,
-  `decision_notes` text DEFAULT NULL,
-  `applied_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -160,7 +128,10 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (350, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 09:37:50'),
 (351, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 10:11:15'),
 (352, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 10:12:06'),
-(353, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 14:14:06');
+(353, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 14:14:06'),
+(354, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 20:44:39'),
+(355, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 20:47:17'),
+(356, 1, 'Leave Filed For Employee', 'Leave ID: 2\nEmployee ID: 57\nType: sick\nStart: 2026-04-14\nEnd: 2026-04-17\nFiled By Role: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 21:26:12');
 
 -- --------------------------------------------------------
 
@@ -233,10 +204,10 @@ CREATE TABLE `companies` (
 --
 
 INSERT INTO `companies` (`id`, `company_code`, `name`, `created_at`, `updated_at`) VALUES
-(1, 'JUANDN', 'Juan D. Nepomuceno Sons, Inc.', '2026-04-11 11:54:03', NULL),
-(3, 'TGNREA', 'TGN Realty Corporation', '2026-04-11 17:40:44', NULL),
-(4, 'BOREAL', 'Borealis Corporation', '2026-04-11 17:41:00', NULL),
-(5, 'WESPAN', 'Wespan Development Corporation', '2026-04-11 17:41:14', NULL);
+(1, 'COMP-001', 'Juan D. Nepomuceno Sons, Inc.', '2026-04-11 11:54:03', NULL),
+(3, 'COMP-002', 'TGN Realty Corporation', '2026-04-11 17:40:44', NULL),
+(4, 'COMP-003', 'Borealis Corporation', '2026-04-11 17:41:00', NULL),
+(5, 'COMP-004', 'Wespan Development Corporation', '2026-04-11 17:41:14', NULL);
 
 -- --------------------------------------------------------
 
@@ -362,6 +333,7 @@ INSERT INTO `employee_schedules` (`id`, `agency_id`, `building_id`, `pc_from`, `
 
 CREATE TABLE `holidays` (
   `id` int(11) NOT NULL,
+  `holiday_code` varchar(20) DEFAULT NULL,
   `holiday_date` date NOT NULL,
   `name` varchar(200) NOT NULL,
   `type` enum('regular','special') NOT NULL,
@@ -373,8 +345,8 @@ CREATE TABLE `holidays` (
 -- Dumping data for table `holidays`
 --
 
-INSERT INTO `holidays` (`id`, `holiday_date`, `name`, `type`, `created_at`, `updated_at`) VALUES
-(1, '2026-02-17', 'Chinese New Year', 'special', '2026-02-17 22:59:21', NULL);
+INSERT INTO `holidays` (`id`, `holiday_code`, `holiday_date`, `name`, `type`, `created_at`, `updated_at`) VALUES
+(1, 'HLDY-001', '2026-02-17', 'Chinese New Year', 'special', '2026-02-17 22:59:21', NULL);
 
 -- --------------------------------------------------------
 
@@ -384,6 +356,7 @@ INSERT INTO `holidays` (`id`, `holiday_date`, `name`, `type`, `created_at`, `upd
 
 CREATE TABLE `leaves` (
   `id` int(11) NOT NULL,
+  `leave_code` varchar(20) DEFAULT NULL,
   `employee_id` int(11) NOT NULL,
   `start_date` date NOT NULL,
   `end_date` date NOT NULL,
@@ -395,6 +368,13 @@ CREATE TABLE `leaves` (
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `leaves`
+--
+
+INSERT INTO `leaves` (`id`, `leave_code`, `employee_id`, `start_date`, `end_date`, `leave_type`, `reason`, `status`, `acted_by`, `acted_at`, `created_at`, `updated_at`) VALUES
+(2, 'LV-001', 57, '2026-04-14', '2026-04-17', 'sick', 'Malagnat', 'pending', NULL, NULL, '2026-04-14 21:26:12', NULL);
 
 -- --------------------------------------------------------
 
@@ -634,6 +614,24 @@ CREATE TABLE `reliever_posting_requests` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `tax_settings`
+--
+
+CREATE TABLE `tax_settings` (
+  `id` int(11) NOT NULL,
+  `name` varchar(120) DEFAULT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `vat_rate` decimal(10,4) NOT NULL DEFAULT 0.0000,
+  `withholding_rate` decimal(10,4) NOT NULL DEFAULT 0.0000,
+  `notes` varchar(255) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `timesheets`
 --
 
@@ -681,13 +679,12 @@ CREATE TABLE `users` (
 INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `building_id`, `is_active`, `created_at`, `updated_at`) VALUES
 (1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, 1, '2026-02-15 00:31:47', NULL),
 (2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(4, 'USR-004', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(8, 'USR-007', 'glocke', 'GLOCKE', '$2y$10$4oKku2N6BEsh/jV0AFfnx.ipo5kE.7IKke6xN6w6RRq0xlq3JQKZC', 'agency', 2, NULL, 1, '2026-03-01 13:42:27', NULL),
-(13, NULL, 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, '2026-03-25 09:50:19', NULL),
-(14, NULL, 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL),
-(15, NULL, 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, '2026-04-11 11:59:51', NULL),
-(16, NULL, 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, '2026-04-13 01:15:47', NULL),
-(17, NULL, 'Lance Cabe', 'EMP-001', '$2y$10$LwHOv974h8lxopDF470tpOjBc1L9fVmMVhq3ae.FL6JNi.e.COi8K', '', 7, NULL, 1, '2026-04-13 08:48:51', NULL);
+(4, 'USR-003', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
+(8, 'USR-004', 'glocke', 'GLOCKE', '$2y$10$4oKku2N6BEsh/jV0AFfnx.ipo5kE.7IKke6xN6w6RRq0xlq3JQKZC', 'agency', 2, NULL, 1, '2026-03-01 13:42:27', NULL),
+(13, 'USR-005', 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, '2026-03-25 09:50:19', NULL),
+(14, 'USR-006', 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL),
+(15, 'USR-007', 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, '2026-04-11 11:59:51', NULL),
+(16, 'USR-008', 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, '2026-04-13 01:15:47', NULL);
 
 -- --------------------------------------------------------
 
@@ -737,18 +734,6 @@ ALTER TABLE `attendance_approvals`
   ADD KEY `fk_aa_operator_by` (`operator_approved_by`);
 
 --
--- Indexes for table `attendance_corrections`
---
-ALTER TABLE `attendance_corrections`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `idx_ac_date` (`work_date`),
-  ADD KEY `idx_ac_status` (`status`),
-  ADD KEY `idx_ac_timesheet` (`timesheet_id`),
-  ADD KEY `idx_ac_employee` (`employee_id`),
-  ADD KEY `idx_ac_requested_by` (`requested_by`),
-  ADD KEY `idx_ac_reviewed_by` (`reviewed_by`);
-
---
 -- Indexes for table `attendance_logs`
 --
 ALTER TABLE `attendance_logs`
@@ -783,7 +768,8 @@ ALTER TABLE `change_dayoff_requests`
 -- Indexes for table `companies`
 --
 ALTER TABLE `companies`
-  ADD PRIMARY KEY (`id`);
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_company_code` (`company_code`);
 
 --
 -- Indexes for table `company_buildings`
@@ -816,13 +802,15 @@ ALTER TABLE `employee_schedules`
 --
 ALTER TABLE `holidays`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `holiday_date` (`holiday_date`);
+  ADD UNIQUE KEY `holiday_date` (`holiday_date`),
+  ADD UNIQUE KEY `uniq_holiday_code` (`holiday_code`);
 
 --
 -- Indexes for table `leaves`
 --
 ALTER TABLE `leaves`
   ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_leave_code` (`leave_code`),
   ADD KEY `idx_leave_emp` (`employee_id`),
   ADD KEY `fk_leave_user` (`acted_by`);
 
@@ -906,6 +894,13 @@ ALTER TABLE `reliever_posting_requests`
   ADD KEY `idx_status` (`status`);
 
 --
+-- Indexes for table `tax_settings`
+--
+ALTER TABLE `tax_settings`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_tax_settings_updated_by` (`updated_by`);
+
+--
 -- Indexes for table `timesheets`
 --
 ALTER TABLE `timesheets`
@@ -949,12 +944,6 @@ ALTER TABLE `attendance_approvals`
   MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
 
 --
--- AUTO_INCREMENT for table `attendance_corrections`
---
-ALTER TABLE `attendance_corrections`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
-
---
 -- AUTO_INCREMENT for table `attendance_logs`
 --
 ALTER TABLE `attendance_logs`
@@ -964,7 +953,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=354;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=357;
 
 --
 -- AUTO_INCREMENT for table `buildings`
@@ -1012,7 +1001,7 @@ ALTER TABLE `holidays`
 -- AUTO_INCREMENT for table `leaves`
 --
 ALTER TABLE `leaves`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `manpower_schedule_proposals`
@@ -1057,6 +1046,12 @@ ALTER TABLE `reliever_posting_requests`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `tax_settings`
+--
+ALTER TABLE `tax_settings`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `timesheets`
 --
 ALTER TABLE `timesheets`
@@ -1092,15 +1087,6 @@ ALTER TABLE `attendance_approvals`
   ADD CONSTRAINT `fk_aa_generated_by` FOREIGN KEY (`generated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_aa_operator_by` FOREIGN KEY (`operator_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_aa_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
-
---
--- Constraints for table `attendance_corrections`
---
-ALTER TABLE `attendance_corrections`
-  ADD CONSTRAINT `fk_ac_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_ac_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`),
-  ADD CONSTRAINT `fk_ac_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_ac_timesheet` FOREIGN KEY (`timesheet_id`) REFERENCES `timesheets` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `audit_logs`

@@ -26,9 +26,9 @@ $holidays = $holidays ?? [];
       <tbody>
       <?php foreach ($holidays as $h): ?>
         <tr>
-          <td data-label="ID"><?= e((string)$h['id']) ?></td>
+          <td data-label="ID" style="white-space:nowrap; min-width:94px;"><?= e((string)($h['holiday_code'] ?? $h['id'])) ?></td>
           <td data-label="Name"><?= e($h['name'] ?? '') ?></td>
-          <td data-label="Date"><?= e($h['date'] ?? '') ?></td>
+          <td data-label="Date"><?= e($h['holiday_date'] ?? '') ?></td>
           <td data-label="Type"><?= e($h['type'] ?? '') ?></td>
 
           <td data-label="Actions" class="actions row-actions">
@@ -38,7 +38,7 @@ $holidays = $holidays ?? [];
               data-open-modal="holidayEditModal"
               data-id="<?= e((string)$h['id']) ?>"
               data-name="<?= e($h['name'] ?? '') ?>"
-              data-date="<?= e($h['date'] ?? '') ?>"
+              data-date="<?= e($h['holiday_date'] ?? '') ?>"
               data-type="<?= e($h['type'] ?? '') ?>"
             >Edit</button>
 
@@ -71,7 +71,7 @@ $holidays = $holidays ?? [];
         <input class="input" name="name" required>
 
         <label>Date</label>
-        <input class="input" type="date" name="date" required>
+        <input class="input" type="date" name="holiday_date" required>
 
         <label>Type</label>
         <select class="input" name="type" required>
@@ -105,7 +105,7 @@ $holidays = $holidays ?? [];
         <input class="input" name="name" id="holiday_edit_name" required>
 
         <label>Date</label>
-        <input class="input" type="date" name="date" id="holiday_edit_date" required>
+        <input class="input" type="date" name="holiday_date" id="holiday_edit_date" required>
 
         <label>Type</label>
         <select class="input" name="type" id="holiday_edit_type" required>

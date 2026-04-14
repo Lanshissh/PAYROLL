@@ -7,6 +7,7 @@ use App\Models\Agency;
 use App\Models\PayrollApproval;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\TaxSetting;
 use App\Models\AuditLog;
 use App\Models\OvertimeRequest;
 use App\Services\ExportService;
@@ -368,7 +369,7 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    $items = PayrollItem::byRun($id);
+    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id));
     $approval = PayrollApproval::findByRun($id);
 
     $summary = [
@@ -390,6 +391,8 @@ final class PayrollController extends BaseController {
       'night_diff_pay'            => 0.0,
       'subtotal_pay'              => 0.0,
       'admin_fee'                 => 0.0,
+      'vat_amount'                => 0.0,
+      'withholding_tax'           => 0.0,
       'total_amount'              => 0.0,
       'base'                      => 0.0,
       'holiday'                   => 0.0,
@@ -418,6 +421,8 @@ final class PayrollController extends BaseController {
       $summary['night_diff_pay']         += (float)($it['night_diff_pay'] ?? 0);
       $summary['subtotal_pay']           += (float)($it['subtotal_pay'] ?? 0);
       $summary['admin_fee']              += (float)($it['admin_fee'] ?? 0);
+      $summary['vat_amount']             += (float)($it['vat_amount'] ?? 0);
+      $summary['withholding_tax']        += (float)($it['withholding_tax'] ?? 0);
       $summary['total_amount']           += (float)($it['total_amount'] ?? 0);
       $summary['base']                   += (float)($it['base_pay'] ?? 0);
       $summary['holiday']                += (float)($it['holiday_pay'] ?? 0);
@@ -430,7 +435,7 @@ final class PayrollController extends BaseController {
     foreach ([
       'hours','regular_pay','regular_ot_pay','regular_holiday_pay','regular_holiday_ot_pay',
       'special_holiday_pay','special_holiday_ot_pay','sunday_pay','sunday_ot_pay',
-      'night_diff_pay','subtotal_pay','admin_fee','total_amount','base','holiday',
+      'night_diff_pay','subtotal_pay','admin_fee','vat_amount','withholding_tax','total_amount','base','holiday',
       'ot_pay','nd_pay','adjustments','gross'
     ] as $k) {
       $summary[$k] = round((float)$summary[$k], 2);
@@ -808,6 +813,20 @@ final class PayrollController extends BaseController {
       );
 
       $adjustments = (float)($it['adjustments'] ?? 0);
+      $agencyRate = max(0.0, (float)($it['agency_rate'] ?? 0));
+      $vatRate = $this->normalizeTaxRate($it['vat_rate'] ?? 0);
+      $withholdingRate = $this->normalizeTaxRate($it['withholding_rate'] ?? 0);
+
+      $it['admin_fee'] = round((float)($it['subtotal_pay'] ?? 0) * $agencyRate, 2);
+      $it['vat_amount'] = round((float)($it['admin_fee'] ?? 0) * $vatRate, 2);
+      $it['withholding_tax'] = round((float)($it['admin_fee'] ?? 0) * $withholdingRate, 2);
+      $it['total_amount'] = round(
+        (float)($it['subtotal_pay'] ?? 0)
+        + (float)($it['admin_fee'] ?? 0)
+        + (float)($it['vat_amount'] ?? 0)
+        - (float)($it['withholding_tax'] ?? 0),
+        2
+      );
       $it['gross_pay'] = round((float)$it['total_amount'] + $adjustments, 2);
     }
     unset($it);

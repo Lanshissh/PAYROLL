@@ -9,6 +9,13 @@ final class Company extends BaseModel {
     return self::pdo()->query("SELECT * FROM companies ORDER BY id DESC")->fetchAll();
   }
 
+  public static function find(int $id): ?array {
+    $st = self::pdo()->prepare("SELECT * FROM companies WHERE id = ?");
+    $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
   public static function create(array $data): int {
     $st = self::pdo()->prepare("
       INSERT INTO companies (company_code, name, created_at)
@@ -112,5 +119,28 @@ final class Company extends BaseModel {
       }
       throw $e;
     }
+  }
+
+  public static function nextCompanyCode(): string {
+    $rows = self::pdo()->query("
+      SELECT company_code
+      FROM companies
+      WHERE company_code LIKE 'COMP-%'
+    ")->fetchAll();
+
+    $usedNumbers = [];
+    foreach ($rows as $row) {
+      $code = (string)($row['company_code'] ?? '');
+      if (preg_match('/^COMP-(\d+)$/', $code, $matches)) {
+        $usedNumbers[(int)$matches[1]] = true;
+      }
+    }
+
+    $nextNumber = 1;
+    while (isset($usedNumbers[$nextNumber])) {
+      $nextNumber++;
+    }
+
+    return sprintf('COMP-%03d', $nextNumber);
   }
 }

@@ -244,7 +244,7 @@ $pageTitle = 'System Users';
               }
             ?>
             <tr>
-              <td><?= e($u['id']) ?></td>
+              <td style="white-space:nowrap; min-width:88px;"><?= e((string)($u['user_code'] ?? $u['id'])) ?></td>
               <td><?= e($u['name']) ?></td>
               <td><?= e($u['username']) ?></td>
               <td><span class="badge"><?= e($role) ?></span></td>

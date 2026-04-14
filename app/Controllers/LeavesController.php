@@ -66,6 +66,7 @@ final class LeavesController extends BaseController {
     }
 
     $leaveId = Leave::create([
+      'leave_code'  => Leave::nextLeaveCode(),
       'employee_id' => $empId,
       'start_date'  => $start,
       'end_date'    => $end,
@@ -142,7 +143,13 @@ final class LeavesController extends BaseController {
       return;
     }
 
+    $leaveCode = (string)($leave['leave_code'] ?? '');
+    if ($leaveCode === '') {
+      $leaveCode = Leave::nextLeaveCode();
+    }
+
     Leave::update($id, [
+      'leave_code'  => $leaveCode,
       'employee_id' => $empId,
       'start_date'  => $start,
       'end_date'    => $end,

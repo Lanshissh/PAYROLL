@@ -44,4 +44,27 @@ final class Building extends BaseModel {
     $st = self::pdo()->prepare("DELETE FROM buildings WHERE id=?");
     $st->execute([$id]);
   }
+
+  public static function nextBuildingCode(): string {
+    $rows = self::pdo()->query("
+      SELECT building_code
+      FROM buildings
+      WHERE building_code LIKE 'BLDG-%'
+    ")->fetchAll();
+
+    $usedNumbers = [];
+    foreach ($rows as $row) {
+      $code = (string)($row['building_code'] ?? '');
+      if (preg_match('/^BLDG-(\d+)$/', $code, $matches)) {
+        $usedNumbers[(int)$matches[1]] = true;
+      }
+    }
+
+    $nextNumber = 1;
+    while (isset($usedNumbers[$nextNumber])) {
+      $nextNumber++;
+    }
+
+    return sprintf('BLDG-%03d', $nextNumber);
+  }
 }

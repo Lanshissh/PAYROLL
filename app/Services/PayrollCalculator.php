@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Config;
 use App\Core\DB;
+use App\Models\TaxSetting;
 use App\Models\Timesheet;
 use App\Models\Holiday;
 use RuntimeException;
@@ -112,7 +113,7 @@ final class PayrollCalculator {
       throw new RuntimeException('Agency not found.');
     }
 
-    $agencyAdminRate = max(0.0, (float)($agency['admin_rate'] ?? 0));
+    $agencyAdminRate = max(0.0, (float)($agency['agency_rate'] ?? 0));
 
     $st = $pdo->prepare("SELECT * FROM employees WHERE agency_id = ? AND status = 'active'");
     $st->execute([$agencyId]);
@@ -147,6 +148,10 @@ final class PayrollCalculator {
         . implode(', ', $missingPositions)
       );
     }
+
+    $taxSetting = TaxSetting::current();
+    $vatRate = self::normalizeTaxRate($taxSetting['vat_rate'] ?? 0);
+    $withholdingRate = self::normalizeTaxRate($taxSetting['withholding_rate'] ?? 0);
 
     $rows = [];
 
@@ -265,7 +270,9 @@ final class PayrollCalculator {
       );
 
       $adminFee = $subtotalPay * $agencyAdminRate;
-      $totalAmount = $subtotalPay + $adminFee;
+      $vatAmount = $adminFee * $vatRate;
+      $withholdingTax = $adminFee * $withholdingRate;
+      $totalAmount = $subtotalPay + $adminFee + $vatAmount - $withholdingTax;
 
       $deductMinutes = max(0, $late + $ut);
       $payableBaseMinutes = max(0, $regularMinutes + $holidayMinutes + $specialHolidayMinutes + $sundayMinutes);
@@ -324,6 +331,11 @@ final class PayrollCalculator {
         'night_diff_pay'                 => round($nightDiffPay, 2),
         'subtotal_pay'                   => round($subtotalPay, 2),
         'admin_fee'                      => round($adminFee, 2),
+        'vat_rate'                       => round($vatRate, 4),
+        'withholding_rate'               => round($withholdingRate, 4),
+        'vat_amount'                     => round($vatAmount, 2),
+        'withholding_tax'                => round($withholdingTax, 2),
+        'agency_rate'                    => round($agencyAdminRate, 4),
         'total_amount'                   => round($totalAmount, 2),
 
         'base_pay'                       => round($basePay, 2),
@@ -374,5 +386,15 @@ final class PayrollCalculator {
       }
     }
     return null;
+  }
+
+  private static function normalizeTaxRate($value): float {
+    $rate = max(0.0, (float)$value);
+
+    if ($rate > 1) {
+      $rate /= 100.0;
+    }
+
+    return $rate;
   }
 }

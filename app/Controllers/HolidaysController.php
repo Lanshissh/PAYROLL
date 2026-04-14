@@ -20,7 +20,7 @@ final class HolidaysController extends BaseController {
   public function store(): void {
     Auth::requireRole('admin','operator','finance');
 
-    $holiday_date = $_POST['holiday_date'] ?? '';
+    $holiday_date = $_POST['holiday_date'] ?? ($_POST['date'] ?? '');
     $name = trim($_POST['name'] ?? '');
     $type = $_POST['type'] ?? 'regular';
 
@@ -30,6 +30,7 @@ final class HolidaysController extends BaseController {
     }
 
     Holiday::create([
+      'holiday_code' => Holiday::nextHolidayCode(),
       'holiday_date' => $holiday_date,
       'name' => $name,
       'type' => $type,
@@ -54,7 +55,7 @@ final class HolidaysController extends BaseController {
       $this->redirect('/holidays');
     }
 
-    $holiday_date = $_POST['holiday_date'] ?? '';
+    $holiday_date = $_POST['holiday_date'] ?? ($_POST['date'] ?? '');
     $name = trim($_POST['name'] ?? '');
     $type = $_POST['type'] ?? 'regular';
 
@@ -63,7 +64,19 @@ final class HolidaysController extends BaseController {
       $this->redirect('/holidays');
     }
 
+    $holiday = Holiday::find($id);
+    if (!$holiday) {
+      flash_set('error','Holiday not found.');
+      $this->redirect('/holidays');
+    }
+
+    $holidayCode = (string)($holiday['holiday_code'] ?? '');
+    if ($holidayCode === '') {
+      $holidayCode = Holiday::nextHolidayCode();
+    }
+
     Holiday::update($id,[
+      'holiday_code' => $holidayCode,
       'holiday_date' => $holiday_date,
       'name' => $name,
       'type' => $type,

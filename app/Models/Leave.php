@@ -45,9 +45,9 @@ final class Leave extends BaseModel {
   }
 
   public static function create(array $d): int {
-    $st = self::pdo()->prepare("INSERT INTO leaves (employee_id, start_date, end_date, leave_type, reason, status, created_at)
-      VALUES (?,?,?,?,?,?,NOW())");
-    $st->execute([$d['employee_id'], $d['start_date'], $d['end_date'], $d['leave_type'], $d['reason'], 'pending']);
+    $st = self::pdo()->prepare("INSERT INTO leaves (leave_code, employee_id, start_date, end_date, leave_type, reason, status, created_at)
+      VALUES (?,?,?,?,?,?,?,NOW())");
+    $st->execute([$d['leave_code'], $d['employee_id'], $d['start_date'], $d['end_date'], $d['leave_type'], $d['reason'], 'pending']);
     return (int)self::pdo()->lastInsertId();
   }
 
@@ -74,9 +74,9 @@ final class Leave extends BaseModel {
       throw new \InvalidArgumentException("Invalid leave request.");
     }
 
-    $st = self::pdo()->prepare("INSERT INTO leaves (employee_id, start_date, end_date, leave_type, reason, status, created_at)
-      VALUES (?,?,?,?,?,?,NOW())");
-    $st->execute([$employeeId, $from, $to, $type, $reason, 'pending']);
+    $st = self::pdo()->prepare("INSERT INTO leaves (leave_code, employee_id, start_date, end_date, leave_type, reason, status, created_at)
+      VALUES (?,?,?,?,?,?,?,NOW())");
+    $st->execute([self::nextLeaveCode(), $employeeId, $from, $to, $type, $reason, 'pending']);
 
     return (int)self::pdo()->lastInsertId();
   }
@@ -86,9 +86,10 @@ final class Leave extends BaseModel {
    */
   public static function update(int $id, array $d): void {
     $st = self::pdo()->prepare("UPDATE leaves
-      SET employee_id=?, start_date=?, end_date=?, leave_type=?, reason=?
+      SET leave_code=?, employee_id=?, start_date=?, end_date=?, leave_type=?, reason=?
       WHERE id=? AND status='pending'");
     $st->execute([
+      $d['leave_code'],
       $d['employee_id'],
       $d['start_date'],
       $d['end_date'],
@@ -106,5 +107,28 @@ final class Leave extends BaseModel {
   public static function delete(int $id): void {
     $st = self::pdo()->prepare("DELETE FROM leaves WHERE id=?");
     $st->execute([$id]);
+  }
+
+  public static function nextLeaveCode(): string {
+    $rows = self::pdo()->query("
+      SELECT leave_code
+      FROM leaves
+      WHERE leave_code LIKE 'LV-%'
+    ")->fetchAll();
+
+    $usedNumbers = [];
+    foreach ($rows as $row) {
+      $code = (string)($row['leave_code'] ?? '');
+      if (preg_match('/^LV-(\d+)$/', $code, $matches)) {
+        $usedNumbers[(int)$matches[1]] = true;
+      }
+    }
+
+    $nextNumber = 1;
+    while (isset($usedNumbers[$nextNumber])) {
+      $nextNumber++;
+    }
+
+    return sprintf('LV-%03d', $nextNumber);
   }
 }

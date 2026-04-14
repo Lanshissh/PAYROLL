@@ -90,6 +90,7 @@ final class UsersController extends BaseController {
     }
 
     $newId = User::create([
+      'user_code' => User::nextUserCode(),
       'name' => $name,
       'username' => $username,
       'password_hash' => password_hash($password, PASSWORD_DEFAULT),
@@ -189,6 +190,7 @@ final class UsersController extends BaseController {
     }
 
     User::update($id, [
+      'user_code' => (string)(($user['user_code'] ?? '') !== '' ? $user['user_code'] : User::nextUserCode()),
       'name' => $name,
       'username' => $username,
       'role' => $role,

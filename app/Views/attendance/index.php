@@ -736,137 +736,14 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
   <div class="card">
     <div class="attendance-section-title">
       <div>
-        <h2 style="margin:0 0 6px;">Timekeeping Records</h2>
-        <div class="small">Daily employee attendance results generated from synced logs for the selected period.</div>
-      </div>
-
-      <div style="text-align:right;">
-        <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-          <?php if (!empty($agencyId)): ?>
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <?php endif; ?>
-          <input type="hidden" name="from" value="<?= e($from) ?>">
-          <input type="hidden" name="to" value="<?= e($to) ?>">
-          <button class="btn" type="submit">Refresh</button>
-        </form>
-      </div>
-    </div>
-
-    <?php if (!empty($timesheets)): ?>
-      <div class="timekeeping-table-wrap">
-        <table class="table responsive-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Employee</th>
-              <th>Employee No</th>
-              <th>Position</th>
-              <th>Time In</th>
-              <th>Time Out</th>
-              <th>Worked Hours</th>
-              <th>Late</th>
-              <th>UT</th>
-              <th>OT</th>
-              <th>ND</th>
-              <th>Rest Day</th>
-              <th>Holiday</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach ($timesheets as $t): ?>
-              <?php
-                $firstName = trim((string)($t['first_name'] ?? ''));
-                $lastName = trim((string)($t['last_name'] ?? ''));
-                $employeeName = '';
-
-                if ($lastName !== '' && $firstName !== '') {
-                  $employeeName = $lastName . ', ' . $firstName;
-                } elseif ($lastName !== '') {
-                  $employeeName = $lastName;
-                } elseif ($firstName !== '') {
-                  $employeeName = $firstName;
-                }
-
-                $lateMinutes = (int)($t['minutes_late'] ?? 0);
-                $utMinutes = (int)($t['minutes_ut'] ?? 0);
-                $otMinutes = (int)($t['minutes_ot'] ?? 0);
-                $ndMinutes = (int)($t['minutes_nd'] ?? 0);
-                $workedMinutes = (int)($t['minutes_worked'] ?? 0);
-                $isRestDay = (int)($t['is_rest_day'] ?? 0) === 1;
-                $holidayType = trim((string)($t['holiday_type'] ?? ''));
-              ?>
-              <tr>
-                <td data-label="Date"><?= e($fmtDate((string)($t['work_date'] ?? ''))) ?></td>
-                <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : '-') ?></td>
-                <td data-label="Employee No"><?= e((string)($t['employee_no'] ?? '-')) ?></td>
-                <td data-label="Position"><?= e((string)($t['position'] ?? '-')) ?></td>
-                <td data-label="Time In">
-                  <span class="time-badge"><?= e($fmtTime($t['time_in'] ?? null)) ?></span>
-                </td>
-                <td data-label="Time Out">
-                  <span class="time-badge"><?= e($fmtTime($t['time_out'] ?? null)) ?></span>
-                </td>
-                <td data-label="Worked Hours">
-                  <span class="metric-badge"><?= e($fmtHours($workedMinutes)) ?></span>
-                </td>
-                <td data-label="Late">
-                  <span class="metric-badge <?= $lateMinutes > 0 ? 'warn' : 'muted' ?>"><?= e((string)$lateMinutes) ?></span>
-                </td>
-                <td data-label="UT">
-                  <span class="metric-badge <?= $utMinutes > 0 ? 'warn' : 'muted' ?>"><?= e((string)$utMinutes) ?></span>
-                </td>
-                <td data-label="OT">
-                  <span class="metric-badge <?= $otMinutes > 0 ? 'success' : 'muted' ?>"><?= e((string)$otMinutes) ?></span>
-                </td>
-                <td data-label="ND">
-                  <span class="metric-badge <?= $ndMinutes > 0 ? 'success' : 'muted' ?>"><?= e((string)$ndMinutes) ?></span>
-                </td>
-                <td data-label="Rest Day">
-                  <?php if ($isRestDay): ?>
-                    <span class="restday-badge">Yes</span>
-                  <?php else: ?>
-                    <span class="metric-badge muted">No</span>
-                  <?php endif; ?>
-                </td>
-                <td data-label="Holiday">
-                  <?php if ($holidayType !== ''): ?>
-                    <span class="holiday-badge"><?= e($holidayType) ?></span>
-                  <?php else: ?>
-                    <span class="metric-badge muted">None</span>
-                  <?php endif; ?>
-                </td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    <?php else: ?>
-      <div class="attendance-empty">
-        <div style="font-weight:800; margin-bottom:6px;">No timekeeping records found</div>
-        <div class="small">Generate timesheets for the selected agency and date range to view daily timekeeping records here.</div>
-      </div>
-    <?php endif; ?>
-  </div>
-
-  <div class="card">
-    <div class="attendance-section-title">
-      <div>
         <h2 style="margin:0 0 6px;">Attendance Tools</h2>
         <div class="small">
-          Review attendance records, correction requests, and BU Head approval items before payroll.
+          Review attendance records and BU Head approval items before payroll.
         </div>
       </div>
     </div>
 
     <div class="attendance-tool-grid">
-      <?php if (is_role('admin','operator','agency')): ?>
-        <a class="btn" href="<?= e(Response::url('/attendance/exceptions')) ?>">Attendance Exceptions</a>
-      <?php endif; ?>
-
-      <?php if (is_role('admin','operator','agency','bu_head')): ?>
-        <a class="btn" href="<?= e(Response::url('/attendance/corrections')) ?>">Correction Requests</a>
-      <?php endif; ?>
-
       <?php if (is_role('admin','operator','agency','bu_head')): ?>
         <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Overtime Approvals</a>
       <?php endif; ?>

@@ -23,19 +23,42 @@ final class Holiday extends BaseModel {
   }
 
   public static function create(array $d): int {
-    $st = self::pdo()->prepare("INSERT INTO holidays (holiday_date, name, type, created_at) VALUES (?,?,?,NOW())");
-    $st->execute([$d['holiday_date'], $d['name'], $d['type']]);
+    $st = self::pdo()->prepare("INSERT INTO holidays (holiday_code, holiday_date, name, type, created_at) VALUES (?,?,?,?,NOW())");
+    $st->execute([$d['holiday_code'], $d['holiday_date'], $d['name'], $d['type']]);
     return (int)self::pdo()->lastInsertId();
   }
 
   public static function update(int $id, array $d): void {
-    $st = self::pdo()->prepare("UPDATE holidays SET holiday_date=?, name=?, type=? WHERE id=?");
-    $st->execute([$d['holiday_date'], $d['name'], $d['type'], $id]);
+    $st = self::pdo()->prepare("UPDATE holidays SET holiday_code=?, holiday_date=?, name=?, type=? WHERE id=?");
+    $st->execute([$d['holiday_code'], $d['holiday_date'], $d['name'], $d['type'], $id]);
   }
 
   public static function delete(int $id): void {
     $st = self::pdo()->prepare("DELETE FROM holidays WHERE id=?");
     $st->execute([$id]);
+  }
+
+  public static function nextHolidayCode(): string {
+    $rows = self::pdo()->query("
+      SELECT holiday_code
+      FROM holidays
+      WHERE holiday_code LIKE 'HLDY-%'
+    ")->fetchAll();
+
+    $usedNumbers = [];
+    foreach ($rows as $row) {
+      $code = (string)($row['holiday_code'] ?? '');
+      if (preg_match('/^HLDY-(\d+)$/', $code, $matches)) {
+        $usedNumbers[(int)$matches[1]] = true;
+      }
+    }
+
+    $nextNumber = 1;
+    while (isset($usedNumbers[$nextNumber])) {
+      $nextNumber++;
+    }
+
+    return sprintf('HLDY-%03d', $nextNumber);
   }
 
   /**

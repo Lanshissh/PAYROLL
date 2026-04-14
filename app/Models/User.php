@@ -101,10 +101,11 @@ final class User extends BaseModel {
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
     $st = self::pdo()->prepare(
-      "INSERT INTO users (name, username, password_hash, role, agency_id, building_id, is_active, created_at)
-       VALUES (?,?,?,?,?,?,?,NOW())"
+      "INSERT INTO users (user_code, name, username, password_hash, role, agency_id, building_id, is_active, created_at)
+       VALUES (?,?,?,?,?,?,?,?,NOW())"
     );
     $st->execute([
+      $data['user_code'] ?? null,
       $data['name'],
       $data['username'],
       $data['password_hash'],
@@ -126,10 +127,11 @@ final class User extends BaseModel {
 
     $st = self::pdo()->prepare(
       "UPDATE users
-       SET name=?, username=?, role=?, agency_id=?, building_id=?, is_active=?
+       SET user_code=?, name=?, username=?, role=?, agency_id=?, building_id=?, is_active=?
        WHERE id=?"
     );
     $st->execute([
+      $data['user_code'] ?? null,
       $data['name'],
       $data['username'],
       $data['role'],
@@ -150,6 +152,29 @@ final class User extends BaseModel {
   public static function delete(int $id): void {
     $st = self::pdo()->prepare("DELETE FROM users WHERE id=?");
     $st->execute([$id]);
+  }
+
+  public static function nextUserCode(): string {
+    $rows = self::pdo()->query("
+      SELECT user_code
+      FROM users
+      WHERE user_code LIKE 'USR-%'
+    ")->fetchAll();
+
+    $usedNumbers = [];
+    foreach ($rows as $row) {
+      $code = (string)($row['user_code'] ?? '');
+      if (preg_match('/^USR-(\d+)$/', $code, $matches)) {
+        $usedNumbers[(int)$matches[1]] = true;
+      }
+    }
+
+    $nextNumber = 1;
+    while (isset($usedNumbers[$nextNumber])) {
+      $nextNumber++;
+    }
+
+    return sprintf('USR-%03d', $nextNumber);
   }
 
   public static function buildingIds(int $userId): array {

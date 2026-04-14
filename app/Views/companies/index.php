@@ -66,7 +66,7 @@ if (!empty($companies) && is_array($companies)) {
               : '—';
         ?>
         <tr>
-          <td data-label="ID"><?= e((string)$c['id']) ?></td>
+          <td data-label="ID"><?= e((string)($c['company_code'] ?? $c['id'])) ?></td>
           <td data-label="Name"><?= e($c['name']) ?></td>
           <td data-label="Buildings"><?= e($assignedBuildingNamesText) ?></td>
           <td data-label="Actions" class="actions row-actions">
