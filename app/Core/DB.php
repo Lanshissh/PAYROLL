@@ -30,4 +30,9 @@ final class DB {
       exit;
     }
   }
+
+  public static function reconnect(): PDO {
+    self::$pdo = null;
+    return self::pdo();
+  }
 }
