@@ -23,7 +23,7 @@ use App\Core\Response;
       <tbody>
       <?php foreach ($buildings as $b): ?>
         <tr>
-          <td data-label="ID"><?= e((string)$b['id']) ?></td>
+          <td data-label="ID"><?= e((string)($b['building_code'] ?? $b['id'])) ?></td>
           <td data-label="Name"><?= e($b['name']) ?></td>
           <td data-label="Actions" class="actions row-actions">
             <button

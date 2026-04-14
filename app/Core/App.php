@@ -15,6 +15,7 @@ use App\Controllers\PayrollController;
 use App\Controllers\AuditLogsController;
 use App\Controllers\PositionController;
 use App\Controllers\CalendarController;
+use App\Controllers\TaxesController;
 
 final class App {
   private Router $router;
@@ -66,6 +67,7 @@ final class App {
     $payroll = new PayrollController();
     $position = new PositionController();
     $calendar = new CalendarController();
+    $taxes = new TaxesController();
 
     $this->router->get('/', fn() => $dash->home());
     $this->router->get('/login', fn() => $auth->showLogin());
@@ -120,6 +122,8 @@ final class App {
 
     $this->router->get('/holidays', fn() => $holidays->index());
     $this->router->post('/holidays/store', fn() => $holidays->store());
+    $this->router->post('/holidays/update', fn() => $holidays->update());
+    $this->router->post('/holidays/delete', fn() => $holidays->delete());
 
     $this->router->get('/leaves', fn() => $leaves->index());
     $this->router->post('/leaves/store', fn() => $leaves->store());
@@ -130,15 +134,9 @@ final class App {
     $this->router->post('/attendance/submit', fn() => $attendance->submitAttendance());
     $this->router->post('/attendance/operator-approve', fn() => $attendance->approveAttendance());
 
-    $this->router->get('/attendance/exceptions', fn() => $attendance->exceptions());
-
     $this->router->get('/attendance/overtime', fn() => $attendance->overtime());
     $this->router->post('/attendance/sync-overtime', fn() => $attendance->syncOvertime());
     $this->router->post('/attendance/review-overtime', fn() => $attendance->reviewOvertime());
-
-    $this->router->get('/attendance/corrections', fn() => $attendance->corrections());
-    $this->router->post('/attendance/request-correction', fn() => $attendance->requestCorrection());
-    $this->router->post('/attendance/review-correction', fn() => $attendance->reviewCorrection());
 
     $this->router->get('/attendance/dayoff', fn() => $attendance->dayoff());
     $this->router->post('/attendance/submit-dayoff', fn() => $attendance->submitDayoff());
@@ -183,5 +181,8 @@ final class App {
 
     $this->router->get('/rates', fn() => $payroll->rates());
     $this->router->post('/rates/save', fn() => $payroll->saveRates());
+
+    $this->router->get('/taxes', fn() => $taxes->index());
+    $this->router->post('/taxes/save', fn() => $taxes->save());
   }
 }

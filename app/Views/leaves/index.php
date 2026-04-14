@@ -247,7 +247,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
               $isPending = $status === 'pending';
             ?>
             <tr>
-              <td data-label="ID"><?= e((string)$l['id']) ?></td>
+              <td data-label="ID" style="white-space:nowrap; min-width:82px;"><?= e((string)($l['leave_code'] ?? $l['id'])) ?></td>
               <td data-label="Employee"><?= e($employeeName) ?></td>
               <td data-label="Type"><?= e($leaveType) ?></td>
               <td data-label="From"><?= e($dateFrom) ?></td>

@@ -27,7 +27,7 @@ final class AgenciesController extends BaseController {
 
     $building_id = (int)($_POST['building_id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
-    $admin_rate = trim($_POST['admin_rate'] ?? '');
+    $agency_rate = trim($_POST['agency_rate'] ?? '');
 
     if ($building_id <= 0) {
       flash_set('error', 'Building is required.');
@@ -39,17 +39,18 @@ final class AgenciesController extends BaseController {
       $this->redirect('/agencies');
     }
 
-    if ($admin_rate === '' || !is_numeric($admin_rate)) {
-      flash_set('error', 'Admin rate is required.');
+    if ($agency_rate === '' || !is_numeric($agency_rate)) {
+      flash_set('error', 'Agency rate is required.');
       $this->redirect('/agencies');
     }
 
     Agency::create([
+      'agency_code'     => Agency::nextAgencyCode(),
       'building_id'     => $building_id,
       'name'            => $name,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
-      'admin_rate'      => (float)$admin_rate,
+      'agency_rate'     => (float)$agency_rate,
     ]);
 
     flash_set('success', 'Agency added.');
@@ -73,7 +74,7 @@ final class AgenciesController extends BaseController {
 
     $building_id = (int)($_POST['building_id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
-    $admin_rate = trim($_POST['admin_rate'] ?? '');
+    $agency_rate = trim($_POST['agency_rate'] ?? '');
 
     if ($building_id <= 0) {
       flash_set('error', 'Building is required.');
@@ -85,17 +86,29 @@ final class AgenciesController extends BaseController {
       $this->redirect('/agencies');
     }
 
-    if ($admin_rate === '' || !is_numeric($admin_rate)) {
-      flash_set('error', 'Admin rate is required.');
+    if ($agency_rate === '' || !is_numeric($agency_rate)) {
+      flash_set('error', 'Agency rate is required.');
       $this->redirect('/agencies');
     }
 
+    $agency = Agency::find($id);
+    if (!$agency) {
+      flash_set('error', 'Agency not found.');
+      $this->redirect('/agencies');
+    }
+
+    $agencyCode = (string)($agency['agency_code'] ?? '');
+    if ($agencyCode === '') {
+      $agencyCode = Agency::nextAgencyCode();
+    }
+
     Agency::update($id, [
+      'agency_code'     => $agencyCode,
       'building_id'     => $building_id,
       'name'            => $name,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
-      'admin_rate'      => (float)$admin_rate,
+      'agency_rate'     => (float)$agency_rate,
     ]);
 
     flash_set('success', 'Updated.');

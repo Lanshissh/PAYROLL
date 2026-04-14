@@ -217,28 +217,7 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   .event-dayoff{ background:#64748b; }
 
   .calendar-layout{
-    display:grid;
-    grid-template-columns:minmax(0,1fr) 320px;
-    gap:16px;
-    align-items:start;
-  }
-  .calendar-sidepanel{
-    background:#fff;
-    border:1px solid #dbe3ef;
-    border-radius:18px;
-    padding:16px;
-    position:sticky;
-    top:16px;
-  }
-  .calendar-sidepanel h3{
-    margin:0 0 6px 0;
-    font-size:18px;
-    color:#0f172a;
-  }
-  .calendar-sidepanel .muted{
-    color:#64748b;
-    font-size:13px;
-    margin-bottom:12px;
+    display:block;
   }
   .day-event-list{
     display:flex;
@@ -248,18 +227,19 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   .day-event-item{
     border:1px solid #e5e7eb;
     border-left-width:5px;
-    border-radius:12px;
-    padding:10px 12px;
+    border-radius:16px;
+    padding:14px 16px;
     background:#fff;
+    box-shadow:0 8px 18px rgba(15,23,42,.04);
   }
   .day-event-title{
-    font-size:13px;
+    font-size:15px;
     font-weight:800;
     color:#0f172a;
-    margin-bottom:4px;
+    margin-bottom:6px;
   }
   .day-event-meta{
-    font-size:12px;
+    font-size:13px;
     color:#64748b;
   }
   .day-event-item.event-holiday-regular{ border-left-color:#15803d; }
@@ -279,13 +259,71 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
     padding:10px 12px;
   }
 
+  .calendar-modal-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(15,23,42,.36);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    z-index:120;
+    backdrop-filter:blur(3px);
+  }
+  .calendar-modal-overlay.is-open{
+    display:flex;
+  }
+  .calendar-modal{
+    width:min(100%, 430px);
+    background:#fff;
+    border:1px solid #dbe3ef;
+    border-radius:24px;
+    box-shadow:0 30px 70px rgba(15,23,42,.22);
+    overflow:hidden;
+  }
+  .calendar-modal-header{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:12px;
+    padding:18px 18px 10px;
+  }
+  .calendar-modal-title{
+    margin:0;
+    font-size:20px;
+    font-weight:900;
+    color:#0f172a;
+  }
+  .calendar-modal-subtitle{
+    margin-top:6px;
+    font-size:13px;
+    color:#64748b;
+  }
+  .calendar-modal-close{
+    width:36px;
+    height:36px;
+    border:none;
+    border-radius:12px;
+    background:#f1f5f9;
+    color:#334155;
+    font-size:22px;
+    line-height:1;
+    cursor:pointer;
+    flex:0 0 auto;
+  }
+  .calendar-modal-body{
+    padding:0 18px 18px;
+  }
+  .calendar-modal-empty{
+    padding:16px;
+    border-radius:16px;
+    background:#f8fafc;
+    color:#64748b;
+    font-size:13px;
+    border:1px dashed #cbd5e1;
+  }
+
   @media (max-width: 1280px){
-    .calendar-layout{
-      grid-template-columns:1fr;
-    }
-    .calendar-sidepanel{
-      position:static;
-    }
   }
 
   @media (max-width: 1100px){
@@ -429,12 +467,21 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
         </div>
       <?php endforeach; ?>
     </div>
+  </div>
+</div>
 
-    <aside class="calendar-sidepanel">
-      <h3 id="calendar-sidepanel-title">Date details</h3>
-      <div class="muted" id="calendar-sidepanel-subtitle">Click a date to view the events and duty/day off details.</div>
+<div class="calendar-modal-overlay" id="calendarDateModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="calendar-modal-title">
+  <div class="calendar-modal">
+    <div class="calendar-modal-header">
+      <div>
+        <h3 class="calendar-modal-title" id="calendar-modal-title">Date details</h3>
+        <div class="calendar-modal-subtitle" id="calendar-modal-subtitle">Click a day to view events.</div>
+      </div>
+      <button class="calendar-modal-close" type="button" id="calendar-modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="calendar-modal-body">
       <div class="day-event-list" id="calendar-day-event-list"></div>
-    </aside>
+    </div>
   </div>
 </div>
 
@@ -442,8 +489,10 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
 (function(){
   var dateEventMap = <?= json_encode($dateEventMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
   var dateButtons = document.querySelectorAll('.js-calendar-date');
-  var titleEl = document.getElementById('calendar-sidepanel-title');
-  var subtitleEl = document.getElementById('calendar-sidepanel-subtitle');
+  var modalEl = document.getElementById('calendarDateModal');
+  var modalCloseBtn = document.getElementById('calendar-modal-close');
+  var titleEl = document.getElementById('calendar-modal-title');
+  var subtitleEl = document.getElementById('calendar-modal-subtitle');
   var listEl = document.getElementById('calendar-day-event-list');
   var agencyFilter = document.getElementById('calendar_agency_filter');
   var employeeFilter = document.getElementById('calendar_employee_filter');
@@ -470,6 +519,18 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
     });
   }
 
+  function openModal(){
+    if (!modalEl) return;
+    modalEl.classList.add('is-open');
+    modalEl.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeModal(){
+    if (!modalEl) return; 
+    modalEl.classList.remove('is-open');
+    modalEl.setAttribute('aria-hidden', 'true');
+  }
+
   function renderDateDetails(dateText){
     var items = dateEventMap[dateText] || [];
 
@@ -479,7 +540,8 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
       : 'No events found on this date.';
 
     if (items.length === 0) {
-      listEl.innerHTML = '<div class="muted">No leaves, holidays, duty, or day off records for this date.</div>';
+      listEl.innerHTML = '<div class="calendar-modal-empty">No leaves, holidays, duty, or day off records for this date.</div>';
+      openModal();
       return;
     }
 
@@ -493,6 +555,7 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
     });
 
     listEl.innerHTML = html;
+    openModal();
   }
 
   dateButtons.forEach(function(btn){
@@ -506,10 +569,31 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
 
   if (dateButtons.length > 0) {
     var firstToday = document.querySelector('.js-calendar-date.today');
-    var firstCell = firstToday || dateButtons[0];
-    if (firstCell) {
-      renderDateDetails(firstCell.getAttribute('data-date') || '');
+    if (firstToday) {
+      titleEl.textContent = formatDateLabel(firstToday.getAttribute('data-date') || '');
     }
+  }
+
+  if (modalCloseBtn) {
+    modalCloseBtn.addEventListener('click', closeModal);
+  }
+
+  if (modalEl) {
+    modalEl.addEventListener('click', function(e){
+      if (e.target === modalEl) {
+        closeModal();
+      }
+    });
+  }
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape') {
+      closeModal();
+    }
+  });
+
+  if (titleEl && !titleEl.textContent.trim()) {
+    titleEl.textContent = 'Date details';
   }
 
   if (agencyFilter && employeeFilter) {

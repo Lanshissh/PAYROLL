@@ -26,7 +26,7 @@ final class BuildingsController extends BaseController {
       $this->redirect('/buildings');
     }
 
-    $buildingCode = $this->makeBuildingCode($name);
+    $buildingCode = Building::nextBuildingCode();
 
     // Address is no longer used in Buildings (store empty string for compatibility)
     Building::create([
@@ -60,7 +60,16 @@ final class BuildingsController extends BaseController {
       $this->redirect('/buildings');
     }
 
-    $buildingCode = $this->makeBuildingCode($name, $id);
+    $building = Building::find($id);
+    if (!$building) {
+      flash_set('error', 'Building not found.');
+      $this->redirect('/buildings');
+    }
+
+    $buildingCode = (string)($building['building_code'] ?? '');
+    if ($buildingCode === '') {
+      $buildingCode = Building::nextBuildingCode();
+    }
 
     // Address is no longer used in Buildings (keep empty string for compatibility)
     Building::update($id, [
@@ -81,20 +90,5 @@ final class BuildingsController extends BaseController {
 
     flash_set('success', 'Deleted.');
     $this->redirect('/buildings');
-  }
-
-  private function makeBuildingCode(string $name, int $id = 0): string {
-    $base = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $name));
-    $base = substr($base, 0, 12);
-
-    if ($base === '') {
-      $base = 'BLDG';
-    }
-
-    if ($id > 0) {
-      return $base . '-' . $id;
-    }
-
-    return $base . '-' . date('YmdHis');
   }
 }

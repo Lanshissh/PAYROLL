@@ -23,41 +23,5 @@ $isAuthPage = in_array($path, ['/login', '/register', '/forgot-password'], true)
 
 <script src="<?= e(Response::url('/assets/app.js')) ?>"></script>
 
-<?php if (!$isAuthPage): ?>
-<script>
-(function(){
-  const btn = document.getElementById('mobileMenuBtn');
-  const backdrop = document.getElementById('sideBackdrop');
-  const side = document.getElementById('sideOverlay');
-
-  if (!btn || !backdrop || !side) return;
-
-  const open = () => document.body.classList.add('sidebar-open');
-  const close = () => document.body.classList.remove('sidebar-open');
-  const toggle = () => document.body.classList.toggle('sidebar-open');
-
-  btn.addEventListener('click', function(e){
-    e.preventDefault();
-    toggle();
-  });
-
-  backdrop.addEventListener('click', function(){
-    close();
-  });
-
-  // Close drawer after clicking a nav link (mobile UX)
-  side.addEventListener('click', function(e){
-    const a = e.target.closest('a.navitem');
-    if (a) close();
-  });
-
-  // Close on ESC
-  document.addEventListener('keydown', function(e){
-    if (e.key === 'Escape') close();
-  });
-})();
-</script>
-<?php endif; ?>
-
 </body>
 </html>
