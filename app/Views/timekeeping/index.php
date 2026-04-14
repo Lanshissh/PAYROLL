@@ -696,7 +696,7 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
 </div>
 
 <?php if ($canManageSchedules): ?>
-<div class="modal-overlay" id="addScheduleModal" role="dialog" aria-modal="true" aria-hidden="true">
+<div class="modal-overlay" id="addScheduleModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <h3 class="modal-title">Add Schedule</h3>
@@ -800,14 +800,13 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save Schedule</button>
       </div>
     </form>
   </div>
 </div>
 
-<div class="modal-overlay" id="editScheduleModal" role="dialog" aria-modal="true" aria-hidden="true">
+<div class="modal-overlay" id="editScheduleModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <h3 class="modal-title">Edit Schedule</h3>
@@ -900,7 +899,6 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save Changes</button>
       </div>
     </form>
@@ -1017,18 +1015,7 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
-    }
-  });
 })();
 </script>

@@ -321,7 +321,6 @@ foreach ($runs as $runItem) {
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Create Voucher</button>
       </div>
     </form>
@@ -358,18 +357,7 @@ foreach ($runs as $runItem) {
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
-    }
-  });
 })();
 </script>

@@ -269,17 +269,28 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
     padding:20px;
     z-index:120;
     backdrop-filter:blur(3px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
   }
   .calendar-modal-overlay.is-open{
     display:flex;
   }
   .calendar-modal{
     width:min(100%, 430px);
+    max-height:calc(100vh - 40px);
     background:#fff;
     border:1px solid #dbe3ef;
     border-radius:24px;
     box-shadow:0 30px 70px rgba(15,23,42,.22);
     overflow:hidden;
+    display:flex;
+    flex-direction:column;
+  }
+  .calendar-modal-overlay.is-open .calendar-modal{
+    animation:calendar-modal-pop .18s ease-out;
+  }
+  .calendar-modal.calendar-modal-static-bump{
+    animation:calendar-modal-static-bump .18s ease-out;
   }
   .calendar-modal-header{
     display:flex;
@@ -313,6 +324,22 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   }
   .calendar-modal-body{
     padding:0 18px 18px;
+    overflow-y:auto;
+  }
+  @keyframes calendar-modal-pop{
+    from{
+      opacity:.92;
+      transform:translateY(8px) scale(.985);
+    }
+    to{
+      opacity:1;
+      transform:translateY(0) scale(1);
+    }
+  }
+  @keyframes calendar-modal-static-bump{
+    0%{ transform:scale(1); }
+    40%{ transform:scale(.992); }
+    100%{ transform:scale(1); }
   }
   .calendar-modal-empty{
     padding:16px;
@@ -496,6 +523,18 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   var listEl = document.getElementById('calendar-day-event-list');
   var agencyFilter = document.getElementById('calendar_agency_filter');
   var employeeFilter = document.getElementById('calendar_employee_filter');
+  var lastTrigger = null;
+  var modalPanel = modalEl ? modalEl.querySelector('.calendar-modal') : null;
+
+  function bumpModal(){
+    if (!modalPanel) return;
+    modalPanel.classList.remove('calendar-modal-static-bump');
+    void modalPanel.offsetWidth;
+    modalPanel.classList.add('calendar-modal-static-bump');
+    setTimeout(function(){
+      modalPanel.classList.remove('calendar-modal-static-bump');
+    }, 220);
+  }
 
   function escapeHtml(text){
     return String(text)
@@ -521,14 +560,29 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
 
   function openModal(){
     if (!modalEl) return;
+    if (document.activeElement && !modalEl.contains(document.activeElement)) {
+      lastTrigger = document.activeElement;
+    }
     modalEl.classList.add('is-open');
     modalEl.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+    if (modalCloseBtn) {
+      setTimeout(function(){
+        modalCloseBtn.focus({ preventScroll: true });
+      }, 0);
+    }
   }
 
   function closeModal(){
     if (!modalEl) return; 
     modalEl.classList.remove('is-open');
     modalEl.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('modal-open');
+    if (lastTrigger && document.contains(lastTrigger) && typeof lastTrigger.focus === 'function') {
+      setTimeout(function(){
+        lastTrigger.focus({ preventScroll: true });
+      }, 0);
+    }
   }
 
   function renderDateDetails(dateText){
@@ -581,14 +635,15 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   if (modalEl) {
     modalEl.addEventListener('click', function(e){
       if (e.target === modalEl) {
-        closeModal();
+        bumpModal();
       }
     });
   }
 
   document.addEventListener('keydown', function(e){
-    if (e.key === 'Escape') {
-      closeModal();
+    if (e.key === 'Escape' && modalEl && modalEl.classList.contains('is-open')) {
+      e.preventDefault();
+      bumpModal();
     }
   });
 

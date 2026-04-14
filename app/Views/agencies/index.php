@@ -141,7 +141,6 @@ $buildings = $buildings ?? [];
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save</button>
       </div>
     </form>
@@ -192,7 +191,6 @@ $buildings = $buildings ?? [];
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Update</button>
       </div>
     </form>
@@ -251,10 +249,6 @@ $buildings = $buildings ?? [];
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
   // confirm delete
@@ -487,9 +481,6 @@ $buildings = $buildings ?? [];
 
   document.addEventListener('keydown', function(e){
     if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
       if(tour && tour.isOpen) closeTour();
     }
 

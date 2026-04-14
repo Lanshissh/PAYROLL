@@ -132,7 +132,6 @@ function position_value(?array $positionRecord, string $field): string {
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Save</button>
       </div>
     </form>
@@ -196,7 +195,6 @@ function position_value(?array $positionRecord, string $field): string {
       </div>
 
       <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
         <button class="btn primary" type="submit">Update</button>
       </div>
     </form>
@@ -298,18 +296,7 @@ function position_value(?array $positionRecord, string $field): string {
       return;
     }
 
-    if(e.target.classList.contains('modal-overlay')){
-      closeModal(e.target);
-      return;
-    }
   });
 
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      document.querySelectorAll('.modal-overlay.is-open').forEach(function(overlay){
-        closeModal(overlay);
-      });
-    }
-  });
 })();
 </script>

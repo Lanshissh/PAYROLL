@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 14, 2026 at 06:11 PM
+-- Generation Time: Apr 14, 2026 at 07:23 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -131,7 +131,10 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (353, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-13 14:14:06'),
 (354, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 20:44:39'),
 (355, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 20:47:17'),
-(356, 1, 'Leave Filed For Employee', 'Leave ID: 2\nEmployee ID: 57\nType: sick\nStart: 2026-04-14\nEnd: 2026-04-17\nFiled By Role: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 21:26:12');
+(356, 1, 'Leave Filed For Employee', 'Leave ID: 2\nEmployee ID: 57\nType: sick\nStart: 2026-04-14\nEnd: 2026-04-17\nFiled By Role: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 21:26:12'),
+(357, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:42:06'),
+(358, 1, 'Tax Settings Saved', 'Tax Name: TAX RATE\nDescription: S-PH\nVAT Rate: 12\nWithholding Rate: 2\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:43:05'),
+(359, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:47:26');
 
 -- --------------------------------------------------------
 
@@ -162,6 +165,26 @@ INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`,
 (9, 'BLDG-007', 'Nepo Mall Dagupan', '', '2026-04-11 12:12:25', NULL),
 (10, 'BLDG-008', 'Nepo Mall Jaen', '', '2026-04-11 12:12:30', NULL),
 (11, 'BLDG-009', 'Nepo Mart Alaminos', '', '2026-04-11 12:12:39', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `biometrics_devices`
+--
+
+CREATE TABLE `biometrics_devices` (
+  `id` int(11) NOT NULL,
+  `building_id` int(11) NOT NULL,
+  `device_name` varchar(120) NOT NULL,
+  `device_model` varchar(60) NOT NULL DEFAULT 'K40',
+  `ip_address` varchar(60) NOT NULL,
+  `port` int(11) NOT NULL DEFAULT 4370,
+  `serial_number` varchar(120) DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -629,6 +652,13 @@ CREATE TABLE `tax_settings` (
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `tax_settings`
+--
+
+INSERT INTO `tax_settings` (`id`, `name`, `description`, `vat_rate`, `withholding_rate`, `notes`, `updated_by`, `created_at`, `updated_at`) VALUES
+(3, 'TAX RATES', 'S-PH', 0.1200, 0.0200, NULL, 1, '2026-04-15 00:47:26', '2026-04-15 00:47:26');
+
 -- --------------------------------------------------------
 
 --
@@ -754,6 +784,15 @@ ALTER TABLE `audit_logs`
 ALTER TABLE `buildings`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_building_code` (`building_code`);
+
+--
+-- Indexes for table `biometrics_devices`
+--
+ALTER TABLE `biometrics_devices`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_biometrics_devices_ip_port` (`ip_address`,`port`),
+  ADD KEY `idx_biometrics_devices_building` (`building_id`),
+  ADD KEY `idx_biometrics_devices_active` (`is_active`);
 
 --
 -- Indexes for table `change_dayoff_requests`
@@ -953,13 +992,19 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=357;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=360;
 
 --
 -- AUTO_INCREMENT for table `buildings`
 --
 ALTER TABLE `buildings`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
+
+--
+-- AUTO_INCREMENT for table `biometrics_devices`
+--
+ALTER TABLE `biometrics_devices`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `change_dayoff_requests`
@@ -1049,7 +1094,7 @@ ALTER TABLE `reliever_posting_requests`
 -- AUTO_INCREMENT for table `tax_settings`
 --
 ALTER TABLE `tax_settings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `timesheets`
@@ -1078,6 +1123,12 @@ ALTER TABLE `user_buildings`
 --
 ALTER TABLE `agencies`
   ADD CONSTRAINT `fk_agency_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`);
+
+--
+-- Constraints for table `biometrics_devices`
+--
+ALTER TABLE `biometrics_devices`
+  ADD CONSTRAINT `fk_biometrics_devices_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `attendance_approvals`

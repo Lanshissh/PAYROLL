@@ -323,14 +323,24 @@ $hasWorkflowAction =
           <td data-label="Notes" class="small">Sum of all payroll components before fee and adjustments</td>
         </tr>
         <tr>
-          <td data-label="Component">Administrative Fee</td>
+          <td data-label="Component">Agency Fee</td>
           <td data-label="Amount"><b><?= e($fmt($summary['admin_fee'] ?? 0)) ?></b></td>
-          <td data-label="Notes" class="small">15% admin fee</td>
+          <td data-label="Notes" class="small">Subtotal multiplied by agency rate</td>
+        </tr>
+        <tr>
+          <td data-label="Component">VAT</td>
+          <td data-label="Amount"><b><?= e($fmt($summary['vat_amount'] ?? 0)) ?></b></td>
+          <td data-label="Notes" class="small">Agency fee multiplied by VAT rate</td>
+        </tr>
+        <tr>
+          <td data-label="Component">Withholding Tax</td>
+          <td data-label="Amount"><b><?= e($fmt($summary['withholding_tax'] ?? 0)) ?></b></td>
+          <td data-label="Notes" class="small">Agency fee multiplied by withholding tax rate</td>
         </tr>
         <tr>
           <td data-label="Component">Total Amount</td>
           <td data-label="Amount"><b><?= e($fmt($summary['total_amount'] ?? 0)) ?></b></td>
-          <td data-label="Notes" class="small">Subtotal + admin fee</td>
+          <td data-label="Notes" class="small">Subtotal + agency fee + VAT - withholding tax</td>
         </tr>
         <tr>
           <td data-label="Component">Adjustments</td>
@@ -403,7 +413,9 @@ $hasWorkflowAction =
             <th style="width:110px;">OT Sunday</th>
             <th style="width:100px;">OT ND</th>
             <th style="width:110px;">Subtotal</th>
-            <th style="width:100px;">Admin Fee</th>
+            <th style="width:100px;">Agency Fee</th>
+            <th style="width:90px;">VAT</th>
+            <th style="width:120px;">Withholding</th>
             <th style="width:120px;">Total Amount</th>
             <th style="width:90px;">Adj</th>
             <th style="width:120px;">Gross</th>
@@ -420,10 +432,12 @@ $hasWorkflowAction =
           ?>
           <?php foreach ($items as $it): ?>
             <?php
-              $totSubtotal += (float)($it['subtotal_pay'] ?? 0);
-              $totAdminFee += (float)($it['admin_fee'] ?? 0);
-              $totAmount += (float)($it['total_amount'] ?? 0);
-              $totGross += (float)($it['gross_pay'] ?? 0);
+            $totSubtotal += (float)($it['subtotal_pay'] ?? 0);
+            $totAdminFee += (float)($it['admin_fee'] ?? 0);
+            $totVat = ($totVat ?? 0) + (float)($it['vat_amount'] ?? 0);
+            $totWithholding = ($totWithholding ?? 0) + (float)($it['withholding_tax'] ?? 0);
+            $totAmount += (float)($it['total_amount'] ?? 0);
+            $totGross += (float)($it['gross_pay'] ?? 0);
             ?>
             <tr>
               <td data-label="Emp No"><?= e($it['employee_no'] ?? '') ?></td>
@@ -445,7 +459,9 @@ $hasWorkflowAction =
               <td data-label="OT Sunday"><?= e($fmt($it['sunday_ot_pay'] ?? 0)) ?></td>
               <td data-label="OT ND"><?= e($fmt($it['night_diff_pay'] ?? 0)) ?></td>
               <td data-label="Subtotal"><?= e($fmt($it['subtotal_pay'] ?? 0)) ?></td>
-              <td data-label="Admin Fee"><?= e($fmt($it['admin_fee'] ?? 0)) ?></td>
+              <td data-label="Agency Fee"><?= e($fmt($it['admin_fee'] ?? 0)) ?></td>
+              <td data-label="VAT"><?= e($fmt($it['vat_amount'] ?? 0)) ?></td>
+              <td data-label="Withholding"><?= e($fmt($it['withholding_tax'] ?? 0)) ?></td>
               <td data-label="Total Amount"><?= e($fmt($it['total_amount'] ?? 0)) ?></td>
               <td data-label="Adj"><?= e($fmt($it['adjustments'] ?? 0)) ?></td>
               <td data-label="Gross"><b><?= e($fmt($it['gross_pay'] ?? 0)) ?></b></td>
@@ -466,6 +482,8 @@ $hasWorkflowAction =
             <th colspan="17" style="text-align:right">Totals</th>
             <th><?= e($fmt($totSubtotal)) ?></th>
             <th><?= e($fmt($totAdminFee)) ?></th>
+            <th><?= e($fmt($totVat ?? 0)) ?></th>
+            <th><?= e($fmt($totWithholding ?? 0)) ?></th>
             <th><?= e($fmt($totAmount)) ?></th>
             <th></th>
             <th><?= e($fmt($totGross)) ?></th>

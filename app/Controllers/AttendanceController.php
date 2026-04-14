@@ -6,6 +6,7 @@ use App\Core\DB;
 use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Agency;
+use App\Models\BiometricsDevice;
 use App\Models\ChangeDayOffRequest;
 use App\Models\Employee;
 use App\Models\EmployeeSchedule;
@@ -50,6 +51,7 @@ final class AttendanceController extends BaseController {
     );
 
     $agencies = $this->agenciesForUser($u);
+    $biometricsDevices = $this->biometricsDevicesForUser($u);
     $attendanceApproval = null;
     $timesheets = [];
     $attendanceSummary = [
@@ -75,6 +77,7 @@ final class AttendanceController extends BaseController {
       'from' => $from,
       'to' => $to,
       'agencies' => $agencies,
+      'biometricsDevices' => $biometricsDevices,
       'agencyId' => $agencyId,
       'attendanceApproval' => $attendanceApproval,
       'attendanceWorkflowStage' => $this->attendanceWorkflowStage($attendanceApproval),
@@ -731,6 +734,7 @@ final class AttendanceController extends BaseController {
   public function sync(): void {
     Auth::requireRole('admin','operator');
 
+    $deviceId = (int)($_POST['biometric_device_id'] ?? 0);
     $ip = trim((string)($_POST['device_ip'] ?? ''));
     $port = (int)($_POST['device_port'] ?? 4370);
 
@@ -743,8 +747,21 @@ final class AttendanceController extends BaseController {
       $redirect .= '&agency_id='.urlencode((string)$agencyId);
     }
 
+    $u = Auth::user();
+    if ($deviceId > 0) {
+      $device = BiometricsDevice::find($deviceId);
+      if (!$device || !$this->canAccessBiometricsDevice($u, $device)) {
+        flash_set('error', 'Selected biometrics device is not available.');
+        $this->redirect($redirect);
+        return;
+      }
+
+      $ip = trim((string)($device['ip_address'] ?? ''));
+      $port = (int)($device['port'] ?? 4370);
+    }
+
     if ($ip === '') {
-      flash_set('error','Please enter the device IP address.');
+      flash_set('error','Please select a biometrics device or enter the device IP address.');
       $this->redirect($redirect);
       return;
     }
@@ -1661,6 +1678,84 @@ final class AttendanceController extends BaseController {
     }
 
     return [];
+  }
+
+  private function biometricsDevicesForUser(array $user): array {
+    $role = (string)($user['role'] ?? '');
+    $all = BiometricsDevice::all();
+
+    if ($role === 'admin') {
+      return $all;
+    }
+
+    if ($role === 'operator' || $role === 'bu_head') {
+      $buildingIds = $this->userBuildingIds($user);
+      if ($buildingIds === []) {
+        return [];
+      }
+
+      return array_values(array_filter($all, function ($device) use ($buildingIds) {
+        $buildingId = (int)($device['building_id'] ?? 0);
+        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+      }));
+    }
+
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        return [];
+      }
+
+      $agencies = Agency::all();
+      $buildingId = 0;
+      foreach ($agencies as $agency) {
+        if ((int)($agency['id'] ?? 0) === $agencyId) {
+          $buildingId = (int)($agency['building_id'] ?? 0);
+          break;
+        }
+      }
+
+      if ($buildingId <= 0) {
+        return [];
+      }
+
+      return array_values(array_filter($all, function ($device) use ($buildingId) {
+        return (int)($device['building_id'] ?? 0) === $buildingId;
+      }));
+    }
+
+    return [];
+  }
+
+  private function canAccessBiometricsDevice(array $user, array $device): bool {
+    $deviceBuildingId = (int)($device['building_id'] ?? 0);
+    if ($deviceBuildingId <= 0) {
+      return false;
+    }
+
+    $role = (string)($user['role'] ?? '');
+    if ($role === 'admin') {
+      return true;
+    }
+
+    if ($role === 'operator' || $role === 'bu_head') {
+      return in_array($deviceBuildingId, $this->userBuildingIds($user), true);
+    }
+
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        return false;
+      }
+
+      foreach (Agency::all() as $agency) {
+        if ((int)($agency['id'] ?? 0) === $agencyId) {
+          return (int)($agency['building_id'] ?? 0) === $deviceBuildingId;
+        }
+      }
+    }
+
+    return false;
   }
 
   private function relieverEmployeesForUser(array $user, ?int $agencyId): array {
