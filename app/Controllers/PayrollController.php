@@ -50,7 +50,7 @@ final class PayrollController extends BaseController {
   }
 
   public function rates(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('admin','finance');
 
     $selectedId = (int)($_GET['id'] ?? 0);
 
@@ -90,7 +90,7 @@ final class PayrollController extends BaseController {
   }
 
   public function saveRates(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('admin','finance');
 
     $id = (int)($_POST['id'] ?? 0);
     $name = trim((string)($_POST['name'] ?? ''));

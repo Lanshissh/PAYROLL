@@ -97,12 +97,14 @@ final class User extends BaseModel {
   }
 
   public static function create(array $data): int {
+    $isActive = (int)($data['is_active'] ?? 1);
+    $deactivatedAt = $isActive === 1 ? null : self::now();
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
     $st = self::pdo()->prepare(
-      "INSERT INTO users (user_code, name, username, password_hash, role, agency_id, building_id, is_active, created_at)
-       VALUES (?,?,?,?,?,?,?,?,NOW())"
+      "INSERT INTO users (user_code, name, username, password_hash, role, agency_id, building_id, is_active, deactivated_at, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,NOW())"
     );
     $st->execute([
       $data['user_code'] ?? null,
@@ -112,7 +114,8 @@ final class User extends BaseModel {
       $data['role'],
       self::nullableInt($data['agency_id'] ?? null),
       $primaryBuildingId,
-      (int)($data['is_active'] ?? 1),
+      $isActive,
+      $deactivatedAt,
     ]);
 
     $userId = (int)self::pdo()->lastInsertId();
@@ -122,12 +125,15 @@ final class User extends BaseModel {
   }
 
   public static function update(int $id, array $data): void {
+    $current = self::find($id);
+    $isActive = (int)($data['is_active'] ?? 1);
+    $deactivatedAt = self::resolveDeactivatedAt($current, $isActive);
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
     $st = self::pdo()->prepare(
       "UPDATE users
-       SET user_code=?, name=?, username=?, role=?, agency_id=?, building_id=?, is_active=?
+       SET user_code=?, name=?, username=?, role=?, agency_id=?, building_id=?, is_active=?, deactivated_at=?, updated_at=NOW()
        WHERE id=?"
     );
     $st->execute([
@@ -137,7 +143,8 @@ final class User extends BaseModel {
       $data['role'],
       self::nullableInt($data['agency_id'] ?? null),
       $primaryBuildingId,
-      (int)($data['is_active'] ?? 1),
+      $isActive,
+      $deactivatedAt,
       $id
     ]);
 
@@ -145,13 +152,67 @@ final class User extends BaseModel {
   }
 
   public static function updatePassword(int $id, string $hash): void {
-    $st = self::pdo()->prepare("UPDATE users SET password_hash=? WHERE id=?");
+    $st = self::pdo()->prepare("UPDATE users SET password_hash=?, updated_at=NOW() WHERE id=?");
     $st->execute([$hash, $id]);
+  }
+
+  public static function setActiveStatus(int $id, bool $isActive): void {
+    $current = self::find($id);
+    if (!$current) {
+      return;
+    }
+
+    $activeValue = $isActive ? 1 : 0;
+    $deactivatedAt = self::resolveDeactivatedAt($current, $activeValue);
+
+    $st = self::pdo()->prepare("
+      UPDATE users
+      SET is_active = ?, deactivated_at = ?, updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([$activeValue, $deactivatedAt, $id]);
   }
 
   public static function delete(int $id): void {
     $st = self::pdo()->prepare("DELETE FROM users WHERE id=?");
     $st->execute([$id]);
+  }
+
+  public static function purgeExpiredDeactivated(int $days = 7): int {
+    $days = max(1, $days);
+    $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+
+    $st = self::pdo()->prepare("
+      SELECT id, user_code, name, username, role, deactivated_at
+      FROM users
+      WHERE is_active = 0
+        AND deactivated_at IS NOT NULL
+        AND deactivated_at <= ?
+      ORDER BY id ASC
+    ");
+    $st->execute([$cutoff]);
+    $expiredUsers = $st->fetchAll();
+
+    if (!$expiredUsers) {
+      return 0;
+    }
+
+    foreach ($expiredUsers as $user) {
+      self::delete((int)$user['id']);
+      AuditLog::log(
+        null,
+        'auto_delete',
+        "Automatically deleted deactivated user after {$days} days\n" .
+        "User ID: " . (int)$user['id'] . "\n" .
+        "User Code: " . (string)($user['user_code'] ?? '-') . "\n" .
+        "Username: " . (string)($user['username'] ?? '-') . "\n" .
+        "Name: " . (string)($user['name'] ?? '-') . "\n" .
+        "Role: " . (string)($user['role'] ?? '-') . "\n" .
+        "Deactivated At: " . (string)($user['deactivated_at'] ?? '-')
+      );
+    }
+
+    return count($expiredUsers);
   }
 
   public static function nextUserCode(): string {
@@ -253,5 +314,23 @@ final class User extends BaseModel {
 
     $int = (int)$value;
     return $int > 0 ? $int : null;
+  }
+
+  private static function resolveDeactivatedAt(?array $current, int $isActive): ?string {
+    if ($isActive === 1) {
+      return null;
+    }
+
+    $existing = $current['deactivated_at'] ?? null;
+    if (is_string($existing) && trim($existing) !== '') {
+      return $existing;
+    }
+
+    $wasActive = (int)($current['is_active'] ?? 1) === 1;
+    return $wasActive ? self::now() : self::now();
+  }
+
+  private static function now(): string {
+    return date('Y-m-d H:i:s');
   }
 }

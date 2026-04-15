@@ -442,7 +442,7 @@ CREATE TABLE IF NOT EXISTS `manpower_schedule_proposals` (
   `effective_date` date DEFAULT NULL,
   `reason` text DEFAULT NULL,
   `status` enum('draft','submitted','approved','rejected') NOT NULL DEFAULT 'draft',
-  `requested_by` int(11) NOT NULL,
+  `requested_by` int(11) DEFAULT NULL,
   `requested_at` datetime DEFAULT NULL,
   `reviewed_by` int(11) DEFAULT NULL,
   `reviewed_at` datetime DEFAULT NULL,
@@ -468,7 +468,7 @@ CREATE TABLE IF NOT EXISTS `manpower_posting_requests` (
   `hourly_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
   `biometrics_uid` varchar(30) DEFAULT NULL,
   `status` enum('pending_operator','pending_bu_head','approved','rejected') NOT NULL DEFAULT 'pending_operator',
-  `submitted_by` int(11) NOT NULL,
+  `submitted_by` int(11) DEFAULT NULL,
   `submitted_at` datetime DEFAULT NULL,
   `operator_reviewed_by` int(11) DEFAULT NULL,
   `operator_reviewed_at` datetime DEFAULT NULL,
@@ -664,7 +664,7 @@ CREATE TABLE IF NOT EXISTS `payroll_runs` (
   `status` enum('draft','agency_submitted','operator_approved','finance_approved','bu_head_approved','treasury_released') NOT NULL DEFAULT 'draft',
   `locked_at` datetime DEFAULT NULL,
   `locked_by` int(11) DEFAULT NULL,
-  `created_by` int(11) NOT NULL,
+  `created_by` int(11) DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -759,6 +759,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `agency_id` int(11) DEFAULT NULL,
   `building_id` int(11) DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `deactivated_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -767,15 +768,15 @@ CREATE TABLE IF NOT EXISTS `users` (
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `building_id`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, 1, '2026-02-15 00:31:47', NULL),
-(2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(4, 'USR-003', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, '2026-02-15 00:31:47', NULL),
-(8, 'USR-004', 'glocke', 'GLOCKE', '$2y$10$4oKku2N6BEsh/jV0AFfnx.ipo5kE.7IKke6xN6w6RRq0xlq3JQKZC', 'agency', 2, NULL, 1, '2026-03-01 13:42:27', NULL),
-(13, 'USR-005', 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, '2026-03-25 09:50:19', NULL),
-(14, 'USR-006', 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, '2026-03-29 00:41:42', NULL),
-(15, 'USR-007', 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, '2026-04-11 11:59:51', NULL),
-(16, 'USR-008', 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, '2026-04-13 01:15:47', NULL);
+INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `building_id`, `is_active`, `deactivated_at`, `created_at`, `updated_at`) VALUES
+(1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, 1, NULL, '2026-02-15 00:31:47', NULL),
+(2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, 4, 1, NULL, '2026-02-15 00:31:47', NULL),
+(4, 'USR-003', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, NULL, '2026-02-15 00:31:47', NULL),
+(8, 'USR-004', 'glocke', 'GLOCKE', '$2y$10$4oKku2N6BEsh/jV0AFfnx.ipo5kE.7IKke6xN6w6RRq0xlq3JQKZC', 'agency', 2, NULL, 1, NULL, '2026-03-01 13:42:27', NULL),
+(13, 'USR-005', 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, NULL, '2026-03-25 09:50:19', NULL),
+(14, 'USR-006', 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, NULL, '2026-03-29 00:41:42', NULL),
+(15, 'USR-007', 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, NULL, '2026-04-11 11:59:51', NULL),
+(16, 'USR-008', 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, NULL, '2026-04-13 01:15:47', NULL);
 
 -- --------------------------------------------------------
 
@@ -1029,7 +1030,8 @@ ALTER TABLE `users`
   ADD UNIQUE KEY `username` (`username`),
   ADD UNIQUE KEY `uniq_users_user_code` (`user_code`),
   ADD KEY `fk_user_agency` (`agency_id`),
-  ADD KEY `idx_users_building_id` (`building_id`);
+  ADD KEY `idx_users_building_id` (`building_id`),
+  ADD KEY `idx_users_inactive_cleanup` (`is_active`,`deactivated_at`);
 
 --
 -- Indexes for table `user_buildings`
@@ -1259,7 +1261,7 @@ ALTER TABLE `leaves`
 ALTER TABLE `manpower_schedule_proposals`
   ADD CONSTRAINT `fk_msp_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_msp_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_msp_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`),
+  ADD CONSTRAINT `fk_msp_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_msp_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
@@ -1267,7 +1269,7 @@ ALTER TABLE `manpower_schedule_proposals`
 --
 ALTER TABLE `manpower_posting_requests`
   ADD CONSTRAINT `fk_mpr_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_mpr_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`),
+  ADD CONSTRAINT `fk_mpr_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_mpr_operator_reviewed_by` FOREIGN KEY (`operator_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_mpr_bu_head_reviewed_by` FOREIGN KEY (`bu_head_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_mpr_approved_employee_id` FOREIGN KEY (`approved_employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
@@ -1312,7 +1314,7 @@ ALTER TABLE `payroll_positions`
 ALTER TABLE `payroll_runs`
   ADD CONSTRAINT `fk_pr_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`),
   ADD CONSTRAINT `fk_pr_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_pr_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`);
+  ADD CONSTRAINT `fk_pr_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `timesheets`

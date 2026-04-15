@@ -88,7 +88,7 @@ $canSeeCalendar = in_array($role, ['admin','operator','agency','bu_head','financ
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
-$canSeeRates = in_array($role, ['admin','agency'], true);
+$canSeeRates = in_array($role, ['admin','finance'], true);
 $canSeeTaxes = in_array($role, ['admin','finance'], true);
 $canSeePosition = in_array($role, ['admin','agency'], true);
 

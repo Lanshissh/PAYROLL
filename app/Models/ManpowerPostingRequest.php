@@ -14,7 +14,7 @@ final class ManpowerPostingRequest extends BaseModel {
         e.employee_no AS approved_employee_no
       FROM manpower_posting_requests mpr
       JOIN agencies a ON a.id = mpr.agency_id
-      JOIN users sub ON sub.id = mpr.submitted_by
+      LEFT JOIN users sub ON sub.id = mpr.submitted_by
       LEFT JOIN users op ON op.id = mpr.operator_reviewed_by
       LEFT JOIN users bh ON bh.id = mpr.bu_head_reviewed_by
       LEFT JOIN employees e ON e.id = mpr.approved_employee_id
@@ -33,7 +33,7 @@ final class ManpowerPostingRequest extends BaseModel {
         e.employee_no AS approved_employee_no
       FROM manpower_posting_requests mpr
       JOIN agencies a ON a.id = mpr.agency_id
-      JOIN users sub ON sub.id = mpr.submitted_by
+      LEFT JOIN users sub ON sub.id = mpr.submitted_by
       LEFT JOIN users op ON op.id = mpr.operator_reviewed_by
       LEFT JOIN users bh ON bh.id = mpr.bu_head_reviewed_by
       LEFT JOIN employees e ON e.id = mpr.approved_employee_id

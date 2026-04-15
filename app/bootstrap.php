@@ -46,7 +46,29 @@ spl_autoload_register(function ($class) {
 });
 
 use App\Core\Config;
+use App\Core\View;
 
 Config::load($root . '/config');
 
 require __DIR__ . '/Helpers/helpers.php';
+
+ob_start();
+register_shutdown_function(function (): void {
+    if (ob_get_level() <= 0) {
+        return;
+    }
+
+    $body = (string) ob_get_contents();
+
+    if (http_response_code() === 403 && trim($body) === 'Forbidden') {
+        ob_clean();
+        echo View::capture('dashboard/forbidden', [
+            'title' => 'Forbidden',
+            'standaloneLayout' => true,
+        ]);
+    }
+
+    if (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+});

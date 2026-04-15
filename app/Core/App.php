@@ -16,6 +16,7 @@ use App\Controllers\AuditLogsController;
 use App\Controllers\PositionController;
 use App\Controllers\CalendarController;
 use App\Controllers\TaxesController;
+use App\Models\User;
 
 final class App {
   private Router $router;
@@ -27,6 +28,7 @@ final class App {
 
   public function run(): void {
     CSRF::verify();
+    User::purgeExpiredDeactivated(7);
 
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
