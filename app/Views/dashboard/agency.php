@@ -263,12 +263,22 @@ function dash_icon(string $name): string {
     display:flex;
     flex-direction:column;
     min-height:100%;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
   }
 
   .stat-card:hover{
     transform:translateY(-3px);
     box-shadow:0 18px 30px rgba(15,23,42,.08);
     border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
+  }
+
+  .stat-card:focus-visible{
+    outline:3px solid color-mix(in srgb, var(--accent) 30%, white);
+    outline-offset:3px;
+    text-decoration:none;
   }
 
   .stat-card::before{
@@ -363,7 +373,7 @@ function dash_icon(string $name): string {
 
   .stat-link:hover,
   .text-link:hover{
-    text-decoration:underline;
+    text-decoration:none;
   }
 
   .main-grid{
@@ -441,6 +451,25 @@ function dash_icon(string $name): string {
     gap:12px;
     align-items:flex-start;
     min-height:100%;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
+  }
+
+  .quick-card:hover,
+  .quick-card:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
+  }
+
+  .quick-card:hover,
+  .quick-card:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
   }
 
   .quick-title{
@@ -686,7 +715,7 @@ function dash_icon(string $name): string {
   </section>
 
   <section class="stats-grid">
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/employees')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Agency Manpower</div>
@@ -697,12 +726,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Employees currently assigned under your agency and tracked for payroll-related monitoring.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/employees')) ?>">
-        Open Manpower <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/attendance')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Attendance Records</div>
@@ -713,12 +739,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Attendance entries available for checking before final payroll processing and submission.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/attendance')) ?>">
-        Open Attendance <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/leaves')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Leave Requests</div>
@@ -729,12 +752,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Leave records affecting scheduling, daily attendance review, and payroll computations.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/leaves')) ?>">
-        Open Leaves <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Payroll Runs</div>
@@ -745,10 +765,7 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Payroll runs currently visible to the agency for receiving, monitoring, or coordination.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        Open Payroll <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
   </section>
 
   <section class="main-grid">
@@ -763,49 +780,45 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="quick-grid">
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/employees')) ?>">
             <div class="quick-icon"><?= dash_icon('users') ?></div>
             <div>
               <h3 class="quick-title">Manage manpower</h3>
               <div class="quick-text">
-                Review employee assignments and manpower visibility for your agency.<br>
-                <a class="text-link" href="<?= e(Response::url('/employees')) ?>">Go to Employees</a>
+                Review employee assignments and manpower visibility for your agency.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/attendance')) ?>">
             <div class="quick-icon"><?= dash_icon('clock') ?></div>
             <div>
               <h3 class="quick-title">Validate attendance</h3>
               <div class="quick-text">
-                Check logs, punches, and payroll-related attendance records.<br>
-                <a class="text-link" href="<?= e(Response::url('/attendance')) ?>">Go to Attendance</a>
+                Check logs, punches, and payroll-related attendance records.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/leaves')) ?>">
             <div class="quick-icon"><?= dash_icon('calendar') ?></div>
             <div>
               <h3 class="quick-title">Monitor leave requests</h3>
               <div class="quick-text">
-                Review leave movements that may affect staffing and payroll output.<br>
-                <a class="text-link" href="<?= e(Response::url('/leaves')) ?>">Go to Leaves</a>
+                Review leave movements that may affect staffing and payroll output.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
               <h3 class="quick-title">Track payroll runs</h3>
               <div class="quick-text">
-                Follow payroll runs waiting for receiving or next-step action.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+                Follow payroll runs waiting for receiving or next-step action.
               </div>
             </div>
-          </div>
+          </a>
         </div>
 
         <div class="mini-strip" style="margin-top:14px;">

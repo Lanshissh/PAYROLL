@@ -260,12 +260,22 @@ function dash_icon(string $name): string {
     display:flex;
     flex-direction:column;
     min-height:100%;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
   }
 
   .stat-card:hover{
     transform:translateY(-3px);
     box-shadow:0 18px 30px rgba(15,23,42,.08);
     border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
+  }
+
+  .stat-card:focus-visible{
+    outline:3px solid color-mix(in srgb, var(--accent) 30%, white);
+    outline-offset:3px;
+    text-decoration:none;
   }
 
   .stat-card::before{
@@ -357,7 +367,7 @@ function dash_icon(string $name): string {
 
   .stat-link:hover,
   .text-link:hover{
-    text-decoration:underline;
+    text-decoration:none;
   }
 
   .main-grid{
@@ -435,6 +445,17 @@ function dash_icon(string $name): string {
     gap:12px;
     align-items:flex-start;
     min-height:100%;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
+  }
+
+  .quick-card:hover,
+  .quick-card:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
   }
 
   .quick-title{
@@ -680,7 +701,7 @@ function dash_icon(string $name): string {
   </section>
 
   <section class="stats-grid">
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/employees')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Employees</div>
@@ -691,12 +712,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Total manpower records visible for your business-unit oversight and review.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/employees')) ?>">
-        Open Manpower <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/attendance')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Attendance Records</div>
@@ -707,12 +725,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Attendance records available for oversight and payroll-related validation.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/attendance')) ?>">
-        Open Attendance <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">For BU Approval</div>
@@ -723,12 +738,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Payroll runs currently waiting for BU Head review, approval, and decision-making.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        Review Payroll <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Payroll Runs</div>
@@ -739,10 +751,7 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Overall payroll activity currently visible to BU Head users in the workflow.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        Open Payroll <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
   </section>
 
   <section class="main-grid">
@@ -757,49 +766,45 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="quick-grid">
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('shield') ?></div>
             <div>
               <h3 class="quick-title">Review approval queue</h3>
               <div class="quick-text">
-                Open payroll items waiting for BU Head review and sign-off.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+                Open payroll items waiting for BU Head review and sign-off.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/attendance')) ?>">
             <div class="quick-icon"><?= dash_icon('clock') ?></div>
             <div>
               <h3 class="quick-title">Check attendance impact</h3>
               <div class="quick-text">
-                Review attendance records and exceptions that may affect approval decisions.<br>
-                <a class="text-link" href="<?= e(Response::url('/attendance')) ?>">Go to Attendance</a>
+                Review attendance records and exceptions that may affect approval decisions.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/employees')) ?>">
             <div class="quick-icon"><?= dash_icon('users') ?></div>
             <div>
               <h3 class="quick-title">Review manpower visibility</h3>
               <div class="quick-text">
-                Stay updated on employee and manpower records tied to your business unit.<br>
-                <a class="text-link" href="<?= e(Response::url('/employees')) ?>">Go to Manpower</a>
+                Stay updated on employee and manpower records tied to your business unit.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
               <h3 class="quick-title">Track payroll movement</h3>
               <div class="quick-text">
-                Monitor payroll runs under your visibility from approval through onward processing.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Track Payroll</a>
+                Monitor payroll runs under your visibility from approval through onward processing.
               </div>
             </div>
-          </div>
+          </a>
         </div>
 
         <div class="mini-strip" style="margin-top:14px;">
