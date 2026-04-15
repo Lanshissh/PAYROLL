@@ -6,7 +6,6 @@ use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
-use App\Models\User;
 use App\Models\AuditLog;
 use App\Models\ManpowerScheduleProposal;
 use App\Models\ManpowerPostingRequest;
@@ -19,44 +18,25 @@ final class EmployeesController extends BaseController {
 
     $u = Auth::user();
     $role = (string)($u['role'] ?? '');
-    $agencyId = null;
-
-    if ($role === 'agency') {
-      $agencyId = (int)($u['agency_id'] ?? 0);
-    }
-
-    if ($role === 'finance' || $role === 'bu_head') {
-      $agencyId = (int)($_GET['agency_id'] ?? 0);
-      if ($agencyId <= 0) {
-        $agencyId = null;
-      } elseif (!$this->canViewAgencyScoped($u, $agencyId)) {
-        http_response_code(403);
-        echo "Forbidden";
-        exit;
-      }
-    }
+    $lockedAgencyId = $role === 'agency' ? (int)($u['agency_id'] ?? 0) : null;
+    $agencyId = $this->selectedAgencyFilter($u);
+    $statusFilter = $this->selectedEmployeeStatusFilter($_GET['status'] ?? null);
 
     $agencies = $this->agenciesForUser($u);
-
-    $employees = [];
-    if ($role === 'agency') {
-      $employees = Employee::all($agencyId);
-    } elseif (in_array($role, ['finance', 'bu_head'], true)) {
-      $employees = $agencyId ? Employee::all($agencyId) : [];
-    } else {
-      $employees = Employee::all($agencyId);
-    }
+    $employees = $this->visibleEmployeesForUser($u, $agencyId, $statusFilter);
 
     $canSeeProposalLists = in_array($role, ['admin','operator','agency','bu_head'], true);
     $postingRequests = array_values(array_filter(
-      ManpowerPostingRequest::all(),
+      ManpowerPostingRequest::pendingQueue(),
       fn(array $request): bool => $this->canAccessPostingRequest($u, $request)
     ));
 
     $this->view('employees/index', [
       'employees' => $employees,
       'agencies'  => $agencies,
-      'lockedAgencyId' => $agencyId,
+      'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,
+      'selectedAgencyId' => $agencyId,
+      'selectedStatus' => $statusFilter ?? 'all',
       'postingRequests' => $postingRequests,
       'scheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::all($agencyId)
@@ -81,33 +61,11 @@ final class EmployeesController extends BaseController {
 
     $u = Auth::user();
     $role = (string)($u['role'] ?? '');
-    $agencyId = null;
-
-    if ($role === 'agency') {
-      $agencyId = (int)($u['agency_id'] ?? 0);
-    }
-
-    if ($role === 'finance' || $role === 'bu_head') {
-      $agencyId = (int)($_GET['agency_id'] ?? 0);
-      if ($agencyId <= 0) {
-        $agencyId = null;
-      } elseif (!$this->canViewAgencyScoped($u, $agencyId)) {
-        http_response_code(403);
-        echo "Forbidden";
-        exit;
-      }
-    }
+    $lockedAgencyId = $role === 'agency' ? (int)($u['agency_id'] ?? 0) : null;
+    $agencyId = $this->selectedAgencyFilter($u);
 
     $agencies = $this->agenciesForUser($u);
-
-    $employees = [];
-    if ($role === 'agency') {
-      $employees = Employee::all($agencyId);
-    } elseif (in_array($role, ['finance', 'bu_head'], true)) {
-      $employees = $agencyId ? Employee::all($agencyId) : [];
-    } else {
-      $employees = Employee::all($agencyId);
-    }
+    $employees = $this->visibleEmployeesForUser($u, $agencyId, null);
 
     $activeEmployees = array_values(array_filter($employees, static function (array $e): bool {
       return strtolower((string)($e['status'] ?? '')) === 'active';
@@ -180,7 +138,8 @@ final class EmployeesController extends BaseController {
     $this->view('employees/schedule_calendar', [
       'title' => 'Schedule calendar',
       'agencies' => $agencies,
-      'lockedAgencyId' => $agencyId,
+      'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,
+      'selectedAgencyId' => $agencyId,
       'employees' => $employees,
       'activeEmployees' => $activeEmployees,
       'selectedEmployee' => $selectedEmployee,
@@ -200,9 +159,7 @@ final class EmployeesController extends BaseController {
   }
 
   /**
-   * CREATE EMPLOYEE + AUTO CREATE USER ACCOUNT
-   * Username: employee_no
-   * Password: lowercase(full name no spaces) + employee_no(no dash)
+   * CREATE EMPLOYEE
    *
    * Biometrics UID policy:
    * - If ACTIVE employee in same agency already uses UID => block
@@ -287,47 +244,6 @@ final class EmployeesController extends BaseController {
     ]);
     EmployeeBiometric::syncEmployeeHomeDeviceMappings($newEmpId);
 
-    $existingPortal = User::findByEmployeeId($newEmpId);
-    $autoCreated = false;
-    $autoUsername = $employeeNo;
-    $autoPasswordPlain = '';
-
-    if (!$existingPortal) {
-      if (User::findByUsername($autoUsername)) {
-        $autoUsername = $employeeNo . '-' . $newEmpId;
-      }
-
-      $fullName = trim($first . ' ' . $last);
-      $cleanName = strtolower((string)preg_replace('/\s+/', '', $fullName));
-      $cleanEmpNo = str_replace('-', '', $employeeNo);
-      $autoPasswordPlain = $cleanName . $cleanEmpNo;
-
-      $newUserId = User::create([
-        'name' => $fullName !== '' ? $fullName : $autoUsername,
-        'username' => $autoUsername,
-        'password_hash' => password_hash($autoPasswordPlain, PASSWORD_DEFAULT),
-        'role' => 'employee',
-        'agency_id' => $agencyId ?: null,
-        'building_id' => null,
-        'employee_id' => $newEmpId,
-        'is_active' => 1,
-      ]);
-
-      $autoCreated = true;
-
-      AuditLog::create([
-        'user_id' => (int)Auth::id(),
-        'action' => 'create',
-        'description' =>
-          "Employee Portal Account Auto-Created\n" .
-          "User ID: {$newUserId}\n" .
-          "Username: {$autoUsername}\n" .
-          "Employee ID: {$newEmpId}\n" .
-          "Employee No: {$employeeNo}\n" .
-          "Agency ID: {$agencyId}",
-      ]);
-    }
-
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'create',
@@ -340,15 +256,11 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}\n" .
         "Daily Rate: {$dailyRate}\n" .
         "Hourly Rate: {$hourlyRate}\n" .
-        "Biometrics UID: " . ($bioUid ?? 'NULL'),
+        "Biometrics UID: " . ($bioUid ?? 'NULL') . "\n" .
+        "System User: not created",
     ]);
 
-    if ($autoCreated) {
-      flash_set('success', "Manpower added and employee portal account created. Username: {$autoUsername} | Default Password: {$autoPasswordPlain}");
-    } else {
-      flash_set('success', 'Manpower added successfully. Employee portal account already existed.');
-    }
-
+    flash_set('success', 'Manpower added successfully. No system user was created for this employee.');
     $this->redirect('/employees');
   }
 
@@ -418,7 +330,7 @@ final class EmployeesController extends BaseController {
   }
 
   public function edit(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('admin');
     $this->redirect('/employees');
   }
 
@@ -426,7 +338,7 @@ final class EmployeesController extends BaseController {
    * Update employee + enforce Biometrics UID policy
    */
   public function update(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('admin');
 
     $id = (int)($_POST['id'] ?? 0);
     $emp = Employee::find($id);
@@ -814,7 +726,6 @@ final class EmployeesController extends BaseController {
    * Admin-only "delete" (deactivate)
    * - Sets employee status to inactive
    * - Clears biometrics_uid
-   * - Deactivates employee portal user (if exists)
    */
   public function deactivate(): void {
     Auth::requireRole('admin');
@@ -830,9 +741,6 @@ final class EmployeesController extends BaseController {
     Employee::deactivate($id);
     EmployeeBiometric::deleteByEmployee($id);
 
-    $stU = DB::pdo()->prepare("UPDATE users SET is_active=0 WHERE employee_id=? AND role='employee'");
-    $stU->execute([$id]);
-
     $employeeNo = trim((string)($emp['employee_no'] ?? ''));
     $fullName = trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? ''));
 
@@ -844,7 +752,6 @@ final class EmployeesController extends BaseController {
         "Employee ID: {$id}\n" .
         "Employee No: {$employeeNo}\n" .
         "Name: {$fullName}\n" .
-        "Employee portal account: deactivated (if existed)\n" .
         "Biometrics UID: cleared",
     ]);
 
@@ -877,7 +784,12 @@ final class EmployeesController extends BaseController {
     }
 
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
-    ManpowerPostingRequest::markOperatorApproved($id, (int)Auth::id(), $remarks);
+    $affectedRows = ManpowerPostingRequest::markOperatorApproved($id, (int)Auth::id(), $remarks);
+    if ($affectedRows !== 1) {
+      flash_set('error', 'Manpower posting approval could not be completed for a single request. Please refresh and try again.');
+      $this->redirect('/employees');
+      return;
+    }
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
@@ -924,43 +836,47 @@ final class EmployeesController extends BaseController {
       return;
     }
 
-    $employeeNo = Employee::nextEmployeeNo($agencyId);
-    $employeeId = Employee::create([
-      'agency_id' => $agencyId,
-      'employee_no' => $employeeNo,
-      'first_name' => (string)($request['first_name'] ?? ''),
-      'last_name' => (string)($request['last_name'] ?? ''),
-      'position' => (string)($request['position'] ?? ''),
-      'daily_rate' => (float)($request['daily_rate'] ?? 0),
-      'hourly_rate' => (float)($request['hourly_rate'] ?? 0),
-      'biometrics_uid' => $bioUid !== '' ? $bioUid : null,
-      'status' => 'active',
-    ]);
-    EmployeeBiometric::syncEmployeeHomeDeviceMappings($employeeId);
-
-    $autoUsername = $employeeNo;
-    if (User::findByUsername($autoUsername)) {
-      $autoUsername = $employeeNo . '-' . $employeeId;
-    }
-
-    $fullName = trim((string)($request['first_name'] ?? '') . ' ' . (string)($request['last_name'] ?? ''));
-    $cleanName = strtolower((string)preg_replace('/\s+/', '', $fullName));
-    $cleanEmpNo = str_replace('-', '', $employeeNo);
-    $autoPasswordPlain = $cleanName . $cleanEmpNo;
-
-    $newUserId = User::create([
-      'name' => $fullName !== '' ? $fullName : $autoUsername,
-      'username' => $autoUsername,
-      'password_hash' => password_hash($autoPasswordPlain, PASSWORD_DEFAULT),
-      'role' => 'employee',
-      'agency_id' => $agencyId ?: null,
-      'building_id' => null,
-      'employee_id' => $employeeId,
-      'is_active' => 1,
-    ]);
-
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
-    ManpowerPostingRequest::markBuHeadApproved($id, (int)Auth::id(), $employeeId, $remarks);
+    $pdo = DB::pdo();
+    $startedTransaction = false;
+
+    try {
+      if (!$pdo->inTransaction()) {
+        $pdo->beginTransaction();
+        $startedTransaction = true;
+      }
+
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
+      $employeeId = Employee::create([
+        'agency_id' => $agencyId,
+        'employee_no' => $employeeNo,
+        'first_name' => (string)($request['first_name'] ?? ''),
+        'last_name' => (string)($request['last_name'] ?? ''),
+        'position' => (string)($request['position'] ?? ''),
+        'daily_rate' => (float)($request['daily_rate'] ?? 0),
+        'hourly_rate' => (float)($request['hourly_rate'] ?? 0),
+        'biometrics_uid' => $bioUid !== '' ? $bioUid : null,
+        'status' => 'active',
+      ]);
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($employeeId);
+
+      $affectedRows = ManpowerPostingRequest::markBuHeadApproved($id, (int)Auth::id(), $employeeId, $remarks);
+      if ($affectedRows !== 1) {
+        throw new \RuntimeException('Posting request update did not affect exactly one row.');
+      }
+
+      if ($startedTransaction) {
+        $pdo->commit();
+      }
+    } catch (\Throwable $e) {
+      if ($startedTransaction && $pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+
+      flash_set('error', 'Manpower posting final approval failed. No changes were saved.');
+      $this->redirect('/employees');
+      return;
+    }
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
@@ -969,12 +885,12 @@ final class EmployeesController extends BaseController {
         "Manpower Posting Final Approved by BU Head\n" .
         "Request ID: {$id}\n" .
         "Employee ID: {$employeeId}\n" .
-        "User ID: {$newUserId}\n" .
         "Employee No: {$employeeNo}\n" .
-        "Agency ID: {$agencyId}",
+        "Agency ID: {$agencyId}\n" .
+        "System User: not created",
     ]);
 
-    flash_set('success', "Manpower posting fully approved. Employee created. Username: {$autoUsername} | Default Password: {$autoPasswordPlain}");
+    flash_set('success', 'Manpower posting fully approved. Employee created successfully with no system user.');
     $this->redirect('/employees');
   }
 
@@ -1163,6 +1079,70 @@ final class EmployeesController extends BaseController {
     }
 
     return [];
+  }
+
+  private function selectedAgencyFilter(array $user): ?int {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      return $agencyId > 0 ? $agencyId : null;
+    }
+
+    $agencyId = (int)($_GET['agency_id'] ?? 0);
+    if ($agencyId <= 0) {
+      return null;
+    }
+
+    if (!$this->canViewAgencyScoped($user, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    return $agencyId;
+  }
+
+  private function selectedEmployeeStatusFilter($value): ?string {
+    $status = strtolower(trim((string)$value));
+    return in_array($status, ['active', 'inactive'], true) ? $status : null;
+  }
+
+  private function visibleEmployeesForUser(array $user, ?int $agencyId, ?string $statusFilter): array {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'agency') {
+      $rows = Employee::all((int)($user['agency_id'] ?? 0));
+    } elseif ($agencyId !== null && $agencyId > 0) {
+      $rows = Employee::all($agencyId);
+    } elseif ($role === 'admin' || $role === 'operator') {
+      $rows = Employee::all();
+    } elseif (in_array($role, ['finance', 'bu_head'], true)) {
+      $visibleAgencyIds = array_map(
+        static fn(array $agency): int => (int)($agency['id'] ?? 0),
+        $this->agenciesForUser($user)
+      );
+      $visibleAgencyIds = array_values(array_filter($visibleAgencyIds, static fn(int $id): bool => $id > 0));
+
+      if (empty($visibleAgencyIds)) {
+        return [];
+      }
+
+      $rows = array_values(array_filter(
+        Employee::all(),
+        static fn(array $employee): bool => in_array((int)($employee['agency_id'] ?? 0), $visibleAgencyIds, true)
+      ));
+    } else {
+      return [];
+    }
+
+    if ($statusFilter !== null) {
+      $rows = array_values(array_filter($rows, static function (array $employee) use ($statusFilter): bool {
+        return strtolower((string)($employee['status'] ?? '')) === $statusFilter;
+      }));
+    }
+
+    return array_values($rows);
   }
 
   private function userBuildingIds(array $user): array {

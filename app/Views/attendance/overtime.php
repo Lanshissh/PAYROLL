@@ -139,17 +139,23 @@ $agencyId = $agencyId ?? null;
           <?php endif; ?>
 
           <?php if ($canApprove): ?>
-            <form method="post" action="<?= e(Response::url('/attendance/review-overtime')) ?>" style="display:flex; gap:8px; flex-wrap:wrap;">
-              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-              <input type="hidden" name="id" value="<?= e((string)$r['id']) ?>">
-              <input type="hidden" name="from" value="<?= e($from) ?>">
-              <input type="hidden" name="to" value="<?= e($to) ?>">
-              <input type="hidden" name="status" value="<?= e($status) ?>">
-              <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button
+                class="btn primary"
+                type="button"
+                onclick="openOtRemarksModal('approve', '<?= e((string)$r['id']) ?>')"
+              >
+                Approve
+              </button>
 
-              <button class="btn primary" type="submit" name="action" value="approve">Approve</button>
-              <button class="btn" type="submit" name="action" value="decline">Decline</button>
-            </form>
+              <button
+                class="btn"
+                type="button"
+                onclick="openOtRemarksModal('decline', '<?= e((string)$r['id']) ?>')"
+              >
+                Decline
+              </button>
+            </div>
           <?php endif; ?>
 
           <?php if (!$canSubmit && !$canApprove): ?>
@@ -167,3 +173,83 @@ $agencyId = $agencyId ?? null;
     </tbody>
   </table>
 </div>
+
+<div id="otRemarksModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:520px; margin:0;">
+    <h2 id="otRemarksModalTitle" style="margin-top:0;">OT Remarks</h2>
+
+    <form method="post" action="<?= e(Response::url('/attendance/review-overtime')) ?>">
+      <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+      <input type="hidden" name="id" id="otRemarksId" value="">
+      <input type="hidden" name="action" id="otRemarksAction" value="">
+      <input type="hidden" name="from" value="<?= e($from) ?>">
+      <input type="hidden" name="to" value="<?= e($to) ?>">
+      <input type="hidden" name="status" value="<?= e($status) ?>">
+      <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
+
+      <label for="otRemarksText">Remarks</label>
+      <textarea
+        class="input"
+        id="otRemarksText"
+        name="remarks"
+        rows="4"
+        placeholder="Enter remarks..."
+        required
+      ></textarea>
+
+      <div style="height:12px"></div>
+
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button class="btn" type="button" onclick="closeOtRemarksModal()">Cancel</button>
+        <button class="btn primary" type="submit" id="otRemarksSubmitBtn">Submit</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openOtRemarksModal(action, id) {
+  var modal = document.getElementById('otRemarksModal');
+  var actionInput = document.getElementById('otRemarksAction');
+  var idInput = document.getElementById('otRemarksId');
+  var title = document.getElementById('otRemarksModalTitle');
+  var submitBtn = document.getElementById('otRemarksSubmitBtn');
+  var remarks = document.getElementById('otRemarksText');
+
+  actionInput.value = action;
+  idInput.value = id;
+  remarks.value = '';
+
+  if (action === 'approve') {
+    title.textContent = 'Approve Overtime';
+    submitBtn.textContent = 'Approve';
+    remarks.placeholder = 'Enter approval remarks...';
+  } else {
+    title.textContent = 'Decline Overtime';
+    submitBtn.textContent = 'Decline';
+    remarks.placeholder = 'Enter decline remarks...';
+  }
+
+  modal.style.display = 'flex';
+  setTimeout(function () {
+    remarks.focus();
+  }, 50);
+}
+
+function closeOtRemarksModal() {
+  var modal = document.getElementById('otRemarksModal');
+  modal.style.display = 'none';
+}
+
+document.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape') {
+    closeOtRemarksModal();
+  }
+});
+
+document.getElementById('otRemarksModal').addEventListener('click', function (event) {
+  if (event.target === this) {
+    closeOtRemarksModal();
+  }
+});
+</script>

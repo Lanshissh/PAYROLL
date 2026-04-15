@@ -11,17 +11,17 @@ final class TimesheetService
     /**
      * Generate (or regenerate) timesheets for an agency over a date range.
      *
-     * Improved strategy:
-     * - Use employee shift_start / shift_end as the basis for attendance windows
-     * - Normalize 12-hour and 24-hour shift formats safely
-     * - Pick TIME IN from logs near scheduled start
-     * - Pick TIME OUT from logs near scheduled end
-     * - Avoid using random earliest/latest scans from the whole day
-     * - Support cross-midnight shifts
+     * Strategy:
+     * - Prefer daily schedule blocks from employee_schedules when available
+     * - Fall back to employee shift_start / shift_end when no daily schedule exists
+     * - Pair biometric logs into actual presence intervals
+     * - Compute worked, late, UT, OT, and ND from interval overlap with the scheduled blocks
+     * - Support split duties and cross-midnight schedules
      */
     public static function generateForAgency(int $agencyId, string $from, string $to): array
     {
         $pdo = DB::pdo();
+        $scheduleMap = self::loadScheduleMap($agencyId, $from, $to);
 
         $empSt = $pdo->prepare("
             SELECT *
@@ -49,24 +49,25 @@ final class TimesheetService
                 $shiftEnd = self::normalizeShiftTime($shiftEndRaw, '17:00');
 
                 $restDays = self::parseRestDays((string)($e['rest_days'] ?? '0'));
-                $isRestDay = in_array((int)date('w', strtotime($date)), $restDays, true) ? 1 : 0;
-
-                $crossesMidnight = self::crossesMidnight($shiftStart, $shiftEnd);
-
-                $schedStartDt = new \DateTimeImmutable($date . ' ' . $shiftStart . ':00');
-                $schedEndDt = new \DateTimeImmutable($date . ' ' . $shiftEnd . ':00');
-                if ($crossesMidnight) {
-                    $schedEndDt = $schedEndDt->modify('+1 day');
-                }
+                $schedule = $scheduleMap[self::scheduleMapKey((int)($e['id'] ?? 0), $date)] ?? null;
+                $regularSegments = self::buildRegularSegments($date, $schedule, $shiftStart, $shiftEnd);
+                $overtimeSegments = self::buildOvertimeSegments($date, $schedule);
+                $isExplicitDayOff = $schedule !== null && empty($regularSegments);
+                $isRestDay = $isExplicitDayOff
+                    ? 1
+                    : (in_array((int)date('w', strtotime($date)), $restDays, true) ? 1 : 0);
 
                 $attendanceCfg = Config::get('payroll.attendance', []);
                 $inWindowBeforeMinutes = (int)($attendanceCfg['in_window_before_minutes'] ?? 240);
-                $inWindowAfterMinutes = (int)($attendanceCfg['in_window_after_minutes'] ?? 360);
-                $outWindowBeforeMinutes = (int)($attendanceCfg['out_window_before_minutes'] ?? 360);
                 $outWindowAfterMinutes = (int)($attendanceCfg['out_window_after_minutes'] ?? 240);
 
-                $overallWindowStart = $schedStartDt->modify('-' . max(0, $inWindowBeforeMinutes) . ' minutes');
-                $overallWindowEnd = $schedEndDt->modify('+' . max(0, $outWindowAfterMinutes) . ' minutes');
+                [$overallWindowStart, $overallWindowEnd] = self::buildLogWindow(
+                    $date,
+                    $regularSegments,
+                    $overtimeSegments,
+                    $inWindowBeforeMinutes,
+                    $outWindowAfterMinutes
+                );
 
                 $logSt = $pdo->prepare("
                     SELECT log_time
@@ -97,28 +98,8 @@ final class TimesheetService
                     static fn(array $row): string => (string)$row['log_time'],
                     $logs
                 );
-
-                $timeIn = self::pickTimeIn(
-                    $logTimes,
-                    $schedStartDt,
-                    $inWindowBeforeMinutes,
-                    $inWindowAfterMinutes
-                );
-
-                $timeOut = self::pickTimeOut(
-                    $logTimes,
-                    $schedEndDt,
-                    $outWindowBeforeMinutes,
-                    $outWindowAfterMinutes
-                );
-
-                if ($timeIn === null && !empty($logTimes)) {
-                    $timeIn = $logTimes[0];
-                }
-
-                if ($timeOut === null && !empty($logTimes)) {
-                    $timeOut = $logTimes[count($logTimes) - 1];
-                }
+                $timeIn = $logTimes[0] ?? null;
+                $timeOut = !empty($logTimes) ? $logTimes[count($logTimes) - 1] : null;
 
                 if ($timeIn === null || $timeOut === null) {
                     continue;
@@ -128,28 +109,30 @@ final class TimesheetService
                     $timeOut = $timeIn;
                 }
 
-                $workedMinutes = max(
-                    0,
-                    (int)round((strtotime($timeOut) - strtotime($timeIn)) / 60)
-                );
+                $presenceIntervals = self::buildPresenceIntervals($logTimes);
+                if (empty($presenceIntervals)) {
+                    continue;
+                }
 
-                $schedStart = $schedStartDt->format('Y-m-d H:i:s');
-                $schedEnd = $schedEndDt->format('Y-m-d H:i:s');
-
-                $minutesLate = max(
-                    0,
-                    (int)round((strtotime($timeIn) - strtotime($schedStart)) / 60)
-                );
-
-                $minutesUT = max(
-                    0,
-                    (int)round((strtotime($schedEnd) - strtotime($timeOut)) / 60)
-                );
-
-                $minutesOT = max(
-                    0,
-                    (int)round((strtotime($timeOut) - strtotime($schedEnd)) / 60)
-                );
+                if (!empty($regularSegments)) {
+                    [$regularWorkedMinutes, $minutesLate, $minutesUT] = self::computeRegularMetrics(
+                        $presenceIntervals,
+                        $regularSegments
+                    );
+                    $minutesOT = self::computeOvertimeMinutes(
+                        $presenceIntervals,
+                        $regularSegments,
+                        $overtimeSegments
+                    );
+                    $workedMinutes = $regularWorkedMinutes + $minutesOT;
+                } else {
+                    $workedMinutes = self::sumIntervalMinutes($presenceIntervals);
+                    $minutesLate = 0;
+                    $minutesUT = 0;
+                    $minutesOT = !empty($overtimeSegments)
+                        ? self::sumOverlapMinutes($presenceIntervals, $overtimeSegments)
+                        : 0;
+                }
 
                 $grace = (int)Config::get('payroll.rounding.late_grace_minutes', 0);
                 if ($grace > 0 && $minutesLate <= $grace) {
@@ -161,7 +144,7 @@ final class TimesheetService
                     $minutesOT = 0;
                 }
 
-                $minutesND = self::calcNightDiffMinutes($timeIn, $timeOut);
+                $minutesND = self::calcNightDiffMinutesForIntervals($presenceIntervals);
 
                 $holiday = Holiday::findByDate($date);
                 $holidayType = $holiday['type'] ?? null;
@@ -188,6 +171,281 @@ final class TimesheetService
             'employees' => count($employees),
             'generated' => $generated,
         ];
+    }
+
+    private static function loadScheduleMap(int $agencyId, string $from, string $to): array
+    {
+        $pdo = DB::pdo();
+        $st = $pdo->prepare("
+            SELECT *
+            FROM employee_schedules
+            WHERE agency_id = ?
+              AND work_date BETWEEN ? AND ?
+        ");
+        $st->execute([$agencyId, $from, $to]);
+
+        $map = [];
+        foreach ($st->fetchAll() as $row) {
+            $employeeId = (int)($row['employee_id'] ?? 0);
+            $workDate = (string)($row['work_date'] ?? '');
+            if ($employeeId <= 0 || $workDate === '') {
+                continue;
+            }
+            $map[self::scheduleMapKey($employeeId, $workDate)] = $row;
+        }
+
+        return $map;
+    }
+
+    private static function scheduleMapKey(int $employeeId, string $workDate): string
+    {
+        return $employeeId . '|' . $workDate;
+    }
+
+    private static function buildRegularSegments(string $date, ?array $schedule, string $shiftStart, string $shiftEnd): array
+    {
+        $segments = [];
+
+        if ($schedule !== null) {
+            $firstDuty = self::buildSegment(
+                $date,
+                (string)($schedule['first_duty_in'] ?? ''),
+                (string)($schedule['first_duty_out'] ?? '')
+            );
+            if ($firstDuty !== null) {
+                $segments[] = $firstDuty;
+            }
+
+            $secondDuty = self::buildSegment(
+                $date,
+                (string)($schedule['second_duty_in'] ?? ''),
+                (string)($schedule['second_duty_out'] ?? '')
+            );
+            if ($secondDuty !== null) {
+                $segments[] = $secondDuty;
+            }
+        }
+
+        if (!empty($segments)) {
+            usort($segments, static fn(array $a, array $b): int => $a['start'] <=> $b['start']);
+            return $segments;
+        }
+
+        if ($schedule === null) {
+            $fallback = self::buildSegment($date, $shiftStart, $shiftEnd);
+            return $fallback !== null ? [$fallback] : [];
+        }
+
+        return [];
+    }
+
+    private static function buildOvertimeSegments(string $date, ?array $schedule): array
+    {
+        if ($schedule === null) {
+            return [];
+        }
+
+        $segment = self::buildSegment(
+            $date,
+            (string)($schedule['overtime_in'] ?? ''),
+            (string)($schedule['overtime_out'] ?? '')
+        );
+
+        return $segment !== null ? [$segment] : [];
+    }
+
+    private static function buildSegment(string $date, string $startTime, string $endTime): ?array
+    {
+        $startTime = trim($startTime);
+        $endTime = trim($endTime);
+        if ($startTime === '' || $endTime === '') {
+            return null;
+        }
+
+        $startNormalized = self::normalizeShiftTime($startTime, '');
+        $endNormalized = self::normalizeShiftTime($endTime, '');
+        if ($startNormalized === '' || $endNormalized === '') {
+            return null;
+        }
+
+        $startTs = strtotime($date . ' ' . $startNormalized . ':00');
+        $endTs = strtotime($date . ' ' . $endNormalized . ':00');
+        if ($startTs === false || $endTs === false) {
+            return null;
+        }
+
+        if ($endTs <= $startTs) {
+            $endTs = strtotime('+1 day', $endTs);
+        }
+
+        if ($endTs === false || $endTs <= $startTs) {
+            return null;
+        }
+
+        return [
+            'start' => $startTs,
+            'end' => $endTs,
+        ];
+    }
+
+    private static function buildLogWindow(
+        string $date,
+        array $regularSegments,
+        array $overtimeSegments,
+        int $beforeMinutes,
+        int $afterMinutes
+    ): array {
+        $segments = array_merge($regularSegments, $overtimeSegments);
+        if (empty($segments)) {
+            $start = new \DateTimeImmutable($date . ' 00:00:00');
+            $end = new \DateTimeImmutable($date . ' 23:59:59');
+            return [$start, $end];
+        }
+
+        $startTs = min(array_column($segments, 'start'));
+        $endTs = max(array_column($segments, 'end'));
+
+        $windowStart = (new \DateTimeImmutable('@' . $startTs))
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+            ->modify('-' . max(0, $beforeMinutes) . ' minutes');
+        $windowEnd = (new \DateTimeImmutable('@' . $endTs))
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+            ->modify('+' . max(0, $afterMinutes) . ' minutes');
+
+        return [$windowStart, $windowEnd];
+    }
+
+    private static function buildPresenceIntervals(array $logTimes): array
+    {
+        $intervals = [];
+        $count = count($logTimes);
+
+        for ($i = 0; $i < $count; $i += 2) {
+            $startTs = strtotime((string)$logTimes[$i]);
+            if ($startTs === false) {
+                continue;
+            }
+
+            $endSource = $logTimes[$i + 1] ?? $logTimes[$i];
+            $endTs = strtotime((string)$endSource);
+            if ($endTs === false || $endTs < $startTs) {
+                $endTs = $startTs;
+            }
+
+            $intervals[] = [
+                'start' => $startTs,
+                'end' => $endTs,
+            ];
+        }
+
+        return $intervals;
+    }
+
+    private static function computeRegularMetrics(array $presenceIntervals, array $regularSegments): array
+    {
+        $workedMinutes = self::sumOverlapMinutes($presenceIntervals, $regularSegments);
+        $minutesLate = 0;
+        $minutesUT = 0;
+
+        foreach ($regularSegments as $segment) {
+            $overlaps = self::intervalOverlapsForSegment($presenceIntervals, $segment);
+            $segmentMinutes = max(0, (int)round(($segment['end'] - $segment['start']) / 60));
+
+            if (empty($overlaps)) {
+                $minutesUT += $segmentMinutes;
+                continue;
+            }
+
+            $segmentFirst = min(array_column($overlaps, 'start'));
+            $segmentLast = max(array_column($overlaps, 'end'));
+
+            if ($segmentFirst > $segment['start']) {
+                $minutesLate += (int)round(($segmentFirst - $segment['start']) / 60);
+            }
+
+            if ($segmentLast < $segment['end']) {
+                $minutesUT += (int)round(($segment['end'] - $segmentLast) / 60);
+            }
+        }
+
+        return [$workedMinutes, $minutesLate, $minutesUT];
+    }
+
+    private static function computeOvertimeMinutes(
+        array $presenceIntervals,
+        array $regularSegments,
+        array $overtimeSegments
+    ): int {
+        if (!empty($overtimeSegments)) {
+            return self::sumOverlapMinutes($presenceIntervals, $overtimeSegments);
+        }
+
+        if (empty($regularSegments)) {
+            return 0;
+        }
+
+        $lastRegularEnd = max(array_column($regularSegments, 'end'));
+        $minutes = 0;
+
+        foreach ($presenceIntervals as $interval) {
+            $start = max((int)$interval['start'], $lastRegularEnd);
+            $end = (int)$interval['end'];
+            if ($end > $start) {
+                $minutes += (int)round(($end - $start) / 60);
+            }
+        }
+
+        return $minutes;
+    }
+
+    private static function sumIntervalMinutes(array $presenceIntervals): int
+    {
+        $minutes = 0;
+
+        foreach ($presenceIntervals as $interval) {
+            $start = (int)($interval['start'] ?? 0);
+            $end = (int)($interval['end'] ?? 0);
+            if ($end > $start) {
+                $minutes += (int)round(($end - $start) / 60);
+            }
+        }
+
+        return $minutes;
+    }
+
+    private static function sumOverlapMinutes(array $presenceIntervals, array $segments): int
+    {
+        $minutes = 0;
+
+        foreach ($segments as $segment) {
+            foreach ($presenceIntervals as $interval) {
+                $overlapStart = max((int)$interval['start'], (int)$segment['start']);
+                $overlapEnd = min((int)$interval['end'], (int)$segment['end']);
+                if ($overlapEnd > $overlapStart) {
+                    $minutes += (int)round(($overlapEnd - $overlapStart) / 60);
+                }
+            }
+        }
+
+        return $minutes;
+    }
+
+    private static function intervalOverlapsForSegment(array $presenceIntervals, array $segment): array
+    {
+        $overlaps = [];
+
+        foreach ($presenceIntervals as $interval) {
+            $overlapStart = max((int)$interval['start'], (int)$segment['start']);
+            $overlapEnd = min((int)$interval['end'], (int)$segment['end']);
+            if ($overlapEnd > $overlapStart) {
+                $overlaps[] = [
+                    'start' => $overlapStart,
+                    'end' => $overlapEnd,
+                ];
+            }
+        }
+
+        return $overlaps;
     }
 
     private static function normalizeShiftTime(string $value, string $fallback): string
@@ -250,72 +508,28 @@ final class TimesheetService
         return $out ?: [0];
     }
 
-    private static function pickTimeIn(
-        array $logTimes,
-        \DateTimeImmutable $schedStartDt,
-        int $beforeMinutes,
-        int $afterMinutes
-    ): ?string {
-        $windowStart = $schedStartDt->modify('-' . max(0, $beforeMinutes) . ' minutes')->getTimestamp();
-        $windowEnd = $schedStartDt->modify('+' . max(0, $afterMinutes) . ' minutes')->getTimestamp();
-
-        $candidates = [];
-        foreach ($logTimes as $logTime) {
-            $ts = strtotime($logTime);
-            if ($ts === false) {
+    private static function calcNightDiffMinutesForIntervals(array $presenceIntervals): int
+    {
+        $minutes = 0;
+        foreach ($presenceIntervals as $interval) {
+            $start = (int)($interval['start'] ?? 0);
+            $end = (int)($interval['end'] ?? 0);
+            if ($end <= $start) {
                 continue;
             }
-            if ($ts >= $windowStart && $ts <= $windowEnd) {
-                $candidates[] = $logTime;
-            }
+            $minutes += self::calcNightDiffMinutesForRange($start, $end);
         }
 
-        if (!empty($candidates)) {
-            sort($candidates);
-            return $candidates[0];
-        }
-
-        return null;
+        return $minutes;
     }
 
-    private static function pickTimeOut(
-        array $logTimes,
-        \DateTimeImmutable $schedEndDt,
-        int $beforeMinutes,
-        int $afterMinutes
-    ): ?string {
-        $windowStart = $schedEndDt->modify('-' . max(0, $beforeMinutes) . ' minutes')->getTimestamp();
-        $windowEnd = $schedEndDt->modify('+' . max(0, $afterMinutes) . ' minutes')->getTimestamp();
-
-        $candidates = [];
-        foreach ($logTimes as $logTime) {
-            $ts = strtotime($logTime);
-            if ($ts === false) {
-                continue;
-            }
-            if ($ts >= $windowStart && $ts <= $windowEnd) {
-                $candidates[] = $logTime;
-            }
-        }
-
-        if (!empty($candidates)) {
-            sort($candidates);
-            return $candidates[count($candidates) - 1];
-        }
-
-        return null;
-    }
-
-    private static function calcNightDiffMinutes(string $in, string $out): int
+    private static function calcNightDiffMinutesForRange(int $inTs, int $outTs): int
     {
         $rate = Config::get('payroll.night_diff', []);
         $startStr = $rate['start'] ?? '22:00';
         $endStr = $rate['end'] ?? '06:00';
 
-        $inTs = strtotime($in);
-        $outTs = strtotime($out);
-
-        if ($inTs === false || $outTs === false || $outTs <= $inTs) {
+        if ($outTs <= $inTs) {
             return 0;
         }
 

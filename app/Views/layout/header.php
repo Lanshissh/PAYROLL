@@ -31,6 +31,7 @@ if (!function_exists('icon_svg')) {
       case 'calendar': return "<svg $common><path d='M8 2v4'/><path d='M16 2v4'/><path d='M3 9h18'/><path d='M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'/></svg>";
       case 'clock': return "<svg $common><circle cx='12' cy='12' r='10'/><path d='M12 6v6l4 2'/></svg>";
       case 'money': return "<svg $common><path d='M3 7h18v10H3V7Z'/><path d='M7 7V5h10v2'/><circle cx='12' cy='12' r='2'/></svg>";
+      case 'chart': return "<svg $common><path d='M4 20h16'/><path d='M7 16V9'/><path d='M12 16V5'/><path d='M17 16v-3'/></svg>";
       case 'shield': return "<svg $common><path d='M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z'/></svg>";
       case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
       case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
@@ -91,6 +92,8 @@ $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head
 $canSeeRates = in_array($role, ['admin','finance'], true);
 $canSeeTaxes = in_array($role, ['admin','finance'], true);
 $canSeePosition = in_array($role, ['admin','agency'], true);
+$payroll_open = str_starts_with($path, '/payroll') && !str_starts_with($path, '/payroll/analytics');
+$payroll_analytics_open = $path === '/payroll/analytics';
 
 $showAttendanceHeaderNav = ($canSeeAttendance || $canSeeTimekeeping) && $workforce_open;
 
@@ -1389,7 +1392,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php endif; ?>
 
           <?php if ($canSeePayroll): ?>
-            <a class="navitem <?= nav_active('/payroll', $path) ?>" href="<?= e(Response::url('/payroll')) ?>">
+            <a class="navitem <?= $payroll_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll')) ?>">
               <span class="ico"><?= icon_svg('money') ?></span>
               <span class="lbl">
                 <?php if ($role === 'treasury'): ?>
@@ -1417,6 +1420,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   Payroll
                 <?php endif; ?>
               </span>
+            </a>
+
+            <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
+              <span class="ico"><?= icon_svg('chart') ?></span>
+              <span class="lbl">Analytics &amp; Reports</span>
+              <span class="tip">Analytics &amp; Reports</span>
             </a>
           <?php endif; ?>
 

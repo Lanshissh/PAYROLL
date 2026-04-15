@@ -65,6 +65,21 @@ final class Response {
     return $base . $path;
   }
 
+  public static function json(array $data, int $status = 200): void {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($json === false) {
+      http_response_code(500);
+      $json = '{"error":"Unable to encode JSON response."}';
+    }
+
+    echo $json;
+    exit;
+  }
+
   public static function redirect(string $path): void {
     header('Location: ' . self::url($path));
     exit;

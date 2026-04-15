@@ -1,6 +1,7 @@
 <?php
 use App\Core\CSRF;
 use App\Core\Response;
+use App\Core\View;
 
 $canSyncAttendance = is_role('admin', 'operator');
 $canGenerateAttendance = is_role('admin', 'operator', 'agency');
@@ -13,6 +14,10 @@ $attendanceApproval = $attendanceApproval ?? null;
 $attendanceWorkflowStage = $attendanceWorkflowStage ?? 'draft';
 $attendanceWorkflowLabel = $attendanceWorkflowLabel ?? 'Draft';
 $timesheets = $timesheets ?? [];
+$scheduleSummary = $scheduleSummary ?? [
+  'total_rows' => 0,
+  'total_employees' => 0,
+];
 $attendanceSummary = $attendanceSummary ?? [
   'rows_count' => 0,
   'employees_count' => 0,
@@ -23,18 +28,32 @@ $attendanceSummary = $attendanceSummary ?? [
   'total_minutes_nd' => 0,
 ];
 
-$canSubmitNow =
+$canSubmitNow = $canSubmitNow ??
+(
   $canSubmitAttendance &&
   !empty($agencyId) &&
   $attendanceWorkflowStage === 'draft' &&
-  (int)($attendanceSummary['rows_count'] ?? 0) > 0;
+  (
+    (int)($attendanceSummary['rows_count'] ?? 0) > 0 ||
+    (int)($scheduleSummary['total_rows'] ?? 0) > 0
+  )
+);
 
-$canApproveNow =
+$canApproveNow = $canApproveNow ??
+(
   $canBuHeadApproveAttendance &&
   !empty($agencyId) &&
-  $attendanceWorkflowStage === 'agency_submitted';
+  $attendanceWorkflowStage === 'agency_submitted'
+);
 
-$workflowSteps = [
+$canRejectNow = $canRejectNow ??
+(
+  $canBuHeadApproveAttendance &&
+  !empty($agencyId) &&
+  $attendanceWorkflowStage === 'agency_submitted'
+);
+
+$workflowSteps = $workflowSteps ?? [
   [
     'key' => 'draft',
     'label' => 'Draft / Generated',
@@ -52,19 +71,19 @@ $workflowSteps = [
   ],
 ];
 
-$stageOrder = [
+$stageOrder = $stageOrder ?? [
   'draft' => 1,
   'agency_submitted' => 2,
   'bu_head_approved' => 3,
 ];
 
-$currentStageRank = $stageOrder[$attendanceWorkflowStage] ?? 1;
+$currentStageRank = $currentStageRank ?? ($stageOrder[$attendanceWorkflowStage] ?? 1);
 
-$fmtHours = static function (int $minutes): string {
+$fmtHours = $fmtHours ?? static function (int $minutes): string {
   return number_format($minutes / 60, 2);
 };
 
-$fmtDate = static function (?string $date): string {
+$fmtDate = $fmtDate ?? static function (?string $date): string {
   if (!$date) {
     return '-';
   }
@@ -72,7 +91,7 @@ $fmtDate = static function (?string $date): string {
   return $ts ? date('M d, Y', $ts) : $date;
 };
 
-$fmtDateTime = static function (?string $value): string {
+$fmtDateTime = $fmtDateTime ?? static function (?string $value): string {
   if (!$value) {
     return '-';
   }
@@ -80,7 +99,7 @@ $fmtDateTime = static function (?string $value): string {
   return $ts ? date('M d, Y h:i A', $ts) : $value;
 };
 
-$fmtTime = static function (?string $value): string {
+$fmtTime = $fmtTime ?? static function (?string $value): string {
   if (!$value) {
     return '-';
   }
@@ -88,17 +107,41 @@ $fmtTime = static function (?string $value): string {
   return $ts ? date('h:i A', $ts) : $value;
 };
 
-$selectedAgencyName = '-';
-foreach ($agencies as $a) {
-  if ((string)$agencyId === (string)$a['id']) {
-    $selectedAgencyName = $a['name'] . (!empty($a['building_name']) ? ' (' . $a['building_name'] . ')' : '');
-    break;
+$selectedAgencyName = $selectedAgencyName ?? '-';
+if ($selectedAgencyName === '-') {
+  foreach ($agencies as $a) {
+    if ((string)$agencyId === (string)$a['id']) {
+      $selectedAgencyName = $a['name'] . (!empty($a['building_name']) ? ' (' . $a['building_name'] . ')' : '');
+      break;
+    }
   }
 }
 
-$periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
+$periodLabel = $periodLabel ?? (
+  trim((string)$from) !== '' && trim((string)$to) !== ''
   ? date('M d, Y', strtotime($from)) . ' to ' . date('M d, Y', strtotime($to))
-  : 'No period selected';
+  : 'No period selected'
+);
+
+$attendancePartialData = [
+  'agencyId' => $agencyId,
+  'attendanceSummary' => $attendanceSummary,
+  'attendanceWorkflowLabel' => $attendanceWorkflowLabel,
+  'canApproveNow' => $canApproveNow,
+  'canRejectNow' => $canRejectNow,
+  'canSubmitNow' => $canSubmitNow,
+  'currentStageRank' => $currentStageRank,
+  'fmtDateTime' => $fmtDateTime,
+  'fmtHours' => $fmtHours,
+  'from' => $from,
+  'logs' => $logs ?? [],
+  'periodLabel' => $periodLabel,
+  'scheduleSummary' => $scheduleSummary,
+  'selectedAgencyName' => $selectedAgencyName,
+  'stageOrder' => $stageOrder,
+  'to' => $to,
+  'workflowSteps' => $workflowSteps,
+];
 ?>
 
 <style>
@@ -181,6 +224,11 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
     font-weight:800;
     color:#0f172a;
     margin-top:4px;
+  }
+
+  .attendance-live-meta{
+    margin-top:12px;
+    color:#64748b;
   }
 
   .attendance-section-title{
@@ -393,7 +441,15 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
   }
 </style>
 
-<div class="attendance-page">
+<div
+  class="attendance-page"
+  id="attendance-page"
+  data-live-url="<?= e(Response::url('/attendance/live')) ?>"
+  data-live-interval="10000"
+  data-from="<?= e((string)$from) ?>"
+  data-to="<?= e((string)$to) ?>"
+  data-agency-id="<?= e((string)$agencyId) ?>"
+>
   <div class="attendance-hero">
     <div class="card">
       <div class="attendance-kicker">Attendance Workflow</div>
@@ -418,42 +474,22 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
         <div class="attendance-process-step">
           <div class="attendance-process-step-num">3</div>
           <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
-          <div class="small">Agency reviews manpower attendance and submits it to the Operator.</div>
+          <div class="small">Agency reviews manpower attendance and submits it to BU Head.</div>
         </div>
 
         <div class="attendance-process-step is-final">
           <div class="attendance-process-step-num">4</div>
-          <div style="font-weight:800; margin-bottom:6px;">Operator Approval</div>
+          <div style="font-weight:800; margin-bottom:6px;">BU Head Approval</div>
         <div class="small">BU Head approved attendance becomes ready for payroll preparation.</div>
         </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="attendance-section-title">
-        <div>
-          <h2 style="margin:0 0 6px;">Selected Period</h2>
-          <div class="small">Current working context for logs, timesheets, and approval.</div>
-        </div>
-        <span class="badge"><?= e($attendanceWorkflowLabel) ?></span>
-      </div>
-
-      <div class="attendance-summary-grid">
-        <div class="attendance-mini-stat">
-          <div class="small">Agency</div>
-          <div class="attendance-mini-stat-value" style="font-size:16px;"><?= e($selectedAgencyName) ?></div>
-        </div>
-
-        <div class="attendance-mini-stat">
-          <div class="small">Date Range</div>
-          <div class="attendance-mini-stat-value" style="font-size:16px;"><?= e($periodLabel) ?></div>
-        </div>
-
-        <div class="attendance-mini-stat">
-          <div class="small">Current Stage</div>
-          <div class="attendance-mini-stat-value" style="font-size:16px;"><?= e($attendanceWorkflowLabel) ?></div>
-        </div>
-      </div>
+    <div class="card" id="attendance-selected-period">
+      <?= View::capture('attendance/partials/selected_period', array_merge($attendancePartialData, [
+        'liveStatusText' => 'Auto-refresh every 10 seconds.',
+        'standaloneLayout' => true,
+      ])) ?>
     </div>
   </div>
 
@@ -491,30 +527,10 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
       </form>
     </div>
 
-    <div class="card">
-      <h2>Attendance Workflow Status</h2>
-
-      <div class="small" style="margin-bottom:10px;">
-        Current Stage: <b><?= e($attendanceWorkflowLabel) ?></b>
-      </div>
-
-      <div style="display:grid; gap:10px;">
-        <?php foreach ($workflowSteps as $step): ?>
-          <?php
-            $rank = $stageOrder[$step['key']] ?? 1;
-            $isDone = !empty($step['time']);
-            $isActive = $currentStageRank === $rank;
-            $bg = $isDone ? '#ecfdf5' : ($isActive ? '#eff6ff' : '#f8fafc');
-            $border = $isDone ? '#86efac' : ($isActive ? '#93c5fd' : '#e5e7eb');
-          ?>
-          <div style="padding:12px 14px; border:1px solid <?= e($border) ?>; border-radius:14px; background:<?= e($bg) ?>;">
-            <div style="font-weight:800;"><?= e($step['label']) ?></div>
-            <div class="small" style="margin-top:4px;">
-              <?= !empty($step['time']) ? 'Completed: ' . e((string)$step['time']) : ($isActive ? 'Current stage' : 'Waiting') ?>
-            </div>
-          </div>
-        <?php endforeach; ?>
-      </div>
+    <div class="card" id="attendance-workflow-status">
+      <?= View::capture('attendance/partials/workflow_status', array_merge($attendancePartialData, [
+        'standaloneLayout' => true,
+      ])) ?>
     </div>
   </div>
 
@@ -694,85 +710,10 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
     <?php endif; ?>
   </div>
 
-  <div class="card">
-    <div class="attendance-section-title">
-      <div>
-        <h2 style="margin:0 0 6px;">Attendance Approval Actions</h2>
-        <div class="small">Selected period summary for attendance approval workflow.</div>
-      </div>
-      <div class="actions" style="justify-content:flex-end;">
-        <?php if ($canSubmitNow): ?>
-          <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to BU Head?">
-            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-            <input type="hidden" name="from" value="<?= e($from) ?>">
-            <input type="hidden" name="to" value="<?= e($to) ?>">
-            <button class="btn primary" type="submit">Submit Attendance</button>
-          </form>
-        <?php endif; ?>
-
-        <?php if ($canApproveNow): ?>
-          <form method="post" action="<?= e(Response::url('/attendance/bu-head-approve')) ?>" data-confirm="Approve attendance as BU Head?">
-            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-            <input type="hidden" name="from" value="<?= e($from) ?>">
-            <input type="hidden" name="to" value="<?= e($to) ?>">
-            <button class="btn primary" type="submit">Approve as BU Head</button>
-          </form>
-        <?php endif; ?>
-
-        <?php if (!$canSubmitNow && !$canApproveNow): ?>
-          <span class="small" style="opacity:.85;">No attendance workflow action available for your role at this stage.</span>
-        <?php endif; ?>
-      </div>
-    </div>
-
-    <div class="attendance-period-bar" style="margin-bottom:12px;">
-      <div>
-        <div class="small">Selected Agency</div>
-        <div style="font-weight:800; margin-top:2px;"><?= e($selectedAgencyName) ?></div>
-      </div>
-      <div>
-        <div class="small">Selected Period</div>
-        <div style="font-weight:800; margin-top:2px;"><?= e($periodLabel) ?></div>
-      </div>
-      <div>
-        <div class="small">Workflow Stage</div>
-        <div style="font-weight:800; margin-top:2px;"><?= e($attendanceWorkflowLabel) ?></div>
-      </div>
-    </div>
-
-    <div class="attendance-metric-grid">
-      <div class="attendance-metric-card">
-        <div class="small">Timesheets</div>
-        <strong><?= e((string)($attendanceSummary['rows_count'] ?? 0)) ?></strong>
-      </div>
-
-      <div class="attendance-metric-card">
-        <div class="small">Employees</div>
-        <strong><?= e((string)($attendanceSummary['employees_count'] ?? 0)) ?></strong>
-      </div>
-
-      <div class="attendance-metric-card">
-        <div class="small">Worked Hours</div>
-        <strong><?= e($fmtHours((int)($attendanceSummary['total_minutes_worked'] ?? 0))) ?></strong>
-      </div>
-
-      <div class="attendance-metric-card">
-        <div class="small">Late Minutes</div>
-        <strong><?= e((string)($attendanceSummary['total_minutes_late'] ?? 0)) ?></strong>
-      </div>
-
-      <div class="attendance-metric-card">
-        <div class="small">UT Minutes</div>
-        <strong><?= e((string)($attendanceSummary['total_minutes_ut'] ?? 0)) ?></strong>
-      </div>
-
-      <div class="attendance-metric-card">
-        <div class="small">OT Minutes</div>
-        <strong><?= e((string)($attendanceSummary['total_minutes_ot'] ?? 0)) ?></strong>
-      </div>
-    </div>
+  <div class="card" id="attendance-approval-actions">
+    <?= View::capture('attendance/partials/approval_actions', array_merge($attendancePartialData, [
+      'standaloneLayout' => true,
+    ])) ?>
   </div>
 
   <div class="card">
@@ -800,72 +741,131 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
     </div>
 
     <div class="small muted" style="margin-top:12px;">
-      Tip: After syncing logs, generate timesheets first, then let the agency review and submit manpower attendance, and finally let the operator approve it before payroll.
+      Tip: After syncing logs, generate timesheets first, then let the agency review and submit manpower attendance, and finally let the BU Head approve it before payroll.
     </div>
   </div>
 
-  <div class="card">
-    <div class="attendance-section-title">
-      <div>
-        <h2 style="margin:0 0 6px;">Recent Logs</h2>
-        <div class="small">Showing up to 500 logs within the selected date range.</div>
-      </div>
-
-      <div style="text-align:right;">
-        <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-          <?php if (!empty($agencyId)): ?>
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <?php endif; ?>
-          <input type="hidden" name="from" value="<?= e($from) ?>">
-          <input type="hidden" name="to" value="<?= e($to) ?>">
-          <button class="btn" type="submit">Refresh</button>
-        </form>
-      </div>
-    </div>
-
-    <?php if (!empty($logs)): ?>
-      <div class="attendance-log-wrap">
-        <table class="table responsive-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>UID</th>
-              <th>Employee</th>
-              <th>Employee No</th>
-              <th>Device</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach ($logs as $l): ?>
-              <?php
-                $firstName = trim((string)($l['first_name'] ?? ''));
-                $lastName = trim((string)($l['last_name'] ?? ''));
-                $employeeName = '';
-
-                if ($lastName !== '' && $firstName !== '') {
-                  $employeeName = $lastName . ', ' . $firstName;
-                } elseif ($lastName !== '') {
-                  $employeeName = $lastName;
-                } elseif ($firstName !== '') {
-                  $employeeName = $firstName;
-                }
-              ?>
-              <tr>
-                <td data-label="Time"><?= e($fmtDateTime($l['log_time'] ?? null)) ?></td>
-                <td data-label="UID"><?= e($l['biometrics_uid']) ?></td>
-                <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
-                <td data-label="Employee No"><?= e(($l['employee_no'] ?? '') !== '' ? $l['employee_no'] : '-') ?></td>
-                <td data-label="Device"><?= e($l['device_ip'] ?? '') ?></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    <?php else: ?>
-      <div class="attendance-empty">
-        <div style="font-weight:800; margin-bottom:6px;">No attendance logs found</div>
-        <div class="small">Try syncing the ZKTeco device first or adjust the selected date range.</div>
-      </div>
-    <?php endif; ?>
+  <div class="card" id="attendance-recent-logs">
+    <?= View::capture('attendance/partials/recent_logs', array_merge($attendancePartialData, [
+      'standaloneLayout' => true,
+    ])) ?>
   </div>
 </div>
+
+<script>
+(function(){
+  var page = document.getElementById('attendance-page');
+  if (!page || !window.fetch) return;
+
+  var liveUrl = page.getAttribute('data-live-url') || '';
+  if (!liveUrl) return;
+
+  var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
+  if (!Number.isFinite(interval) || interval < 5000) {
+    interval = 10000;
+  }
+
+  var sectionIds = {
+    selectedPeriod: 'attendance-selected-period',
+    workflowStatus: 'attendance-workflow-status',
+    approvalActions: 'attendance-approval-actions',
+    recentLogs: 'attendance-recent-logs'
+  };
+  var timerId = 0;
+  var isLoading = false;
+
+  function setLiveStatus(text){
+    var status = document.getElementById('attendance-live-status-text');
+    if (status) {
+      status.textContent = text;
+    }
+  }
+
+  function schedule(delay){
+    window.clearTimeout(timerId);
+    timerId = window.setTimeout(runPoll, delay);
+  }
+
+  function buildLiveUrl(){
+    var params = new URLSearchParams();
+    var from = page.getAttribute('data-from') || '';
+    var to = page.getAttribute('data-to') || '';
+    var agencyId = page.getAttribute('data-agency-id') || '';
+
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (agencyId) params.set('agency_id', agencyId);
+    params.set('_ts', String(Date.now()));
+
+    return liveUrl + (liveUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
+  }
+
+  function replaceSection(name, html){
+    var targetId = sectionIds[name];
+    var target = targetId ? document.getElementById(targetId) : null;
+    if (target && typeof html === 'string') {
+      target.innerHTML = html;
+    }
+  }
+
+  // Lightweight polling keeps the server-rendered page live without adding websockets.
+  function runPoll(){
+    if (isLoading) {
+      schedule(interval);
+      return;
+    }
+
+    if (document.hidden) {
+      schedule(interval);
+      return;
+    }
+
+    isLoading = true;
+
+    fetch(buildLiveUrl(), {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest'
+      }
+    })
+      .then(function(response){
+        if (!response.ok) {
+          throw new Error('Live refresh failed with status ' + response.status);
+        }
+        return response.json();
+      })
+      .then(function(payload){
+        if (!payload || typeof payload !== 'object' || !payload.sections) {
+          throw new Error('Invalid live refresh payload.');
+        }
+
+        replaceSection('selectedPeriod', payload.sections.selectedPeriod);
+        replaceSection('workflowStatus', payload.sections.workflowStatus);
+        replaceSection('approvalActions', payload.sections.approvalActions);
+        replaceSection('recentLogs', payload.sections.recentLogs);
+      })
+      .catch(function(){
+        setLiveStatus('Live update unavailable. Retrying...');
+      })
+      .finally(function(){
+        isLoading = false;
+        schedule(interval);
+      });
+  }
+
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) {
+      schedule(1000);
+    }
+  });
+
+  window.addEventListener('beforeunload', function(){
+    window.clearTimeout(timerId);
+  });
+
+  schedule(interval);
+})();
+</script>

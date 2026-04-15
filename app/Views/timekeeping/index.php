@@ -14,6 +14,18 @@ $scheduleSummary = $scheduleSummary ?? [
   'total_rows' => 0,
   'total_employees' => 0,
 ];
+$attendanceApproval = $attendanceApproval ?? null;
+$attendanceWorkflowStage = $attendanceWorkflowStage ?? 'draft';
+$attendanceWorkflowLabel = $attendanceWorkflowLabel ?? 'Draft';
+$attendanceSummary = $attendanceSummary ?? [
+  'rows_count' => 0,
+  'employees_count' => 0,
+  'total_minutes_worked' => 0,
+  'total_minutes_late' => 0,
+  'total_minutes_ut' => 0,
+  'total_minutes_ot' => 0,
+  'total_minutes_nd' => 0,
+];
 
 $isAgency = false;
 if (function_exists('is_role')) {
@@ -61,6 +73,22 @@ $fmtDate = static function (?string $value): string {
 };
 
 $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
+$canSubmitApprovalRole = function_exists('is_role')
+  ? is_role('agency', 'admin')
+  : in_array(strtolower((string)($u['role'] ?? '')), ['agency', 'admin'], true);
+$canBuHeadApprovalRole = function_exists('is_role')
+  ? is_role('bu_head', 'admin')
+  : in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin'], true);
+$canSubmitApproval = $canSubmitApprovalRole
+  && !empty($agencyId)
+  && $attendanceWorkflowStage === 'draft'
+  && (((int)($attendanceSummary['rows_count'] ?? 0) > 0) || ((int)($scheduleSummary['total_rows'] ?? 0) > 0));
+$canApproveApproval = $canBuHeadApprovalRole
+  && !empty($agencyId)
+  && $attendanceWorkflowStage === 'agency_submitted';
+$canRejectApproval = $canBuHeadApprovalRole
+  && !empty($agencyId)
+  && $attendanceWorkflowStage === 'agency_submitted';
 ?>
 
 <style>
@@ -532,6 +560,85 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
     </div>
   </div>
 
+  <?php if (!$needsAgencySelection && !empty($agencyId)): ?>
+    <div class="card">
+      <div class="timekeeping-section-title">
+        <div>
+          <h2 style="margin:0 0 6px;">Approval Workflow</h2>
+          <div class="small">Imported schedules refresh this period's approval draft. Agency can submit, and BU Head can approve or reject from this page.</div>
+        </div>
+        <span class="tk-badge primary"><?= e((string)$attendanceWorkflowLabel) ?></span>
+      </div>
+
+      <div class="timekeeping-summary-grid" style="margin-bottom:12px;">
+        <div class="timekeeping-mini-stat">
+          <div class="small">Workflow Stage</div>
+          <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)$attendanceWorkflowLabel) ?></div>
+        </div>
+
+        <div class="timekeeping-mini-stat">
+          <div class="small">Schedule Rows</div>
+          <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)($scheduleSummary['total_rows'] ?? 0)) ?></div>
+        </div>
+
+        <div class="timekeeping-mini-stat">
+          <div class="small">Generated Timesheets</div>
+          <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)($attendanceSummary['rows_count'] ?? 0)) ?></div>
+        </div>
+
+        <div class="timekeeping-mini-stat">
+          <div class="small">Selected Period</div>
+          <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e($periodLabel) ?></div>
+        </div>
+      </div>
+
+      <div class="actions" style="justify-content:flex-end; flex-wrap:wrap;">
+        <?php if ($canSubmitApproval): ?>
+          <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit this imported period to BU Head?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <input type="hidden" name="from" value="<?= e((string)$from) ?>">
+            <input type="hidden" name="to" value="<?= e((string)$to) ?>">
+            <input type="hidden" name="return_to" value="timekeeping">
+            <button class="btn primary" type="submit">Submit for Approval</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canApproveApproval): ?>
+          <form method="post" action="<?= e(Response::url('/attendance/bu-head-approve')) ?>" data-confirm="Approve this imported period as BU Head?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <input type="hidden" name="from" value="<?= e((string)$from) ?>">
+            <input type="hidden" name="to" value="<?= e((string)$to) ?>">
+            <input type="hidden" name="return_to" value="timekeeping">
+            <button class="btn primary" type="submit">Approve as BU Head</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canRejectApproval): ?>
+          <form method="post" action="<?= e(Response::url('/attendance/bu-head-reject')) ?>" data-confirm="Reject this imported period and return it to draft?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <input type="hidden" name="from" value="<?= e((string)$from) ?>">
+            <input type="hidden" name="to" value="<?= e((string)$to) ?>">
+            <input type="hidden" name="return_to" value="timekeeping">
+            <button class="btn danger" type="submit">Reject / Return to Draft</button>
+          </form>
+        <?php endif; ?>
+
+        <?php if (!$canSubmitApproval && !$canApproveApproval && !$canRejectApproval): ?>
+          <span class="small" style="opacity:.85;">No approval action is available for your role at this stage.</span>
+        <?php endif; ?>
+      </div>
+
+      <?php if ((int)($attendanceSummary['rows_count'] ?? 0) <= 0 && (int)($scheduleSummary['total_rows'] ?? 0) > 0): ?>
+        <div class="field-hint" style="margin-top:10px;">
+          Imported schedule rows can already be submitted from this page. Generating timesheets later is still required before payroll can proceed.
+        </div>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
+
   <?php if ($canManageSchedules): ?>
     <div class="card">
       <div class="timekeeping-section-title">
@@ -544,7 +651,7 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
         </div>
       </div>
 
-      <div class="import-box">
+        <div class="import-box">
         <form method="post" action="<?= e(Response::url('/timekeeping/import')) ?>" enctype="multipart/form-data">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <?php if (!empty($agencyId)): ?>
@@ -589,6 +696,9 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
             </a>
           </div>
         </form>
+        <div class="field-hint" style="margin-top:10px;">
+          Import note: if the spreadsheet <strong>Building</strong> column contains a valid building name or code, the schedule row will use that location even when it differs from the employee's home building.
+        </div>
       </div>
     </div>
 
@@ -908,7 +1018,7 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
     </form>
   </div>
 </div>
-<?php endif; ?>
+  <?php endif; ?>
 
 <script>
 (function(){
