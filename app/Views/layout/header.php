@@ -82,8 +82,8 @@ $canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu
 $canSeeBuildings = $role === 'admin';
 $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
-$canSeeHolidays = in_array($role, ['admin','operator'], true);
-$canSeeLeaves = in_array($role, ['admin','agency'], true);
+$canSeeHolidays = in_array($role, ['admin','operator','finance'], true);
+$canSeeLeaves = in_array($role, ['admin','agency','finance'], true);
 $canSeeCalendar = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operator','agency','bu_head'], true);
@@ -106,13 +106,16 @@ $showAgencyManpowerTools = in_array($role, ['agency','admin'], true);
 $flashSuccess = function_exists('flash_get') ? flash_get('success') : null;
 $flashError = function_exists('flash_get') ? flash_get('error') : null;
 
+$stylePath = __DIR__ . '/../../../public/assets/style.css';
+$styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
+
 ?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="stylesheet" href="<?= e(Response::url('/assets/style.css')) ?>">
+  <link rel="stylesheet" href="<?= e(Response::url('/assets/style.css') . '?v=' . $styleVersion) ?>">
   <title><?= e($title) ?></title>
 
   <style>

@@ -491,7 +491,14 @@ final class AttendanceController extends BaseController {
           return;
       }
 
+      if ($agencyIdFilter !== null && $agencyIdFilter > 0 && $firstWorkDate !== null && $lastWorkDate !== null && ($created > 0 || $updated > 0)) {
+          $this->upsertAttendanceApprovalGenerated($agencyIdFilter, $firstWorkDate, $lastWorkDate, (int)Auth::id());
+      }
+
       $message = "Import completed. Created {$created}, updated {$updated}, skipped {$skipped}, OT approvals created/updated {$overtimeApprovalCount}.";
+      if ($agencyIdFilter !== null && $agencyIdFilter > 0 && $firstWorkDate !== null && $lastWorkDate !== null && ($created > 0 || $updated > 0)) {
+          $message .= " Attendance approval draft refreshed for {$firstWorkDate} to {$lastWorkDate}.";
+      }
       if (!empty($warnings)) {
           $message .= " Warnings: " . count($warnings);
       }
@@ -896,7 +903,7 @@ final class AttendanceController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Timesheets Generated', "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nGenerated: {$res['generated']}\nEmployees: {$res['employees']}\nOT Synced: {$syncedOt}");
 
-    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). OT routed for BU Head review: {$syncedOt}. Agency may now submit attendance to Operator for checking.");
+    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). OT routed for BU Head review: {$syncedOt}. Agency may now submit attendance to BU Head for approval.");
     $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
   }
 
@@ -942,12 +949,12 @@ final class AttendanceController extends BaseController {
       "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nTimesheets: {$timesheetCount}"
     );
 
-    flash_set('success', 'Attendance submitted by agency to Operator for checking.');
+    flash_set('success', 'Attendance submitted by agency to BU Head for approval.');
     $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
   }
 
   public function approveAttendance(): void {
-    Auth::requireRole('operator','admin');
+    Auth::requireRole('bu_head','admin');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $from = $_POST['from'] ?? date('Y-m-01');
@@ -970,18 +977,18 @@ final class AttendanceController extends BaseController {
     $stage = $this->attendanceWorkflowStage($approval);
 
     if ($stage !== 'agency_submitted') {
-      flash_set('error', 'Operator can approve only submitted attendance.');
+      flash_set('error', 'BU Head can approve only submitted attendance.');
       $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
       return;
     }
 
-    $this->markAttendanceOperatorApproved($agencyId, $from, $to, (int)Auth::id());
+    $this->markAttendanceBuHeadApproved($agencyId, $from, $to, (int)Auth::id());
 
-    AuditLog::log((int)Auth::id(), 'Attendance Approved by Operator',
+    AuditLog::log((int)Auth::id(), 'Attendance Approved by BU Head',
       "Agency ID: {$agencyId}\nRange: {$from} to {$to}"
     );
 
-    flash_set('success', 'Attendance approved by Operator and ready for payroll preparation.');
+    flash_set('success', 'Attendance approved by BU Head and ready for payroll preparation.');
     $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
   }
 
@@ -1937,9 +1944,9 @@ final class AttendanceController extends BaseController {
         generated_at = VALUES(generated_at),
         updated_at = NOW(),
         status = CASE
-          WHEN status = 'operator_approved' THEN status
-          WHEN status = 'agency_submitted' THEN status
-          ELSE 'draft'
+      WHEN status = 'bu_head_approved' THEN status
+      WHEN status = 'agency_submitted' THEN status
+      ELSE 'draft'
         END
     ");
     $st->execute([$agencyId, $from, $to, $userId]);
@@ -1960,17 +1967,17 @@ final class AttendanceController extends BaseController {
     $st->execute([$agencyId, $from, $to, $userId]);
   }
 
-  private function markAttendanceOperatorApproved(int $agencyId, string $from, string $to, int $userId): void {
+  private function markAttendanceBuHeadApproved(int $agencyId, string $from, string $to, int $userId): void {
     $st = DB::pdo()->prepare("
       INSERT INTO attendance_approvals
-        (agency_id, period_start, period_end, status, operator_approved_by, operator_approved_at, created_at, updated_at)
+      (agency_id, period_start, period_end, status, bu_head_approved_by, bu_head_approved_at, created_at, updated_at)
       VALUES
-        (?, ?, ?, 'operator_approved', ?, NOW(), NOW(), NOW())
+      (?, ?, ?, 'bu_head_approved', ?, NOW(), NOW(), NOW())
       ON DUPLICATE KEY UPDATE
-        status = 'operator_approved',
-        operator_approved_by = VALUES(operator_approved_by),
-        operator_approved_at = VALUES(operator_approved_at),
-        updated_at = NOW()
+      status = 'bu_head_approved',
+      bu_head_approved_by = VALUES(bu_head_approved_by),
+      bu_head_approved_at = VALUES(bu_head_approved_at),
+      updated_at = NOW()
     ");
     $st->execute([$agencyId, $from, $to, $userId]);
   }
@@ -1980,8 +1987,8 @@ final class AttendanceController extends BaseController {
       return 'draft';
     }
 
-    if (!empty($approval['operator_approved_at'])) {
-      return 'operator_approved';
+    if (!empty($approval['bu_head_approved_at'])) {
+      return 'bu_head_approved';
     }
 
     if (!empty($approval['submitted_at'])) {
@@ -1994,7 +2001,7 @@ final class AttendanceController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval): string {
     return match ($this->attendanceWorkflowStage($approval)) {
       'agency_submitted' => 'Submitted by Agency',
-      'operator_approved' => 'Approved by Operator / Ready for Payroll',
+      'bu_head_approved' => 'Approved by BU Head / Ready for Payroll',
       default => 'Draft',
     };
   }

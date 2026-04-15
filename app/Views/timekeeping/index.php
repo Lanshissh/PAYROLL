@@ -567,6 +567,10 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
             Imported overtime from this template will flow into <strong>Overtime Approval</strong> under the Timekeeping workflow.
           </div>
 
+          <div class="field-hint">
+            Successful imports will also refresh the related <strong>attendance approval draft</strong> for the imported date range so the agency can submit it to <strong>BU Head</strong> after review.
+          </div>
+
           <?php if ($needsAgencySelection): ?>
             <div class="field-hint" style="color:#b45309; font-weight:700;">
               You must choose an agency in the filter first before using bulk import.

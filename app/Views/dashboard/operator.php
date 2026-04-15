@@ -480,6 +480,18 @@ function dash_icon(string $name): string {
     border-radius:18px;
     background:linear-gradient(180deg, #fff, var(--page-tint));
     padding:14px;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+  }
+
+  .list-item:hover,
+  .list-item:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
   }
 
   .item-title{
@@ -834,31 +846,29 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="list">
-          <div class="list-item">
+          <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('inbox') ?></div>
             <div>
               <h3 class="item-title">Pending payroll submissions</h3>
               <div class="item-text">
                 Payroll runs still in draft and waiting to be submitted:
                 <b><?= e((string) $pendingSubmit) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="list-item">
+          <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('file') ?></div>
             <div>
               <h3 class="item-title">Pending agency receive</h3>
               <div class="item-text">
                 Submitted payroll runs waiting for agency receiving:
                 <b><?= e((string) $pendingAgencyReceive) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Track Runs</a>
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="list-item">
+          <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('check') ?></div>
             <div>
               <h3 class="item-title">Downstream finance queue</h3>
@@ -867,10 +877,9 @@ function dash_icon(string $name): string {
                 <b><?= e((string) $pendingFinanceAck) ?></b>
                 • Ready to finalize:
                 <b><?= e((string) $pendingFinalize) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View Payroll Status</a>
               </div>
             </div>
-          </div>
+          </a>
         </div>
 
         <div class="footer-note" style="margin-top:14px;">

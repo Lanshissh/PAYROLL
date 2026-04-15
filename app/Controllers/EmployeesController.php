@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Models\AuditLog;
 use App\Models\ManpowerScheduleProposal;
+use App\Models\ManpowerPostingRequest;
 use App\Services\TimesheetService;
 
 final class EmployeesController extends BaseController {
@@ -46,11 +47,16 @@ final class EmployeesController extends BaseController {
     }
 
     $canSeeProposalLists = in_array($role, ['admin','operator','agency','bu_head'], true);
+    $postingRequests = array_values(array_filter(
+      ManpowerPostingRequest::all(),
+      fn(array $request): bool => $this->canAccessPostingRequest($u, $request)
+    ));
 
     $this->view('employees/index', [
       'employees' => $employees,
       'agencies'  => $agencies,
       'lockedAgencyId' => $agencyId,
+      'postingRequests' => $postingRequests,
       'scheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::all($agencyId)
         : [],
@@ -205,6 +211,11 @@ final class EmployeesController extends BaseController {
     Auth::requireRole('admin','agency');
     $u = Auth::user();
 
+    if (($u['role'] ?? '') === 'agency') {
+      $this->storePostingRequest($u);
+      return;
+    }
+
     $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
     if ($agencyId <= 0) {
       flash_set('error', 'Agency required.');
@@ -329,6 +340,71 @@ final class EmployeesController extends BaseController {
       flash_set('success', 'Manpower added successfully. Employee portal account already existed.');
     }
 
+    $this->redirect('/employees');
+  }
+
+  private function storePostingRequest(array $u): void {
+    $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
+    if ($agencyId <= 0) {
+      flash_set('error', 'Agency required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if (!$this->canManageAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $first = $this->cleanText($_POST['first_name'] ?? '');
+    $last = $this->cleanText($_POST['last_name'] ?? '');
+    $position = $this->cleanText($_POST['position'] ?? '');
+
+    if ($first === '' || $last === '' || $position === '') {
+      flash_set('error', 'First name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
+    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+    $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
+    $bioUid = $bioUidRaw === '' ? null : $bioUidRaw;
+
+    if ($bioUid !== null && Employee::findActiveByAgencyAndBiometricsUid($agencyId, $bioUid)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $requestId = ManpowerPostingRequest::create([
+      'agency_id' => $agencyId,
+      'first_name' => $first,
+      'last_name' => $last,
+      'position' => $position,
+      'daily_rate' => $dailyRate,
+      'hourly_rate' => $hourlyRate,
+      'biometrics_uid' => $bioUid,
+      'submitted_by' => (int)Auth::id(),
+      'remarks' => $this->cleanNullableText($_POST['remarks'] ?? null),
+    ]);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'create',
+      'description' =>
+        "Manpower Posting Request Created\n" .
+        "Request ID: {$requestId}\n" .
+        "Agency ID: {$agencyId}\n" .
+        "Name: {$first} {$last}\n" .
+        "Position: {$position}\n" .
+        "Daily Rate: {$dailyRate}\n" .
+        "Hourly Rate: {$hourlyRate}\n" .
+        "Biometrics UID: " . ($bioUid ?? 'NULL'),
+    ]);
+
+    flash_set('success', 'Manpower posting submitted and is now pending Operator approval.');
     $this->redirect('/employees');
   }
 
@@ -758,6 +834,179 @@ final class EmployeesController extends BaseController {
     $this->redirect('/employees');
   }
 
+  public function approvePostingByOperator(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $request = ManpowerPostingRequest::find($id);
+    if (!$request) {
+      flash_set('error', 'Posting request not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessPostingRequest($u, $request)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ((string)($request['status'] ?? '') !== 'pending_operator') {
+      flash_set('error', 'Only requests pending Operator approval can be approved.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+    ManpowerPostingRequest::markOperatorApproved($id, (int)Auth::id(), $remarks);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Posting Approved by Operator\n" .
+        "Request ID: {$id}\n" .
+        "Agency ID: " . (int)($request['agency_id'] ?? 0),
+    ]);
+
+    flash_set('success', 'Manpower posting approved by Operator and forwarded to BU Head.');
+    $this->redirect('/employees');
+  }
+
+  public function approvePostingByBuHead(): void {
+    Auth::requireRole('admin','bu_head');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $request = ManpowerPostingRequest::find($id);
+    if (!$request) {
+      flash_set('error', 'Posting request not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessPostingRequest($u, $request)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ((string)($request['status'] ?? '') !== 'pending_bu_head') {
+      flash_set('error', 'Only requests pending BU Head approval can be approved.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $agencyId = (int)($request['agency_id'] ?? 0);
+    $bioUid = trim((string)($request['biometrics_uid'] ?? ''));
+    if ($bioUid !== '' && Employee::findActiveByAgencyAndBiometricsUid($agencyId, $bioUid)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $employeeNo = Employee::nextEmployeeNo($agencyId);
+    $employeeId = Employee::create([
+      'agency_id' => $agencyId,
+      'employee_no' => $employeeNo,
+      'first_name' => (string)($request['first_name'] ?? ''),
+      'last_name' => (string)($request['last_name'] ?? ''),
+      'position' => (string)($request['position'] ?? ''),
+      'daily_rate' => (float)($request['daily_rate'] ?? 0),
+      'hourly_rate' => (float)($request['hourly_rate'] ?? 0),
+      'biometrics_uid' => $bioUid !== '' ? $bioUid : null,
+      'status' => 'active',
+    ]);
+
+    $autoUsername = $employeeNo;
+    if (User::findByUsername($autoUsername)) {
+      $autoUsername = $employeeNo . '-' . $employeeId;
+    }
+
+    $fullName = trim((string)($request['first_name'] ?? '') . ' ' . (string)($request['last_name'] ?? ''));
+    $cleanName = strtolower((string)preg_replace('/\s+/', '', $fullName));
+    $cleanEmpNo = str_replace('-', '', $employeeNo);
+    $autoPasswordPlain = $cleanName . $cleanEmpNo;
+
+    $newUserId = User::create([
+      'name' => $fullName !== '' ? $fullName : $autoUsername,
+      'username' => $autoUsername,
+      'password_hash' => password_hash($autoPasswordPlain, PASSWORD_DEFAULT),
+      'role' => 'employee',
+      'agency_id' => $agencyId ?: null,
+      'building_id' => null,
+      'employee_id' => $employeeId,
+      'is_active' => 1,
+    ]);
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+    ManpowerPostingRequest::markBuHeadApproved($id, (int)Auth::id(), $employeeId, $remarks);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'create',
+      'description' =>
+        "Manpower Posting Final Approved by BU Head\n" .
+        "Request ID: {$id}\n" .
+        "Employee ID: {$employeeId}\n" .
+        "User ID: {$newUserId}\n" .
+        "Employee No: {$employeeNo}\n" .
+        "Agency ID: {$agencyId}",
+    ]);
+
+    flash_set('success', "Manpower posting fully approved. Employee created. Username: {$autoUsername} | Default Password: {$autoPasswordPlain}");
+    $this->redirect('/employees');
+  }
+
+  public function rejectPosting(): void {
+    Auth::requireRole('admin','operator','bu_head');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $request = ManpowerPostingRequest::find($id);
+    if (!$request) {
+      flash_set('error', 'Posting request not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessPostingRequest($u, $request)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $status = (string)($request['status'] ?? '');
+    $role = (string)($u['role'] ?? '');
+    if ($role === 'operator' && $status !== 'pending_operator') {
+      flash_set('error', 'Operator can reject only requests pending Operator approval.');
+      $this->redirect('/employees');
+      return;
+    }
+    if ($role === 'bu_head' && $status !== 'pending_bu_head') {
+      flash_set('error', 'BU Head can reject only requests pending BU Head approval.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+    ManpowerPostingRequest::reject($id, (int)Auth::id(), $role === 'admin' ? ($status === 'pending_bu_head' ? 'bu_head' : 'operator') : $role, $remarks);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Posting Rejected\n" .
+        "Request ID: {$id}\n" .
+        "Agency ID: " . (int)($request['agency_id'] ?? 0) . "\n" .
+        "Remarks: " . ($remarks ?? ''),
+    ]);
+
+    flash_set('success', 'Manpower posting request rejected.');
+    $this->redirect('/employees');
+  }
+
   private function resolveAgencyIdForWrite(array $user, int $postedAgencyId): int {
     if (($user['role'] ?? '') === 'agency') {
       return (int)($user['agency_id'] ?? 0);
@@ -841,6 +1090,25 @@ final class EmployeesController extends BaseController {
       $agencyBuildingId = (int)($agency['building_id'] ?? 0);
 
       return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+    }
+
+    return false;
+  }
+
+  private function canAccessPostingRequest(array $user, array $request): bool {
+    $agencyId = (int)($request['agency_id'] ?? 0);
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'admin' || $role === 'operator') {
+      return true;
+    }
+
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === $agencyId;
+    }
+
+    if ($role === 'bu_head') {
+      return $this->canViewAgencyScoped($user, $agencyId);
     }
 
     return false;

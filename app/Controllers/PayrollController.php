@@ -281,11 +281,11 @@ final class PayrollController extends BaseController {
     $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
     $attendanceStage = $this->attendanceWorkflowStage($attendanceApproval);
 
-    if ($attendanceStage !== 'operator_approved') {
+    if ($attendanceStage !== 'bu_head_approved') {
       $label = $this->attendanceWorkflowLabel($attendanceApproval);
       flash_set(
         'error',
-        'Payroll cannot be created yet. Attendance for this agency and cutoff must be approved by Operator first. Current attendance stage: ' . $label . '.'
+        'Payroll cannot be created yet. Attendance for this agency and cutoff must be approved by BU Head first. Current attendance stage: ' . $label . '.'
       );
       $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
       return;
@@ -336,7 +336,7 @@ final class PayrollController extends BaseController {
     $itemSummary = $this->summarizePayrollItems($items);
 
     AuditLog::log((int)Auth::id(), 'Payroll Run Created',
-      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: operator_approved\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nPayroll Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
+      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: bu_head_approved\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nPayroll Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
     );
 
     flash_set(
@@ -1132,8 +1132,8 @@ final class PayrollController extends BaseController {
     if (!$approval) {
       return 'draft';
     }
-    if (!empty($approval['operator_approved_at'])) {
-      return 'operator_approved';
+    if (!empty($approval['bu_head_approved_at'])) {
+      return 'bu_head_approved';
     }
     if (!empty($approval['submitted_at'])) {
       return 'agency_submitted';
@@ -1144,7 +1144,7 @@ final class PayrollController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval): string {
     return match ($this->attendanceWorkflowStage($approval)) {
       'agency_submitted' => 'Submitted by Agency',
-      'operator_approved' => 'Approved by Operator / Ready for Payroll',
+      'bu_head_approved' => 'Approved by BU Head / Ready for Payroll',
       default => 'Draft',
     };
   }
