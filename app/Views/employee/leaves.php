@@ -49,7 +49,7 @@ use App\Core\Response;
     </div>
 
     <div class="table-wrap">
-      <table class="table">
+      <table class="table responsive-table">
         <thead>
           <tr>
             <th>Type</th>
@@ -61,10 +61,10 @@ use App\Core\Response;
         <tbody>
           <?php foreach (($rows ?? []) as $r): ?>
             <tr>
-              <td><?= e($r['leave_type'] ?? '-') ?></td>
-              <td><?= e($r['start_date'] ?? '-') ?></td>
-              <td><?= e($r['end_date'] ?? '-') ?></td>
-              <td><span class="badge"><?= e($r['status'] ?? 'pending') ?></span></td>
+              <td data-label="Type"><?= e($r['leave_type'] ?? '-') ?></td>
+              <td data-label="From"><?= e($r['start_date'] ?? '-') ?></td>
+              <td data-label="To"><?= e($r['end_date'] ?? '-') ?></td>
+              <td data-label="Status"><span class="badge"><?= e($r['status'] ?? 'pending') ?></span></td>
             </tr>
           <?php endforeach; ?>
           <?php if (empty($rows)): ?>

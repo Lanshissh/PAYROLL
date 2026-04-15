@@ -9,6 +9,7 @@ use App\Models\Agency;
 use App\Models\BiometricsDevice;
 use App\Models\ChangeDayOffRequest;
 use App\Models\Employee;
+use App\Models\EmployeeBiometric;
 use App\Models\EmployeeSchedule;
 use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
@@ -755,6 +756,7 @@ final class AttendanceController extends BaseController {
     }
 
     $u = Auth::user();
+    $device = null;
     if ($deviceId > 0) {
       $device = BiometricsDevice::find($deviceId);
       if (!$device || !$this->canAccessBiometricsDevice($u, $device)) {
@@ -783,6 +785,23 @@ final class AttendanceController extends BaseController {
       flash_set('error','Invalid device port.');
       $this->redirect($redirect);
       return;
+    }
+
+    if ($deviceId <= 0) {
+      $device = BiometricsDevice::findByNetworkAddress($ip, $port);
+      if ($device) {
+        if (!$this->canAccessBiometricsDevice($u, $device)) {
+          flash_set('error', 'Selected biometrics device is not available.');
+          $this->redirect($redirect);
+          return;
+        }
+
+        $deviceId = (int)($device['id'] ?? 0);
+      } elseif (($u['role'] ?? '') !== 'admin') {
+        flash_set('error', 'Please use a saved biometrics device for syncing.');
+        $this->redirect($redirect);
+        return;
+      }
     }
 
     try {
@@ -821,15 +840,23 @@ final class AttendanceController extends BaseController {
     }
 
     $rows = [];
+    $unmapped = 0;
     foreach ($logs as $l) {
       if (!isset($l['uid'], $l['time'])) {
         continue;
+      }
+
+      $employeeId = EmployeeBiometric::resolveEmployeeIdForDevice($deviceId > 0 ? $deviceId : null, (string)$l['uid']);
+      if ($employeeId === null) {
+        $unmapped++;
       }
 
       $rows[] = [
         'biometrics_uid' => $l['uid'],
         'log_time' => $l['time'],
         'device_ip' => $ip,
+        'device_id' => $deviceId > 0 ? $deviceId : null,
+        'employee_id' => $employeeId,
       ];
     }
 
@@ -863,10 +890,11 @@ final class AttendanceController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Attendance Sync',
-      "Device: {$ip}:{$port}\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
+      "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
     );
 
     $message = "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs."
+      . " Unmapped UIDs: {$unmapped}."
       . ' Device time: ' . ($deviceTime ?? 'unknown')
       . '. Server time: ' . $serverTime
       . '. Clock drift (minutes): ' . $clockDriftLabel

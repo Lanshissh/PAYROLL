@@ -28,8 +28,6 @@ final class TimesheetService
             FROM employees
             WHERE agency_id = ?
               AND status = 'active'
-              AND biometrics_uid IS NOT NULL
-              AND biometrics_uid <> ''
         ");
         $empSt->execute([$agencyId]);
         $employees = $empSt->fetchAll();
@@ -73,11 +71,18 @@ final class TimesheetService
                 $logSt = $pdo->prepare("
                     SELECT log_time
                     FROM attendance_logs
-                    WHERE biometrics_uid = ?
+                    WHERE (
+                        employee_id = ?
+                        OR (
+                            employee_id IS NULL
+                            AND biometrics_uid = ?
+                        )
+                    )
                       AND log_time BETWEEN ? AND ?
                     ORDER BY log_time ASC
                 ");
                 $logSt->execute([
+                    (int)$e['id'],
                     $e['biometrics_uid'],
                     $overallWindowStart->format('Y-m-d H:i:s'),
                     $overallWindowEnd->format('Y-m-d H:i:s'),

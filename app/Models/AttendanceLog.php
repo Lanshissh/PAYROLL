@@ -6,10 +6,16 @@ final class AttendanceLog extends BaseModel {
     if (!$rows) return 0;
     $pdo = self::pdo();
     $pdo->beginTransaction();
-    $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, created_at) VALUES (?,?,?,NOW())");
+    $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, device_id, employee_id, created_at) VALUES (?,?,?,?,?,NOW())");
     $count = 0;
     foreach ($rows as $r) {
-      $st->execute([$r['biometrics_uid'], $r['log_time'], $r['device_ip']]);
+      $st->execute([
+        $r['biometrics_uid'],
+        $r['log_time'],
+        $r['device_ip'],
+        $r['device_id'] ?? null,
+        $r['employee_id'] ?? null,
+      ]);
       $count += $st->rowCount();
     }
     $pdo->commit();
@@ -25,10 +31,23 @@ final class AttendanceLog extends BaseModel {
     $pdo = self::pdo();
 
     if ($agencyId) {
-      $st = $pdo->prepare("SELECT al.*, e.first_name, e.last_name, e.employee_no
+      $st = $pdo->prepare("SELECT
+          al.*,
+          COALESCE(e.first_name, em.first_name) AS first_name,
+          COALESCE(e.last_name, em.last_name) AS last_name,
+          COALESCE(e.employee_no, em.employee_no) AS employee_no
         FROM attendance_logs al
-        JOIN employees e ON e.biometrics_uid = al.biometrics_uid
-        WHERE e.agency_id = ? AND al.log_time BETWEEN ? AND ?
+        LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+        LEFT JOIN employees e ON e.id = al.employee_id
+        LEFT JOIN employee_biometrics eb
+          ON e.id IS NULL
+         AND al.device_id IS NOT NULL
+         AND eb.device_id = al.device_id
+         AND eb.biometrics_uid = al.biometrics_uid
+         AND eb.is_active = 1
+        LEFT JOIN employees em ON em.id = eb.employee_id
+        WHERE COALESCE(e.agency_id, em.agency_id) = ?
+          AND al.log_time BETWEEN ? AND ?
         ORDER BY al.log_time DESC
         LIMIT 500");
       $st->execute([$agencyId, $from . ' 00:00:00', $to . ' 23:59:59']);
@@ -44,11 +63,23 @@ final class AttendanceLog extends BaseModel {
         [$from . ' 00:00:00', $to . ' 23:59:59']
       );
 
-      $st = $pdo->prepare("SELECT al.*, e.first_name, e.last_name, e.employee_no
+      $st = $pdo->prepare("SELECT
+          al.*,
+          COALESCE(e.first_name, em.first_name) AS first_name,
+          COALESCE(e.last_name, em.last_name) AS last_name,
+          COALESCE(e.employee_no, em.employee_no) AS employee_no
         FROM attendance_logs al
-        JOIN employees e ON e.biometrics_uid = al.biometrics_uid
-        JOIN agencies a ON a.id = e.agency_id
-        WHERE a.building_id IN ($placeholders)
+        LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+        LEFT JOIN employees e ON e.id = al.employee_id
+        LEFT JOIN employee_biometrics eb
+          ON e.id IS NULL
+         AND al.device_id IS NOT NULL
+         AND eb.device_id = al.device_id
+         AND eb.biometrics_uid = al.biometrics_uid
+         AND eb.is_active = 1
+        LEFT JOIN employees em ON em.id = eb.employee_id
+        LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
+        WHERE COALESCE(bd.building_id, a.building_id) IN ($placeholders)
           AND al.log_time BETWEEN ? AND ?
         ORDER BY al.log_time DESC
         LIMIT 500");
@@ -56,9 +87,20 @@ final class AttendanceLog extends BaseModel {
       return $st->fetchAll();
     }
 
-    $st = $pdo->prepare("SELECT al.*, e.first_name, e.last_name, e.employee_no
+    $st = $pdo->prepare("SELECT
+        al.*,
+        COALESCE(e.first_name, em.first_name) AS first_name,
+        COALESCE(e.last_name, em.last_name) AS last_name,
+        COALESCE(e.employee_no, em.employee_no) AS employee_no
       FROM attendance_logs al
-      LEFT JOIN employees e ON e.biometrics_uid = al.biometrics_uid
+      LEFT JOIN employees e ON e.id = al.employee_id
+      LEFT JOIN employee_biometrics eb
+        ON e.id IS NULL
+       AND al.device_id IS NOT NULL
+       AND eb.device_id = al.device_id
+       AND eb.biometrics_uid = al.biometrics_uid
+       AND eb.is_active = 1
+      LEFT JOIN employees em ON em.id = eb.employee_id
       WHERE al.log_time BETWEEN ? AND ?
       ORDER BY al.log_time DESC
       LIMIT 500");

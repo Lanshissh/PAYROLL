@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS `attendance_logs` (
   `biometrics_uid` varchar(30) NOT NULL,
   `log_time` datetime NOT NULL,
   `device_ip` varchar(60) DEFAULT NULL,
+  `device_id` int(11) DEFAULT NULL,
+  `employee_id` int(11) DEFAULT NULL,
   `created_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -305,6 +307,30 @@ CREATE TABLE IF NOT EXISTS `employees` (
 
 INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `status`, `created_at`, `updated_at`) VALUES
 (57, 7, 'EMP-001', 'Lance', 'Cabe', 'DC', 1666.6700000000000, 208.3300000000000, '1', 'active', '2026-04-13 08:48:51', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `employee_biometrics`
+--
+
+DROP TABLE IF EXISTS `employee_biometrics`;
+CREATE TABLE IF NOT EXISTS `employee_biometrics` (
+  `id` int(11) NOT NULL,
+  `employee_id` int(11) NOT NULL,
+  `device_id` int(11) NOT NULL,
+  `biometrics_uid` varchar(30) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `employee_biometrics`
+--
+
+INSERT INTO `employee_biometrics` (`id`, `employee_id`, `device_id`, `biometrics_uid`, `is_active`, `created_at`, `updated_at`) VALUES
+(1, 57, 1, '1', 1, '2026-04-15 02:08:44', NULL);
 
 -- --------------------------------------------------------
 
@@ -831,8 +857,10 @@ ALTER TABLE `attendance_approvals`
 --
 ALTER TABLE `attendance_logs`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uniq_log` (`biometrics_uid`,`log_time`),
-  ADD KEY `idx_log_time` (`log_time`);
+  ADD UNIQUE KEY `uniq_log` (`device_ip`,`biometrics_uid`,`log_time`),
+  ADD KEY `idx_log_time` (`log_time`),
+  ADD KEY `idx_attendance_logs_device` (`device_id`),
+  ADD KEY `idx_attendance_logs_employee_time` (`employee_id`,`log_time`);
 
 --
 -- Indexes for table `audit_logs`
@@ -889,6 +917,17 @@ ALTER TABLE `employees`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_emp_bio` (`agency_id`,`biometrics_uid`),
   ADD KEY `idx_emp_agency` (`agency_id`);
+
+--
+-- Indexes for table `employee_biometrics`
+--
+ALTER TABLE `employee_biometrics`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_employee_biometrics_device_uid` (`device_id`,`biometrics_uid`),
+  ADD UNIQUE KEY `uniq_employee_biometrics_employee_device` (`employee_id`,`device_id`),
+  ADD KEY `idx_employee_biometrics_employee` (`employee_id`),
+  ADD KEY `idx_employee_biometrics_device` (`device_id`),
+  ADD KEY `idx_employee_biometrics_active` (`is_active`);
 
 --
 -- Indexes for table `employee_schedules`
@@ -1107,6 +1146,12 @@ ALTER TABLE `employees`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=58;
 
 --
+-- AUTO_INCREMENT for table `employee_biometrics`
+--
+ALTER TABLE `employee_biometrics`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
 -- AUTO_INCREMENT for table `employee_schedules`
 --
 ALTER TABLE `employee_schedules`
@@ -1216,6 +1261,13 @@ ALTER TABLE `attendance_approvals`
   ADD CONSTRAINT `fk_aa_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
+-- Constraints for table `attendance_logs`
+--
+ALTER TABLE `attendance_logs`
+  ADD CONSTRAINT `fk_attendance_logs_device` FOREIGN KEY (`device_id`) REFERENCES `biometrics_devices` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_attendance_logs_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
+
+--
 -- Constraints for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
@@ -1239,6 +1291,13 @@ ALTER TABLE `company_buildings`
 --
 ALTER TABLE `employees`
   ADD CONSTRAINT `fk_employee_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`);
+
+--
+-- Constraints for table `employee_biometrics`
+--
+ALTER TABLE `employee_biometrics`
+  ADD CONSTRAINT `fk_employee_biometrics_device` FOREIGN KEY (`device_id`) REFERENCES `biometrics_devices` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_employee_biometrics_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `employee_schedules`

@@ -605,6 +605,17 @@ label{
     border-bottom:none;
   }
 
+  .responsive-table td[colspan],
+  .rtable td[colspan]{
+    display:block;
+    padding:12px 0;
+  }
+
+  .responsive-table td[colspan]::before,
+  .rtable td[colspan]::before{
+    content:none;
+  }
+
   .responsive-table td::before,
   .rtable td::before{
     content:attr(data-label);
@@ -1137,6 +1148,15 @@ body.modal-open{
   .actions{
     gap:10px;
   }
+
+  .page-top-actions{
+    flex-direction:column;
+    align-items:stretch;
+  }
+
+  .page-top-actions > *{
+    width:100%;
+  }
 }
 
 @media (max-width: 480px){
@@ -1174,6 +1194,20 @@ body.modal-open{
     display:block;
     overflow:auto;
     -webkit-overflow-scrolling:touch;
+  }
+
+  .responsive-table td,
+  .rtable td{
+    flex-direction:column;
+    align-items:flex-start;
+    justify-content:flex-start;
+    gap:4px;
+  }
+
+  .responsive-table td::before,
+  .rtable td::before{
+    flex:none;
+    max-width:none;
   }
 }
 
