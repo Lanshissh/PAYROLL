@@ -6,6 +6,43 @@ document.addEventListener('click', (e)=>{
 });
 
 (function(){
+  const tables = document.querySelectorAll('.table-wrap table.table');
+
+  tables.forEach(function(table){
+    const headers = Array.from(table.querySelectorAll('thead th')).map(function(th){
+      return (th.textContent || '').replace(/\s+/g, ' ').trim();
+    });
+
+    if (!headers.length) {
+      return;
+    }
+
+    table.classList.add('responsive-table');
+
+    table.querySelectorAll('tbody tr').forEach(function(row){
+      let columnIndex = 0;
+
+      Array.from(row.children).forEach(function(cell){
+        if (!(cell instanceof HTMLTableCellElement) || cell.tagName !== 'TD') {
+          return;
+        }
+
+        const colspan = Math.max(parseInt(cell.getAttribute('colspan') || '1', 10) || 1, 1);
+
+        if (!cell.hasAttribute('data-label') && !cell.hasAttribute('colspan')) {
+          const label = headers[columnIndex] || '';
+          if (label !== '') {
+            cell.setAttribute('data-label', label);
+          }
+        }
+
+        columnIndex += colspan;
+      });
+    });
+  });
+})();
+
+(function(){
   const modalSelector = '.modal-overlay';
   const modalState = new WeakMap();
   const returnFocus = new WeakMap();

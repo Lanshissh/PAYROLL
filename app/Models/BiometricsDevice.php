@@ -24,6 +24,37 @@ final class BiometricsDevice extends BaseModel {
     return $row ?: null;
   }
 
+  public static function findByNetworkAddress(string $ipAddress, int $port = 4370): ?array {
+    $st = self::pdo()->prepare("
+      SELECT bd.*, b.name AS building_name, b.building_code
+      FROM biometrics_devices bd
+      JOIN buildings b ON b.id = bd.building_id
+      WHERE bd.ip_address = ?
+        AND bd.port = ?
+      LIMIT 1
+    ");
+    $st->execute([trim($ipAddress), (int)$port]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  public static function activeByBuilding(int $buildingId): array {
+    if ($buildingId <= 0) {
+      return [];
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT bd.*, b.name AS building_name, b.building_code
+      FROM biometrics_devices bd
+      JOIN buildings b ON b.id = bd.building_id
+      WHERE bd.building_id = ?
+        AND bd.is_active = 1
+      ORDER BY bd.id ASC
+    ");
+    $st->execute([$buildingId]);
+    return $st->fetchAll();
+  }
+
   public static function create(array $data): int {
     $st = self::pdo()->prepare("
       INSERT INTO biometrics_devices (

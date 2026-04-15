@@ -23,7 +23,7 @@
 
 <div class="card">
   <div class="table-wrap">
-    <table class="table">
+    <table class="table responsive-table">
       <thead>
         <tr>
           <th>Date</th>
@@ -39,14 +39,14 @@
       <tbody>
         <?php foreach (($rows ?? []) as $r): ?>
           <tr>
-            <td><?= e($r['work_date'] ?? '') ?></td>
-            <td><?= e($r['time_in'] ?? '-') ?></td>
-            <td><?= e($r['time_out'] ?? '-') ?></td>
-            <td><?= e((string)($r['late_minutes'] ?? 0)) ?></td>
-            <td><?= e((string)($r['ut_minutes'] ?? 0)) ?></td>
-            <td><?= e((string)($r['ot_minutes'] ?? 0)) ?></td>
-            <td><?= e((string)($r['nd_minutes'] ?? 0)) ?></td>
-            <td><?= e((string)($r['minutes_worked'] ?? 0)) ?></td>
+            <td data-label="Date"><?= e($r['work_date'] ?? '') ?></td>
+            <td data-label="Time In"><?= e($r['time_in'] ?? '-') ?></td>
+            <td data-label="Time Out"><?= e($r['time_out'] ?? '-') ?></td>
+            <td data-label="Late"><?= e((string)($r['late_minutes'] ?? 0)) ?></td>
+            <td data-label="UT"><?= e((string)($r['ut_minutes'] ?? 0)) ?></td>
+            <td data-label="OT"><?= e((string)($r['ot_minutes'] ?? 0)) ?></td>
+            <td data-label="ND"><?= e((string)($r['nd_minutes'] ?? 0)) ?></td>
+            <td data-label="Minutes"><?= e((string)($r['minutes_worked'] ?? 0)) ?></td>
           </tr>
         <?php endforeach; ?>
         <?php if (empty($rows)): ?>

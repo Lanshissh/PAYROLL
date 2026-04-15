@@ -97,6 +97,42 @@ final class Employee extends BaseModel
         return $row ?: null;
     }
 
+    public static function findActiveByBuildingAndBiometricsUid(
+        int $buildingId,
+        string $uid,
+        ?int $excludeEmployeeId = null
+    ): ?array
+    {
+        $uid = trim($uid);
+        if ($buildingId <= 0 || $uid === '') {
+            return null;
+        }
+
+        $sql = "
+            SELECT e.*, a.name AS agency_name, b.name AS building_name
+            FROM employees e
+            JOIN agencies a ON a.id = e.agency_id
+            JOIN buildings b ON b.id = a.building_id
+            WHERE a.building_id = ?
+              AND e.biometrics_uid = ?
+              AND e.status = 'active'
+        ";
+        $params = [$buildingId, $uid];
+
+        if ($excludeEmployeeId !== null && $excludeEmployeeId > 0) {
+            $sql .= " AND e.id <> ? ";
+            $params[] = $excludeEmployeeId;
+        }
+
+        $sql .= " LIMIT 1 ";
+
+        $st = self::pdo()->prepare($sql);
+        $st->execute($params);
+        $row = $st->fetch();
+
+        return $row ?: null;
+    }
+
     /**
      * Generate the next employee number for an agency in the format EMP-001, EMP-002, ...
      * Starts at 001 per agency.

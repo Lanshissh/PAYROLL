@@ -819,6 +819,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     .toggle-btn{
+      display:none;
       width:40px;
       height:40px;
       border-radius:12px;
@@ -840,6 +841,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     .toggle-btn:active{
       background:#f1f5f9;
+    }
+
+    .toggle-btn svg{
+      width:18px;
+      height:18px;
     }
 
     .ptitle{
@@ -1171,7 +1177,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
       .content{
         margin-left: 0;
-        padding: calc(var(--top-h) + 28px) 14px 20px;
+        padding: 10px 14px 20px;
       }
 
       .layout-shell.sidebar-open .content{
@@ -1179,21 +1185,55 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       }
 
       .topbar{
+        position:sticky;
         top: 10px;
-        left: 12px;
-        right: 12px;
+        left: auto;
+        right: auto;
+        height:auto;
+        min-height: var(--top-h);
+        padding: 12px 14px;
+        align-items:flex-start;
+        flex-wrap:wrap;
+        margin-bottom:14px;
       }
 
-      .layout-shell.sidebar-open .topbar{
-        left: 12px;
+      .topbar-left{
+        flex:1 1 auto;
+        min-width:0;
+      }
+
+      .topbar-right{
+        flex:1 1 100%;
+        justify-content:flex-start;
+        flex-wrap:wrap;
+      }
+
+      .ptitle h1{
+        white-space:normal;
+        overflow:visible;
+        text-overflow:clip;
+      }
+
+      .toggle-btn{
+        display:grid;
+      }
+
+      .att-header-agency{
+        flex:1 1 260px;
+      }
+
+      .att-header-agency .input{
+        min-width:0;
+        max-width:none;
       }
     }
 
     @media (max-width: 640px){
       .topbar{
-        height: var(--top-h);
-        padding: 0 12px;
+        top: 8px;
+        padding: 10px 12px;
         border-radius: 14px;
+        gap:10px;
       }
 
       .chip{
@@ -1206,7 +1246,29 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       }
 
       .content{
-        padding: calc(var(--top-h) + 22px) 12px 16px;
+        padding: 8px 12px 16px;
+      }
+
+      .topbar-right{
+        gap:8px;
+      }
+
+      .att-header-agency{
+        flex-basis:100%;
+      }
+
+      .att-topdrop{
+        flex:1 1 100%;
+      }
+
+      .att-topdrop > summary{
+        width:100%;
+        justify-content:space-between;
+      }
+
+      .chip{
+        width:100%;
+        justify-content:center;
       }
     }
   </style>
@@ -1434,6 +1496,9 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     <main class="content">
       <header class="topbar">
         <div class="topbar-left">
+          <button id="sidebarToggleBtn" class="toggle-btn" type="button" aria-label="Open sidebar" aria-expanded="false" aria-controls="appSidebar">
+            <?= icon_svg('menu') ?>
+          </button>
           <div class="ptitle">
             <h1><?= e($title) ?></h1>
           </div>
@@ -1516,6 +1581,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   const shell = document.getElementById('layoutShell');
   const sidebar = document.getElementById('appSidebar');
   const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
+  const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarBackdrop = document.getElementById('sidebarBackdrop');
   const desktopMedia = window.matchMedia('(min-width: 981px)');
 
@@ -1527,6 +1593,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     if(sidebarCollapseBtn){
       sidebarCollapseBtn.setAttribute('aria-label', open ? 'Collapse sidebar' : 'Expand sidebar');
+    }
+
+    if(sidebarToggleBtn){
+      sidebarToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      sidebarToggleBtn.setAttribute('aria-label', open ? 'Close sidebar' : 'Open sidebar');
     }
   }
 
@@ -1569,6 +1640,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
   if (sidebarCollapseBtn) {
     sidebarCollapseBtn.addEventListener('click', function(){
+      toggleSidebar();
+    });
+  }
+
+  if (sidebarToggleBtn) {
+    sidebarToggleBtn.addEventListener('click', function(){
       toggleSidebar();
     });
   }

@@ -10,7 +10,7 @@
 <div class="card">
   <h2>Recent Attendance (Last 14 days)</h2>
   <div class="table-wrap">
-    <table class="table">
+    <table class="table responsive-table">
       <thead>
         <tr>
           <th>Date</th>
@@ -22,10 +22,10 @@
       <tbody>
         <?php foreach (($recent ?? []) as $r): ?>
           <tr>
-            <td><?= e($r['work_date'] ?? '') ?></td>
-            <td><?= e($r['time_in'] ?? '-') ?></td>
-            <td><?= e($r['time_out'] ?? '-') ?></td>
-            <td><?= e((string)($r['minutes_worked'] ?? 0)) ?></td>
+            <td data-label="Date"><?= e($r['work_date'] ?? '') ?></td>
+            <td data-label="Time In"><?= e($r['time_in'] ?? '-') ?></td>
+            <td data-label="Time Out"><?= e($r['time_out'] ?? '-') ?></td>
+            <td data-label="Minutes Worked"><?= e((string)($r['minutes_worked'] ?? 0)) ?></td>
           </tr>
         <?php endforeach; ?>
         <?php if (empty($recent)): ?>

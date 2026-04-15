@@ -5,6 +5,7 @@ use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Employee;
+use App\Models\EmployeeBiometric;
 use App\Models\User;
 use App\Models\AuditLog;
 use App\Models\ManpowerScheduleProposal;
@@ -246,6 +247,12 @@ final class EmployeesController extends BaseController {
     $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
+    if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this building.');
+      $this->redirect('/employees');
+      return;
+    }
+
     if ($bioUid !== null) {
       $st = DB::pdo()->prepare("SELECT id, status FROM employees WHERE agency_id=? AND biometrics_uid=? LIMIT 1");
       $st->execute([$agencyId, $bioUid]);
@@ -261,6 +268,7 @@ final class EmployeesController extends BaseController {
 
         $st2 = DB::pdo()->prepare("UPDATE employees SET biometrics_uid=NULL WHERE id=?");
         $st2->execute([(int)$row['id']]);
+        EmployeeBiometric::deleteByEmployee((int)$row['id']);
       }
     }
 
@@ -277,6 +285,7 @@ final class EmployeesController extends BaseController {
       'biometrics_uid' => $bioUid,
       'status' => $status,
     ]);
+    EmployeeBiometric::syncEmployeeHomeDeviceMappings($newEmpId);
 
     $existingPortal = User::findByEmployeeId($newEmpId);
     $autoCreated = false;
@@ -372,8 +381,8 @@ final class EmployeesController extends BaseController {
     $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = $bioUidRaw === '' ? null : $bioUidRaw;
 
-    if ($bioUid !== null && Employee::findActiveByAgencyAndBiometricsUid($agencyId, $bioUid)) {
-      flash_set('error', 'Biometrics UID is already used by an active employee in this agency.');
+    if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this building.');
       $this->redirect('/employees');
       return;
     }
@@ -464,6 +473,12 @@ final class EmployeesController extends BaseController {
     $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
+    if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid, $id)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this building.');
+      $this->redirect('/employees');
+      return;
+    }
+
     if ($bioUid !== null) {
       $st = DB::pdo()->prepare("SELECT id, status FROM employees WHERE agency_id=? AND biometrics_uid=? AND id<>? LIMIT 1");
       $st->execute([$agencyId, $bioUid, $id]);
@@ -479,6 +494,7 @@ final class EmployeesController extends BaseController {
 
         $st2 = DB::pdo()->prepare("UPDATE employees SET biometrics_uid=NULL WHERE id=?");
         $st2->execute([(int)$row['id']]);
+        EmployeeBiometric::deleteByEmployee((int)$row['id']);
       }
     }
 
@@ -500,6 +516,7 @@ final class EmployeesController extends BaseController {
       'biometrics_uid' => $bioUid,
       'status' => $status,
     ]);
+    EmployeeBiometric::syncEmployeeHomeDeviceMappings($id);
 
     $changes = [];
 
@@ -811,6 +828,7 @@ final class EmployeesController extends BaseController {
     }
 
     Employee::deactivate($id);
+    EmployeeBiometric::deleteByEmployee($id);
 
     $stU = DB::pdo()->prepare("UPDATE users SET is_active=0 WHERE employee_id=? AND role='employee'");
     $stU->execute([$id]);
@@ -900,8 +918,8 @@ final class EmployeesController extends BaseController {
 
     $agencyId = (int)($request['agency_id'] ?? 0);
     $bioUid = trim((string)($request['biometrics_uid'] ?? ''));
-    if ($bioUid !== '' && Employee::findActiveByAgencyAndBiometricsUid($agencyId, $bioUid)) {
-      flash_set('error', 'Biometrics UID is already used by an active employee in this agency.');
+    if ($bioUid !== '' && $this->findBiometricConflictForAgency($agencyId, $bioUid)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this building.');
       $this->redirect('/employees');
       return;
     }
@@ -918,6 +936,7 @@ final class EmployeesController extends BaseController {
       'biometrics_uid' => $bioUid !== '' ? $bioUid : null,
       'status' => 'active',
     ]);
+    EmployeeBiometric::syncEmployeeHomeDeviceMappings($employeeId);
 
     $autoUsername = $employeeNo;
     if (User::findByUsername($autoUsername)) {
@@ -1197,6 +1216,35 @@ final class EmployeesController extends BaseController {
     }
 
     return $profiles;
+  }
+
+  private function findBiometricConflictForAgency(
+    int $agencyId,
+    ?string $uid,
+    ?int $excludeEmployeeId = null
+  ): ?array {
+    $uid = trim((string)$uid);
+    if ($agencyId <= 0 || $uid === '') {
+      return null;
+    }
+
+    $agency = Agency::find($agencyId);
+    $buildingId = (int)($agency['building_id'] ?? 0);
+
+    if ($buildingId > 0) {
+      return Employee::findActiveByBuildingAndBiometricsUid($buildingId, $uid, $excludeEmployeeId);
+    }
+
+    $existing = Employee::findActiveByAgencyAndBiometricsUid($agencyId, $uid);
+    if (!$existing) {
+      return null;
+    }
+
+    if ($excludeEmployeeId !== null && (int)($existing['id'] ?? 0) === $excludeEmployeeId) {
+      return null;
+    }
+
+    return $existing;
   }
 
   private function cleanText(string $value): string {
