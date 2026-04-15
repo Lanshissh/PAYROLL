@@ -314,6 +314,11 @@ $flashError = function_exists('flash_get') ? flash_get('error') : null;
         0 10px 24px rgba(2, 6, 23, .18);
     }
 
+    .brand:hover,
+    .brand:focus-visible{
+      text-decoration:none;
+    }
+
     .brand-mark{
       width:38px;
       height:38px;
