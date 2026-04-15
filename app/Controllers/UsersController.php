@@ -2,7 +2,6 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
-use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Building;
 use App\Models\User;
@@ -235,8 +234,7 @@ final class UsersController extends BaseController {
     $current = (int)($user['is_active'] ?? 1);
     $new = $current === 1 ? 0 : 1;
 
-    $st = DB::pdo()->prepare("UPDATE users SET is_active=? WHERE id=?");
-    $st->execute([$new, $id]);
+    User::setActiveStatus($id, $new === 1);
 
     AuditLog::log((int)Auth::id(), $new === 1 ? 'activate' : 'deactivate',
       "User ".($new === 1 ? 'Activated' : 'Deactivated')."\n".
@@ -245,7 +243,7 @@ final class UsersController extends BaseController {
       "Role: ".($user['role'] ?? '-')
     );
 
-    flash_set('success', $new === 1 ? 'User activated.' : 'User deactivated.');
+    flash_set('success', $new === 1 ? 'User activated.' : 'User deactivated. It will be automatically deleted after 7 days if it stays inactive.');
     $this->redirect('/users');
   }
 

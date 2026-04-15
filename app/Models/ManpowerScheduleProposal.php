@@ -17,7 +17,7 @@ final class ManpowerScheduleProposal extends BaseModel {
         FROM manpower_schedule_proposals msp
         JOIN employees e ON e.id = msp.employee_id
         JOIN agencies a ON a.id = msp.agency_id
-        JOIN users req ON req.id = msp.requested_by
+        LEFT JOIN users req ON req.id = msp.requested_by
         LEFT JOIN users rev ON rev.id = msp.reviewed_by
         WHERE msp.agency_id = ?
         ORDER BY msp.id DESC
@@ -38,7 +38,7 @@ final class ManpowerScheduleProposal extends BaseModel {
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
-      JOIN users req ON req.id = msp.requested_by
+      LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
       ORDER BY msp.id DESC
     ")->fetchAll();
@@ -58,7 +58,7 @@ final class ManpowerScheduleProposal extends BaseModel {
         FROM manpower_schedule_proposals msp
         JOIN employees e ON e.id = msp.employee_id
         JOIN agencies a ON a.id = msp.agency_id
-        JOIN users req ON req.id = msp.requested_by
+        LEFT JOIN users req ON req.id = msp.requested_by
         LEFT JOIN users rev ON rev.id = msp.reviewed_by
         WHERE msp.agency_id = ?
           AND msp.status IN ('draft','submitted')
@@ -80,7 +80,7 @@ final class ManpowerScheduleProposal extends BaseModel {
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
-      JOIN users req ON req.id = msp.requested_by
+      LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
       WHERE msp.status IN ('draft','submitted')
       ORDER BY msp.id DESC
@@ -100,7 +100,7 @@ final class ManpowerScheduleProposal extends BaseModel {
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
-      JOIN users req ON req.id = msp.requested_by
+      LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
       WHERE msp.id = ?
       LIMIT 1
@@ -281,7 +281,7 @@ final class ManpowerScheduleProposal extends BaseModel {
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
-      JOIN users req ON req.id = msp.requested_by
+      LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
       WHERE msp.employee_id = ?
       ORDER BY msp.id DESC
@@ -324,7 +324,7 @@ final class ManpowerScheduleProposal extends BaseModel {
       'effective_date' => self::normalizeDateOrNull($d['effective_date'] ?? null),
       'reason' => self::normalizeNullableText($d['reason'] ?? null),
       'status' => $status,
-      'requested_by' => (int)($d['requested_by'] ?? 0),
+      'requested_by' => !empty($d['requested_by']) ? (int)$d['requested_by'] : null,
       'requested_at' => self::normalizeDateTimeOrNull($d['requested_at'] ?? null),
       'reviewed_by' => !empty($d['reviewed_by']) ? (int)$d['reviewed_by'] : null,
       'reviewed_at' => self::normalizeDateTimeOrNull($d['reviewed_at'] ?? null),

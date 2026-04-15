@@ -92,10 +92,14 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<?php if (is_role('admin','agency')): ?>
+<?php if (is_role('admin','agency') || is_role('admin','finance')): ?>
   <div class="actions page-top-actions" style="margin-bottom:14px; display:flex; gap:10px; flex-wrap:wrap;">
-    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
-    <a class="btn" href="<?= e(Response::url('/rates')) ?>">Manage Payroll Rates</a>
+    <?php if (is_role('admin','agency')): ?>
+      <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
+    <?php endif; ?>
+    <?php if (is_role('admin','finance')): ?>
+      <a class="btn" href="<?= e(Response::url('/rates')) ?>">Manage Payroll Rates</a>
+    <?php endif; ?>
   </div>
 <?php endif; ?>
 
