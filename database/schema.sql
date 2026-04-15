@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 14, 2026 at 07:23 PM
+-- Generation Time: Apr 14, 2026 at 08:21 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -27,7 +27,8 @@ SET time_zone = "+00:00";
 -- Table structure for table `agencies`
 --
 
-CREATE TABLE `agencies` (
+DROP TABLE IF EXISTS `agencies`;
+CREATE TABLE IF NOT EXISTS `agencies` (
   `id` int(11) NOT NULL,
   `agency_code` varchar(20) DEFAULT NULL,
   `building_id` int(11) NOT NULL,
@@ -54,7 +55,8 @@ INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_per
 -- Table structure for table `attendance_approvals`
 --
 
-CREATE TABLE `attendance_approvals` (
+DROP TABLE IF EXISTS `attendance_approvals`;
+CREATE TABLE IF NOT EXISTS `attendance_approvals` (
   `id` bigint(20) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `period_start` date NOT NULL,
@@ -76,7 +78,8 @@ CREATE TABLE `attendance_approvals` (
 -- Table structure for table `attendance_logs`
 --
 
-CREATE TABLE `attendance_logs` (
+DROP TABLE IF EXISTS `attendance_logs`;
+CREATE TABLE IF NOT EXISTS `attendance_logs` (
   `id` bigint(20) NOT NULL,
   `biometrics_uid` varchar(30) NOT NULL,
   `log_time` datetime NOT NULL,
@@ -90,7 +93,8 @@ CREATE TABLE `attendance_logs` (
 -- Table structure for table `audit_logs`
 --
 
-CREATE TABLE `audit_logs` (
+DROP TABLE IF EXISTS `audit_logs`;
+CREATE TABLE IF NOT EXISTS `audit_logs` (
   `id` int(11) NOT NULL,
   `user_id` int(11) DEFAULT NULL,
   `action` varchar(100) NOT NULL,
@@ -134,7 +138,36 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (356, 1, 'Leave Filed For Employee', 'Leave ID: 2\nEmployee ID: 57\nType: sick\nStart: 2026-04-14\nEnd: 2026-04-17\nFiled By Role: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-14 21:26:12'),
 (357, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:42:06'),
 (358, 1, 'Tax Settings Saved', 'Tax Name: TAX RATE\nDescription: S-PH\nVAT Rate: 12\nWithholding Rate: 2\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:43:05'),
-(359, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:47:26');
+(359, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:47:26'),
+(360, 1, 'create', 'Biometrics Device Created\nDevice ID: 1\nBuilding ID: 4\nDevice Name: Main Entrance\nModel: K40\nIP: 192.168.100.105:4370', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 02:08:44');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `biometrics_devices`
+--
+
+DROP TABLE IF EXISTS `biometrics_devices`;
+CREATE TABLE IF NOT EXISTS `biometrics_devices` (
+  `id` int(11) NOT NULL,
+  `building_id` int(11) NOT NULL,
+  `device_name` varchar(120) NOT NULL,
+  `device_model` varchar(60) NOT NULL DEFAULT 'K40',
+  `ip_address` varchar(60) NOT NULL,
+  `port` int(11) NOT NULL DEFAULT 4370,
+  `serial_number` varchar(120) DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `biometrics_devices`
+--
+
+INSERT INTO `biometrics_devices` (`id`, `building_id`, `device_name`, `device_model`, `ip_address`, `port`, `serial_number`, `notes`, `is_active`, `created_at`, `updated_at`) VALUES
+(1, 4, 'Main Entrance', 'K40', '192.168.100.105', 4370, NULL, NULL, 1, '2026-04-15 02:08:44', NULL);
 
 -- --------------------------------------------------------
 
@@ -142,7 +175,8 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 -- Table structure for table `buildings`
 --
 
-CREATE TABLE `buildings` (
+DROP TABLE IF EXISTS `buildings`;
+CREATE TABLE IF NOT EXISTS `buildings` (
   `id` int(11) NOT NULL,
   `building_code` varchar(20) NOT NULL,
   `name` varchar(120) NOT NULL,
@@ -169,30 +203,11 @@ INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`,
 -- --------------------------------------------------------
 
 --
--- Table structure for table `biometrics_devices`
---
-
-CREATE TABLE `biometrics_devices` (
-  `id` int(11) NOT NULL,
-  `building_id` int(11) NOT NULL,
-  `device_name` varchar(120) NOT NULL,
-  `device_model` varchar(60) NOT NULL DEFAULT 'K40',
-  `ip_address` varchar(60) NOT NULL,
-  `port` int(11) NOT NULL DEFAULT 4370,
-  `serial_number` varchar(120) DEFAULT NULL,
-  `notes` varchar(255) DEFAULT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
-  `updated_at` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `change_dayoff_requests`
 --
 
-CREATE TABLE `change_dayoff_requests` (
+DROP TABLE IF EXISTS `change_dayoff_requests`;
+CREATE TABLE IF NOT EXISTS `change_dayoff_requests` (
   `id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
@@ -214,7 +229,8 @@ CREATE TABLE `change_dayoff_requests` (
 -- Table structure for table `companies`
 --
 
-CREATE TABLE `companies` (
+DROP TABLE IF EXISTS `companies`;
+CREATE TABLE IF NOT EXISTS `companies` (
   `id` int(11) NOT NULL,
   `company_code` varchar(20) NOT NULL,
   `name` varchar(160) NOT NULL,
@@ -230,7 +246,7 @@ INSERT INTO `companies` (`id`, `company_code`, `name`, `created_at`, `updated_at
 (1, 'COMP-001', 'Juan D. Nepomuceno Sons, Inc.', '2026-04-11 11:54:03', NULL),
 (3, 'COMP-002', 'TGN Realty Corporation', '2026-04-11 17:40:44', NULL),
 (4, 'COMP-003', 'Borealis Corporation', '2026-04-11 17:41:00', NULL),
-(5, 'COMP-004', 'Wespan Development Corporation', '2026-04-11 17:41:14', NULL);
+(6, 'COMP-004', 'Nepo Mart Alaminos', '2026-04-15 02:01:06', NULL);
 
 -- --------------------------------------------------------
 
@@ -238,7 +254,8 @@ INSERT INTO `companies` (`id`, `company_code`, `name`, `created_at`, `updated_at
 -- Table structure for table `company_buildings`
 --
 
-CREATE TABLE `company_buildings` (
+DROP TABLE IF EXISTS `company_buildings`;
+CREATE TABLE IF NOT EXISTS `company_buildings` (
   `id` int(11) NOT NULL,
   `company_id` int(11) NOT NULL,
   `building_id` int(11) NOT NULL,
@@ -253,12 +270,12 @@ INSERT INTO `company_buildings` (`id`, `company_id`, `building_id`, `created_at`
 (6, 3, 8, '2026-04-11 17:40:44'),
 (7, 4, 10, '2026-04-11 17:41:00'),
 (8, 4, 9, '2026-04-11 17:41:00'),
-(9, 5, 11, '2026-04-11 17:41:14'),
 (10, 1, 5, '2026-04-11 17:41:46'),
 (11, 1, 4, '2026-04-11 17:41:46'),
 (12, 1, 3, '2026-04-11 17:41:46'),
 (13, 1, 2, '2026-04-11 17:41:46'),
-(14, 1, 1, '2026-04-11 17:41:46');
+(14, 1, 1, '2026-04-11 17:41:46'),
+(15, 6, 11, '2026-04-15 02:01:06');
 
 -- --------------------------------------------------------
 
@@ -266,7 +283,8 @@ INSERT INTO `company_buildings` (`id`, `company_id`, `building_id`, `created_at`
 -- Table structure for table `employees`
 --
 
-CREATE TABLE `employees` (
+DROP TABLE IF EXISTS `employees`;
+CREATE TABLE IF NOT EXISTS `employees` (
   `id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `employee_no` varchar(50) DEFAULT NULL,
@@ -294,7 +312,8 @@ INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_n
 -- Table structure for table `employee_schedules`
 --
 
-CREATE TABLE `employee_schedules` (
+DROP TABLE IF EXISTS `employee_schedules`;
+CREATE TABLE IF NOT EXISTS `employee_schedules` (
   `id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `building_id` int(11) DEFAULT NULL,
@@ -354,7 +373,8 @@ INSERT INTO `employee_schedules` (`id`, `agency_id`, `building_id`, `pc_from`, `
 -- Table structure for table `holidays`
 --
 
-CREATE TABLE `holidays` (
+DROP TABLE IF EXISTS `holidays`;
+CREATE TABLE IF NOT EXISTS `holidays` (
   `id` int(11) NOT NULL,
   `holiday_code` varchar(20) DEFAULT NULL,
   `holiday_date` date NOT NULL,
@@ -377,7 +397,8 @@ INSERT INTO `holidays` (`id`, `holiday_code`, `holiday_date`, `name`, `type`, `c
 -- Table structure for table `leaves`
 --
 
-CREATE TABLE `leaves` (
+DROP TABLE IF EXISTS `leaves`;
+CREATE TABLE IF NOT EXISTS `leaves` (
   `id` int(11) NOT NULL,
   `leave_code` varchar(20) DEFAULT NULL,
   `employee_id` int(11) NOT NULL,
@@ -405,7 +426,8 @@ INSERT INTO `leaves` (`id`, `leave_code`, `employee_id`, `start_date`, `end_date
 -- Table structure for table `manpower_schedule_proposals`
 --
 
-CREATE TABLE `manpower_schedule_proposals` (
+DROP TABLE IF EXISTS `manpower_schedule_proposals`;
+CREATE TABLE IF NOT EXISTS `manpower_schedule_proposals` (
   `id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
@@ -435,7 +457,8 @@ CREATE TABLE `manpower_schedule_proposals` (
 -- Table structure for table `overtime_requests`
 --
 
-CREATE TABLE `overtime_requests` (
+DROP TABLE IF EXISTS `overtime_requests`;
+CREATE TABLE IF NOT EXISTS `overtime_requests` (
   `id` bigint(20) NOT NULL,
   `timesheet_id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
@@ -472,7 +495,8 @@ INSERT INTO `overtime_requests` (`id`, `timesheet_id`, `employee_id`, `agency_id
 -- Table structure for table `payroll_approvals`
 --
 
-CREATE TABLE `payroll_approvals` (
+DROP TABLE IF EXISTS `payroll_approvals`;
+CREATE TABLE IF NOT EXISTS `payroll_approvals` (
   `payroll_run_id` int(11) NOT NULL,
   `submitted_by` int(11) DEFAULT NULL,
   `submitted_at` datetime DEFAULT NULL,
@@ -494,7 +518,8 @@ CREATE TABLE `payroll_approvals` (
 -- Table structure for table `payroll_items`
 --
 
-CREATE TABLE `payroll_items` (
+DROP TABLE IF EXISTS `payroll_items`;
+CREATE TABLE IF NOT EXISTS `payroll_items` (
   `id` bigint(20) NOT NULL,
   `payroll_run_id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
@@ -531,7 +556,8 @@ CREATE TABLE `payroll_items` (
 -- Table structure for table `payroll_multiplier_profiles`
 --
 
-CREATE TABLE `payroll_multiplier_profiles` (
+DROP TABLE IF EXISTS `payroll_multiplier_profiles`;
+CREATE TABLE IF NOT EXISTS `payroll_multiplier_profiles` (
   `id` int(11) NOT NULL,
   `name` varchar(120) NOT NULL,
   `description` varchar(255) DEFAULT NULL,
@@ -564,7 +590,8 @@ INSERT INTO `payroll_multiplier_profiles` (`id`, `name`, `description`, `regular
 -- Table structure for table `payroll_positions`
 --
 
-CREATE TABLE `payroll_positions` (
+DROP TABLE IF EXISTS `payroll_positions`;
+CREATE TABLE IF NOT EXISTS `payroll_positions` (
   `id` int(11) NOT NULL,
   `position_name` varchar(120) NOT NULL,
   `rates_description` varchar(255) DEFAULT NULL,
@@ -599,7 +626,8 @@ INSERT INTO `payroll_positions` (`id`, `position_name`, `rates_description`, `mo
 -- Table structure for table `payroll_runs`
 --
 
-CREATE TABLE `payroll_runs` (
+DROP TABLE IF EXISTS `payroll_runs`;
+CREATE TABLE IF NOT EXISTS `payroll_runs` (
   `id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `cutoff_start` date NOT NULL,
@@ -618,7 +646,8 @@ CREATE TABLE `payroll_runs` (
 -- Table structure for table `reliever_posting_requests`
 --
 
-CREATE TABLE `reliever_posting_requests` (
+DROP TABLE IF EXISTS `reliever_posting_requests`;
+CREATE TABLE IF NOT EXISTS `reliever_posting_requests` (
   `id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
@@ -640,7 +669,8 @@ CREATE TABLE `reliever_posting_requests` (
 -- Table structure for table `tax_settings`
 --
 
-CREATE TABLE `tax_settings` (
+DROP TABLE IF EXISTS `tax_settings`;
+CREATE TABLE IF NOT EXISTS `tax_settings` (
   `id` int(11) NOT NULL,
   `name` varchar(120) DEFAULT NULL,
   `description` varchar(255) DEFAULT NULL,
@@ -665,7 +695,8 @@ INSERT INTO `tax_settings` (`id`, `name`, `description`, `vat_rate`, `withholdin
 -- Table structure for table `timesheets`
 --
 
-CREATE TABLE `timesheets` (
+DROP TABLE IF EXISTS `timesheets`;
+CREATE TABLE IF NOT EXISTS `timesheets` (
   `id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `work_date` date NOT NULL,
@@ -688,7 +719,8 @@ CREATE TABLE `timesheets` (
 -- Table structure for table `users`
 --
 
-CREATE TABLE `users` (
+DROP TABLE IF EXISTS `users`;
+CREATE TABLE IF NOT EXISTS `users` (
   `id` int(11) NOT NULL,
   `user_code` varchar(20) DEFAULT NULL,
   `name` varchar(160) NOT NULL,
@@ -722,7 +754,8 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 -- Table structure for table `user_buildings`
 --
 
-CREATE TABLE `user_buildings` (
+DROP TABLE IF EXISTS `user_buildings`;
+CREATE TABLE IF NOT EXISTS `user_buildings` (
   `id` int(11) NOT NULL,
   `user_id` int(11) NOT NULL,
   `building_id` int(11) NOT NULL,
@@ -779,13 +812,6 @@ ALTER TABLE `audit_logs`
   ADD KEY `user_id` (`user_id`);
 
 --
--- Indexes for table `buildings`
---
-ALTER TABLE `buildings`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uniq_building_code` (`building_code`);
-
---
 -- Indexes for table `biometrics_devices`
 --
 ALTER TABLE `biometrics_devices`
@@ -793,6 +819,13 @@ ALTER TABLE `biometrics_devices`
   ADD UNIQUE KEY `uniq_biometrics_devices_ip_port` (`ip_address`,`port`),
   ADD KEY `idx_biometrics_devices_building` (`building_id`),
   ADD KEY `idx_biometrics_devices_active` (`is_active`);
+
+--
+-- Indexes for table `buildings`
+--
+ALTER TABLE `buildings`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_building_code` (`building_code`);
 
 --
 -- Indexes for table `change_dayoff_requests`
@@ -992,19 +1025,19 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=360;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=361;
+
+--
+-- AUTO_INCREMENT for table `biometrics_devices`
+--
+ALTER TABLE `biometrics_devices`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `buildings`
 --
 ALTER TABLE `buildings`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
-
---
--- AUTO_INCREMENT for table `biometrics_devices`
---
-ALTER TABLE `biometrics_devices`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `change_dayoff_requests`
@@ -1016,13 +1049,13 @@ ALTER TABLE `change_dayoff_requests`
 -- AUTO_INCREMENT for table `companies`
 --
 ALTER TABLE `companies`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT for table `company_buildings`
 --
 ALTER TABLE `company_buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
 
 --
 -- AUTO_INCREMENT for table `employees`
@@ -1125,12 +1158,6 @@ ALTER TABLE `agencies`
   ADD CONSTRAINT `fk_agency_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`);
 
 --
--- Constraints for table `biometrics_devices`
---
-ALTER TABLE `biometrics_devices`
-  ADD CONSTRAINT `fk_biometrics_devices_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
 -- Constraints for table `attendance_approvals`
 --
 ALTER TABLE `attendance_approvals`
@@ -1144,6 +1171,12 @@ ALTER TABLE `attendance_approvals`
 --
 ALTER TABLE `audit_logs`
   ADD CONSTRAINT `audit_logs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `biometrics_devices`
+--
+ALTER TABLE `biometrics_devices`
+  ADD CONSTRAINT `fk_biometrics_devices_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `company_buildings`

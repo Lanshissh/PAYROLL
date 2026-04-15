@@ -258,12 +258,22 @@ function dash_icon(string $name): string {
     display:flex;
     flex-direction:column;
     min-height:100%;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
   }
 
   .stat-card:hover{
     transform:translateY(-3px);
     box-shadow:0 18px 30px rgba(15,23,42,.08);
     border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
+  }
+
+  .stat-card:focus-visible{
+    outline:3px solid color-mix(in srgb, var(--accent) 30%, white);
+    outline-offset:3px;
+    text-decoration:none;
   }
 
   .stat-top{
@@ -344,7 +354,7 @@ function dash_icon(string $name): string {
 
   .stat-link:hover,
   .text-link:hover{
-    text-decoration:underline;
+    text-decoration:none;
   }
 
   .main-grid{
@@ -422,6 +432,17 @@ function dash_icon(string $name): string {
     gap:12px;
     align-items:flex-start;
     min-height:100%;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
+  }
+
+  .quick-card:hover,
+  .quick-card:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
   }
 
   .quick-title{
@@ -667,7 +688,7 @@ function dash_icon(string $name): string {
   </section>
 
   <section class="stats-grid">
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Payroll Runs</div>
@@ -678,12 +699,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Overall payroll activity currently visible to treasury users for release-side monitoring.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        Open Payroll <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">For Treasury Release</div>
@@ -694,12 +712,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Finalized payroll runs currently waiting for treasury release action and confirmation.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        Review Releases <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Released Payrolls</div>
@@ -710,12 +725,9 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Payroll runs already marked as released and recorded in the system.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        View Released Runs <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
 
-    <article class="stat-card">
+    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Release Readiness</div>
@@ -726,10 +738,7 @@ function dash_icon(string $name): string {
       <div class="stat-desc">
         Combined visibility of release-ready and already released payroll runs.
       </div>
-      <a class="stat-link" href="<?= e(Response::url('/payroll')) ?>">
-        Monitor Payroll <?= dash_icon('arrow') ?>
-      </a>
-    </article>
+    </a>
   </section>
 
   <section class="main-grid">
@@ -744,49 +753,45 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="quick-grid">
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('file') ?></div>
             <div>
               <h3 class="quick-title">Review release-ready payroll</h3>
               <div class="quick-text">
-                Open finalized payroll runs waiting for treasury action.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Go to Payroll</a>
+                Open finalized payroll runs waiting for treasury action.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('send') ?></div>
             <div>
               <h3 class="quick-title">Process treasury releases</h3>
               <div class="quick-text">
-                Focus on payroll items ready for release and move them through treasury completion.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Review Queue</a>
+                Focus on payroll items ready for release and move them through treasury completion.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('check') ?></div>
             <div>
               <h3 class="quick-title">Track released payroll history</h3>
               <div class="quick-text">
-                Keep visibility on payroll runs that have already been released.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View Released Runs</a>
+                Keep visibility on payroll runs that have already been released.
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="quick-card">
+          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
               <h3 class="quick-title">Monitor release workload</h3>
               <div class="quick-text">
-                Watch the balance between pending release items and completed releases.<br>
-                <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Monitor Payroll</a>
+                Watch the balance between pending release items and completed releases.
               </div>
             </div>
-          </div>
+          </a>
         </div>
 
         <div class="mini-strip" style="margin-top:14px;">
