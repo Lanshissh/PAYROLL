@@ -5,7 +5,7 @@ use App\Core\Response;
 $canSyncAttendance = is_role('admin', 'operator');
 $canGenerateAttendance = is_role('admin', 'operator', 'agency');
 $canSubmitAttendance = is_role('agency', 'admin');
-$canOperatorApproveAttendance = is_role('operator', 'admin');
+$canBuHeadApproveAttendance = is_role('bu_head', 'admin');
 
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
@@ -30,7 +30,7 @@ $canSubmitNow =
   (int)($attendanceSummary['rows_count'] ?? 0) > 0;
 
 $canApproveNow =
-  $canOperatorApproveAttendance &&
+  $canBuHeadApproveAttendance &&
   !empty($agencyId) &&
   $attendanceWorkflowStage === 'agency_submitted';
 
@@ -46,16 +46,16 @@ $workflowSteps = [
     'time' => $attendanceApproval['submitted_at'] ?? null,
   ],
   [
-    'key' => 'operator_approved',
-    'label' => 'Approved by Operator / Ready for Payroll',
-    'time' => $attendanceApproval['operator_approved_at'] ?? null,
+    'key' => 'bu_head_approved',
+    'label' => 'Approved by BU Head / Ready for Payroll',
+    'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
   ],
 ];
 
 $stageOrder = [
   'draft' => 1,
   'agency_submitted' => 2,
-  'operator_approved' => 3,
+  'bu_head_approved' => 3,
 ];
 
 $currentStageRank = $stageOrder[$attendanceWorkflowStage] ?? 1;
@@ -424,7 +424,7 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
         <div class="attendance-process-step is-final">
           <div class="attendance-process-step-num">4</div>
           <div style="font-weight:800; margin-bottom:6px;">Operator Approval</div>
-          <div class="small">Approved attendance becomes ready for payroll preparation.</div>
+        <div class="small">BU Head approved attendance becomes ready for payroll preparation.</div>
         </div>
       </div>
     </div>
@@ -702,7 +702,7 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
       </div>
       <div class="actions" style="justify-content:flex-end;">
         <?php if ($canSubmitNow): ?>
-          <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to Operator?">
+          <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to BU Head?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
             <input type="hidden" name="from" value="<?= e($from) ?>">
@@ -712,12 +712,12 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
         <?php endif; ?>
 
         <?php if ($canApproveNow): ?>
-          <form method="post" action="<?= e(Response::url('/attendance/operator-approve')) ?>" data-confirm="Approve attendance as Operator?">
+          <form method="post" action="<?= e(Response::url('/attendance/bu-head-approve')) ?>" data-confirm="Approve attendance as BU Head?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
             <input type="hidden" name="from" value="<?= e($from) ?>">
             <input type="hidden" name="to" value="<?= e($to) ?>">
-            <button class="btn primary" type="submit">Approve Attendance</button>
+            <button class="btn primary" type="submit">Approve as BU Head</button>
           </form>
         <?php endif; ?>
 

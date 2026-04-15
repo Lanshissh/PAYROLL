@@ -72,7 +72,10 @@ document.addEventListener('click', (e)=>{
     const wasOpen = modalState.get(modal) === true;
     const isOpen = isModalOpen(modal);
     modalState.set(modal, isOpen);
-    modal.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    const nextAriaHidden = isOpen ? 'false' : 'true';
+    if(modal.getAttribute('aria-hidden') !== nextAriaHidden){
+      modal.setAttribute('aria-hidden', nextAriaHidden);
+    }
 
     const panel = getModalPanel(modal);
     if(panel && !panel.hasAttribute('tabindex')){
@@ -215,7 +218,7 @@ document.addEventListener('click', (e)=>{
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['class', 'aria-hidden']
+      attributeFilter: ['class']
     });
   }
 })();

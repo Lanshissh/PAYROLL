@@ -109,6 +109,9 @@ final class App {
     $this->router->post('/employees/proposals/submit', fn() => $employees->submitScheduleProposal());
     $this->router->post('/employees/proposals/approve', fn() => $employees->approveScheduleProposal());
     $this->router->post('/employees/proposals/reject', fn() => $employees->rejectScheduleProposal());
+    $this->router->post('/employees/postings/operator-approve', fn() => $employees->approvePostingByOperator());
+    $this->router->post('/employees/postings/bu-head-approve', fn() => $employees->approvePostingByBuHead());
+    $this->router->post('/employees/postings/reject', fn() => $employees->rejectPosting());
 
     $this->router->get('/manpower', fn() => $employees->index());
     $this->router->post('/manpower/store', fn() => $employees->store());
@@ -135,6 +138,7 @@ final class App {
     $this->router->post('/attendance/sync', fn() => $attendance->sync());
     $this->router->post('/attendance/generate-timesheets', fn() => $attendance->generateTimesheets());
     $this->router->post('/attendance/submit', fn() => $attendance->submitAttendance());
+    $this->router->post('/attendance/bu-head-approve', fn() => $attendance->approveAttendance());
     $this->router->post('/attendance/operator-approve', fn() => $attendance->approveAttendance());
 
     $this->router->get('/attendance/overtime', fn() => $attendance->overtime());

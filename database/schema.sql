@@ -61,13 +61,13 @@ CREATE TABLE IF NOT EXISTS `attendance_approvals` (
   `agency_id` int(11) NOT NULL,
   `period_start` date NOT NULL,
   `period_end` date NOT NULL,
-  `status` enum('draft','agency_submitted','operator_approved') NOT NULL DEFAULT 'draft',
+  `status` enum('draft','agency_submitted','bu_head_approved') NOT NULL DEFAULT 'draft',
   `generated_by` int(11) DEFAULT NULL,
   `generated_at` datetime DEFAULT NULL,
   `submitted_by` int(11) DEFAULT NULL,
   `submitted_at` datetime DEFAULT NULL,
-  `operator_approved_by` int(11) DEFAULT NULL,
-  `operator_approved_at` datetime DEFAULT NULL,
+  `bu_head_approved_by` int(11) DEFAULT NULL,
+  `bu_head_approved_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -454,6 +454,35 @@ CREATE TABLE IF NOT EXISTS `manpower_schedule_proposals` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `manpower_posting_requests`
+--
+
+DROP TABLE IF EXISTS `manpower_posting_requests`;
+CREATE TABLE IF NOT EXISTS `manpower_posting_requests` (
+  `id` bigint(20) NOT NULL,
+  `agency_id` int(11) NOT NULL,
+  `first_name` varchar(120) NOT NULL,
+  `last_name` varchar(120) NOT NULL,
+  `position` varchar(120) NOT NULL,
+  `daily_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `hourly_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `biometrics_uid` varchar(30) DEFAULT NULL,
+  `status` enum('pending_operator','pending_bu_head','approved','rejected') NOT NULL DEFAULT 'pending_operator',
+  `submitted_by` int(11) NOT NULL,
+  `submitted_at` datetime DEFAULT NULL,
+  `operator_reviewed_by` int(11) DEFAULT NULL,
+  `operator_reviewed_at` datetime DEFAULT NULL,
+  `bu_head_reviewed_by` int(11) DEFAULT NULL,
+  `bu_head_reviewed_at` datetime DEFAULT NULL,
+  `approved_employee_id` int(11) DEFAULT NULL,
+  `remarks` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `overtime_requests`
 --
 
@@ -794,7 +823,7 @@ ALTER TABLE `attendance_approvals`
   ADD KEY `idx_attendance_approval_agency` (`agency_id`),
   ADD KEY `fk_aa_generated_by` (`generated_by`),
   ADD KEY `fk_aa_submitted_by` (`submitted_by`),
-  ADD KEY `fk_aa_operator_by` (`operator_approved_by`);
+  ADD KEY `fk_aa_bu_head_by` (`bu_head_approved_by`);
 
 --
 -- Indexes for table `attendance_logs`
@@ -896,6 +925,18 @@ ALTER TABLE `manpower_schedule_proposals`
   ADD KEY `idx_msp_status` (`status`),
   ADD KEY `idx_msp_requested_by` (`requested_by`),
   ADD KEY `idx_msp_reviewed_by` (`reviewed_by`);
+
+--
+-- Indexes for table `manpower_posting_requests`
+--
+ALTER TABLE `manpower_posting_requests`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_mpr_agency` (`agency_id`),
+  ADD KEY `idx_mpr_status` (`status`),
+  ADD KEY `idx_mpr_submitted_by` (`submitted_by`),
+  ADD KEY `idx_mpr_operator_reviewed_by` (`operator_reviewed_by`),
+  ADD KEY `idx_mpr_bu_head_reviewed_by` (`bu_head_reviewed_by`),
+  ADD KEY `idx_mpr_approved_employee_id` (`approved_employee_id`);
 
 --
 -- Indexes for table `overtime_requests`
@@ -1088,6 +1129,12 @@ ALTER TABLE `manpower_schedule_proposals`
   MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `manpower_posting_requests`
+--
+ALTER TABLE `manpower_posting_requests`
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `overtime_requests`
 --
 ALTER TABLE `overtime_requests`
@@ -1163,7 +1210,7 @@ ALTER TABLE `agencies`
 ALTER TABLE `attendance_approvals`
   ADD CONSTRAINT `fk_aa_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_aa_generated_by` FOREIGN KEY (`generated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_aa_operator_by` FOREIGN KEY (`operator_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_aa_bu_head_by` FOREIGN KEY (`bu_head_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_aa_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
@@ -1214,6 +1261,16 @@ ALTER TABLE `manpower_schedule_proposals`
   ADD CONSTRAINT `fk_msp_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_msp_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`),
   ADD CONSTRAINT `fk_msp_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `manpower_posting_requests`
+--
+ALTER TABLE `manpower_posting_requests`
+  ADD CONSTRAINT `fk_mpr_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_mpr_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`),
+  ADD CONSTRAINT `fk_mpr_operator_reviewed_by` FOREIGN KEY (`operator_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_mpr_bu_head_reviewed_by` FOREIGN KEY (`bu_head_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_mpr_approved_employee_id` FOREIGN KEY (`approved_employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `payroll_approvals`

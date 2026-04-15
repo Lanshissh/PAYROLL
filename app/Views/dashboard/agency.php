@@ -500,6 +500,18 @@ function dash_icon(string $name): string {
     border-radius:18px;
     background:linear-gradient(180deg, #fff, var(--page-tint));
     padding:14px;
+    text-decoration:none;
+    color:inherit;
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+  }
+
+  .list-item:hover,
+  .list-item:focus-visible{
+    transform:translateY(-3px);
+    box-shadow:0 18px 30px rgba(15,23,42,.08);
+    border-color:color-mix(in srgb, var(--accent) 24%, white);
+    text-decoration:none;
   }
 
   .item-title{
@@ -854,41 +866,38 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="list">
-          <div class="list-item">
+          <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('inbox') ?></div>
             <div>
               <h3 class="item-title">Payroll runs to receive</h3>
               <div class="item-text">
                 Submitted payroll runs waiting for agency receiving:
                 <b><?= e((string) $pendingAgencyReceive) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="list-item">
+          <a class="list-item" href="<?= e(Response::url('/leaves')) ?>">
             <div class="list-icon"><?= dash_icon('calendar') ?></div>
             <div>
               <h3 class="item-title">Pending leave requests</h3>
               <div class="item-text">
                 Leave requests still pending under your agency:
                 <b><?= e((string) $pendingLeaves) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/leaves')) ?>">Open Leaves</a>
               </div>
             </div>
-          </div>
+          </a>
 
-          <div class="list-item">
+          <a class="list-item" href="<?= e(Response::url('/attendance')) ?>">
             <div class="list-icon"><?= dash_icon('clock') ?></div>
             <div>
               <h3 class="item-title">Attendance review</h3>
               <div class="item-text">
                 Attendance records ready for review before payroll processing:
                 <b><?= e((string) $attendanceRecords) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/attendance')) ?>">Open Attendance</a>
               </div>
             </div>
-          </div>
+          </a>
         </div>
 
         <div class="footer-note" style="margin-top:14px;">
