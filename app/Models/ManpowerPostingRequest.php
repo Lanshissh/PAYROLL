@@ -22,6 +22,26 @@ final class ManpowerPostingRequest extends BaseModel {
     ")->fetchAll();
   }
 
+  public static function pendingQueue(): array {
+    return self::pdo()->query("
+      SELECT
+        mpr.*,
+        a.name AS agency_name,
+        sub.name AS submitted_by_name,
+        op.name AS operator_reviewed_by_name,
+        bh.name AS bu_head_reviewed_by_name,
+        e.employee_no AS approved_employee_no
+      FROM manpower_posting_requests mpr
+      JOIN agencies a ON a.id = mpr.agency_id
+      LEFT JOIN users sub ON sub.id = mpr.submitted_by
+      LEFT JOIN users op ON op.id = mpr.operator_reviewed_by
+      LEFT JOIN users bh ON bh.id = mpr.bu_head_reviewed_by
+      LEFT JOIN employees e ON e.id = mpr.approved_employee_id
+      WHERE mpr.status IN ('pending_operator', 'pending_bu_head')
+      ORDER BY mpr.id DESC
+    ")->fetchAll();
+  }
+
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("
       SELECT
@@ -80,7 +100,7 @@ final class ManpowerPostingRequest extends BaseModel {
     return (int)self::pdo()->lastInsertId();
   }
 
-  public static function markOperatorApproved(int $id, int $userId, ?string $remarks = null): void {
+  public static function markOperatorApproved(int $id, int $userId, ?string $remarks = null): int {
     $st = self::pdo()->prepare("
       UPDATE manpower_posting_requests
       SET
@@ -90,11 +110,13 @@ final class ManpowerPostingRequest extends BaseModel {
         remarks = ?,
         updated_at = NOW()
       WHERE id = ?
+        AND status = 'pending_operator'
     ");
     $st->execute([$userId, self::normalizeNullableText($remarks), $id]);
+    return $st->rowCount();
   }
 
-  public static function markBuHeadApproved(int $id, int $userId, int $employeeId, ?string $remarks = null): void {
+  public static function markBuHeadApproved(int $id, int $userId, int $employeeId, ?string $remarks = null): int {
     $st = self::pdo()->prepare("
       UPDATE manpower_posting_requests
       SET
@@ -105,8 +127,10 @@ final class ManpowerPostingRequest extends BaseModel {
         remarks = ?,
         updated_at = NOW()
       WHERE id = ?
+        AND status = 'pending_bu_head'
     ");
     $st->execute([$userId, $employeeId, self::normalizeNullableText($remarks), $id]);
+    return $st->rowCount();
   }
 
   public static function reject(int $id, int $userId, string $role, ?string $remarks = null): void {

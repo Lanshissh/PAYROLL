@@ -137,10 +137,12 @@ final class App {
     $this->router->post('/leaves/store', fn() => $leaves->store());
 
     $this->router->get('/attendance', fn() => $attendance->index());
+    $this->router->get('/attendance/live', fn() => $attendance->live());
     $this->router->post('/attendance/sync', fn() => $attendance->sync());
     $this->router->post('/attendance/generate-timesheets', fn() => $attendance->generateTimesheets());
     $this->router->post('/attendance/submit', fn() => $attendance->submitAttendance());
     $this->router->post('/attendance/bu-head-approve', fn() => $attendance->approveAttendance());
+    $this->router->post('/attendance/bu-head-reject', fn() => $attendance->rejectAttendance());
     $this->router->post('/attendance/operator-approve', fn() => $attendance->approveAttendance());
 
     $this->router->get('/attendance/overtime', fn() => $attendance->overtime());
@@ -172,6 +174,7 @@ final class App {
     $this->router->post('/scheduling/delete', fn() => $attendance->deleteScheduling());
 
     $this->router->get('/payroll', fn() => $payroll->index());
+    $this->router->get('/payroll/analytics', fn() => $payroll->analytics());
     $this->router->post('/payroll/store', fn() => $payroll->store());
 
     $this->router->get('/payroll/show', fn() => $payroll->show());

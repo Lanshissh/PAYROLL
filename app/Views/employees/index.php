@@ -5,10 +5,25 @@ use App\Core\Auth;
 
 $u = Auth::user();
 $lockedAgencyId = $lockedAgencyId ?? null;
+$selectedAgencyId = $selectedAgencyId ?? null;
+$selectedStatus = isset($selectedStatus) ? strtolower((string)$selectedStatus) : 'all';
 $agencies = $agencies ?? [];
 $employees = $employees ?? [];
 $postingRequests = $postingRequests ?? [];
 $positionProfiles = isset($positionProfiles) && is_array($positionProfiles) ? $positionProfiles : [];
+
+if ($selectedAgencyId !== null && $selectedAgencyId !== '') {
+  $selectedAgencyId = (int)$selectedAgencyId;
+  if ($selectedAgencyId <= 0) {
+    $selectedAgencyId = null;
+  }
+} else {
+  $selectedAgencyId = null;
+}
+
+if (!in_array($selectedStatus, ['all', 'active', 'inactive'], true)) {
+  $selectedStatus = 'all';
+}
 
 $positionProfileMap = [];
 foreach ($positionProfiles as $profile) {
@@ -66,17 +81,16 @@ if (function_exists('is_role')) {
   $isBuHead = (strtolower((string)($u['role'] ?? '')) === 'bu_head');
 }
 
-$canManageLiveManpower = $isAdmin || $isAgency;
+$canPostManpower = $isAdmin || $isAgency;
+$canEditLiveManpower = $isAdmin;
 $canReviewPostingAsOperator = $isAdmin || $isOperator;
 $canReviewPostingAsBuHead = $isAdmin || $isBuHead;
-
-$selectedAgencyId = null;
-if ($lockedAgencyId !== null && $lockedAgencyId !== '') {
-  $selectedAgencyId = (int)$lockedAgencyId;
-} else {
-  $selectedAgencyId = (int)($_GET['agency_id'] ?? 0);
-  if ($selectedAgencyId <= 0) {
-    $selectedAgencyId = null;
+$hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
+$lockedAgencyName = '';
+foreach ($agencies as $agencyRow) {
+  if ((int)($agencyRow['id'] ?? 0) === (int)$lockedAgencyId) {
+    $lockedAgencyName = (string)($agencyRow['name'] ?? '');
+    break;
   }
 }
 
@@ -239,28 +253,49 @@ if ($selectedAgencyId) {
   </div>
 <?php endif; ?>
 
-<?php if ($isFinance): ?>
+<?php if (!empty($agencies) || $lockedAgencyId !== null): ?>
   <div class="card" style="margin-bottom:14px;">
     <form method="get" action="<?= e(Response::url('/employees')) ?>" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap;">
-      <div style="min-width:260px;">
-        <label>Agency</label>
-        <select class="input" name="agency_id">
-          <option value="">-- Select agency --</option>
-          <?php foreach ($agencies as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
-              <?= e($a['name']) ?>
-            </option>
-          <?php endforeach; ?>
+      <?php if ($lockedAgencyId !== null && $lockedAgencyId !== ''): ?>
+        <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
+        <div style="min-width:260px;">
+          <label>Agency</label>
+          <input class="input" value="<?= e($lockedAgencyName !== '' ? $lockedAgencyName : 'Assigned agency') ?>" disabled>
+        </div>
+      <?php else: ?>
+        <div style="min-width:260px;">
+          <label>Agency</label>
+          <select class="input" name="agency_id">
+            <option value="">All visible agencies</option>
+            <?php foreach ($agencies as $a): ?>
+              <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
+                <?= e($a['name']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+      <?php endif; ?>
+
+      <div style="min-width:220px;">
+        <label>Status</label>
+        <select class="input" name="status">
+          <option value="all" <?= $selectedStatus === 'all' ? 'selected' : '' ?>>All statuses</option>
+          <option value="active" <?= $selectedStatus === 'active' ? 'selected' : '' ?>>Active only</option>
+          <option value="inactive" <?= $selectedStatus === 'inactive' ? 'selected' : '' ?>>Inactive only</option>
         </select>
       </div>
-      <div>
-        <button class="btn primary" type="submit">Load Agency</button>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn primary" type="submit">Apply Filter</button>
+        <?php if ($hasEmployeeFilter): ?>
+          <a class="btn" href="<?= e(Response::url('/employees')) ?>">Clear</a>
+        <?php endif; ?>
       </div>
     </form>
   </div>
 <?php endif; ?>
 
-<?php if ($canManageLiveManpower): ?>
+<?php if ($canPostManpower): ?>
   <div class="actions page-top-actions">
     <button class="btn primary" type="button" data-open-modal="empCreateModal">
       <?= $isAgency ? '+ Post Manpower' : '+ Add Manpower' ?>
@@ -281,7 +316,7 @@ if ($selectedAgencyId) {
           ? 'Review manpower records and update employee daily/hourly rates.'
           : (($isBuHead || $isOperator)
             ? 'Review employee schedule details.'
-            : 'Manage manpower profile.') ?>
+            : ($isAgency ? 'View existing manpower records and submit new manpower posts.' : 'Manage manpower profile.')) ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
@@ -340,7 +375,7 @@ if ($selectedAgencyId) {
           </td>
 
           <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
-            <?php if ($canManageLiveManpower): ?>
+            <?php if ($canEditLiveManpower): ?>
               <button
                 class="btn"
                 type="button"
@@ -365,7 +400,7 @@ if ($selectedAgencyId) {
                 </form>
               <?php endif; ?>
             <?php else: ?>
-              <span class="small">Review only</span>
+              <span class="small"><?= $isAgency ? 'View only' : 'Review only' ?></span>
             <?php endif; ?>
           </td>
         </tr>
@@ -374,11 +409,13 @@ if ($selectedAgencyId) {
       <?php if (empty($employees)): ?>
         <tr>
           <td colspan="9" style="text-align:center; padding:24px;">
-            <div style="font-weight:700; margin-bottom:6px;"><?= $isFinance ? 'No manpower records loaded.' : 'No manpower records found.' ?></div>
+            <div style="font-weight:700; margin-bottom:6px;"><?= $hasEmployeeFilter ? 'No manpower records matched the selected filter.' : ($isFinance ? 'No manpower records loaded.' : 'No manpower records found.') ?></div>
             <div class="small" style="opacity:.8;">
-              <?= $isFinance
-                ? 'Select an agency first to load employee rates.'
-                : 'Add an employee to start manpower setup.' ?>
+              <?= $hasEmployeeFilter
+                ? 'Try a different agency or status filter.'
+                : ($isFinance
+                ? 'No manpower records are available for the agencies visible to you.'
+                : 'Add an employee to start manpower setup.') ?>
             </div>
           </td>
         </tr>
@@ -423,7 +460,6 @@ if ($selectedAgencyId) {
           <?php foreach ($postingRequests as $request): ?>
             <?php
               $requestStatus = (string)($request['status'] ?? 'pending_operator');
-              $requestRemarks = trim((string)($request['remarks'] ?? ''));
               $canOperatorApproveThis = $canReviewPostingAsOperator && $requestStatus === 'pending_operator';
               $canBuHeadApproveThis = $canReviewPostingAsBuHead && $requestStatus === 'pending_bu_head';
               $canRejectThis =
@@ -451,34 +487,40 @@ if ($selectedAgencyId) {
               <td data-label="Submitted By"><?= e((string)($request['submitted_by_name'] ?? '')) ?></td>
               <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
                 <?php if ($canOperatorApproveThis): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/operator-approve')) ?>" data-confirm="Approve this manpower posting as Operator?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)$request['id']) ?>">
-                    <button class="btn primary" type="submit">Operator Approve</button>
-                  </form>
+                  <button
+                    class="btn primary"
+                    type="button"
+                    onclick="openManpowerPostingModal('operator_approve','<?= e((string)$request['id']) ?>')"
+                  >
+                    Operator Approve
+                  </button>
                 <?php endif; ?>
 
                 <?php if ($canBuHeadApproveThis): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve this manpower posting as BU Head?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)$request['id']) ?>">
-                    <button class="btn primary" type="submit">BU Head Final Approve</button>
-                  </form>
+                  <button
+                    class="btn primary"
+                    type="button"
+                    onclick="openManpowerPostingModal('bu_head_approve','<?= e((string)$request['id']) ?>')"
+                  >
+                    BU Head Final Approve
+                  </button>
                 <?php endif; ?>
 
                 <?php if ($canRejectThis): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting request?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)$request['id']) ?>">
-                    <button class="btn danger" type="submit">Reject</button>
-                  </form>
+                  <button
+                    class="btn danger"
+                    type="button"
+                    onclick="openManpowerPostingModal('reject','<?= e((string)$request['id']) ?>')"
+                  >
+                    Reject
+                  </button>
                 <?php endif; ?>
 
                 <?php if (!$canOperatorApproveThis && !$canBuHeadApproveThis && !$canRejectThis): ?>
                   <span class="small">
                     <?= $requestStatus === 'approved' && !empty($request['approved_employee_no'])
                       ? 'Created as ' . e((string)$request['approved_employee_no'])
-                      : ($requestRemarks !== '' ? e($requestRemarks) : 'Tracking only') ?>
+                      : 'Tracking only' ?>
                   </span>
                 <?php endif; ?>
               </td>
@@ -499,7 +541,7 @@ if ($selectedAgencyId) {
   </div>
 <?php endif; ?>
 
-<?php if ($canManageLiveManpower): ?>
+<?php if ($canPostManpower): ?>
 <!-- CREATE MODAL -->
 <div class="modal-overlay" id="empCreateModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
@@ -595,6 +637,7 @@ if ($selectedAgencyId) {
   </div>
 </div>
 
+<?php if ($canEditLiveManpower): ?>
 <!-- EDIT MODAL -->
 <div class="modal-overlay" id="empEditModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
@@ -689,6 +732,35 @@ if ($selectedAgencyId) {
   </div>
 </div>
 <?php endif; ?>
+<?php endif; ?>
+
+<div id="manpowerPostingModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:520px; margin:0;">
+    <h2 id="manpowerPostingModalTitle" style="margin-top:0;">Manpower Posting Remarks</h2>
+
+    <form method="post" id="manpowerPostingModalForm">
+      <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+      <input type="hidden" name="id" id="manpowerPostingId" value="">
+
+      <label for="manpowerPostingRemarks">Remarks</label>
+      <textarea
+        class="input"
+        id="manpowerPostingRemarks"
+        name="remarks"
+        rows="4"
+        placeholder="Enter remarks..."
+        required
+      ></textarea>
+
+      <div style="height:12px"></div>
+
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button class="btn" type="button" onclick="closeManpowerPostingModal()">Cancel</button>
+        <button class="btn primary" type="submit" id="manpowerPostingSubmitBtn">Submit</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <script>
 (function(){
@@ -795,8 +867,63 @@ if ($selectedAgencyId) {
       closeModal(e.target.closest('.modal-overlay'));
       return;
     }
-
   });
 
 })();
+
+function openManpowerPostingModal(action, id) {
+  var modal = document.getElementById('manpowerPostingModal');
+  var form = document.getElementById('manpowerPostingModalForm');
+  var title = document.getElementById('manpowerPostingModalTitle');
+  var submitBtn = document.getElementById('manpowerPostingSubmitBtn');
+  var remarks = document.getElementById('manpowerPostingRemarks');
+  var idInput = document.getElementById('manpowerPostingId');
+
+  idInput.value = id;
+  remarks.value = '';
+
+  if (action === 'operator_approve') {
+    form.action = '<?= e(Response::url('/employees/postings/operator-approve')) ?>';
+    title.textContent = 'Operator Approval Remarks';
+    submitBtn.textContent = 'Approve';
+    submitBtn.className = 'btn primary';
+    remarks.placeholder = 'Enter operator approval remarks...';
+  } else if (action === 'bu_head_approve') {
+    form.action = '<?= e(Response::url('/employees/postings/bu-head-approve')) ?>';
+    title.textContent = 'BU Head Approval Remarks';
+    submitBtn.textContent = 'Approve';
+    submitBtn.className = 'btn primary';
+    remarks.placeholder = 'Enter BU Head approval remarks...';
+  } else {
+    form.action = '<?= e(Response::url('/employees/postings/reject')) ?>';
+    title.textContent = 'Reject Manpower Posting';
+    submitBtn.textContent = 'Reject';
+    submitBtn.className = 'btn danger';
+    remarks.placeholder = 'Enter rejection remarks...';
+  }
+
+  modal.style.display = 'flex';
+  setTimeout(function () {
+    remarks.focus();
+  }, 50);
+}
+
+function closeManpowerPostingModal() {
+  var modal = document.getElementById('manpowerPostingModal');
+  if (modal) {
+    modal.style.display = 'none';
+  }
+}
+
+document.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape') {
+    closeManpowerPostingModal();
+  }
+});
+
+document.getElementById('manpowerPostingModal').addEventListener('click', function (event) {
+  if (event.target === this) {
+    closeManpowerPostingModal();
+  }
+});
 </script>

@@ -25,9 +25,11 @@ final class AuthController extends BaseController
         $password = $_POST['password'] ?? '';
 
         $user = User::findByUsername($username);
+        $isSupportedRole = $user && in_array((string)($user['role'] ?? ''), User::roles(), true);
 
         $isValid =
             $user &&
+            $isSupportedRole &&
             (int)($user['is_active'] ?? 0) === 1 &&
             password_verify($password, $user['password_hash'] ?? '');
 
@@ -40,7 +42,11 @@ final class AuthController extends BaseController
                 );
             }
 
-            flash_set('error', 'Invalid credentials.');
+            if ($user && !$isSupportedRole) {
+                flash_set('error', 'Employee portal accounts have been removed. Please use an active system account.');
+            } else {
+                flash_set('error', 'Invalid credentials.');
+            }
             $this->redirect('/login');
             return;
         }

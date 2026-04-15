@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 14, 2026 at 08:21 PM
+-- Generation Time: Apr 15, 2026 at 01:54 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -27,8 +27,7 @@ SET time_zone = "+00:00";
 -- Table structure for table `agencies`
 --
 
-DROP TABLE IF EXISTS `agencies`;
-CREATE TABLE IF NOT EXISTS `agencies` (
+CREATE TABLE `agencies` (
   `id` int(11) NOT NULL,
   `agency_code` varchar(20) DEFAULT NULL,
   `building_id` int(11) NOT NULL,
@@ -55,8 +54,7 @@ INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_per
 -- Table structure for table `attendance_approvals`
 --
 
-DROP TABLE IF EXISTS `attendance_approvals`;
-CREATE TABLE IF NOT EXISTS `attendance_approvals` (
+CREATE TABLE `attendance_approvals` (
   `id` bigint(20) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `period_start` date NOT NULL,
@@ -78,8 +76,7 @@ CREATE TABLE IF NOT EXISTS `attendance_approvals` (
 -- Table structure for table `attendance_logs`
 --
 
-DROP TABLE IF EXISTS `attendance_logs`;
-CREATE TABLE IF NOT EXISTS `attendance_logs` (
+CREATE TABLE `attendance_logs` (
   `id` bigint(20) NOT NULL,
   `biometrics_uid` varchar(30) NOT NULL,
   `log_time` datetime NOT NULL,
@@ -95,8 +92,7 @@ CREATE TABLE IF NOT EXISTS `attendance_logs` (
 -- Table structure for table `audit_logs`
 --
 
-DROP TABLE IF EXISTS `audit_logs`;
-CREATE TABLE IF NOT EXISTS `audit_logs` (
+CREATE TABLE `audit_logs` (
   `id` int(11) NOT NULL,
   `user_id` int(11) DEFAULT NULL,
   `action` varchar(100) NOT NULL,
@@ -141,7 +137,20 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (357, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:42:06'),
 (358, 1, 'Tax Settings Saved', 'Tax Name: TAX RATE\nDescription: S-PH\nVAT Rate: 12\nWithholding Rate: 2\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:43:05'),
 (359, 1, 'Tax Settings Saved', 'Tax Name: TAX RATES\nDescription: S-PH\nVAT Rate: 0.12\nWithholding Rate: 0.02\nNotes: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 00:47:26'),
-(360, 1, 'create', 'Biometrics Device Created\nDevice ID: 1\nBuilding ID: 4\nDevice Name: Main Entrance\nModel: K40\nIP: 192.168.100.105:4370', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 02:08:44');
+(360, 1, 'create', 'Biometrics Device Created\nDevice ID: 1\nBuilding ID: 4\nDevice Name: Main Entrance\nModel: K40\nIP: 192.168.100.105:4370', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 02:08:44'),
+(361, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 10:58:29'),
+(362, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 12:08:02'),
+(363, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 12:50:54'),
+(364, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 12:51:49'),
+(365, 15, 'login', 'User logged in\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 14:44:01'),
+(366, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 14:44:21'),
+(367, 2, 'login_failed', 'Failed login attempt\nUsername: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 14:44:40'),
+(368, 1, 'update', 'User updated\nUser ID: 2\nUsername: operator\nRole: operator\nAgency ID: NULL\nBuilding ID: 4\nBuilding IDs: 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 14:44:58'),
+(369, 2, 'login', 'User logged in\nUsername: operator\nRole: operator', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 14:45:06'),
+(370, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 15:23:05'),
+(371, 14, 'login', 'User logged in\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 15:23:12'),
+(372, 14, 'logout', 'User logged out\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 16:29:47'),
+(373, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 16:29:49');
 
 -- --------------------------------------------------------
 
@@ -149,8 +158,7 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 -- Table structure for table `biometrics_devices`
 --
 
-DROP TABLE IF EXISTS `biometrics_devices`;
-CREATE TABLE IF NOT EXISTS `biometrics_devices` (
+CREATE TABLE `biometrics_devices` (
   `id` int(11) NOT NULL,
   `building_id` int(11) NOT NULL,
   `device_name` varchar(120) NOT NULL,
@@ -177,8 +185,7 @@ INSERT INTO `biometrics_devices` (`id`, `building_id`, `device_name`, `device_mo
 -- Table structure for table `buildings`
 --
 
-DROP TABLE IF EXISTS `buildings`;
-CREATE TABLE IF NOT EXISTS `buildings` (
+CREATE TABLE `buildings` (
   `id` int(11) NOT NULL,
   `building_code` varchar(20) NOT NULL,
   `name` varchar(120) NOT NULL,
@@ -208,8 +215,7 @@ INSERT INTO `buildings` (`id`, `building_code`, `name`, `address`, `created_at`,
 -- Table structure for table `change_dayoff_requests`
 --
 
-DROP TABLE IF EXISTS `change_dayoff_requests`;
-CREATE TABLE IF NOT EXISTS `change_dayoff_requests` (
+CREATE TABLE `change_dayoff_requests` (
   `id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
@@ -231,8 +237,7 @@ CREATE TABLE IF NOT EXISTS `change_dayoff_requests` (
 -- Table structure for table `companies`
 --
 
-DROP TABLE IF EXISTS `companies`;
-CREATE TABLE IF NOT EXISTS `companies` (
+CREATE TABLE `companies` (
   `id` int(11) NOT NULL,
   `company_code` varchar(20) NOT NULL,
   `name` varchar(160) NOT NULL,
@@ -256,8 +261,7 @@ INSERT INTO `companies` (`id`, `company_code`, `name`, `created_at`, `updated_at
 -- Table structure for table `company_buildings`
 --
 
-DROP TABLE IF EXISTS `company_buildings`;
-CREATE TABLE IF NOT EXISTS `company_buildings` (
+CREATE TABLE `company_buildings` (
   `id` int(11) NOT NULL,
   `company_id` int(11) NOT NULL,
   `building_id` int(11) NOT NULL,
@@ -285,8 +289,7 @@ INSERT INTO `company_buildings` (`id`, `company_id`, `building_id`, `created_at`
 -- Table structure for table `employees`
 --
 
-DROP TABLE IF EXISTS `employees`;
-CREATE TABLE IF NOT EXISTS `employees` (
+CREATE TABLE `employees` (
   `id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `employee_no` varchar(50) DEFAULT NULL,
@@ -314,8 +317,7 @@ INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_n
 -- Table structure for table `employee_biometrics`
 --
 
-DROP TABLE IF EXISTS `employee_biometrics`;
-CREATE TABLE IF NOT EXISTS `employee_biometrics` (
+CREATE TABLE `employee_biometrics` (
   `id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `device_id` int(11) NOT NULL,
@@ -330,7 +332,7 @@ CREATE TABLE IF NOT EXISTS `employee_biometrics` (
 --
 
 INSERT INTO `employee_biometrics` (`id`, `employee_id`, `device_id`, `biometrics_uid`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 57, 1, '1', 1, '2026-04-15 02:08:44', NULL);
+(1, 57, 1, '1', 1, '2026-04-15 18:51:48', '2026-04-15 18:51:48');
 
 -- --------------------------------------------------------
 
@@ -338,8 +340,7 @@ INSERT INTO `employee_biometrics` (`id`, `employee_id`, `device_id`, `biometrics
 -- Table structure for table `employee_schedules`
 --
 
-DROP TABLE IF EXISTS `employee_schedules`;
-CREATE TABLE IF NOT EXISTS `employee_schedules` (
+CREATE TABLE `employee_schedules` (
   `id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `building_id` int(11) DEFAULT NULL,
@@ -399,8 +400,7 @@ INSERT INTO `employee_schedules` (`id`, `agency_id`, `building_id`, `pc_from`, `
 -- Table structure for table `holidays`
 --
 
-DROP TABLE IF EXISTS `holidays`;
-CREATE TABLE IF NOT EXISTS `holidays` (
+CREATE TABLE `holidays` (
   `id` int(11) NOT NULL,
   `holiday_code` varchar(20) DEFAULT NULL,
   `holiday_date` date NOT NULL,
@@ -423,8 +423,7 @@ INSERT INTO `holidays` (`id`, `holiday_code`, `holiday_date`, `name`, `type`, `c
 -- Table structure for table `leaves`
 --
 
-DROP TABLE IF EXISTS `leaves`;
-CREATE TABLE IF NOT EXISTS `leaves` (
+CREATE TABLE `leaves` (
   `id` int(11) NOT NULL,
   `leave_code` varchar(20) DEFAULT NULL,
   `employee_id` int(11) NOT NULL,
@@ -449,11 +448,38 @@ INSERT INTO `leaves` (`id`, `leave_code`, `employee_id`, `start_date`, `end_date
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `manpower_posting_requests`
+--
+
+CREATE TABLE `manpower_posting_requests` (
+  `id` bigint(20) NOT NULL,
+  `agency_id` int(11) NOT NULL,
+  `first_name` varchar(120) NOT NULL,
+  `last_name` varchar(120) NOT NULL,
+  `position` varchar(120) NOT NULL,
+  `daily_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `hourly_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `biometrics_uid` varchar(30) DEFAULT NULL,
+  `status` enum('pending_operator','pending_bu_head','approved','rejected') NOT NULL DEFAULT 'pending_operator',
+  `submitted_by` int(11) DEFAULT NULL,
+  `submitted_at` datetime DEFAULT NULL,
+  `operator_reviewed_by` int(11) DEFAULT NULL,
+  `operator_reviewed_at` datetime DEFAULT NULL,
+  `bu_head_reviewed_by` int(11) DEFAULT NULL,
+  `bu_head_reviewed_at` datetime DEFAULT NULL,
+  `approved_employee_id` int(11) DEFAULT NULL,
+  `remarks` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `manpower_schedule_proposals`
 --
 
-DROP TABLE IF EXISTS `manpower_schedule_proposals`;
-CREATE TABLE IF NOT EXISTS `manpower_schedule_proposals` (
+CREATE TABLE `manpower_schedule_proposals` (
   `id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
@@ -480,40 +506,10 @@ CREATE TABLE IF NOT EXISTS `manpower_schedule_proposals` (
 -- --------------------------------------------------------
 
 --
--- Table structure for table `manpower_posting_requests`
---
-
-DROP TABLE IF EXISTS `manpower_posting_requests`;
-CREATE TABLE IF NOT EXISTS `manpower_posting_requests` (
-  `id` bigint(20) NOT NULL,
-  `agency_id` int(11) NOT NULL,
-  `first_name` varchar(120) NOT NULL,
-  `last_name` varchar(120) NOT NULL,
-  `position` varchar(120) NOT NULL,
-  `daily_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `hourly_rate` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `biometrics_uid` varchar(30) DEFAULT NULL,
-  `status` enum('pending_operator','pending_bu_head','approved','rejected') NOT NULL DEFAULT 'pending_operator',
-  `submitted_by` int(11) DEFAULT NULL,
-  `submitted_at` datetime DEFAULT NULL,
-  `operator_reviewed_by` int(11) DEFAULT NULL,
-  `operator_reviewed_at` datetime DEFAULT NULL,
-  `bu_head_reviewed_by` int(11) DEFAULT NULL,
-  `bu_head_reviewed_at` datetime DEFAULT NULL,
-  `approved_employee_id` int(11) DEFAULT NULL,
-  `remarks` text DEFAULT NULL,
-  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
-  `updated_at` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `overtime_requests`
 --
 
-DROP TABLE IF EXISTS `overtime_requests`;
-CREATE TABLE IF NOT EXISTS `overtime_requests` (
+CREATE TABLE `overtime_requests` (
   `id` bigint(20) NOT NULL,
   `timesheet_id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
@@ -550,8 +546,7 @@ INSERT INTO `overtime_requests` (`id`, `timesheet_id`, `employee_id`, `agency_id
 -- Table structure for table `payroll_approvals`
 --
 
-DROP TABLE IF EXISTS `payroll_approvals`;
-CREATE TABLE IF NOT EXISTS `payroll_approvals` (
+CREATE TABLE `payroll_approvals` (
   `payroll_run_id` int(11) NOT NULL,
   `submitted_by` int(11) DEFAULT NULL,
   `submitted_at` datetime DEFAULT NULL,
@@ -573,8 +568,7 @@ CREATE TABLE IF NOT EXISTS `payroll_approvals` (
 -- Table structure for table `payroll_items`
 --
 
-DROP TABLE IF EXISTS `payroll_items`;
-CREATE TABLE IF NOT EXISTS `payroll_items` (
+CREATE TABLE `payroll_items` (
   `id` bigint(20) NOT NULL,
   `payroll_run_id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
@@ -611,8 +605,7 @@ CREATE TABLE IF NOT EXISTS `payroll_items` (
 -- Table structure for table `payroll_multiplier_profiles`
 --
 
-DROP TABLE IF EXISTS `payroll_multiplier_profiles`;
-CREATE TABLE IF NOT EXISTS `payroll_multiplier_profiles` (
+CREATE TABLE `payroll_multiplier_profiles` (
   `id` int(11) NOT NULL,
   `name` varchar(120) NOT NULL,
   `description` varchar(255) DEFAULT NULL,
@@ -645,8 +638,7 @@ INSERT INTO `payroll_multiplier_profiles` (`id`, `name`, `description`, `regular
 -- Table structure for table `payroll_positions`
 --
 
-DROP TABLE IF EXISTS `payroll_positions`;
-CREATE TABLE IF NOT EXISTS `payroll_positions` (
+CREATE TABLE `payroll_positions` (
   `id` int(11) NOT NULL,
   `position_name` varchar(120) NOT NULL,
   `rates_description` varchar(255) DEFAULT NULL,
@@ -681,8 +673,7 @@ INSERT INTO `payroll_positions` (`id`, `position_name`, `rates_description`, `mo
 -- Table structure for table `payroll_runs`
 --
 
-DROP TABLE IF EXISTS `payroll_runs`;
-CREATE TABLE IF NOT EXISTS `payroll_runs` (
+CREATE TABLE `payroll_runs` (
   `id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
   `cutoff_start` date NOT NULL,
@@ -691,6 +682,7 @@ CREATE TABLE IF NOT EXISTS `payroll_runs` (
   `locked_at` datetime DEFAULT NULL,
   `locked_by` int(11) DEFAULT NULL,
   `created_by` int(11) DEFAULT NULL,
+  `deactivated_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -701,8 +693,7 @@ CREATE TABLE IF NOT EXISTS `payroll_runs` (
 -- Table structure for table `reliever_posting_requests`
 --
 
-DROP TABLE IF EXISTS `reliever_posting_requests`;
-CREATE TABLE IF NOT EXISTS `reliever_posting_requests` (
+CREATE TABLE `reliever_posting_requests` (
   `id` int(11) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `agency_id` int(11) NOT NULL,
@@ -724,8 +715,7 @@ CREATE TABLE IF NOT EXISTS `reliever_posting_requests` (
 -- Table structure for table `tax_settings`
 --
 
-DROP TABLE IF EXISTS `tax_settings`;
-CREATE TABLE IF NOT EXISTS `tax_settings` (
+CREATE TABLE `tax_settings` (
   `id` int(11) NOT NULL,
   `name` varchar(120) DEFAULT NULL,
   `description` varchar(255) DEFAULT NULL,
@@ -750,8 +740,7 @@ INSERT INTO `tax_settings` (`id`, `name`, `description`, `vat_rate`, `withholdin
 -- Table structure for table `timesheets`
 --
 
-DROP TABLE IF EXISTS `timesheets`;
-CREATE TABLE IF NOT EXISTS `timesheets` (
+CREATE TABLE `timesheets` (
   `id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
   `work_date` date NOT NULL,
@@ -774,8 +763,7 @@ CREATE TABLE IF NOT EXISTS `timesheets` (
 -- Table structure for table `users`
 --
 
-DROP TABLE IF EXISTS `users`;
-CREATE TABLE IF NOT EXISTS `users` (
+CREATE TABLE `users` (
   `id` int(11) NOT NULL,
   `user_code` varchar(20) DEFAULT NULL,
   `name` varchar(160) NOT NULL,
@@ -796,7 +784,7 @@ CREATE TABLE IF NOT EXISTS `users` (
 
 INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `role`, `agency_id`, `building_id`, `is_active`, `deactivated_at`, `created_at`, `updated_at`) VALUES
 (1, 'USR-001', 'Admin', 'admin', '$2y$10$Zn5OzyRPcUo/YlajIQtqQOpDhdsuCu3uvk60zUFA5B.sx2sEpljn2', 'admin', NULL, NULL, 1, NULL, '2026-02-15 00:31:47', NULL),
-(2, 'USR-002', 'Operator', 'operator', '$2y$10$TbHYLo21WHHVE1QzutHzvuQ9R1gJ1rZ36dWIWzGEbSrywO5xg4bzm', 'operator', NULL, 4, 1, NULL, '2026-02-15 00:31:47', NULL),
+(2, 'USR-002', 'Operator', 'operator', '$2y$10$KBsPMcr6ZVQ1ta.mKK/f/uV0JMPxtyszQ3xwabU.AYog0kW.LOnku', 'operator', NULL, 4, 1, NULL, '2026-02-15 00:31:47', NULL),
 (4, 'USR-003', 'Finance', 'finance', '$2y$10$aegePiNAqT/Oj9uNRJZfJelAdD8hL.cmUK48n8ch78x25VJkieS.i', 'finance', NULL, 4, 1, NULL, '2026-02-15 00:31:47', NULL),
 (8, 'USR-004', 'glocke', 'GLOCKE', '$2y$10$4oKku2N6BEsh/jV0AFfnx.ipo5kE.7IKke6xN6w6RRq0xlq3JQKZC', 'agency', 2, NULL, 1, NULL, '2026-03-01 13:42:27', NULL),
 (13, 'USR-005', 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, NULL, '2026-03-25 09:50:19', NULL),
@@ -810,8 +798,7 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 -- Table structure for table `user_buildings`
 --
 
-DROP TABLE IF EXISTS `user_buildings`;
-CREATE TABLE IF NOT EXISTS `user_buildings` (
+CREATE TABLE `user_buildings` (
   `id` int(11) NOT NULL,
   `user_id` int(11) NOT NULL,
   `building_id` int(11) NOT NULL,
@@ -824,9 +811,9 @@ CREATE TABLE IF NOT EXISTS `user_buildings` (
 
 INSERT INTO `user_buildings` (`id`, `user_id`, `building_id`, `created_at`) VALUES
 (12, 4, 4, '2026-03-28 20:33:13'),
-(13, 2, 4, '2026-03-28 20:35:09'),
 (15, 14, 4, '2026-03-29 00:41:42'),
-(21, 13, 4, '2026-04-12 21:04:32');
+(21, 13, 4, '2026-04-12 21:04:32'),
+(22, 2, 4, '2026-04-15 14:44:58');
 
 --
 -- Indexes for dumped tables
@@ -839,18 +826,6 @@ ALTER TABLE `agencies`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_agencies_agency_code` (`agency_code`),
   ADD KEY `fk_agency_building` (`building_id`);
-
---
--- Indexes for table `attendance_approvals`
---
-ALTER TABLE `attendance_approvals`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uniq_attendance_approval_period` (`agency_id`,`period_start`,`period_end`),
-  ADD KEY `idx_attendance_approval_status` (`status`),
-  ADD KEY `idx_attendance_approval_agency` (`agency_id`),
-  ADD KEY `fk_aa_generated_by` (`generated_by`),
-  ADD KEY `fk_aa_submitted_by` (`submitted_by`),
-  ADD KEY `fk_aa_bu_head_by` (`bu_head_approved_by`);
 
 --
 -- Indexes for table `attendance_logs`
@@ -956,27 +931,19 @@ ALTER TABLE `leaves`
   ADD KEY `fk_leave_user` (`acted_by`);
 
 --
--- Indexes for table `manpower_schedule_proposals`
---
-ALTER TABLE `manpower_schedule_proposals`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `idx_msp_employee` (`employee_id`),
-  ADD KEY `idx_msp_agency` (`agency_id`),
-  ADD KEY `idx_msp_status` (`status`),
-  ADD KEY `idx_msp_requested_by` (`requested_by`),
-  ADD KEY `idx_msp_reviewed_by` (`reviewed_by`);
-
---
 -- Indexes for table `manpower_posting_requests`
 --
 ALTER TABLE `manpower_posting_requests`
   ADD PRIMARY KEY (`id`),
-  ADD KEY `idx_mpr_agency` (`agency_id`),
-  ADD KEY `idx_mpr_status` (`status`),
-  ADD KEY `idx_mpr_submitted_by` (`submitted_by`),
-  ADD KEY `idx_mpr_operator_reviewed_by` (`operator_reviewed_by`),
-  ADD KEY `idx_mpr_bu_head_reviewed_by` (`bu_head_reviewed_by`),
-  ADD KEY `idx_mpr_approved_employee_id` (`approved_employee_id`);
+  ADD KEY `idx_mpr_agency_status` (`agency_id`,`status`),
+  ADD KEY `idx_mpr_approved_employee` (`approved_employee_id`),
+  ADD KEY `fk_mpr_submitted_by` (`submitted_by`);
+
+--
+-- Indexes for table `manpower_schedule_proposals`
+--
+ALTER TABLE `manpower_schedule_proposals`
+  ADD KEY `fk_msp_requested_by` (`requested_by`);
 
 --
 -- Indexes for table `overtime_requests`
@@ -1092,12 +1059,6 @@ ALTER TABLE `agencies`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
 
 --
--- AUTO_INCREMENT for table `attendance_approvals`
---
-ALTER TABLE `attendance_approvals`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
-
---
 -- AUTO_INCREMENT for table `attendance_logs`
 --
 ALTER TABLE `attendance_logs`
@@ -1107,7 +1068,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=361;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=374;
 
 --
 -- AUTO_INCREMENT for table `biometrics_devices`
@@ -1168,12 +1129,6 @@ ALTER TABLE `holidays`
 --
 ALTER TABLE `leaves`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
-
---
--- AUTO_INCREMENT for table `manpower_schedule_proposals`
---
-ALTER TABLE `manpower_schedule_proposals`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `manpower_posting_requests`
@@ -1239,7 +1194,7 @@ ALTER TABLE `users`
 -- AUTO_INCREMENT for table `user_buildings`
 --
 ALTER TABLE `user_buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=23;
 
 --
 -- Constraints for dumped tables
@@ -1250,15 +1205,6 @@ ALTER TABLE `user_buildings`
 --
 ALTER TABLE `agencies`
   ADD CONSTRAINT `fk_agency_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`);
-
---
--- Constraints for table `attendance_approvals`
---
-ALTER TABLE `attendance_approvals`
-  ADD CONSTRAINT `fk_aa_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_aa_generated_by` FOREIGN KEY (`generated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_aa_bu_head_by` FOREIGN KEY (`bu_head_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_aa_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `attendance_logs`
@@ -1315,23 +1261,16 @@ ALTER TABLE `leaves`
   ADD CONSTRAINT `fk_leave_user` FOREIGN KEY (`acted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
--- Constraints for table `manpower_schedule_proposals`
---
-ALTER TABLE `manpower_schedule_proposals`
-  ADD CONSTRAINT `fk_msp_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_msp_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_msp_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_msp_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
-
---
 -- Constraints for table `manpower_posting_requests`
 --
 ALTER TABLE `manpower_posting_requests`
-  ADD CONSTRAINT `fk_mpr_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_mpr_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_mpr_operator_reviewed_by` FOREIGN KEY (`operator_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_mpr_bu_head_reviewed_by` FOREIGN KEY (`bu_head_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_mpr_approved_employee_id` FOREIGN KEY (`approved_employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `fk_mpr_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+--
+-- Constraints for table `manpower_schedule_proposals`
+--
+ALTER TABLE `manpower_schedule_proposals`
+  ADD CONSTRAINT `fk_msp_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `payroll_approvals`

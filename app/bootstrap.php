@@ -22,6 +22,15 @@ if (file_exists($envFile)) {
     }
 }
 
+$appEnv = strtolower(trim((string)($_ENV['APP_ENV'] ?? 'production')));
+$appDebug = trim((string)($_ENV['APP_DEBUG'] ?? '0'));
+$isLocalDebug = $appEnv === 'local' && in_array($appDebug, ['1', 'true', 'yes', 'on'], true);
+
+// In local debug mode, force PHP to see edited files immediately.
+if ($isLocalDebug && function_exists('opcache_reset')) {
+    @opcache_reset();
+}
+
 $sessionName = $_ENV['SESSION_NAME'] ?? 'PAYROLLSESS';
 session_name($sessionName);
 session_start();

@@ -6,6 +6,25 @@ final class Building extends BaseModel {
     return self::pdo()->query("SELECT * FROM buildings ORDER BY id DESC")->fetchAll();
   }
 
+  public static function findByNameOrCode(string $value): ?array {
+    $value = trim($value);
+    if ($value === '') {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM buildings
+      WHERE LOWER(name) = LOWER(?)
+         OR LOWER(building_code) = LOWER(?)
+      LIMIT 1
+    ");
+    $st->execute([$value, $value]);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("SELECT * FROM buildings WHERE id=?");
     $st->execute([$id]);

@@ -49,6 +49,82 @@ final class PayrollController extends BaseController {
     ]);
   }
 
+  public function analytics(): void {
+    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
+
+    $u = Auth::user();
+    $currentYear = (int)date('Y');
+    $selectedYear = (int)($_GET['year'] ?? $currentYear);
+
+    if ($selectedYear < ($currentYear - 5) || $selectedYear > ($currentYear + 1)) {
+      $selectedYear = $currentYear;
+    }
+
+    $agencies = $this->analyticsVisibleAgencies($u);
+    $allowedAgencyIds = array_values(array_filter(array_map(
+      static fn(array $agency): int => (int)($agency['id'] ?? 0),
+      $agencies
+    )));
+
+    $selectedAgencyId = null;
+    if (($u['role'] ?? '') === 'agency') {
+      $selectedAgencyId = (int)($u['agency_id'] ?? 0);
+    } else {
+      $requestedAgencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($requestedAgencyId > 0) {
+        if (!in_array($requestedAgencyId, $allowedAgencyIds, true) || !$this->canAccessAgency($u, $requestedAgencyId)) {
+          http_response_code(403);
+          echo 'Forbidden';
+          exit;
+        }
+        $selectedAgencyId = $requestedAgencyId;
+      }
+    }
+
+    $selectedAgencyName = 'All visible agencies';
+    foreach ($agencies as $agency) {
+      if ((int)($agency['id'] ?? 0) === (int)$selectedAgencyId) {
+        $selectedAgencyName = (string)($agency['name'] ?? 'Selected Agency');
+        break;
+      }
+    }
+
+    if (($u['role'] ?? '') === 'agency' && $selectedAgencyId) {
+      $selectedAgencyName = $selectedAgencyName !== 'All visible agencies'
+        ? $selectedAgencyName
+        : 'Your agency';
+    }
+
+    $summary = $this->analyticsSummary($u, $selectedAgencyId, $selectedYear);
+    $monthlyTotals = $this->analyticsMonthlyTotals($u, $selectedAgencyId, $selectedYear);
+    $payrollBreakdown = $this->analyticsPayrollBreakdown($u, $selectedAgencyId, $selectedYear);
+    $statusBreakdown = $this->analyticsStatusBreakdown($u, $selectedAgencyId, $selectedYear);
+    $topEmployees = $this->analyticsTopEmployees($u, $selectedAgencyId, $selectedYear);
+    $agencyTotals = $this->analyticsAgencyTotals($u, $selectedAgencyId, $selectedYear);
+    $positionTotals = $this->analyticsPositionTotals($u, $selectedAgencyId, $selectedYear);
+
+    $availableYears = [];
+    for ($year = $currentYear; $year >= ($currentYear - 4); $year--) {
+      $availableYears[] = $year;
+    }
+
+    $this->view('payroll/analytics', [
+      'title' => 'Analytics & Reports',
+      'agencies' => $agencies,
+      'availableYears' => $availableYears,
+      'selectedAgencyId' => $selectedAgencyId,
+      'selectedAgencyName' => $selectedAgencyName,
+      'selectedYear' => $selectedYear,
+      'summary' => $summary,
+      'monthlyTotals' => $monthlyTotals,
+      'payrollBreakdown' => $payrollBreakdown,
+      'statusBreakdown' => $statusBreakdown,
+      'topEmployees' => $topEmployees,
+      'agencyTotals' => $agencyTotals,
+      'positionTotals' => $positionTotals,
+    ]);
+  }
+
   public function rates(): void {
     Auth::requireRole('admin','finance');
 
@@ -1147,5 +1223,339 @@ final class PayrollController extends BaseController {
       'bu_head_approved' => 'Approved by BU Head / Ready for Payroll',
       default => 'Draft',
     };
+  }
+
+  private function analyticsVisibleAgencies(array $user): array {
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'admin') {
+      return Agency::all();
+    }
+
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        return [];
+      }
+
+      $agency = Agency::find($agencyId);
+      return $agency ? [$agency] : [];
+    }
+
+    if (in_array($role, ['operator', 'finance', 'bu_head', 'treasury'], true)) {
+      $buildingIds = $this->userBuildingIds($user);
+      if (empty($buildingIds)) {
+        return [];
+      }
+
+      return array_values(array_filter(Agency::all(), static function (array $agency) use ($buildingIds): bool {
+        $buildingId = (int)($agency['building_id'] ?? 0);
+        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+      }));
+    }
+
+    return [];
+  }
+
+  private function analyticsScope(array $user, ?int $agencyId, int $year): array {
+    $yearStart = sprintf('%04d-01-01', $year);
+    $yearEnd = sprintf('%04d-12-31', $year);
+    $role = (string)($user['role'] ?? '');
+
+    $where = ['pr.cutoff_end BETWEEN ? AND ?'];
+    $params = [$yearStart, $yearEnd];
+
+    if ($role === 'agency') {
+      $resolvedAgencyId = (int)($user['agency_id'] ?? 0);
+      if ($resolvedAgencyId <= 0) {
+        $where[] = '1 = 0';
+      } else {
+        $where[] = 'pr.agency_id = ?';
+        $params[] = $resolvedAgencyId;
+      }
+    } elseif ($agencyId !== null && $agencyId > 0) {
+      $where[] = 'pr.agency_id = ?';
+      $params[] = $agencyId;
+    } elseif (in_array($role, ['operator', 'finance', 'bu_head', 'treasury'], true)) {
+      $buildingIds = $this->userBuildingIds($user);
+      if (empty($buildingIds)) {
+        $where[] = '1 = 0';
+      } else {
+        $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
+        $where[] = "a.building_id IN ($placeholders)";
+        $params = array_merge($params, $buildingIds);
+      }
+    }
+
+    return [
+      'where' => implode(' AND ', $where),
+      'params' => $params,
+    ];
+  }
+
+  private function analyticsSummary(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        COUNT(DISTINCT pi.employee_id) AS headcount,
+        COUNT(DISTINCT pr.id) AS payroll_runs,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS total_payroll,
+        COALESCE(SUM(pi.base_pay), 0) AS total_salaries,
+        COALESCE(SUM(COALESCE(pi.holiday_pay, 0) + COALESCE(pi.ot_pay, 0) + COALESCE(pi.nd_pay, 0) + COALESCE(pi.adjustments, 0)), 0) AS total_benefits,
+        COALESCE(AVG(pi.base_pay), 0) AS average_salary,
+        COALESCE(AVG(COALESCE(pi.holiday_pay, 0) + COALESCE(pi.ot_pay, 0) + COALESCE(pi.nd_pay, 0) + COALESCE(pi.adjustments, 0)), 0) AS average_benefit
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      WHERE {$scope['where']}
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $row = $st->fetch();
+
+    return [
+      'headcount' => (int)($row['headcount'] ?? 0),
+      'payroll_runs' => (int)($row['payroll_runs'] ?? 0),
+      'total_payroll' => round((float)($row['total_payroll'] ?? 0), 2),
+      'total_salaries' => round((float)($row['total_salaries'] ?? 0), 2),
+      'total_benefits' => round((float)($row['total_benefits'] ?? 0), 2),
+      'average_salary' => round((float)($row['average_salary'] ?? 0), 2),
+      'average_benefit' => round((float)($row['average_benefit'] ?? 0), 2),
+    ];
+  }
+
+  private function analyticsMonthlyTotals(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        MONTH(pr.cutoff_end) AS month_number,
+        COUNT(DISTINCT pr.id) AS payroll_runs,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS total_payroll
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      WHERE {$scope['where']}
+      GROUP BY MONTH(pr.cutoff_end)
+      ORDER BY MONTH(pr.cutoff_end) ASC
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $rows = $st->fetchAll();
+
+    $months = [];
+    foreach ([
+      1 => 'Jan',
+      2 => 'Feb',
+      3 => 'Mar',
+      4 => 'Apr',
+      5 => 'May',
+      6 => 'Jun',
+      7 => 'Jul',
+      8 => 'Aug',
+      9 => 'Sep',
+      10 => 'Oct',
+      11 => 'Nov',
+      12 => 'Dec',
+    ] as $monthNumber => $monthLabel) {
+      $months[$monthNumber] = [
+        'month_number' => $monthNumber,
+        'month_label' => $monthLabel,
+        'payroll_runs' => 0,
+        'total_payroll' => 0.0,
+      ];
+    }
+
+    foreach ($rows as $row) {
+      $monthNumber = (int)($row['month_number'] ?? 0);
+      if (!isset($months[$monthNumber])) {
+        continue;
+      }
+
+      $months[$monthNumber]['payroll_runs'] = (int)($row['payroll_runs'] ?? 0);
+      $months[$monthNumber]['total_payroll'] = round((float)($row['total_payroll'] ?? 0), 2);
+    }
+
+    return array_values($months);
+  }
+
+  private function analyticsPayrollBreakdown(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        COALESCE(SUM(pi.base_pay), 0) AS salary,
+        COALESCE(SUM(pi.ot_pay), 0) AS overtime,
+        COALESCE(SUM(pi.holiday_pay), 0) AS holiday,
+        COALESCE(SUM(pi.nd_pay), 0) AS night_diff,
+        COALESCE(SUM(pi.adjustments), 0) AS adjustments
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      WHERE {$scope['where']}
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $row = $st->fetch();
+
+    return [
+      'salary' => round((float)($row['salary'] ?? 0), 2),
+      'overtime' => round((float)($row['overtime'] ?? 0), 2),
+      'holiday' => round((float)($row['holiday'] ?? 0), 2),
+      'night_diff' => round((float)($row['night_diff'] ?? 0), 2),
+      'adjustments' => round((float)($row['adjustments'] ?? 0), 2),
+    ];
+  }
+
+  private function analyticsStatusBreakdown(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        pr.status,
+        COUNT(DISTINCT pr.id) AS payroll_runs,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS total_payroll
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      WHERE {$scope['where']}
+      GROUP BY pr.status
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $rows = $st->fetchAll();
+
+    $mapped = [];
+    foreach (PayrollRun::allowedStatuses() as $status) {
+      $mapped[$status] = [
+        'status' => $status,
+        'label' => PayrollRun::stageLabel($status),
+        'payroll_runs' => 0,
+        'total_payroll' => 0.0,
+      ];
+    }
+
+    foreach ($rows as $row) {
+      $status = (string)($row['status'] ?? '');
+      if (!isset($mapped[$status])) {
+        continue;
+      }
+
+      $mapped[$status]['payroll_runs'] = (int)($row['payroll_runs'] ?? 0);
+      $mapped[$status]['total_payroll'] = round((float)($row['total_payroll'] ?? 0), 2);
+    }
+
+    return array_values($mapped);
+  }
+
+  private function analyticsTopEmployees(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        pi.employee_id,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS total_payroll,
+        COALESCE(SUM(pi.base_pay), 0) AS total_salary,
+        COALESCE(SUM(pi.ot_pay), 0) AS overtime_pay,
+        COALESCE(SUM(pi.holiday_pay), 0) AS holiday_pay,
+        COALESCE(SUM(pi.nd_pay), 0) AS night_diff_pay,
+        COALESCE(SUM(pi.adjustments), 0) AS adjustments
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      JOIN employees e ON e.id = pi.employee_id
+      WHERE {$scope['where']}
+      GROUP BY pi.employee_id, e.employee_no, e.first_name, e.last_name, e.position
+      ORDER BY total_payroll DESC, e.last_name ASC, e.first_name ASC
+      LIMIT 8
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $rows = $st->fetchAll();
+
+    return array_map(static function (array $row): array {
+      return [
+        'employee_id' => (int)($row['employee_id'] ?? 0),
+        'employee_no' => (string)($row['employee_no'] ?? ''),
+        'first_name' => (string)($row['first_name'] ?? ''),
+        'last_name' => (string)($row['last_name'] ?? ''),
+        'position' => (string)($row['position'] ?? ''),
+        'total_payroll' => round((float)($row['total_payroll'] ?? 0), 2),
+        'total_salary' => round((float)($row['total_salary'] ?? 0), 2),
+        'overtime_pay' => round((float)($row['overtime_pay'] ?? 0), 2),
+        'holiday_pay' => round((float)($row['holiday_pay'] ?? 0), 2),
+        'night_diff_pay' => round((float)($row['night_diff_pay'] ?? 0), 2),
+        'adjustments' => round((float)($row['adjustments'] ?? 0), 2),
+      ];
+    }, is_array($rows) ? $rows : []);
+  }
+
+  private function analyticsAgencyTotals(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        a.id,
+        a.name,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS total_payroll
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      WHERE {$scope['where']}
+      GROUP BY a.id, a.name
+      ORDER BY total_payroll DESC, a.name ASC
+      LIMIT 6
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $rows = $st->fetchAll();
+
+    return array_map(static function (array $row): array {
+      return [
+        'id' => (int)($row['id'] ?? 0),
+        'label' => (string)($row['name'] ?? 'Unknown Agency'),
+        'value' => round((float)($row['total_payroll'] ?? 0), 2),
+      ];
+    }, is_array($rows) ? $rows : []);
+  }
+
+  private function analyticsPositionTotals(array $user, ?int $agencyId, int $year): array {
+    $scope = $this->analyticsScope($user, $agencyId, $year);
+
+    $sql = "
+      SELECT
+        e.position,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS total_payroll
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      JOIN employees e ON e.id = pi.employee_id
+      WHERE {$scope['where']}
+      GROUP BY e.position
+      ORDER BY total_payroll DESC, e.position ASC
+      LIMIT 6
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($scope['params']);
+    $rows = $st->fetchAll();
+
+    return array_map(static function (array $row): array {
+      return [
+        'label' => (string)($row['position'] ?? 'Unassigned'),
+        'value' => round((float)($row['total_payroll'] ?? 0), 2),
+      ];
+    }, is_array($rows) ? $rows : []);
   }
 }
