@@ -426,6 +426,77 @@ $attendancePartialData = [
     color:#6d28d9;
   }
 
+  html[data-theme="dark"] .attendance-filter-modal .modal,
+  html[data-theme="dark"] .attendance-guide,
+  html[data-theme="dark"] .attendance-period-bar,
+  html[data-theme="dark"] .attendance-mini-stat,
+  html[data-theme="dark"] .attendance-metric-card,
+  html[data-theme="dark"] .attendance-empty,
+  html[data-theme="dark"] .attendance-log-wrap,
+  html[data-theme="dark"] .timekeeping-table-wrap{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#e8edf5 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .attendance-section-title h2,
+  html[data-theme="dark"] .attendance-guide > div:first-child,
+  html[data-theme="dark"] .attendance-period-bar div[style*="font-weight"],
+  html[data-theme="dark"] .attendance-empty div[style*="font-weight"],
+  html[data-theme="dark"] .attendance-mini-stat-value,
+  html[data-theme="dark"] .attendance-metric-card strong{
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .attendance-guide .small,
+  html[data-theme="dark"] .attendance-live-meta,
+  html[data-theme="dark"] .attendance-period-bar .small,
+  html[data-theme="dark"] .attendance-empty .small{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .attendance-kicker,
+  html[data-theme="dark"] .attendance-step-chip,
+  html[data-theme="dark"] .time-badge{
+    border-color:rgba(93,183,255,.34) !important;
+    background:rgba(93,183,255,.14) !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .attendance-step-chip.gray,
+  html[data-theme="dark"] .metric-badge,
+  html[data-theme="dark"] .metric-badge.muted{
+    border-color:#2b3546 !important;
+    background:#121824 !important;
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .attendance-tip-box,
+  html[data-theme="dark"] .metric-badge.warn{
+    border-color:rgba(251,191,36,.34) !important;
+    background:rgba(251,191,36,.12) !important;
+    color:#fde68a !important;
+  }
+
+  html[data-theme="dark"] .metric-badge.success{
+    border-color:rgba(74,222,128,.34) !important;
+    background:rgba(74,222,128,.14) !important;
+    color:#86efac !important;
+  }
+
+  html[data-theme="dark"] .holiday-badge{
+    border-color:rgba(248,113,113,.34) !important;
+    background:rgba(248,113,113,.12) !important;
+    color:#fca5a5 !important;
+  }
+
+  html[data-theme="dark"] .restday-badge{
+    border-color:rgba(167,139,250,.34) !important;
+    background:rgba(167,139,250,.14) !important;
+    color:#c4b5fd !important;
+  }
+
   @media (max-width: 1100px){
     .attendance-hero{
       grid-template-columns:1fr;
@@ -467,6 +538,8 @@ $attendancePartialData = [
   id="attendance-page"
   data-live-url="<?= e(Response::url('/attendance/live')) ?>"
   data-live-interval="10000"
+  data-auto-sync-url="<?= e($canSyncAttendance ? Response::url('/attendance/auto-sync') : '') ?>"
+  data-csrf="<?= e(CSRF::token()) ?>"
   data-from="<?= e((string)$from) ?>"
   data-to="<?= e((string)$to) ?>"
   data-agency-id="<?= e((string)$agencyId) ?>"
@@ -560,7 +633,7 @@ $attendancePartialData = [
 
     <div class="card" id="attendance-selected-period">
       <?= View::capture('attendance/partials/selected_period', array_merge($attendancePartialData, [
-        'liveStatusText' => 'Auto-refresh every 10 seconds.',
+        'liveStatusText' => $canSyncAttendance ? 'Realtime sync every 10 seconds.' : 'Auto-refresh every 10 seconds.',
         'standaloneLayout' => true,
       ])) ?>
     </div>
@@ -590,7 +663,7 @@ $attendancePartialData = [
           <div class="attendance-guide-grid small">
             <div>1. Make sure the device is powered on and connected to the same network.</div>
             <div>2. Select the saved biometrics device for the building you want to sync.</div>
-            <div>3. Click <b>Sync Device Logs</b> to import new logs.</div>
+            <div>3. Keep this page open for realtime sync, or click <b>Sync Device Logs</b> for an immediate pull.</div>
             <div>4. After syncing, go to <b>Generate Timesheets</b> for the selected period.</div>
           </div>
         </div>
@@ -658,7 +731,7 @@ $attendancePartialData = [
 
           <div class="actions">
             <button class="btn primary" type="submit">Sync Device Logs</button>
-            <span class="small">Only new logs will be inserted. Duplicate logs are ignored automatically.</span>
+            <span class="small">Realtime sync checks active saved devices every 10 seconds. Duplicate logs are ignored automatically.</span>
           </div>
 
           <div class="attendance-tip-box">
@@ -769,6 +842,8 @@ $attendancePartialData = [
   var liveUrl = page.getAttribute('data-live-url') || '';
   if (!liveUrl) return;
 
+  var autoSyncUrl = page.getAttribute('data-auto-sync-url') || '';
+  var csrfToken = page.getAttribute('data-csrf') || '';
   var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
   if (!Number.isFinite(interval) || interval < 5000) {
     interval = 10000;
@@ -809,6 +884,24 @@ $attendancePartialData = [
     return liveUrl + (liveUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
   }
 
+  function buildAutoSyncBody(){
+    var params = new URLSearchParams();
+    var from = page.getAttribute('data-from') || '';
+    var to = page.getAttribute('data-to') || '';
+    var agencyId = page.getAttribute('data-agency-id') || '';
+    var deviceSelect = document.getElementById('attendance_biometric_device_id');
+
+    params.set('_csrf', csrfToken);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (agencyId) params.set('agency_id', agencyId);
+    if (deviceSelect && deviceSelect.value) {
+      params.set('biometric_device_id', deviceSelect.value);
+    }
+
+    return params;
+  }
+
   function replaceSection(name, html){
     var targetId = sectionIds[name];
     var target = targetId ? document.getElementById(targetId) : null;
@@ -817,7 +910,50 @@ $attendancePartialData = [
     }
   }
 
-  // Lightweight polling keeps the server-rendered page live without adding websockets.
+  function applyLivePayload(payload){
+    if (!payload || typeof payload !== 'object' || !payload.sections) {
+      throw new Error('Invalid live refresh payload.');
+    }
+
+    replaceSection('selectedPeriod', payload.sections.selectedPeriod);
+    replaceSection('workflowStatus', payload.sections.workflowStatus);
+    replaceSection('approvalActions', payload.sections.approvalActions);
+    replaceSection('recentLogs', payload.sections.recentLogs);
+
+    if (payload.live_status_text) {
+      setLiveStatus(String(payload.live_status_text));
+    }
+  }
+
+  function requestLivePayload(){
+    if (autoSyncUrl && csrfToken) {
+      setLiveStatus('Realtime sync checking...');
+      return fetch(autoSyncUrl, {
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: buildAutoSyncBody()
+      });
+    }
+
+    setLiveStatus('Refreshing attendance...');
+    return fetch(buildLiveUrl(), {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest'
+      }
+    });
+  }
+
+  // Realtime mode auto-syncs saved ZKTeco devices, then refreshes the server-rendered sections.
   function runPoll(){
     if (isLoading) {
       schedule(interval);
@@ -831,15 +967,7 @@ $attendancePartialData = [
 
     isLoading = true;
 
-    fetch(buildLiveUrl(), {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: {
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest'
-      }
-    })
+    requestLivePayload()
       .then(function(response){
         if (!response.ok) {
           throw new Error('Live refresh failed with status ' + response.status);
@@ -847,17 +975,10 @@ $attendancePartialData = [
         return response.json();
       })
       .then(function(payload){
-        if (!payload || typeof payload !== 'object' || !payload.sections) {
-          throw new Error('Invalid live refresh payload.');
-        }
-
-        replaceSection('selectedPeriod', payload.sections.selectedPeriod);
-        replaceSection('workflowStatus', payload.sections.workflowStatus);
-        replaceSection('approvalActions', payload.sections.approvalActions);
-        replaceSection('recentLogs', payload.sections.recentLogs);
+        applyLivePayload(payload);
       })
       .catch(function(){
-        setLiveStatus('Live update unavailable. Retrying...');
+        setLiveStatus(autoSyncUrl ? 'Realtime update unavailable. Retrying...' : 'Live update unavailable. Retrying...');
       })
       .finally(function(){
         isLoading = false;
@@ -875,6 +996,6 @@ $attendancePartialData = [
     window.clearTimeout(timerId);
   });
 
-  schedule(interval);
+  schedule(1000);
 })();
 </script>

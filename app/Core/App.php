@@ -28,6 +28,7 @@ final class App {
 
   public function run(): void {
     CSRF::verify();
+    User::ensurePasswordPolicyColumns();
     User::purgeExpiredDeactivated(7);
 
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -51,7 +52,26 @@ final class App {
       $uri = rtrim($uri, '/');
     }
 
+    $this->enforcePasswordChange($method, $uri);
     $this->router->dispatch($method, $uri);
+  }
+
+  private function enforcePasswordChange(string $method, string $uri): void {
+    if (!Auth::check() || !Auth::mustChangePassword()) {
+      return;
+    }
+
+    $method = strtoupper($method);
+    $allowed = [
+      'GET' => ['/change-password'],
+      'POST' => ['/change-password', '/logout'],
+    ];
+
+    if (in_array($uri, $allowed[$method] ?? [], true)) {
+      return;
+    }
+
+    Response::redirect('/change-password');
   }
 
   private function registerRoutes(): void {
@@ -74,6 +94,8 @@ final class App {
     $this->router->get('/', fn() => $dash->home());
     $this->router->get('/login', fn() => $auth->showLogin());
     $this->router->post('/login', fn() => $auth->login());
+    $this->router->get('/change-password', fn() => $auth->showChangePassword());
+    $this->router->post('/change-password', fn() => $auth->changePassword());
     $this->router->post('/logout', fn() => $auth->logout());
 
     $this->router->get('/audit-logs', fn() => $auditLogs->index());
@@ -139,6 +161,7 @@ final class App {
 
     $this->router->get('/attendance', fn() => $attendance->index());
     $this->router->get('/attendance/live', fn() => $attendance->live());
+    $this->router->post('/attendance/auto-sync', fn() => $attendance->autoSync());
     $this->router->post('/attendance/sync', fn() => $attendance->sync());
     $this->router->post('/attendance/generate-timesheets', fn() => $attendance->generateTimesheets());
     $this->router->post('/attendance/submit', fn() => $attendance->submitAttendance());

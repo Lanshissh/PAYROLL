@@ -373,6 +373,109 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
     border:1px dashed #cbd5e1;
   }
 
+  html[data-theme="dark"] .calendar-toolbar,
+  html[data-theme="dark"] .calendar-board,
+  html[data-theme="dark"] .calendar-filter-modal .modal,
+  html[data-theme="dark"] .calendar-modal{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .calendar-title,
+  html[data-theme="dark"] .calendar-modal-title,
+  html[data-theme="dark"] .day-event-title{
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .calendar-subtitle,
+  html[data-theme="dark"] .calendar-modal-subtitle,
+  html[data-theme="dark"] .day-event-meta{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .calendar-nav,
+  html[data-theme="dark"] .legend-chip,
+  html[data-theme="dark"] .calendar-modal-close{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .calendar-nav:hover,
+  html[data-theme="dark"] .calendar-modal-close:hover{
+    border-color:rgba(93,183,255,.38) !important;
+    background:#1b2432 !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .selected-filter-note{
+    border-color:rgba(93,183,255,.34) !important;
+    background:rgba(93,183,255,.14) !important;
+    color:#dbeafe !important;
+  }
+
+  html[data-theme="dark"] .calendar-head{
+    border-color:#2b3546 !important;
+    background:#121824 !important;
+  }
+
+  html[data-theme="dark"] .calendar-head-cell{
+    border-color:#2b3546 !important;
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .calendar-week{
+    background:#10131b !important;
+  }
+
+  html[data-theme="dark"] .calendar-cell{
+    border-color:#2b3546 !important;
+    background:#111823 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .calendar-cell:hover,
+  html[data-theme="dark"] .calendar-cell.today{
+    background:#162133 !important;
+  }
+
+  html[data-theme="dark"] .calendar-cell.muted{
+    background:#0f151f !important;
+  }
+
+  html[data-theme="dark"] .calendar-day{
+    background:transparent !important;
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .calendar-day.today-badge{
+    color:#8ecbff !important;
+  }
+
+  html[data-theme="dark"] .calendar-day-count{
+    background:#e8edf5 !important;
+    color:#101722 !important;
+  }
+
+  html[data-theme="dark"] .calendar-modal-overlay{
+    background:rgba(0,0,0,.68) !important;
+  }
+
+  html[data-theme="dark"] .calendar-modal-header,
+  html[data-theme="dark"] .calendar-modal-body{
+    border-color:#2b3546 !important;
+  }
+
+  html[data-theme="dark"] .day-event-item,
+  html[data-theme="dark"] .calendar-modal-empty{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#9aa7b8 !important;
+    box-shadow:none !important;
+  }
+
   @media (max-width: 1280px){
   }
 
