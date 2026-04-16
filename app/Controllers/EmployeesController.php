@@ -32,6 +32,11 @@ final class EmployeesController extends BaseController {
     ));
 
     $this->view('employees/index', [
+      'title' => 'Manpower & Schedule Management',
+      'headerFilter' => [
+        'modal' => 'employeeFilterModal',
+        'label' => 'Filter',
+      ],
       'employees' => $employees,
       'agencies'  => $agencies,
       'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,

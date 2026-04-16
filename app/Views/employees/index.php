@@ -194,6 +194,30 @@ function employee_status_badge_class(string $status): string {
     background:#f0fdf4;
     color:#166534;
   }
+  .employee-filter-modal .modal{
+    max-width:560px;
+    border-radius:22px;
+  }
+  .employee-filter-form{
+    display:grid;
+    gap:16px;
+  }
+  .employee-filter-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+  }
+  .employee-filter-actions{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+  @media (max-width: 720px){
+    .employee-filter-grid{
+      grid-template-columns:1fr;
+    }
+  }
 </style>
 
 <h1>
@@ -253,39 +277,51 @@ if ($selectedAgencyId) {
   </div>
 <?php endif; ?>
 
-<?php if (!empty($agencies) || $lockedAgencyId !== null): ?>
-  <div class="card" style="margin-bottom:14px;">
-    <form method="get" action="<?= e(Response::url('/employees')) ?>" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap;">
-      <?php if ($lockedAgencyId !== null && $lockedAgencyId !== ''): ?>
-        <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
-        <div style="min-width:260px;">
-          <label>Agency</label>
-          <input class="input" value="<?= e($lockedAgencyName !== '' ? $lockedAgencyName : 'Assigned agency') ?>" disabled>
-        </div>
-      <?php else: ?>
-        <div style="min-width:260px;">
-          <label>Agency</label>
-          <select class="input" name="agency_id">
-            <option value="">All visible agencies</option>
-            <?php foreach ($agencies as $a): ?>
-              <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
-                <?= e($a['name']) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-      <?php endif; ?>
+<div class="modal-overlay employee-filter-modal" id="employeeFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeFilterTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeFilterTitle">Filter Manpower</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Filter the deployment list by agency and manpower status.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+    </div>
 
-      <div style="min-width:220px;">
-        <label>Status</label>
-        <select class="input" name="status">
-          <option value="all" <?= $selectedStatus === 'all' ? 'selected' : '' ?>>All statuses</option>
-          <option value="active" <?= $selectedStatus === 'active' ? 'selected' : '' ?>>Active only</option>
-          <option value="inactive" <?= $selectedStatus === 'inactive' ? 'selected' : '' ?>>Inactive only</option>
-        </select>
+    <form method="get" action="<?= e(Response::url('/employees')) ?>" class="employee-filter-form">
+      <div class="modal-body">
+        <div class="employee-filter-grid">
+          <?php if ($lockedAgencyId !== null && $lockedAgencyId !== ''): ?>
+            <div>
+              <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
+              <label>Agency</label>
+              <input class="input" value="<?= e($lockedAgencyName !== '' ? $lockedAgencyName : 'Assigned agency') ?>" disabled>
+            </div>
+          <?php else: ?>
+            <div>
+              <label>Agency</label>
+              <select class="input" name="agency_id">
+                <option value="">All visible agencies</option>
+                <?php foreach ($agencies as $a): ?>
+                  <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
+                    <?= e($a['name']) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          <?php endif; ?>
+
+          <div>
+            <label>Status</label>
+            <select class="input" name="status">
+              <option value="all" <?= $selectedStatus === 'all' ? 'selected' : '' ?>>All statuses</option>
+              <option value="active" <?= $selectedStatus === 'active' ? 'selected' : '' ?>>Active only</option>
+              <option value="inactive" <?= $selectedStatus === 'inactive' ? 'selected' : '' ?>>Inactive only</option>
+            </select>
+          </div>
+        </div>
       </div>
 
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div class="modal-actions employee-filter-actions">
         <button class="btn primary" type="submit">Apply Filter</button>
         <?php if ($hasEmployeeFilter): ?>
           <a class="btn" href="<?= e(Response::url('/employees')) ?>">Clear</a>
@@ -293,7 +329,7 @@ if ($selectedAgencyId) {
       </div>
     </form>
   </div>
-<?php endif; ?>
+</div>
 
 <?php if ($canPostManpower): ?>
   <div class="actions page-top-actions">

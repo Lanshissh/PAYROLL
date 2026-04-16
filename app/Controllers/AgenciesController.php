@@ -10,9 +10,27 @@ final class AgenciesController extends BaseController {
   public function index(): void {
     Auth::requireRole('admin','operator');
 
+    $agencySearch = trim((string)($_GET['q'] ?? ''));
+    if (strlen($agencySearch) > 120) {
+      $agencySearch = substr($agencySearch, 0, 120);
+    }
+
+    $selectedBuildingId = (int)($_GET['building_id'] ?? 0);
+
+    $agencies = Agency::all();
+    $buildings = Building::all();
+
     $this->view('agencies/index', [
-      'agencies'   => Agency::all(),
-      'buildings'  => Building::all(), // REQUIRED for modal dropdown
+      'title' => 'Agencies',
+      'headerFilter' => [
+        'modal' => 'agencyFilterModal',
+        'label' => 'Filter',
+      ],
+      'agencies' => $this->filterAgencies($agencies, $agencySearch, $selectedBuildingId),
+      'buildings' => $buildings, // REQUIRED for modal dropdown
+      'agencySearch' => $agencySearch,
+      'selectedBuildingId' => $selectedBuildingId,
+      'hasAgencyFilter' => $agencySearch !== '' || $selectedBuildingId > 0,
     ]);
   }
 
@@ -123,5 +141,35 @@ final class AgenciesController extends BaseController {
 
     flash_set('success', 'Deleted.');
     $this->redirect('/agencies');
+  }
+
+  private function filterAgencies(array $agencies, string $search, int $buildingId): array {
+    $search = trim($search);
+
+    return array_values(array_filter($agencies, static function (array $agency) use ($search, $buildingId): bool {
+      if ($buildingId > 0 && (int)($agency['building_id'] ?? 0) !== $buildingId) {
+        return false;
+      }
+
+      if ($search === '') {
+        return true;
+      }
+
+      $haystack = [
+        (string)($agency['agency_code'] ?? ''),
+        (string)($agency['name'] ?? ''),
+        (string)($agency['building_name'] ?? ''),
+        (string)($agency['contact_person'] ?? ''),
+        (string)($agency['contact_number'] ?? ''),
+      ];
+
+      foreach ($haystack as $value) {
+        if (stripos($value, $search) !== false) {
+          return true;
+        }
+      }
+
+      return false;
+    }));
   }
 }

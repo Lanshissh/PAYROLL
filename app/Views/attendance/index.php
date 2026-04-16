@@ -313,8 +313,25 @@ $attendancePartialData = [
     color:#0f172a;
   }
 
-  .attendance-tool-grid{
+  .attendance-filter-modal .modal{
+    max-width:520px;
+    border-radius:20px;
+  }
+
+  .attendance-filter-form{
+    display:grid;
+    gap:14px;
+  }
+
+  .attendance-filter-dates{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+  }
+
+  .attendance-filter-actions{
     display:flex;
+    align-items:center;
     gap:10px;
     flex-wrap:wrap;
   }
@@ -438,6 +455,10 @@ $attendancePartialData = [
       flex-direction:column;
       align-items:flex-start;
     }
+
+    .attendance-filter-dates{
+      grid-template-columns:1fr;
+    }
   }
 </style>
 
@@ -450,6 +471,58 @@ $attendancePartialData = [
   data-to="<?= e((string)$to) ?>"
   data-agency-id="<?= e((string)$agencyId) ?>"
 >
+  <div class="modal-overlay attendance-filter-modal" id="attendanceFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="attendanceFilterTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="attendanceFilterTitle">Filter Attendance</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Choose the attendance period to review.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+      </div>
+
+      <form method="get" action="<?= e(Response::url('/attendance')) ?>" class="attendance-filter-form">
+        <div class="modal-body">
+          <?php if (is_role('agency')): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <div class="small" style="margin-bottom:12px;">
+              Agency:
+              <b><?= e($selectedAgencyName) ?></b>
+            </div>
+          <?php else: ?>
+            <div style="margin-bottom:12px;">
+              <label>Agency</label>
+              <select class="input" name="agency_id">
+                <option value="">-- select --</option>
+                <?php foreach ($agencies as $a): ?>
+                  <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
+                    <?= e($a['name']) ?><?= !empty($a['building_name']) ? ' (' . e($a['building_name']) . ')' : '' ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          <?php endif; ?>
+
+          <div class="attendance-filter-dates">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e($from) ?>">
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e($to) ?>">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions attendance-filter-actions">
+          <button class="btn primary" type="submit">Apply Filter</button>
+          <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Reset</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="attendance-hero">
     <div class="card">
       <div class="attendance-kicker">Attendance Workflow</div>
@@ -493,45 +566,10 @@ $attendancePartialData = [
     </div>
   </div>
 
-  <div class="grid grid-2">
-    <div class="card">
-      <h2>Attendance Filter</h2>
-
-      <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-        <?php if (is_role('agency')): ?>
-          <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <div class="small" style="margin-bottom:10px;">
-            Agency:
-            <b><?= e($selectedAgencyName) ?></b>
-          </div>
-        <?php else: ?>
-          <div class="small" style="margin-bottom:10px; color:#64748b;">
-            Use the <strong>Agency</strong> control in the top bar to choose an agency.
-          </div>
-        <?php endif; ?>
-
-        <div class="row">
-          <div>
-            <label>From</label>
-            <input class="input" type="date" name="from" value="<?= e($from) ?>">
-          </div>
-          <div>
-            <label>To</label>
-            <input class="input" type="date" name="to" value="<?= e($to) ?>">
-          </div>
-        </div>
-
-        <div style="height:10px"></div>
-
-        <button class="btn primary" type="submit">Apply Filter</button>
-      </form>
-    </div>
-
-    <div class="card" id="attendance-workflow-status">
-      <?= View::capture('attendance/partials/workflow_status', array_merge($attendancePartialData, [
-        'standaloneLayout' => true,
-      ])) ?>
-    </div>
+  <div class="card" id="attendance-workflow-status">
+    <?= View::capture('attendance/partials/workflow_status', array_merge($attendancePartialData, [
+      'standaloneLayout' => true,
+    ])) ?>
   </div>
 
   <div class="grid grid-2">
@@ -714,35 +752,6 @@ $attendancePartialData = [
     <?= View::capture('attendance/partials/approval_actions', array_merge($attendancePartialData, [
       'standaloneLayout' => true,
     ])) ?>
-  </div>
-
-  <div class="card">
-    <div class="attendance-section-title">
-      <div>
-        <h2 style="margin:0 0 6px;">Attendance Tools</h2>
-        <div class="small">
-          Review attendance records and BU Head approval items before payroll.
-        </div>
-      </div>
-    </div>
-
-    <div class="attendance-tool-grid">
-      <?php if (is_role('admin','operator','agency','bu_head')): ?>
-        <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Overtime Approvals</a>
-      <?php endif; ?>
-
-      <?php if (is_role('admin','agency','bu_head')): ?>
-        <a class="btn" href="<?= e(Response::url('/attendance/dayoff')) ?>">Change Day-Off</a>
-      <?php endif; ?>
-
-      <?php if (is_role('admin','agency','bu_head')): ?>
-        <a class="btn" href="<?= e(Response::url('/attendance/reliever')) ?>">Reliever Posting</a>
-      <?php endif; ?>
-    </div>
-
-    <div class="small muted" style="margin-top:12px;">
-      Tip: After syncing logs, generate timesheets first, then let the agency review and submit manpower attendance, and finally let the BU Head approve it before payroll.
-    </div>
   </div>
 
   <div class="card" id="attendance-recent-logs">

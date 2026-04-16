@@ -127,6 +127,10 @@ final class CalendarController extends BaseController
 
     $this->view('calendar/index', [
       'title' => 'Calendar',
+      'headerFilter' => [
+        'modal' => 'calendarFilterModal',
+        'label' => 'Filter',
+      ],
       'agencies' => $agencies,
       'employees' => $employees,
       'agencyId' => $agencyId,

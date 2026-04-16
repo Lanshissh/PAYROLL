@@ -87,6 +87,29 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   .calendar-filter{
     min-width:220px;
   }
+  .calendar-filter-modal .modal{
+    max-width:560px;
+    border-radius:20px;
+  }
+  .calendar-filter-form{
+    display:grid;
+    gap:14px;
+  }
+  .calendar-filter-modal .modal-body{
+    display:grid;
+    gap:14px;
+  }
+  .calendar-filter-modal .calendar-filter{
+    min-width:0;
+    width:100%;
+  }
+  .calendar-filter-actions{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+    padding-top:4px;
+  }
   .calendar-legend{
     display:flex;
     gap:10px;
@@ -380,35 +403,58 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
       </div>
       <a class="calendar-nav" href="<?= e($buildUrl($nextYear, $nextMonth, $selectedAgencyId, $selectedEmployeeId)) ?>">&#10095;</a>
     </div>
+  </div>
 
-    <div class="calendar-toolbar-right">
-      <form method="get" action="<?= e(Response::url('/calendar')) ?>" style="display:flex; gap:10px; flex-wrap:wrap;">
-        <input type="hidden" name="year" value="<?= e((string)$year) ?>">
-        <input type="hidden" name="month" value="<?= e((string)$month) ?>">
+  <div class="modal-overlay calendar-filter-modal" id="calendarFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="calendarFilterTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="calendarFilterTitle">Filter Calendar</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Choose an agency or employee to focus the calendar view.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+      </div>
 
-        <select class="input calendar-filter" name="agency_id" id="calendar_agency_filter">
-          <option value="">All accessible agencies</option>
-          <?php foreach ($agencies as $agency): ?>
-            <option value="<?= e((string)$agency['id']) ?>" <?= ((string)$selectedAgencyId === (string)$agency['id']) ? 'selected' : '' ?>>
-              <?= e((string)$agency['name']) ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
+      <form method="get" action="<?= e(Response::url('/calendar')) ?>" class="calendar-filter-form">
+        <div class="modal-body">
+          <input type="hidden" name="year" value="<?= e((string)$year) ?>">
+          <input type="hidden" name="month" value="<?= e((string)$month) ?>">
 
-        <select class="input calendar-filter" name="employee_id" id="calendar_employee_filter">
-          <option value="">All employees</option>
-          <?php foreach ($employees as $employee): ?>
-            <option
-              value="<?= e((string)$employee['id']) ?>"
-              data-agency-id="<?= e((string)$employee['agency_id']) ?>"
-              <?= ((string)$selectedEmployeeId === (string)$employee['id']) ? 'selected' : '' ?>
-            >
-              <?= e((string)$employee['employee_name']) ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
+          <div>
+            <label for="calendar_agency_filter">Agency</label>
+            <select class="input calendar-filter" name="agency_id" id="calendar_agency_filter">
+              <option value="">All accessible agencies</option>
+              <?php foreach ($agencies as $agency): ?>
+                <option value="<?= e((string)$agency['id']) ?>" <?= ((string)$selectedAgencyId === (string)$agency['id']) ? 'selected' : '' ?>>
+                  <?= e((string)$agency['name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
 
-        <button class="btn primary" type="submit">Load</button>
+          <div>
+            <label for="calendar_employee_filter">Employee</label>
+            <select class="input calendar-filter" name="employee_id" id="calendar_employee_filter">
+              <option value="">All employees</option>
+              <?php foreach ($employees as $employee): ?>
+                <option
+                  value="<?= e((string)$employee['id']) ?>"
+                  data-agency-id="<?= e((string)$employee['agency_id']) ?>"
+                  <?= ((string)$selectedEmployeeId === (string)$employee['id']) ? 'selected' : '' ?>
+                >
+                  <?= e((string)$employee['employee_name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+
+          <div class="calendar-filter-actions">
+            <button class="btn primary" type="submit">Load</button>
+            <?php if ($selectedAgencyId !== null || $selectedEmployeeId !== null): ?>
+              <a class="btn" href="<?= e($buildUrl($year, $month, null, null)) ?>">Clear</a>
+            <?php endif; ?>
+          </div>
+        </div>
       </form>
     </div>
   </div>

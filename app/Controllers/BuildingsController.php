@@ -10,9 +10,49 @@ final class BuildingsController extends BaseController {
 
   public function index(): void {
     Auth::requireRole('admin','operator');
+    $buildingSearch = trim((string)($_GET['q'] ?? ''));
+    if (strlen($buildingSearch) > 120) {
+      $buildingSearch = substr($buildingSearch, 0, 120);
+    }
+
+    $buildings = Building::all();
+
     $this->view('buildings/index', [
-      'buildings' => Building::all(),
-      'biometricsDevices' => BiometricsDevice::all(),
+      'title' => 'Buildings',
+      'headerFilter' => [
+        'modal' => 'buildingFilterModal',
+        'label' => 'Filter',
+      ],
+      'buildings' => $this->filterBuildings($buildings, $buildingSearch),
+      'buildingSearch' => $buildingSearch,
+      'hasBuildingFilter' => $buildingSearch !== '',
+    ]);
+  }
+
+  public function biometrics(): void {
+    Auth::requireRole('admin','operator');
+
+    $deviceSearch = trim((string)($_GET['q'] ?? ''));
+    if (strlen($deviceSearch) > 120) {
+      $deviceSearch = substr($deviceSearch, 0, 120);
+    }
+
+    $deviceStatus = strtolower(trim((string)($_GET['device_status'] ?? 'all')));
+    if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
+      $deviceStatus = 'all';
+    }
+
+    $this->view('buildings/biometrics', [
+      'title' => 'Biometrics Devices',
+      'headerFilter' => [
+        'modal' => 'biometricsFilterModal',
+        'label' => 'Filter',
+      ],
+      'buildingOptions' => Building::all(),
+      'biometricsDevices' => $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus),
+      'deviceSearch' => $deviceSearch,
+      'deviceStatus' => $deviceStatus,
+      'hasBiometricsFilter' => $deviceSearch !== '' || $deviceStatus !== 'all',
     ]);
   }
 
@@ -102,7 +142,7 @@ final class BuildingsController extends BaseController {
 
     $payload = $this->validateBiometricsInput();
     if ($payload === null) {
-      $this->redirect('/buildings');
+      $this->redirect('/biometrics');
     }
 
     $id = BiometricsDevice::create($payload);
@@ -114,7 +154,7 @@ final class BuildingsController extends BaseController {
     );
 
     flash_set('success', 'Biometrics device added.');
-    $this->redirect('/buildings');
+    $this->redirect('/biometrics');
   }
 
   public function updateBiometrics(): void {
@@ -123,18 +163,18 @@ final class BuildingsController extends BaseController {
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
       flash_set('error', 'Invalid biometrics device.');
-      $this->redirect('/buildings');
+      $this->redirect('/biometrics');
     }
 
     $device = BiometricsDevice::find($id);
     if (!$device) {
       flash_set('error', 'Biometrics device not found.');
-      $this->redirect('/buildings');
+      $this->redirect('/biometrics');
     }
 
     $payload = $this->validateBiometricsInput();
     if ($payload === null) {
-      $this->redirect('/buildings');
+      $this->redirect('/biometrics');
     }
 
     BiometricsDevice::update($id, $payload);
@@ -146,7 +186,7 @@ final class BuildingsController extends BaseController {
     );
 
     flash_set('success', 'Biometrics device updated.');
-    $this->redirect('/buildings');
+    $this->redirect('/biometrics');
   }
 
   public function deleteBiometrics(): void {
@@ -155,13 +195,13 @@ final class BuildingsController extends BaseController {
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
       flash_set('error', 'Invalid biometrics device.');
-      $this->redirect('/buildings');
+      $this->redirect('/biometrics');
     }
 
     $device = BiometricsDevice::find($id);
     if (!$device) {
       flash_set('error', 'Biometrics device not found.');
-      $this->redirect('/buildings');
+      $this->redirect('/biometrics');
     }
 
     BiometricsDevice::delete($id);
@@ -173,7 +213,7 @@ final class BuildingsController extends BaseController {
     );
 
     flash_set('success', 'Biometrics device deleted.');
-    $this->redirect('/buildings');
+    $this->redirect('/biometrics');
   }
 
   private function validateBiometricsInput(): ?array {
@@ -216,5 +256,53 @@ final class BuildingsController extends BaseController {
       'notes' => $notes,
       'is_active' => $isActive,
     ];
+  }
+
+  private function filterBuildings(array $buildings, string $search): array {
+    $search = trim($search);
+    if ($search === '') {
+      return $buildings;
+    }
+
+    return array_values(array_filter($buildings, static function (array $building) use ($search): bool {
+      return stripos((string)($building['building_code'] ?? ''), $search) !== false
+        || stripos((string)($building['name'] ?? ''), $search) !== false
+        || stripos((string)($building['address'] ?? ''), $search) !== false;
+    }));
+  }
+
+  private function filterBiometricsDevices(array $devices, string $search, string $status): array {
+    $search = trim($search);
+
+    return array_values(array_filter($devices, static function (array $device) use ($search, $status): bool {
+      if ($status === 'active' && (int)($device['is_active'] ?? 0) !== 1) {
+        return false;
+      }
+
+      if ($status === 'inactive' && (int)($device['is_active'] ?? 0) === 1) {
+        return false;
+      }
+
+      if ($search === '') {
+        return true;
+      }
+
+      $haystack = [
+        (string)($device['device_name'] ?? ''),
+        (string)($device['device_model'] ?? ''),
+        (string)($device['serial_number'] ?? ''),
+        (string)($device['ip_address'] ?? ''),
+        (string)($device['building_name'] ?? ''),
+        (string)($device['building_code'] ?? ''),
+      ];
+
+      foreach ($haystack as $value) {
+        if (stripos($value, $search) !== false) {
+          return true;
+        }
+      }
+
+      return false;
+    }));
   }
 }

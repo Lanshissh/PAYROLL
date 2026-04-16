@@ -15,12 +15,42 @@ final class LeavesController extends BaseController {
     $u = Auth::user();
     $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
 
+    $leaveSearch = trim((string)($_GET['q'] ?? ''));
+    if (strlen($leaveSearch) > 120) {
+      $leaveSearch = substr($leaveSearch, 0, 120);
+    }
+
+    $leaveStatus = strtolower(trim((string)($_GET['status'] ?? 'all')));
+    if (!in_array($leaveStatus, ['all', 'pending', 'approved', 'rejected'], true)) {
+      $leaveStatus = 'all';
+    }
+
+    $leaveType = strtolower(trim((string)($_GET['leave_type'] ?? 'all')));
+    if (!in_array($leaveType, ['all', 'vacation', 'sick', 'emergency', 'maternity', 'paternity', 'others'], true)) {
+      $leaveType = 'all';
+    }
+
+    $dateFrom = trim((string)($_GET['from'] ?? ''));
+    $dateTo = trim((string)($_GET['to'] ?? ''));
+
     $employees = Employee::all($agencyId);
+    $leaves = Leave::all($agencyId);
 
     $this->view('leaves/index', [
-      'leaves' => Leave::all($agencyId),
+      'title' => 'Leaves',
+      'headerFilter' => [
+        'modal' => 'leaveFilterModal',
+        'label' => 'Filter',
+      ],
+      'leaves' => $this->filterLeaves($leaves, $leaveSearch, $leaveStatus, $leaveType, $dateFrom, $dateTo),
       'employees' => $employees,
       'lockedAgencyId' => $agencyId,
+      'leaveSearch' => $leaveSearch,
+      'leaveStatus' => $leaveStatus,
+      'leaveTypeFilter' => $leaveType,
+      'dateFrom' => $dateFrom,
+      'dateTo' => $dateTo,
+      'hasLeaveFilter' => $leaveSearch !== '' || $leaveStatus !== 'all' || $leaveType !== 'all' || $dateFrom !== '' || $dateTo !== '',
     ]);
   }
 
@@ -224,5 +254,59 @@ final class LeavesController extends BaseController {
 
     flash_set('success', 'Leave rejected.');
     $this->redirect('/leaves');
+  }
+
+  private function filterLeaves(array $leaves, string $search, string $status, string $type, string $dateFrom, string $dateTo): array {
+    $search = trim($search);
+
+    return array_values(array_filter($leaves, static function (array $leave) use ($search, $status, $type, $dateFrom, $dateTo): bool {
+      $leaveStatus = strtolower((string)($leave['status'] ?? 'pending'));
+      if ($status !== 'all' && $leaveStatus !== $status) {
+        return false;
+      }
+
+      $leaveType = strtolower((string)($leave['leave_type'] ?? $leave['type'] ?? ''));
+      if ($type !== 'all' && $leaveType !== $type) {
+        return false;
+      }
+
+      $startDate = (string)($leave['start_date'] ?? $leave['date_from'] ?? '');
+      $endDate = (string)($leave['end_date'] ?? $leave['date_to'] ?? '');
+
+      if ($dateFrom !== '' && $endDate !== '' && $endDate < $dateFrom) {
+        return false;
+      }
+
+      if ($dateTo !== '' && $startDate !== '' && $startDate > $dateTo) {
+        return false;
+      }
+
+      if ($search === '') {
+        return true;
+      }
+
+      $employeeName = trim(
+        (string)($leave['employee_name'] ?? $leave['employee'] ?? '') . ' ' .
+        (string)($leave['first_name'] ?? '') . ' ' .
+        (string)($leave['last_name'] ?? '')
+      );
+
+      $haystack = [
+        (string)($leave['leave_code'] ?? ''),
+        $employeeName,
+        (string)($leave['agency_name'] ?? ''),
+        (string)($leave['reason'] ?? $leave['notes'] ?? ''),
+        $leaveType,
+        $leaveStatus,
+      ];
+
+      foreach ($haystack as $value) {
+        if (stripos($value, $search) !== false) {
+          return true;
+        }
+      }
+
+      return false;
+    }));
   }
 }

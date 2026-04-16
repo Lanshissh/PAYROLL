@@ -4,12 +4,87 @@ use App\Core\Response;
 
 $agencies = $agencies ?? [];
 $buildings = $buildings ?? [];
+$agencySearch = trim((string)($agencySearch ?? ''));
+$selectedBuildingId = (int)($selectedBuildingId ?? 0);
+$hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selectedBuildingId > 0;
 ?>
+<style>
+  .agency-filter-modal .modal{
+    max-width:620px;
+    border-radius:22px;
+  }
+
+  .agency-filter-form{
+    display:grid;
+    gap:16px;
+  }
+
+  .agency-filter-grid{
+    display:grid;
+    grid-template-columns:1.25fr .9fr;
+    gap:14px;
+  }
+
+  .agency-filter-actions{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  @media (max-width: 720px){
+    .agency-filter-grid{
+      grid-template-columns:1fr;
+    }
+  }
+</style>
 
 <h1>Agencies</h1>
 
 <div class="actions page-top-actions">
   <button class="btn primary" id="tourAddAgencyBtn" type="button" data-open-modal="agencyCreateModal">+ Add Agency</button>
+</div>
+
+<div class="modal-overlay agency-filter-modal" id="agencyFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agencyFilterTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="agencyFilterTitle">Filter Agencies</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Search agencies or narrow the list by assigned building.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+    </div>
+
+    <form method="get" action="<?= e(Response::url('/agencies')) ?>" class="agency-filter-form">
+      <div class="modal-body">
+        <div class="agency-filter-grid">
+          <div>
+            <label>Search</label>
+            <input class="input" name="q" value="<?= e($agencySearch) ?>" placeholder="Agency, code, contact, or building">
+          </div>
+
+          <div>
+            <label>Building</label>
+            <select class="input" name="building_id">
+              <option value="0">All buildings</option>
+              <?php foreach ($buildings as $b): ?>
+                <option value="<?= e((string)$b['id']) ?>" <?= $selectedBuildingId === (int)$b['id'] ? 'selected' : '' ?>>
+                  <?= e($b['name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions agency-filter-actions">
+        <button class="btn primary" type="submit">Apply Filter</button>
+        <?php if ($hasAgencyFilter): ?>
+          <a class="btn" href="<?= e(Response::url('/agencies')) ?>">Clear</a>
+        <?php endif; ?>
+      </div>
+    </form>
+  </div>
 </div>
 
 <div class="card">
@@ -57,6 +132,13 @@ $buildings = $buildings ?? [];
           </td>
         </tr>
       <?php endforeach; ?>
+      <?php if (empty($agencies)): ?>
+        <tr>
+          <td colspan="6" class="small" style="padding:18px;">
+            <?= $hasAgencyFilter ? 'No agencies matched the selected filter.' : 'No agencies added yet.' ?>
+          </td>
+        </tr>
+      <?php endif; ?>
       </tbody>
     </table>
   </div>
