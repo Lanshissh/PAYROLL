@@ -44,6 +44,7 @@ final class PayrollController extends BaseController {
     }
 
     $this->view('payroll/index', [
+      'title' => 'Payroll',
       'runs' => $runs,
       'agencies' => $agencies,
     ]);
@@ -110,6 +111,10 @@ final class PayrollController extends BaseController {
 
     $this->view('payroll/analytics', [
       'title' => 'Analytics & Reports',
+      'headerFilter' => [
+        'modal' => 'analyticsFilterModal',
+        'label' => 'Filter',
+      ],
       'agencies' => $agencies,
       'availableYears' => $availableYears,
       'selectedAgencyId' => $selectedAgencyId,

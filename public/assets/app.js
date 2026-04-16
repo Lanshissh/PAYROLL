@@ -149,6 +149,23 @@ document.addEventListener('click', (e)=>{
     handleModalStateChange(modal);
   }
 
+  function openModal(modal, trigger){
+    if(!modal || !modal.matches(modalSelector)) return;
+    if(trigger){
+      returnFocus.set(modal, trigger);
+    }
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    handleModalStateChange(modal);
+  }
+
+  function closeModal(modal){
+    if(!modal || !modal.matches(modalSelector)) return;
+    modal.classList.remove('is-open', 'open');
+    modal.setAttribute('aria-hidden', 'true');
+    handleModalStateChange(modal);
+  }
+
   document.querySelectorAll(modalSelector).forEach(initModal);
   syncBodyScroll();
 
@@ -175,10 +192,7 @@ document.addEventListener('click', (e)=>{
     if(openBtn){
       const modal = document.getElementById(openBtn.getAttribute('data-open-modal') || '');
       if(modal){
-        returnFocus.set(modal, openBtn);
-        setTimeout(function(){
-          handleModalStateChange(modal);
-        }, 0);
+        openModal(modal, openBtn);
       }
       return;
     }
@@ -187,25 +201,27 @@ document.addEventListener('click', (e)=>{
     if(closeBtn){
       const modal = closeBtn.closest(modalSelector);
       if(modal){
-        setTimeout(function(){
-          handleModalStateChange(modal);
-        }, 0);
+        closeModal(modal);
       }
       return;
     }
 
     const overlay = e.target.closest(modalSelector);
     if(overlay && e.target === overlay){
-      setTimeout(function(){
+      if(!isStaticModal(overlay)){
+        closeModal(overlay);
+      } else {
         handleModalStateChange(overlay);
-      }, 0);
+      }
     }
   });
 
   document.addEventListener('keydown', function(e){
     if(e.key === 'Escape'){
       const modal = getTopModal();
-      if(modal && isStaticModal(modal)) return;
+      if(!modal || isStaticModal(modal)) return;
+      e.preventDefault();
+      closeModal(modal);
       return;
     }
 

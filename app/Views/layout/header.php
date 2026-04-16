@@ -32,6 +32,8 @@ if (!function_exists('icon_svg')) {
       case 'clock': return "<svg $common><circle cx='12' cy='12' r='10'/><path d='M12 6v6l4 2'/></svg>";
       case 'money': return "<svg $common><path d='M3 7h18v10H3V7Z'/><path d='M7 7V5h10v2'/><circle cx='12' cy='12' r='2'/></svg>";
       case 'chart': return "<svg $common><path d='M4 20h16'/><path d='M7 16V9'/><path d='M12 16V5'/><path d='M17 16v-3'/></svg>";
+      case 'filter': return "<svg $common><path d='M4 5h16'/><path d='M7 12h10'/><path d='M10 19h4'/></svg>";
+      case 'fingerprint': return "<svg $common><path d='M12 11a2 2 0 0 1 2 2c0 2.5-.7 4.8-2 7'/><path d='M8 14c.2 2.3-.2 4.1-1 6'/><path d='M16 17c.5-1.4.8-2.8.8-4a4.8 4.8 0 0 0-9.6 0'/><path d='M6.4 10.2a7 7 0 0 1 11.2 0'/><path d='M4 15v-2a8 8 0 0 1 16 0v1'/></svg>";
       case 'shield': return "<svg $common><path d='M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z'/></svg>";
       case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
       case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
@@ -73,6 +75,12 @@ if (!function_exists('dashboard_label')) {
 
 $role  = $u['role'] ?? 'user';
 $title = $title ?? dashboard_label($role);
+$headerFilter = isset($headerFilter) && is_array($headerFilter) ? $headerFilter : [];
+$headerFilterModal = trim((string)($headerFilter['modal'] ?? ''));
+$headerFilterLabel = trim((string)($headerFilter['label'] ?? 'Filter'));
+$headerFilterLabel = $headerFilterLabel !== '' ? $headerFilterLabel : 'Filter';
+$showHeaderFilter = $headerFilterModal !== '';
+$hideHeaderAgencyPicker = !empty($hideHeaderAgencyPicker);
 
 $att_open = str_starts_with($path, '/attendance');
 $timekeeping_open = str_starts_with($path, '/timekeeping') || str_starts_with($path, '/scheduling');
@@ -81,6 +89,7 @@ $workforce_open = $att_open || $timekeeping_open || $overtime_open;
 
 $canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
+$canSeeBiometrics = in_array($role, ['admin','operator'], true);
 $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator','finance'], true);
@@ -98,6 +107,7 @@ $payroll_analytics_open = $path === '/payroll/analytics';
 $showAttendanceHeaderNav = ($canSeeAttendance || $canSeeTimekeeping) && $workforce_open;
 
 $hdrShowAgencyPick = $showAttendanceHeaderNav
+  && !$hideHeaderAgencyPicker
   && isset($agencies)
   && is_array($agencies)
   && $agencies !== []
@@ -886,6 +896,43 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       min-width:0;
     }
 
+    .topbar-filter-btn{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+      min-height:38px;
+      padding:0 14px;
+      border:1px solid rgba(0,47,170,.14);
+      border-radius:12px;
+      background:#0f3cc9;
+      color:#ffffff;
+      box-shadow:0 10px 22px rgba(15,60,201,.18);
+      cursor:pointer;
+      font-size:12px;
+      font-weight:800;
+      letter-spacing:.02em;
+      white-space:nowrap;
+      transition:background .16s ease, box-shadow .16s ease, transform .16s ease;
+    }
+
+    .topbar-filter-btn:hover{
+      background:#0b2fa3;
+      box-shadow:0 14px 28px rgba(15,60,201,.24);
+      transform:translateY(-1px);
+    }
+
+    .topbar-filter-btn:focus-visible{
+      outline:3px solid rgba(37,99,235,.24);
+      outline-offset:3px;
+    }
+
+    .topbar-filter-btn svg{
+      width:16px;
+      height:16px;
+      flex:0 0 auto;
+    }
+
     .att-header-agency{
       display:flex;
       align-items:center;
@@ -912,6 +959,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     @media (max-width: 720px){
       .att-header-agency label{ display:none; }
+      .topbar-filter-btn span{ display:none; }
+      .topbar-filter-btn{ width:38px; padding:0; }
     }
 
     .chip{
@@ -1300,7 +1349,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
+        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeBiometrics || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
           <div class="navgrp-title">Management</div>
 
           <?php if ($canManageEmployees): ?>
@@ -1332,6 +1381,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
               <span class="ico"><?= icon_svg('building') ?></span>
               <span class="lbl">Buildings</span>
               <span class="tip">Buildings</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeBiometrics): ?>
+            <a class="navitem <?= nav_active('/biometrics', $path) ?>" href="<?= e(Response::url('/biometrics')) ?>">
+              <span class="ico"><?= icon_svg('fingerprint') ?></span>
+              <span class="lbl">Biometrics Devices</span>
+              <span class="tip">Biometrics Devices</span>
             </a>
           <?php endif; ?>
 
@@ -1514,6 +1571,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         </div>
 
         <div class="topbar-right">
+          <?php if ($showHeaderFilter): ?>
+            <button class="topbar-filter-btn" type="button" data-open-modal="<?= e($headerFilterModal) ?>" aria-haspopup="dialog" aria-controls="<?= e($headerFilterModal) ?>">
+              <?= icon_svg('filter') ?>
+              <span><?= e($headerFilterLabel) ?></span>
+            </button>
+          <?php endif; ?>
+
           <?php if ($hdrShowAgencyPick): ?>
             <form method="get" action="<?= e(Response::url($path)) ?>" class="att-header-agency">
               <label for="hdr_agency_id">Agency</label>

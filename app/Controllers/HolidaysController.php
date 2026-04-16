@@ -8,7 +8,10 @@ final class HolidaysController extends BaseController {
 
   public function index(): void {
     Auth::requireRole('admin','operator','finance');
-    $this->view('holidays/index', ['holidays'=>Holiday::all()]);
+    $this->view('holidays/index', [
+      'title' => 'Holidays',
+      'holidays' => Holiday::all(),
+    ]);
   }
 
   // MODAL-BASED UX: no separate create page anymore

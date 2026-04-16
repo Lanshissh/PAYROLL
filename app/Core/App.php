@@ -84,6 +84,7 @@ final class App {
     $this->router->post('/users/delete', fn() => $users->delete());
 
     $this->router->get('/buildings', fn() => $buildings->index());
+    $this->router->get('/biometrics', fn() => $buildings->biometrics());
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());

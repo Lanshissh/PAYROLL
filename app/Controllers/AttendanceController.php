@@ -27,6 +27,11 @@ final class AttendanceController extends BaseController {
 
     $data = $this->buildAttendanceIndexData(Auth::user());
     $data['title'] = 'Attendance';
+    $data['headerFilter'] = [
+      'modal' => 'attendanceFilterModal',
+      'label' => 'Filter',
+    ];
+    $data['hideHeaderAgencyPicker'] = true;
 
     $this->view('attendance/index', $data);
   }
@@ -296,6 +301,11 @@ final class AttendanceController extends BaseController {
 
     $this->view('timekeeping/index', [
       'title' => 'Scheduling',
+      'headerFilter' => [
+        'modal' => 'schedulingFilterModal',
+        'label' => 'Filter',
+      ],
+      'hideHeaderAgencyPicker' => true,
       'agencies' => $agencies,
       'agencyId' => $agencyId,
       'from' => $from,

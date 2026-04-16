@@ -1,0 +1,430 @@
+<?php
+use App\Core\CSRF;
+use App\Core\Response;
+
+$buildingOptions = $buildingOptions ?? [];
+$biometricsDevices = $biometricsDevices ?? [];
+$deviceSearch = trim((string)($deviceSearch ?? ''));
+$deviceStatus = strtolower((string)($deviceStatus ?? 'all'));
+if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
+  $deviceStatus = 'all';
+}
+$hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $deviceStatus !== 'all';
+?>
+<style>
+  .biometrics-filter-modal .modal{
+    max-width:620px;
+    border-radius:22px;
+  }
+
+  .biometrics-filter-form{
+    display:grid;
+    gap:16px;
+  }
+
+  .biometrics-filter-grid{
+    display:grid;
+    grid-template-columns:1.4fr .8fr;
+    gap:14px;
+  }
+
+  .biometrics-filter-actions{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .biometrics-panel{
+    margin-top:14px;
+    overflow:hidden;
+  }
+
+  .biometrics-panel-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:14px;
+    margin-bottom:14px;
+  }
+
+  .biometrics-panel-head h2{
+    margin:0 0 5px;
+    color:#0f172a;
+    font-size:24px;
+    line-height:1.1;
+  }
+
+  .biometrics-panel-head p{
+    margin:0;
+    max-width:760px;
+    color:#64748b;
+    font-size:14px;
+    line-height:1.5;
+  }
+
+  .biometrics-count-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:38px;
+    padding:0 14px;
+    border-radius:999px;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#0f3cc9;
+    font-size:13px;
+    font-weight:800;
+    white-space:nowrap;
+  }
+
+  .biometrics-scroll{
+    max-height:min(640px, calc(100vh - 280px));
+    overflow-y:auto;
+    overflow-x:auto;
+    border-radius:16px;
+    border:1px solid #e2e8f0;
+  }
+
+  .biometrics-scroll.table-wrap{
+    margin:0;
+  }
+
+  .biometrics-table .table{
+    min-width:980px;
+    width:100%;
+  }
+
+  .biometrics-table .table th,
+  .biometrics-table .table td{
+    padding:13px 14px;
+    vertical-align:middle;
+  }
+
+  .biometrics-table thead th{
+    position:sticky;
+    top:0;
+    z-index:2;
+    background:#f8fafc;
+    box-shadow:0 1px 0 #e2e8f0;
+  }
+
+  .biometrics-device-name{
+    color:#0f172a;
+    font-weight:800;
+  }
+
+  .biometrics-device-meta{
+    margin-top:3px;
+    color:#64748b;
+    font-size:12px;
+  }
+
+  .biometrics-table .row-actions{
+    display:flex;
+    align-items:center;
+    justify-content:flex-start;
+    gap:8px;
+    flex-wrap:nowrap;
+  }
+
+  .biometrics-table .row-actions form{
+    margin:0;
+  }
+
+  .biometrics-table .row-actions .btn{
+    width:92px;
+    min-width:0;
+    min-height:38px;
+    padding:0 10px;
+    border-radius:14px;
+    white-space:nowrap;
+  }
+
+  @media (max-width: 720px){
+    .biometrics-filter-grid{
+      grid-template-columns:1fr;
+    }
+
+    .biometrics-panel-head{
+      flex-direction:column;
+    }
+
+    .biometrics-scroll{
+      max-height:none;
+    }
+  }
+</style>
+
+<h1>Biometrics Devices</h1>
+
+<div class="actions page-top-actions">
+  <button class="btn primary" type="button" data-open-modal="biometricCreateModal">+ Add Biometrics</button>
+</div>
+
+<div class="modal-overlay biometrics-filter-modal" id="biometricsFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="biometricsFilterTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="biometricsFilterTitle">Filter Biometrics Devices</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Find devices by building, device name, serial number, or IP address.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+    </div>
+
+    <form method="get" action="<?= e(Response::url('/biometrics')) ?>" class="biometrics-filter-form">
+      <div class="modal-body">
+        <div class="biometrics-filter-grid">
+          <div>
+            <label>Search</label>
+            <input class="input" name="q" value="<?= e($deviceSearch) ?>" placeholder="Device, building, serial, or IP">
+          </div>
+
+          <div>
+            <label>Status</label>
+            <select class="input" name="device_status">
+              <option value="all" <?= $deviceStatus === 'all' ? 'selected' : '' ?>>All devices</option>
+              <option value="active" <?= $deviceStatus === 'active' ? 'selected' : '' ?>>Active only</option>
+              <option value="inactive" <?= $deviceStatus === 'inactive' ? 'selected' : '' ?>>Inactive only</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions biometrics-filter-actions">
+        <button class="btn primary" type="submit">Apply Filter</button>
+        <?php if ($hasBiometricsFilter): ?>
+          <a class="btn" href="<?= e(Response::url('/biometrics')) ?>">Clear</a>
+        <?php endif; ?>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card biometrics-panel">
+  <div class="biometrics-panel-head">
+    <div>
+      <h2>Device Directory</h2>
+      <p>Track ZKTeco devices by assigned building, network address, port, and active status.</p>
+    </div>
+    <span class="biometrics-count-pill"><?= e((string)count($biometricsDevices)) ?> devices</span>
+  </div>
+
+  <div class="table-wrap biometrics-scroll biometrics-table">
+    <table class="table">
+      <thead>
+        <tr>
+          <th style="width:90px;">ID</th>
+          <th style="width:220px;">Device</th>
+          <th style="width:190px;">Building</th>
+          <th style="width:170px;">IP Address</th>
+          <th style="width:90px;">Port</th>
+          <th style="width:110px;">Status</th>
+          <th style="width:220px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php if ($biometricsDevices !== []): ?>
+        <?php foreach ($biometricsDevices as $device): ?>
+          <?php $isActive = (int)($device['is_active'] ?? 0) === 1; ?>
+          <tr>
+            <td data-label="ID"><?= e((string)($device['id'] ?? '')) ?></td>
+            <td data-label="Device">
+              <div class="biometrics-device-name"><?= e((string)($device['device_name'] ?? '')) ?></div>
+              <div class="biometrics-device-meta">
+                <?= e((string)($device['device_model'] ?? 'K40')) ?>
+                <?php if (!empty($device['serial_number'])): ?>
+                  <span>SN: <?= e((string)$device['serial_number']) ?></span>
+                <?php endif; ?>
+              </div>
+            </td>
+            <td data-label="Building"><?= e((string)($device['building_name'] ?? '')) ?></td>
+            <td data-label="IP Address"><?= e((string)($device['ip_address'] ?? '')) ?></td>
+            <td data-label="Port"><?= e((string)($device['port'] ?? '4370')) ?></td>
+            <td data-label="Status">
+              <span class="badge <?= $isActive ? 'success' : '' ?>" style="<?= $isActive ? '' : 'background:#e5e7eb;color:#374151;border-color:#d1d5db;' ?>">
+                <?= $isActive ? 'Active' : 'Inactive' ?>
+              </span>
+            </td>
+            <td data-label="Actions" class="actions row-actions">
+              <button
+                class="btn"
+                type="button"
+                data-open-modal="biometricEditModal"
+                data-id="<?= e((string)($device['id'] ?? '')) ?>"
+                data-building_id="<?= e((string)($device['building_id'] ?? '')) ?>"
+                data-device_name="<?= e((string)($device['device_name'] ?? '')) ?>"
+                data-device_model="<?= e((string)($device['device_model'] ?? 'K40')) ?>"
+                data-ip_address="<?= e((string)($device['ip_address'] ?? '')) ?>"
+                data-port="<?= e((string)($device['port'] ?? '4370')) ?>"
+                data-serial_number="<?= e((string)($device['serial_number'] ?? '')) ?>"
+                data-notes="<?= e((string)($device['notes'] ?? '')) ?>"
+                data-is_active="<?= e((string)($device['is_active'] ?? '1')) ?>"
+              >Edit</button>
+
+              <form method="post" action="<?= e(Response::url('/buildings/biometrics/delete')) ?>" data-confirm="Delete biometrics device?">
+                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
+                <button class="btn danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <tr>
+          <td colspan="7" class="small" style="padding:18px;">
+            <?= $hasBiometricsFilter ? 'No biometrics devices matched the selected filter.' : 'No biometrics devices added yet.' ?>
+          </td>
+        </tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-overlay" id="biometricCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Add Biometrics Device</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/buildings/biometrics/store')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <label>Building</label>
+        <select class="input" name="building_id" required>
+          <option value="">Select building</option>
+          <?php foreach ($buildingOptions as $b): ?>
+            <option value="<?= e((string)$b['id']) ?>"><?= e((string)$b['name']) ?></option>
+          <?php endforeach; ?>
+        </select>
+
+        <div class="row">
+          <div>
+            <label>Device Name</label>
+            <input class="input" name="device_name" placeholder="Main Entrance K40" required>
+          </div>
+          <div>
+            <label>Model</label>
+            <input class="input" name="device_model" value="K40" required>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>IP Address</label>
+            <input class="input" name="ip_address" placeholder="192.168.1.201" required>
+          </div>
+          <div>
+            <label>Port</label>
+            <input class="input" type="number" name="port" value="4370" min="1" max="65535" required>
+          </div>
+        </div>
+
+        <label>Serial Number</label>
+        <input class="input" name="serial_number" placeholder="Optional">
+
+        <label>Status</label>
+        <select class="input" name="is_active">
+          <option value="1" selected>Active</option>
+          <option value="0">Inactive</option>
+        </select>
+
+        <label>Notes</label>
+        <textarea class="input" name="notes" rows="3" placeholder="Optional note about the biometrics location or network setup."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Save Device</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="biometricEditModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Edit Biometrics Device</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/buildings/biometrics/update')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="edit_biometric_id" value="">
+
+        <label>Building</label>
+        <select class="input" name="building_id" id="edit_biometric_building_id" required>
+          <option value="">Select building</option>
+          <?php foreach ($buildingOptions as $b): ?>
+            <option value="<?= e((string)$b['id']) ?>"><?= e((string)$b['name']) ?></option>
+          <?php endforeach; ?>
+        </select>
+
+        <div class="row">
+          <div>
+            <label>Device Name</label>
+            <input class="input" name="device_name" id="edit_biometric_device_name" required>
+          </div>
+          <div>
+            <label>Model</label>
+            <input class="input" name="device_model" id="edit_biometric_device_model" required>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>IP Address</label>
+            <input class="input" name="ip_address" id="edit_biometric_ip_address" required>
+          </div>
+          <div>
+            <label>Port</label>
+            <input class="input" type="number" name="port" id="edit_biometric_port" min="1" max="65535" required>
+          </div>
+        </div>
+
+        <label>Serial Number</label>
+        <input class="input" name="serial_number" id="edit_biometric_serial_number">
+
+        <label>Status</label>
+        <select class="input" name="is_active" id="edit_biometric_is_active">
+          <option value="1">Active</option>
+          <option value="0">Inactive</option>
+        </select>
+
+        <label>Notes</label>
+        <textarea class="input" name="notes" id="edit_biometric_notes" rows="3"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Update Device</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function(){
+  document.addEventListener('click', function(e){
+    var openBtn = e.target.closest('[data-open-modal="biometricEditModal"]');
+    if(!openBtn) return;
+
+    var setVal = function(id, value){
+      var el = document.getElementById(id);
+      if(el) el.value = value || '';
+    };
+
+    setVal('edit_biometric_id', openBtn.getAttribute('data-id'));
+    setVal('edit_biometric_building_id', openBtn.getAttribute('data-building_id'));
+    setVal('edit_biometric_device_name', openBtn.getAttribute('data-device_name'));
+    setVal('edit_biometric_device_model', openBtn.getAttribute('data-device_model'));
+    setVal('edit_biometric_ip_address', openBtn.getAttribute('data-ip_address'));
+    setVal('edit_biometric_port', openBtn.getAttribute('data-port'));
+    setVal('edit_biometric_serial_number', openBtn.getAttribute('data-serial_number'));
+    setVal('edit_biometric_notes', openBtn.getAttribute('data-notes'));
+    setVal('edit_biometric_is_active', openBtn.getAttribute('data-is_active'));
+  });
+})();
+</script>

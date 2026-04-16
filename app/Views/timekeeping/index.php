@@ -89,6 +89,8 @@ $canApproveApproval = $canBuHeadApprovalRole
 $canRejectApproval = $canBuHeadApprovalRole
   && !empty($agencyId)
   && $attendanceWorkflowStage === 'agency_submitted';
+$scheduleFilterPath = Response::requestPath();
+$scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/scheduling'], true) ? $scheduleFilterPath : '/scheduling';
 ?>
 
 <style>
@@ -362,6 +364,27 @@ $canRejectApproval = $canBuHeadApprovalRole
     padding:0 24px 22px;
   }
 
+  .scheduling-filter-modal .modal{
+    max-width:520px;
+    border-radius:20px;
+  }
+
+  .scheduling-filter-form{
+    display:grid;
+    gap:14px;
+  }
+
+  .scheduling-filter-dates{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+  }
+
+  .scheduling-filter-actions{
+    align-items:center;
+    flex-wrap:wrap;
+  }
+
   @media (max-width: 1100px){
     .timekeeping-hero{
       grid-template-columns:1fr;
@@ -395,10 +418,67 @@ $canRejectApproval = $canBuHeadApprovalRole
       padding-left:16px;
       padding-right:16px;
     }
+
+    .scheduling-filter-dates{
+      grid-template-columns:1fr;
+    }
   }
 </style>
 
 <div class="timekeeping-page">
+  <div class="modal-overlay scheduling-filter-modal" id="schedulingFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="schedulingFilterTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="schedulingFilterTitle">Filter Scheduling</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Choose the agency and date range for schedule records.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+      </div>
+
+      <form method="get" action="<?= e(Response::url($scheduleFilterPath)) ?>" class="scheduling-filter-form">
+        <div class="modal-body">
+          <?php if ($isAgency): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <div class="small" style="margin-bottom:12px;">
+              Agency:
+              <b><?= e($selectedAgencyName) ?></b>
+            </div>
+          <?php else: ?>
+            <div style="margin-bottom:12px;">
+              <label>Agency</label>
+              <select class="input" name="agency_id">
+                <option value="">-- select agency --</option>
+                <?php foreach ($agencies as $a): ?>
+                  <option value="<?= e((string)($a['id'] ?? '')) ?>" <?= ((string)$agencyId === (string)($a['id'] ?? '')) ? 'selected' : '' ?>>
+                    <?= e((string)($a['name'] ?? '')) ?>
+                    <?= !empty($a['building_name']) ? ' (' . e((string)$a['building_name']) . ')' : '' ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          <?php endif; ?>
+
+          <div class="scheduling-filter-dates">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e((string)$from) ?>">
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e((string)$to) ?>">
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions scheduling-filter-actions">
+          <button class="btn primary" type="submit">Apply Filter</button>
+          <a class="btn" href="<?= e(Response::url($scheduleFilterPath)) ?>">Reset</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="timekeeping-hero">
     <div class="card">
       <div class="timekeeping-kicker">Scheduling Module</div>
@@ -503,59 +583,17 @@ $canRejectApproval = $canBuHeadApprovalRole
     </div>
   <?php endif; ?>
 
-  <div class="grid grid-2">
-    <div class="card">
-      <h2>Schedule Filter</h2>
-
-      <form method="get" action="<?= e(Response::url('/timekeeping')) ?>">
-        <?php if ($isAgency): ?>
-          <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <div class="small" style="margin-bottom:10px;">
-            Agency:
-            <b><?= e($selectedAgencyName) ?></b>
-          </div>
-        <?php else: ?>
-          <label>Agency</label>
-          <select class="input" name="agency_id">
-            <option value="">-- select agency --</option>
-            <?php foreach ($agencies as $a): ?>
-              <option value="<?= e((string)($a['id'] ?? '')) ?>" <?= ((string)$agencyId === (string)($a['id'] ?? '')) ? 'selected' : '' ?>>
-                <?= e((string)($a['name'] ?? '')) ?>
-                <?= !empty($a['building_name']) ? ' (' . e((string)$a['building_name']) . ')' : '' ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        <?php endif; ?>
-
-        <div class="row">
-          <div>
-            <label>From</label>
-            <input class="input" type="date" name="from" value="<?= e((string)$from) ?>">
-          </div>
-          <div>
-            <label>To</label>
-            <input class="input" type="date" name="to" value="<?= e((string)$to) ?>">
-          </div>
-        </div>
-
-        <div style="height:10px"></div>
-
-        <button class="btn primary" type="submit">Apply Filter</button>
-      </form>
-    </div>
-
-    <div class="card">
-      <h2>Scheduling Guide</h2>
-      <div class="timekeeping-guide">
-        <div style="font-weight:800; margin-bottom:8px;">How to use this page</div>
-        <div class="timekeeping-guide-grid small">
-          <div>1. Filter by agency and date range.</div>
-          <div>2. Click <strong>Add Schedule</strong>.</div>
-          <div>3. Agency and building are automatically linked to that employee.</div>
-          <div>4. PC From and PC To are the schedule control dates for the schedule line.</div>
-          <div>5. Save duty schedules for 1st duty, 2nd duty, and overtime.</div>
-          <div>6. Use <strong>Overtime Approval</strong> from this Timekeeping area for OT review.</div>
-        </div>
+  <div class="card">
+    <h2>Scheduling Guide</h2>
+    <div class="timekeeping-guide">
+      <div style="font-weight:800; margin-bottom:8px;">How to use this page</div>
+      <div class="timekeeping-guide-grid small">
+        <div>1. Open <strong>Filter</strong> in the header and choose an agency/date range.</div>
+        <div>2. Click <strong>Add Schedule</strong>.</div>
+        <div>3. Agency and building are automatically linked to that employee.</div>
+        <div>4. PC From and PC To are the schedule control dates for the schedule line.</div>
+        <div>5. Save duty schedules for 1st duty, 2nd duty, and overtime.</div>
+        <div>6. Use <strong>Overtime Approval</strong> from this Timekeeping area for OT review.</div>
       </div>
     </div>
   </div>

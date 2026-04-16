@@ -9,6 +9,12 @@ $employees = $employees ?? [];
 $leaves = $leaves ?? [];
 $lockedAgencyId = $lockedAgencyId ?? null;
 $agencies = $agencies ?? [];
+$leaveSearch = trim((string)($leaveSearch ?? ''));
+$leaveStatus = strtolower((string)($leaveStatus ?? 'all'));
+$leaveTypeFilter = strtolower((string)($leaveTypeFilter ?? 'all'));
+$dateFrom = trim((string)($dateFrom ?? ''));
+$dateTo = trim((string)($dateTo ?? ''));
+$hasLeaveFilter = !empty($hasLeaveFilter) || $leaveSearch !== '' || $leaveStatus !== 'all' || $leaveTypeFilter !== 'all' || $dateFrom !== '' || $dateTo !== '';
 
 $pageTitle = 'Leaves';
 $canFileLeave = in_array($u['role'] ?? '', ['admin', 'operator', 'agency'], true);
@@ -200,8 +206,63 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
       align-items: stretch;
     }
 
-    .leaves-page .modal-actions .btn{
-      width: 100%;
+  .leaves-page .modal-actions .btn{
+    width: 100%;
+  }
+
+    .leaves-page .leave-filter-grid{
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .leaves-page .leave-filter-modal .modal{
+    max-width: 560px;
+    border-radius: 18px;
+  }
+
+  .leaves-page .leave-filter-modal .modal-header{
+    padding: 16px 18px 12px;
+  }
+
+  .leaves-page .leave-filter-modal .modal-title{
+    font-size: 22px;
+  }
+
+  .leaves-page .leave-filter-modal .modal-body{
+    padding: 16px 18px 18px;
+  }
+
+  .leaves-page .leave-filter-grid{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .leaves-page .leave-filter-grid .form-group:first-child{
+    grid-column: 1 / -1;
+  }
+
+  .leaves-page .leave-filter-dates{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .leaves-page .leave-filter-actions{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 900px){
+    .leaves-page .leave-filter-grid,
+    .leaves-page .leave-filter-dates{
+      grid-template-columns: 1fr;
     }
   }
 </style>
@@ -217,6 +278,71 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
       <button class="btn primary" type="button" data-open-modal="leaveCreateModal">+ File Leave</button>
     </div>
   <?php endif; ?>
+
+  <div class="modal-overlay leave-filter-modal" id="leaveFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="leaveFilterTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="leaveFilterTitle">Filter Leaves</h3>
+          <p class="form-help" style="margin-top:6px;">Search leave records or narrow them by status, type, and date coverage.</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+      </div>
+
+      <form method="get" action="<?= e(Response::url('/leaves')) ?>">
+        <div class="modal-body">
+          <div class="leave-filter-grid">
+            <div class="form-group">
+              <label class="form-label" for="leave_filter_q">Search</label>
+              <input class="form-input" name="q" id="leave_filter_q" value="<?= e($leaveSearch) ?>" placeholder="Employee, code, agency, or reason">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="leave_filter_status">Status</label>
+              <select class="form-select" name="status" id="leave_filter_status">
+                <option value="all" <?= $leaveStatus === 'all' ? 'selected' : '' ?>>All statuses</option>
+                <option value="pending" <?= $leaveStatus === 'pending' ? 'selected' : '' ?>>Pending</option>
+                <option value="approved" <?= $leaveStatus === 'approved' ? 'selected' : '' ?>>Approved</option>
+                <option value="rejected" <?= $leaveStatus === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="leave_filter_type">Leave Type</label>
+              <select class="form-select" name="leave_type" id="leave_filter_type">
+                <option value="all" <?= $leaveTypeFilter === 'all' ? 'selected' : '' ?>>All types</option>
+                <option value="vacation" <?= $leaveTypeFilter === 'vacation' ? 'selected' : '' ?>>Vacation Leave</option>
+                <option value="sick" <?= $leaveTypeFilter === 'sick' ? 'selected' : '' ?>>Sick Leave</option>
+                <option value="emergency" <?= $leaveTypeFilter === 'emergency' ? 'selected' : '' ?>>Emergency Leave</option>
+                <option value="maternity" <?= $leaveTypeFilter === 'maternity' ? 'selected' : '' ?>>Maternity Leave</option>
+                <option value="paternity" <?= $leaveTypeFilter === 'paternity' ? 'selected' : '' ?>>Paternity Leave</option>
+                <option value="others" <?= $leaveTypeFilter === 'others' ? 'selected' : '' ?>>Others</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="leave-filter-dates">
+            <div class="form-group">
+              <label class="form-label" for="leave_filter_from">From Date</label>
+              <input class="form-input" type="date" name="from" id="leave_filter_from" value="<?= e($dateFrom) ?>">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="leave_filter_to">To Date</label>
+              <input class="form-input" type="date" name="to" id="leave_filter_to" value="<?= e($dateTo) ?>">
+            </div>
+          </div>
+
+          <div class="leave-filter-actions">
+            <button class="btn primary" type="submit">Apply Filter</button>
+            <?php if ($hasLeaveFilter): ?>
+              <a class="btn btn-secondary" href="<?= e(Response::url('/leaves')) ?>">Clear</a>
+            <?php endif; ?>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div class="card">
     <div class="table-wrap">
@@ -300,7 +426,9 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
 
           <?php if (empty($leaves)): ?>
             <tr>
-              <td colspan="7" style="text-align:center; color:#64748b;">No leave records found.</td>
+              <td colspan="7" style="text-align:center; color:#64748b;">
+                <?= $hasLeaveFilter ? 'No leave records matched the selected filter.' : 'No leave records found.' ?>
+              </td>
             </tr>
           <?php endif; ?>
         </tbody>

@@ -11,6 +11,10 @@ if (($u['role'] ?? '') === 'agency') {
   $currentAgencyId = (int)($u['agency_id'] ?? 0);
 }
 
+$payrollVoucherDisplayId = static function ($id): string {
+  return 'PYRL-' . str_pad((string)max(0, (int)$id), 3, '0', STR_PAD_LEFT);
+};
+
 function payroll_stage_badge_class(string $stage): string {
   return match ($stage) {
     'draft' => 'badge',
@@ -222,7 +226,7 @@ foreach ($runs as $runItem) {
             $progressPercent = payroll_stage_percent($workflowStage);
           ?>
           <tr>
-            <td data-label="ID">#<?= e((string)$r['id']) ?></td>
+            <td data-label="ID"><?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?></td>
             <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
             <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
             <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '') . ' → ' . ($r['cutoff_end'] ?? '')) ?></td>

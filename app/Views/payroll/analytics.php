@@ -869,6 +869,7 @@ unset($contributorsBaseQuery['contributors_page']);
     display:grid;
     grid-template-columns:repeat(12, minmax(0, 1fr));
     gap:16px;
+    align-items:start;
   }
 
   .analytics-kpi-grid{
@@ -890,8 +891,7 @@ unset($contributorsBaseQuery['contributors_page']);
 
   .analytics-intro-panel{
     grid-column:span 7;
-    grid-row:span 2;
-    min-height:290px;
+    align-self:start;
     padding:0;
     background:
       radial-gradient(circle at top right, rgba(56, 189, 248, 0.18), transparent 28%),
@@ -901,9 +901,8 @@ unset($contributorsBaseQuery['contributors_page']);
 
   .analytics-intro-body{
     display:grid;
-    align-content:space-between;
-    gap:18px;
-    min-height:100%;
+    align-content:start;
+    gap:22px;
   }
 
   .analytics-title{
@@ -921,6 +920,7 @@ unset($contributorsBaseQuery['contributors_page']);
 
   .analytics-meta-row{
     display:flex;
+    align-items:center;
     flex-wrap:wrap;
     gap:10px;
   }
@@ -945,19 +945,23 @@ unset($contributorsBaseQuery['contributors_page']);
     letter-spacing:.08em;
   }
 
-  .analytics-filter-panel,
   .analytics-scope-panel{
     grid-column:span 5;
   }
 
-  .analytics-filter-panel .analytics-panel-head h2,
   .analytics-scope-panel .analytics-panel-head h2{
     font-size:18px;
   }
 
+  .analytics-page-button:focus-visible,
+  .analytics-page-number:focus-visible{
+    outline:3px solid rgba(37, 99, 235, 0.28);
+    outline-offset:3px;
+  }
+
   .analytics-filter-form{
     display:grid;
-    gap:12px;
+    gap:16px;
   }
 
   .analytics-field{
@@ -990,6 +994,53 @@ unset($contributorsBaseQuery['contributors_page']);
     font-size:13px;
     font-weight:700;
     text-decoration:none;
+  }
+
+  .analytics-filter-modal{
+    background:rgba(15, 23, 42, 0.42);
+    backdrop-filter:blur(8px);
+  }
+
+  .analytics-filter-modal .modal{
+    width:min(560px, 100%);
+    max-width:560px;
+    border-radius:28px;
+    border:1px solid #dbeafe;
+    background:linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    box-shadow:0 28px 70px rgba(15, 23, 42, 0.24);
+  }
+
+  .analytics-filter-modal .modal-header{
+    align-items:flex-start;
+    padding:22px 22px 0;
+    border-bottom:0;
+  }
+
+  .analytics-filter-modal .modal-title{
+    margin:0 0 6px;
+    color:#0f172a;
+    font-size:24px;
+    line-height:1;
+  }
+
+  .analytics-filter-modal .modal-intro{
+    margin:0;
+    color:#64748b;
+    font-size:13px;
+    line-height:1.6;
+  }
+
+  .analytics-filter-modal .modal-close{
+    width:38px;
+    height:38px;
+    border:1px solid #dbeafe;
+    border-radius:999px;
+    background:#ffffff;
+    color:#0f172a;
+  }
+
+  .analytics-filter-modal .modal-body{
+    padding:18px 22px 22px;
   }
 
   .analytics-scope-grid{
@@ -1110,13 +1161,16 @@ unset($contributorsBaseQuery['contributors_page']);
       grid-row:auto;
     }
 
-    .analytics-filter-panel,
     .analytics-scope-panel,
     .analytics-grid-primary .analytics-panel-breakdown,
     .analytics-grid-primary .analytics-panel-status,
     .analytics-grid-secondary .analytics-panel-agency,
     .analytics-grid-secondary .analytics-panel-position{
       grid-column:span 3;
+    }
+
+    .analytics-scope-panel{
+      grid-column:span 6;
     }
 
     .analytics-kpi,
@@ -1140,7 +1194,6 @@ unset($contributorsBaseQuery['contributors_page']);
     }
 
     .analytics-intro-panel,
-    .analytics-filter-panel,
     .analytics-scope-panel,
     .analytics-grid-primary .analytics-panel-month,
     .analytics-grid-primary .analytics-panel-breakdown,
@@ -1170,7 +1223,6 @@ unset($contributorsBaseQuery['contributors_page']);
     }
 
     .analytics-intro-panel,
-    .analytics-filter-panel,
     .analytics-scope-panel,
     .analytics-kpi,
     .analytics-kpi-wide,
@@ -1219,52 +1271,6 @@ unset($contributorsBaseQuery['contributors_page']);
       </div>
     </article>
 
-    <article class="analytics-panel analytics-filter-panel">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Filters</h2>
-            <p>Focus the report without crowding the page header.</p>
-          </div>
-        </div>
-
-        <form method="get" action="<?= e(Response::url('/payroll/analytics')) ?>" class="analytics-filter-form">
-          <label class="analytics-field">
-            <span>Report Year</span>
-            <select class="input" name="year">
-              <?php foreach ($availableYears as $year): ?>
-                <option value="<?= e((string)$year) ?>" <?= (int)$selectedYear === (int)$year ? 'selected' : '' ?>>
-                  <?= e((string)$year) ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </label>
-
-          <label class="analytics-field">
-            <span>Agency Scope</span>
-            <?php if (is_role('agency')): ?>
-              <input class="input" value="<?= e($selectedAgencyName) ?>" disabled>
-              <input type="hidden" name="agency_id" value="<?= e((string)$selectedAgencyId) ?>">
-            <?php else: ?>
-              <select class="input" name="agency_id">
-                <option value="">All visible agencies</option>
-                <?php foreach ($agencies as $agency): ?>
-                  <option value="<?= e((string)($agency['id'] ?? '')) ?>" <?= (int)$selectedAgencyId === (int)($agency['id'] ?? 0) ? 'selected' : '' ?>>
-                    <?= e((string)($agency['name'] ?? '')) ?>
-                  </option>
-                <?php endforeach; ?>
-              </select>
-            <?php endif; ?>
-          </label>
-
-          <div class="analytics-filter-actions">
-            <button class="btn primary analytics-filter-button" type="submit">Filter</button>
-            <a class="analytics-reset-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Reset</a>
-          </div>
-        </form>
-      </div>
-    </article>
-
     <article class="analytics-panel analytics-scope-panel">
       <div class="analytics-panel-body">
         <div class="analytics-panel-head">
@@ -1295,6 +1301,55 @@ unset($contributorsBaseQuery['contributors_page']);
       </div>
     </article>
   </section>
+
+  <div class="modal-overlay analytics-filter-modal" id="analyticsFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="analyticsFilterTitle" data-modal-static="false">
+    <div class="modal" role="document">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="analyticsFilterTitle">Filter Report</h2>
+          <p class="modal-intro">Choose a report year and agency scope, then apply the filter to refresh this analytics view.</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <form method="get" action="<?= e(Response::url('/payroll/analytics')) ?>" class="analytics-filter-form">
+          <label class="analytics-field">
+            <span>Report Year</span>
+            <select class="input" name="year">
+              <?php foreach ($availableYears as $year): ?>
+                <option value="<?= e((string)$year) ?>" <?= (int)$selectedYear === (int)$year ? 'selected' : '' ?>>
+                  <?= e((string)$year) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+
+          <label class="analytics-field">
+            <span>Agency Scope</span>
+            <?php if (is_role('agency')): ?>
+              <input class="input" value="<?= e($selectedAgencyName) ?>" disabled>
+              <input type="hidden" name="agency_id" value="<?= e((string)$selectedAgencyId) ?>">
+            <?php else: ?>
+              <select class="input" name="agency_id">
+                <option value="">All visible agencies</option>
+                <?php foreach ($agencies as $agency): ?>
+                  <option value="<?= e((string)($agency['id'] ?? '')) ?>" <?= (int)$selectedAgencyId === (int)($agency['id'] ?? 0) ? 'selected' : '' ?>>
+                    <?= e((string)($agency['name'] ?? '')) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            <?php endif; ?>
+          </label>
+
+          <div class="analytics-filter-actions">
+            <button class="btn primary analytics-filter-button" type="submit">Apply Filters</button>
+            <a class="analytics-reset-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Reset</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 
   <section class="analytics-kpi-grid">
     <?php
@@ -1432,6 +1487,36 @@ unset($contributorsBaseQuery['contributors_page']);
           <?php endif; ?>
         </div>
       </div>
+
+      <div class="analytics-panel analytics-panel-position">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Payroll by Job Title</h2>
+              <p>Highest-paying positions in the selected payroll scope.</p>
+            </div>
+          </div>
+
+          <?php if (!empty($positionTotals)): ?>
+            <div class="analytics-rank-list">
+              <?php foreach ($positionTotals as $index => $positionRow): ?>
+                <?php $color = $rankingPalette[($index + 2) % count($rankingPalette)]; ?>
+                <div class="analytics-rank-item">
+                  <div class="analytics-rank-row">
+                    <div class="analytics-rank-label"><?= e((string)($positionRow['label'] ?? 'Unassigned')) ?></div>
+                    <div class="analytics-rank-value"><?= e(analytics_compact_money((float)($positionRow['value'] ?? 0))) ?></div>
+                  </div>
+                  <div class="analytics-rank-track">
+                    <div class="analytics-rank-bar" style="width:<?= e(number_format(analytics_bar_height((float)($positionRow['value'] ?? 0), $maxPositionValue), 2, '.', '')) ?>%; background:<?= e($color) ?>"></div>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php else: ?>
+            <div class="analytics-empty">Job-title totals will appear here once payroll items are available.</div>
+          <?php endif; ?>
+        </div>
+      </div>
     </div>
 
     <div class="analytics-dashboard-side">
@@ -1535,35 +1620,6 @@ unset($contributorsBaseQuery['contributors_page']);
         </div>
       </div>
 
-      <div class="analytics-panel analytics-panel-position">
-        <div class="analytics-panel-body">
-          <div class="analytics-panel-head">
-            <div>
-              <h2>Payroll by Job Title</h2>
-              <p>Highest-paying positions in the selected payroll scope.</p>
-            </div>
-          </div>
-
-          <?php if (!empty($positionTotals)): ?>
-            <div class="analytics-rank-list">
-              <?php foreach ($positionTotals as $index => $positionRow): ?>
-                <?php $color = $rankingPalette[($index + 2) % count($rankingPalette)]; ?>
-                <div class="analytics-rank-item">
-                  <div class="analytics-rank-row">
-                    <div class="analytics-rank-label"><?= e((string)($positionRow['label'] ?? 'Unassigned')) ?></div>
-                    <div class="analytics-rank-value"><?= e(analytics_compact_money((float)($positionRow['value'] ?? 0))) ?></div>
-                  </div>
-                  <div class="analytics-rank-track">
-                    <div class="analytics-rank-bar" style="width:<?= e(number_format(analytics_bar_height((float)($positionRow['value'] ?? 0), $maxPositionValue), 2, '.', '')) ?>%; background:<?= e($color) ?>"></div>
-                  </div>
-                </div>
-              <?php endforeach; ?>
-            </div>
-          <?php else: ?>
-            <div class="analytics-empty">Job-title totals will appear here once payroll items are available.</div>
-          <?php endif; ?>
-        </div>
-      </div>
     </div>
   </section>
 </div>
