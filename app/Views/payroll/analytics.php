@@ -1140,6 +1140,141 @@ unset($contributorsBaseQuery['contributors_page']);
     background:#f5fbff;
   }
 
+  html[data-theme="dark"] .analytics-panel,
+  html[data-theme="dark"] .analytics-kpi,
+  html[data-theme="dark"] .analytics-intro-panel,
+  html[data-theme="dark"] .analytics-scope-card,
+  html[data-theme="dark"] .analytics-filter-card,
+  html[data-theme="dark"] .analytics-filter-modal .modal{
+    border-color:#2b3546 !important;
+    background:linear-gradient(180deg, #171e2a 0%, #141a24 100%) !important;
+    color:#e8edf5 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .analytics-title,
+  html[data-theme="dark"] .analytics-panel-head h2,
+  html[data-theme="dark"] .analytics-kpi-value,
+  html[data-theme="dark"] .analytics-scope-value,
+  html[data-theme="dark"] .analytics-donut-total,
+  html[data-theme="dark"] .analytics-name,
+  html[data-theme="dark"] .analytics-rank-label,
+  html[data-theme="dark"] .analytics-page-count strong,
+  html[data-theme="dark"] .analytics-meta-pill,
+  html[data-theme="dark"] .analytics-scope-item,
+  html[data-theme="dark"] .analytics-scope-item b,
+  html[data-theme="dark"] .analytics-filter-modal .modal-title{
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .analytics-title .accent{
+    color:#2dd4bf !important;
+  }
+
+  html[data-theme="dark"] .analytics-subtitle,
+  html[data-theme="dark"] .analytics-panel-head p,
+  html[data-theme="dark"] .analytics-kpi-label,
+  html[data-theme="dark"] .analytics-kpi-note,
+  html[data-theme="dark"] .analytics-scope-label,
+  html[data-theme="dark"] .analytics-meta-pill strong,
+  html[data-theme="dark"] .analytics-month-value,
+  html[data-theme="dark"] .analytics-month-runs,
+  html[data-theme="dark"] .analytics-legend-meta,
+  html[data-theme="dark"] .analytics-rank-value,
+  html[data-theme="dark"] .analytics-subtext,
+  html[data-theme="dark"] .analytics-page-count,
+  html[data-theme="dark"] .analytics-field span,
+  html[data-theme="dark"] .analytics-reset-link,
+  html[data-theme="dark"] .analytics-filter-modal .modal-intro{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .analytics-brand-chip,
+  html[data-theme="dark"] .analytics-pill{
+    border-color:rgba(93,183,255,.34) !important;
+    background:rgba(93,183,255,.14) !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .analytics-meta-pill,
+  html[data-theme="dark"] .analytics-scope-item,
+  html[data-theme="dark"] .analytics-page-button,
+  html[data-theme="dark"] .analytics-page-number,
+  html[data-theme="dark"] .analytics-filter-modal .modal-close{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .analytics-page-button:hover,
+  html[data-theme="dark"] .analytics-page-number:hover,
+  html[data-theme="dark"] .analytics-filter-modal .modal-close:hover{
+    border-color:rgba(93,183,255,.38) !important;
+    background:#1b2432 !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .analytics-page-number.active{
+    border-color:#2563eb !important;
+    background:#123fc9 !important;
+    color:#ffffff !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .analytics-page-button.disabled{
+    border-color:#2b3546 !important;
+    background:#111823 !important;
+    color:#657287 !important;
+  }
+
+  html[data-theme="dark"] .analytics-donut-hole{
+    border:1px solid #2b3546 !important;
+    background:#101722 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .analytics-donut-caption{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .analytics-legend-label,
+  html[data-theme="dark"] .analytics-month-label{
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .analytics-table-wrap,
+  html[data-theme="dark"] .analytics-card-pagination,
+  html[data-theme="dark"] .analytics-rank-track,
+  html[data-theme="dark"] .analytics-empty{
+    border-color:#2b3546 !important;
+    background:#101722 !important;
+    color:#9aa7b8 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .analytics-table-wrap thead th{
+    border-bottom-color:#2b3546 !important;
+    background:#121824 !important;
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .analytics-table-wrap tbody td{
+    border-bottom-color:#2b3546 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .analytics-table-wrap tbody tr:nth-child(even){
+    background:#151d2a !important;
+  }
+
+  html[data-theme="dark"] .analytics-table-wrap tbody tr:hover{
+    background:#1b2432 !important;
+  }
+
+  html[data-theme="dark"] .analytics-filter-modal{
+    background:rgba(0,0,0,.68) !important;
+  }
+
   @media (max-width: 1280px){
     .analytics-top-grid,
     .analytics-grid{

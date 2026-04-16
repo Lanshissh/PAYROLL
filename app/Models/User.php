@@ -2,6 +2,8 @@
 namespace App\Models;
 
 final class User extends BaseModel {
+  private static bool $passwordPolicyColumnsReady = false;
+
   /**
    * Central list of allowed system roles.
    */
@@ -17,6 +19,8 @@ final class User extends BaseModel {
   }
 
   public static function findByUsername(string $username): ?array {
+    self::ensurePasswordPolicyColumns();
+
     $st = self::pdo()->prepare(
       "SELECT u.*,
               GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv,
@@ -43,6 +47,8 @@ final class User extends BaseModel {
   }
 
   public static function find(int $id): ?array {
+    self::ensurePasswordPolicyColumns();
+
     $st = self::pdo()->prepare(
       "SELECT u.*,
               a.name AS agency_name,
@@ -70,6 +76,8 @@ final class User extends BaseModel {
   }
 
   public static function all(): array {
+    self::ensurePasswordPolicyColumns();
+
     $rows = self::pdo()->query(
       "SELECT u.*,
               a.name AS agency_name,
@@ -97,20 +105,23 @@ final class User extends BaseModel {
   }
 
   public static function create(array $data): int {
+    self::ensurePasswordPolicyColumns();
+
     $isActive = (int)($data['is_active'] ?? 1);
     $deactivatedAt = $isActive === 1 ? null : self::now();
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
     $st = self::pdo()->prepare(
-      "INSERT INTO users (user_code, name, username, password_hash, role, agency_id, building_id, is_active, deactivated_at, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,NOW())"
+      "INSERT INTO users (user_code, name, username, password_hash, must_change_password, role, agency_id, building_id, is_active, deactivated_at, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,NOW())"
     );
     $st->execute([
       $data['user_code'] ?? null,
       $data['name'],
       $data['username'],
       $data['password_hash'],
+      (int)($data['must_change_password'] ?? 0),
       $data['role'],
       self::nullableInt($data['agency_id'] ?? null),
       $primaryBuildingId,
@@ -151,9 +162,17 @@ final class User extends BaseModel {
     self::syncBuildings($id, $buildingIds);
   }
 
-  public static function updatePassword(int $id, string $hash): void {
-    $st = self::pdo()->prepare("UPDATE users SET password_hash=?, updated_at=NOW() WHERE id=?");
-    $st->execute([$hash, $id]);
+  public static function updatePassword(int $id, string $hash, ?bool $mustChangePassword = null): void {
+    self::ensurePasswordPolicyColumns();
+
+    if ($mustChangePassword === null) {
+      $st = self::pdo()->prepare("UPDATE users SET password_hash=?, updated_at=NOW() WHERE id=?");
+      $st->execute([$hash, $id]);
+      return;
+    }
+
+    $st = self::pdo()->prepare("UPDATE users SET password_hash=?, must_change_password=?, updated_at=NOW() WHERE id=?");
+    $st->execute([$hash, $mustChangePassword ? 1 : 0, $id]);
   }
 
   public static function setActiveStatus(int $id, bool $isActive): void {
@@ -179,6 +198,8 @@ final class User extends BaseModel {
   }
 
   public static function purgeExpiredDeactivated(int $days = 7): int {
+    self::ensurePasswordPolicyColumns();
+
     $days = max(1, $days);
     $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
 
@@ -242,6 +263,24 @@ final class User extends BaseModel {
     $st = self::pdo()->prepare("SELECT building_id FROM user_buildings WHERE user_id=? ORDER BY building_id ASC");
     $st->execute([$userId]);
     return array_map('intval', array_column($st->fetchAll(), 'building_id'));
+  }
+
+  public static function ensurePasswordPolicyColumns(): void {
+    if (self::$passwordPolicyColumnsReady) {
+      return;
+    }
+
+    $st = self::pdo()->prepare("SHOW COLUMNS FROM users LIKE 'must_change_password'");
+    $st->execute();
+
+    if (!$st->fetch()) {
+      self::pdo()->exec("
+        ALTER TABLE users
+        ADD COLUMN must_change_password tinyint(1) NOT NULL DEFAULT 0 AFTER password_hash
+      ");
+    }
+
+    self::$passwordPolicyColumnsReady = true;
   }
 
   public static function syncBuildings(int $userId, array $buildingIds): void {

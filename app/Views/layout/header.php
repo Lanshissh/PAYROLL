@@ -7,7 +7,7 @@ $u = Auth::user();
 
 $path = Response::requestPath();
 
-$isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false;
+$isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false || $path === '/change-password';
 
 if ($isAuthPage) {
   return;
@@ -35,6 +35,9 @@ if (!function_exists('icon_svg')) {
       case 'filter': return "<svg $common><path d='M4 5h16'/><path d='M7 12h10'/><path d='M10 19h4'/></svg>";
       case 'fingerprint': return "<svg $common><path d='M12 11a2 2 0 0 1 2 2c0 2.5-.7 4.8-2 7'/><path d='M8 14c.2 2.3-.2 4.1-1 6'/><path d='M16 17c.5-1.4.8-2.8.8-4a4.8 4.8 0 0 0-9.6 0'/><path d='M6.4 10.2a7 7 0 0 1 11.2 0'/><path d='M4 15v-2a8 8 0 0 1 16 0v1'/></svg>";
       case 'shield': return "<svg $common><path d='M12 2 20 6v6c0 5-3.5 9.5-8 10-4.5-.5-8-5-8-10V6l8-4Z'/></svg>";
+      case 'key': return "<svg $common><path d='M21 2l-2 2'/><path d='M7.5 11.5a5 5 0 1 0 5 5 5 5 0 0 0-5-5Z'/><path d='M12 12 22 2'/><path d='M17 7l2 2'/></svg>";
+      case 'moon': return "<svg $common><path d='M21 12.8A8.5 8.5 0 1 1 11.2 3 6.5 6.5 0 0 0 21 12.8Z'/></svg>";
+      case 'settings': return "<svg $common><path d='M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z'/><path d='M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1A2 2 0 0 1 4.2 17l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1A2 2 0 0 1 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 0 1 19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z'/></svg>";
       case 'logout': return "<svg $common><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='M16 17l5-5-5-5'/><path d='M21 12H9'/></svg>";
       case 'chevdown': return "<svg $common><path d='M6 9l6 6 6-6'/></svg>";
       case 'menu': return "<svg $common><path d='M4 7h16'/><path d='M4 12h16'/><path d='M4 17h16'/></svg>";
@@ -128,6 +131,19 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script>
+    (function(){
+      try {
+        var theme = localStorage.getItem('jdn_theme');
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="<?= e(Response::url('/assets/style.css') . '?v=' . $styleVersion) ?>">
   <title><?= e($title) ?></title>
 
@@ -177,6 +193,79 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         radial-gradient(ellipse 60% 40% at 80% 0%, rgba(0,47,170,.07) 0%, transparent 70%),
         radial-gradient(ellipse 40% 30% at 10% 100%, rgba(0,47,170,.05) 0%, transparent 60%);
       color: var(--text-main);
+    }
+
+    html[data-theme="dark"]{
+      --bg:#10131b;
+      --bg-soft:#151a24;
+      --card:#171c26;
+      --text:#e8edf5;
+      --muted:#9aa7b8;
+      --border:#2b3546;
+      --line:#2b3546;
+      --shell-bg:#10131b;
+      --text-main:#e8edf5;
+      --text-muted:#9aa7b8;
+      --accent:#5db7ff;
+      --accent-light:rgba(93,183,255,.14);
+      --surface-shadow:0 8px 32px rgba(0,0,0,.28);
+      --shadow-card:0 10px 28px rgba(0,0,0,.24);
+      color-scheme:dark;
+    }
+
+    html[data-theme="dark"] body{
+      background:var(--shell-bg);
+      background-image:
+        radial-gradient(ellipse 60% 40% at 80% 0%, rgba(93,183,255,.10) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 30% at 10% 100%, rgba(24,169,153,.08) 0%, transparent 60%);
+      color:var(--text-main);
+    }
+
+    html[data-theme="dark"] .topbar,
+    html[data-theme="dark"] .card,
+    html[data-theme="dark"] .modal,
+    html[data-theme="dark"] .table-wrap,
+    html[data-theme="dark"] .page-card,
+    html[data-theme="dark"] .content-card{
+      background:#171c26;
+      border-color:#2b3546;
+      color:var(--text-main);
+      box-shadow:var(--surface-shadow);
+    }
+
+    html[data-theme="dark"] .topbar{
+      background:rgba(23,28,38,.88);
+      border-color:rgba(255,255,255,.08);
+    }
+
+    html[data-theme="dark"] .app-flash{
+      background:#171c26;
+      border-color:#2b3546;
+    }
+
+    html[data-theme="dark"] .input,
+    html[data-theme="dark"] .form-input,
+    html[data-theme="dark"] .form-select,
+    html[data-theme="dark"] .form-textarea,
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] select,
+    html[data-theme="dark"] textarea{
+      background:#10131b;
+      border-color:#2b3546;
+      color:var(--text-main);
+    }
+
+    html[data-theme="dark"] .table th,
+    html[data-theme="dark"] .table td{
+      border-color:#2b3546;
+      color:var(--text-main);
+    }
+
+    html[data-theme="dark"] .table th,
+    html[data-theme="dark"] .muted,
+    html[data-theme="dark"] .small,
+    html[data-theme="dark"] .form-help{
+      color:var(--text-muted);
     }
 
     .layout-shell{
@@ -723,8 +812,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       left: 10px;
       right: 10px;
       bottom: calc(100% + 8px);
-      background: linear-gradient(180deg, #ffffff, #f8fbff);
-      border: 1px solid rgba(15,23,42,.08);
+      background: #ffffff;
+      border: 1px solid #cfe0f5;
       border-radius: 14px;
       padding: 6px;
       box-shadow: 0 16px 48px rgba(15,23,42,.18), 0 4px 12px rgba(15,23,42,.08);
@@ -733,10 +822,53 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     .memenu.open{ display:block; }
 
+    .sb:not(.is-open) .memenu{
+      left: calc(100% + 10px);
+      right:auto;
+      bottom:0;
+      width:230px;
+    }
+
+    .memenu-title{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      padding:9px 10px;
+      border:1px solid #dbeafe;
+      border-radius:10px;
+      background:#f8fbff;
+      color:#0f172a;
+      font-size:12px;
+      font-weight:800;
+      letter-spacing:.02em;
+      margin-bottom:6px;
+    }
+
+    .memenu-title span{
+      color:#0f172a !important;
+      -webkit-text-fill-color:#0f172a !important;
+    }
+
+    .memenu-title svg,
+    .memenu-title svg *{
+      width:16px;
+      height:16px;
+      color:#0f3cc9 !important;
+      stroke:#0f3cc9 !important;
+      fill:none !important;
+    }
+
+    .memenu-separator{
+      height:1px;
+      background:#e2e8f0;
+      margin:6px 4px;
+    }
+
     .memenu form{
       margin:0;
     }
 
+    .memenu .menu-action,
     .memenu button{
       width:100%;
       display:flex;
@@ -744,42 +876,147 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       gap:10px;
       padding:10px 12px;
       border-radius: 10px;
-      color:#0b3aa3;
+      color:#0f172a;
       font-weight:600;
       font-size:13px;
-      background:#eff6ff;
-      border:1px solid #bfdbfe;
+      background:#ffffff;
+      border:1px solid #cfe0f5;
       cursor:pointer;
       font-family: inherit;
       text-decoration:none;
-      -webkit-text-fill-color:#0b3aa3;
+      -webkit-text-fill-color:#0f172a;
       transition: background .12s ease, border-color .12s ease, color .12s ease;
     }
 
+    .memenu .menu-action,
+    .memenu .menu-action span,
     .memenu button,
-    .memenu button span,
-    .memenu button svg{
-      color:#0b3aa3 !important;
+    .memenu button span{
+      color:#0f172a !important;
+      -webkit-text-fill-color:#0f172a;
     }
 
+    .memenu .menu-action svg,
+    .memenu button svg{
+      color:#0f3cc9 !important;
+    }
+
+    .memenu .menu-action svg,
+    .memenu .menu-action svg *,
     .memenu button svg,
     .memenu button svg *{
-      stroke:#0b3aa3 !important;
+      stroke:#0f3cc9 !important;
       fill:none !important;
     }
 
+    .memenu .menu-action:hover,
     .memenu button:hover{
       background:#dbeafe;
       border-color:#93c5fd;
       color:#0a3186 !important;
       -webkit-text-fill-color:#0a3186;
+      text-decoration:none;
     }
 
+    .memenu .menu-action:hover svg,
+    .memenu .menu-action:hover svg *,
     .memenu button:hover svg,
     .memenu button:hover svg *{
       stroke:#0a3186 !important;
     }
 
+    .memenu .menu-action + .menu-action,
+    .memenu .menu-action + form,
+    .memenu button + .menu-action{
+      margin-top:6px;
+    }
+
+    .theme-toggle{
+      justify-content:space-between;
+    }
+
+    .theme-toggle .theme-toggle-text{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      min-width:0;
+    }
+
+    .theme-state{
+      margin-left:auto;
+      font-size:11px;
+      color:#475569 !important;
+      -webkit-text-fill-color:#475569 !important;
+    }
+
+    html[data-theme="dark"] .memenu{
+      background:linear-gradient(180deg, #1b2130, #131823);
+      border-color:#2b3546;
+      box-shadow:0 16px 48px rgba(0,0,0,.34), 0 4px 12px rgba(0,0,0,.18);
+    }
+
+    html[data-theme="dark"] .memenu-title{
+      color:#e8edf5;
+      border-color:#2b3546;
+      background:#111827;
+    }
+
+    html[data-theme="dark"] .memenu-title span{
+      color:#e8edf5 !important;
+      -webkit-text-fill-color:#e8edf5 !important;
+    }
+
+    html[data-theme="dark"] .memenu-title svg,
+    html[data-theme="dark"] .memenu-title svg *{
+      color:#dbeafe !important;
+      stroke:#dbeafe !important;
+    }
+
+    html[data-theme="dark"] .memenu-separator{
+      background:#2b3546;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action,
+    html[data-theme="dark"] .memenu button{
+      background:#111827;
+      border-color:#2b3546;
+      color:#dbeafe !important;
+      -webkit-text-fill-color:#dbeafe;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action span,
+    html[data-theme="dark"] .memenu .menu-action svg,
+    html[data-theme="dark"] .memenu button span,
+    html[data-theme="dark"] .memenu button svg{
+      color:#dbeafe !important;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action span,
+    html[data-theme="dark"] .memenu button span{
+      -webkit-text-fill-color:#dbeafe !important;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action svg,
+    html[data-theme="dark"] .memenu .menu-action svg *,
+    html[data-theme="dark"] .memenu button svg,
+    html[data-theme="dark"] .memenu button svg *{
+      stroke:#dbeafe !important;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action:hover,
+    html[data-theme="dark"] .memenu button:hover{
+      background:#1d4ed8;
+      border-color:#3b82f6;
+      color:#fff !important;
+      -webkit-text-fill-color:#fff;
+    }
+
+    html[data-theme="dark"] .theme-state{
+      color:#9aa7b8 !important;
+      -webkit-text-fill-color:#9aa7b8;
+    }
+
+    .memenu .menu-action svg,
     .memenu button svg{
       flex:0 0 auto;
       opacity:.9;
@@ -839,7 +1076,6 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       border:1px solid rgba(15,23,42,.08);
       background:rgba(255,255,255,.9);
       color:#334155;
-      display:grid;
       place-items:center;
       cursor:pointer;
       transition: background .14s ease, color .14s ease, border-color .14s ease;
@@ -1044,6 +1280,69 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     .att-topdrop-panel a.active{
       background:rgba(0,47,170,.08);
       color:var(--accent);
+    }
+
+    html[data-theme="dark"] .ptitle::before{
+      background:rgba(255,255,255,.12);
+    }
+
+    html[data-theme="dark"] .ptitle h1{
+      color:#f4f7fb !important;
+      text-shadow:none;
+    }
+
+    html[data-theme="dark"] .topbar::after{
+      background:linear-gradient(90deg, transparent, rgba(93,183,255,.22), transparent);
+    }
+
+    html[data-theme="dark"] .att-topdrop > summary{
+      border-color:#2b3546 !important;
+      background:#141b26 !important;
+      color:#e8edf5 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop > summary:hover,
+    html[data-theme="dark"] .att-topdrop[open] > summary{
+      border-color:rgba(93,183,255,.38) !important;
+      background:#1b2432 !important;
+      color:#ffffff !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop > summary svg,
+    html[data-theme="dark"] .att-topdrop > summary svg *{
+      stroke:currentColor !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop-panel{
+      border-color:#2b3546 !important;
+      background:linear-gradient(180deg, #1b2130, #131823) !important;
+      box-shadow:0 16px 48px rgba(0,0,0,.34), 0 4px 12px rgba(0,0,0,.18) !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop-panel a{
+      color:#dbeafe !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop-panel a svg,
+    html[data-theme="dark"] .att-topdrop-panel a svg *{
+      stroke:currentColor !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop-panel a:hover{
+      background:#1b2432 !important;
+      color:#ffffff !important;
+    }
+
+    html[data-theme="dark"] .att-topdrop-panel a.active{
+      background:rgba(93,183,255,.14) !important;
+      color:#8ecbff !important;
+    }
+
+    html[data-theme="dark"] .chip{
+      border-color:#2b3546 !important;
+      background:#141b26 !important;
+      color:#dbeafe !important;
     }
 
     .page-section{
@@ -1547,9 +1846,29 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           </button>
 
           <div class="memenu" id="meMenu" role="menu" aria-label="User menu">
+            <div class="memenu-title">
+              <?= icon_svg('settings') ?>
+              <span>Settings</span>
+            </div>
+
+            <a class="menu-action" role="menuitem" href="<?= e(Response::url('/change-password')) ?>">
+              <?= icon_svg('key') ?>
+              <span>Change password</span>
+            </a>
+
+            <button class="theme-toggle" type="button" role="menuitem" data-theme-toggle>
+              <span class="theme-toggle-text">
+                <?= icon_svg('moon') ?>
+                <span data-theme-label>Dark mode</span>
+              </span>
+              <span class="theme-state" data-theme-state>Off</span>
+            </button>
+
+            <div class="memenu-separator" aria-hidden="true"></div>
+
             <form method="post" action="<?= e(Response::url('/logout')) ?>" style="margin:0;">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-              <button type="submit">
+              <button type="submit" role="menuitem">
                 <?= icon_svg('logout') ?>
                 Logout
               </button>
@@ -1650,6 +1969,48 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           </div>
         <?php endif; ?>
 <script>
+(function(){
+  const root = document.documentElement;
+  const toggle = document.querySelector('[data-theme-toggle]');
+  const label = document.querySelector('[data-theme-label]');
+  const state = document.querySelector('[data-theme-state]');
+
+  function currentTheme(){
+    return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  }
+
+  function setTheme(theme){
+    theme = theme === 'dark' ? 'dark' : 'light';
+    root.setAttribute('data-theme', theme);
+
+    try {
+      localStorage.setItem('jdn_theme', theme);
+    } catch (e) {}
+
+    if (label) {
+      label.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+    }
+
+    if (state) {
+      state.textContent = theme === 'dark' ? 'On' : 'Off';
+    }
+
+    if (toggle) {
+      toggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+  }
+
+  setTheme(currentTheme());
+
+  if (toggle) {
+    toggle.addEventListener('click', function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    });
+  }
+})();
+
 (function(){
   const shell = document.getElementById('layoutShell');
   const sidebar = document.getElementById('appSidebar');

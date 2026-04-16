@@ -10,7 +10,7 @@ if ($base !== '' && $base !== '/' && str_starts_with($path, $base)) {
 }
 if ($path !== '/' && str_ends_with($path, '/')) $path = rtrim($path, '/');
 
-$isAuthPage = in_array($path, ['/login', '/register', '/forgot-password'], true);
+$isAuthPage = in_array($path, ['/login', '/register', '/forgot-password', '/change-password'], true);
 $appJsPath = __DIR__ . '/../../../public/assets/app.js';
 $appJsVersion = is_file($appJsPath) ? (string)filemtime($appJsPath) : '1';
 ?>

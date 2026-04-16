@@ -385,6 +385,127 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     flex-wrap:wrap;
   }
 
+  html[data-theme="dark"] .timekeeping-page{
+    color:#e8edf5;
+  }
+
+  html[data-theme="dark"] .timekeeping-page .card,
+  html[data-theme="dark"] .timekeeping-process-step,
+  html[data-theme="dark"] .timekeeping-mini-stat,
+  html[data-theme="dark"] .timekeeping-metric-card,
+  html[data-theme="dark"] .timekeeping-guide,
+  html[data-theme="dark"] .timekeeping-empty,
+  html[data-theme="dark"] .timekeeping-table-wrap,
+  html[data-theme="dark"] .import-box{
+    background:#141b26 !important;
+    border-color:#2b3546 !important;
+    color:#e8edf5 !important;
+    box-shadow:none;
+  }
+
+  html[data-theme="dark"] .timekeeping-process-step{
+    background:#182230 !important;
+    border-color:#354155 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-process-step h3,
+  html[data-theme="dark"] .timekeeping-process-step .small{
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-process-step .small{
+    color:#aeb8c7 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-process-step-num{
+    background:#263244 !important;
+    border-color:#3d4b60 !important;
+    color:#f8fbff !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-kicker,
+  html[data-theme="dark"] .tk-badge.primary{
+    background:rgba(93,183,255,.14) !important;
+    border-color:rgba(93,183,255,.32) !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-mini-stat-value,
+  html[data-theme="dark"] .timekeeping-metric-card strong,
+  html[data-theme="dark"] .modal-title{
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-page .small,
+  html[data-theme="dark"] .timekeeping-page .field-hint{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .tk-note{
+    background:rgba(93,183,255,.12) !important;
+    border-color:rgba(93,183,255,.32) !important;
+    color:#dbeafe !important;
+  }
+
+  html[data-theme="dark"] .tk-note strong{
+    color:#f8fbff !important;
+  }
+
+  html[data-theme="dark"] .tk-warning{
+    background:rgba(251,191,36,.14) !important;
+    border-color:rgba(251,191,36,.36) !important;
+    color:#fde68a !important;
+  }
+
+  html[data-theme="dark"] .tk-warning strong{
+    color:#fef3c7 !important;
+  }
+
+  html[data-theme="dark"] .tk-badge{
+    background:#111827 !important;
+    border-color:#2b3546 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .tk-badge.success{
+    background:rgba(74,222,128,.14) !important;
+    border-color:rgba(74,222,128,.32) !important;
+    color:#86efac !important;
+  }
+
+  html[data-theme="dark"] .tk-badge.muted{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-table-wrap .table,
+  html[data-theme="dark"] .timekeeping-table-wrap .table th,
+  html[data-theme="dark"] .timekeeping-table-wrap .table td{
+    background:#141b26 !important;
+    border-color:#2b3546 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-table-wrap .table th{
+    background:#101722 !important;
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-page .modal{
+    background:#171e2a !important;
+    border-color:#2b3546 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-page .modal-header,
+  html[data-theme="dark"] .timekeeping-page .modal-actions{
+    border-color:#2b3546 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-page .modal-close{
+    color:#cbd5e1 !important;
+  }
+
   @media (max-width: 1100px){
     .timekeeping-hero{
       grid-template-columns:1fr;

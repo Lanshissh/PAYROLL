@@ -15,6 +15,11 @@ final class Auth {
     return self::user() !== null;
   }
 
+  public static function mustChangePassword(): bool {
+    $u = self::user();
+    return $u !== null && (int)($u['must_change_password'] ?? 0) === 1;
+  }
+
   public static function requireLogin(): void {
     if (!self::check()) {
       Response::redirect('/login');

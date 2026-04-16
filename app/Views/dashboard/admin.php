@@ -673,6 +673,64 @@ function dash_icon(string $name): string {
     line-height:1.65;
   }
 
+  html[data-theme="dark"] .admin-db{
+    --text:#e8edf5;
+    --muted:#a8b3c4;
+    --panel-bg:#151c28;
+    --panel-border:#2d384a;
+    --page-tint:#111722;
+    --accent:#5db7ff;
+    --accent-2:#38bdf8;
+    --accent-soft:rgba(93,183,255,.14);
+    --accent-surface:rgba(93,183,255,.11);
+    --accent-border:rgba(93,183,255,.28);
+    --shadow:0 18px 42px rgba(0,0,0,.32);
+    color:var(--text);
+  }
+
+  html[data-theme="dark"] .admin-db :is(.panel,.stat-card,.quick-card,.list-item,.mini-box,.workflow-step,.check-item){
+    background:linear-gradient(180deg, #171f2c 0%, #131a25 100%) !important;
+    border-color:var(--panel-border) !important;
+    color:var(--text) !important;
+    box-shadow:0 14px 32px rgba(0,0,0,.26) !important;
+  }
+
+  html[data-theme="dark"] .admin-db :is(.panel-title,.quick-title,.item-title,.mini-value,.workflow-title,.check-copy strong,.stat-value){
+    color:var(--text) !important;
+  }
+
+  html[data-theme="dark"] .admin-db :is(.panel-sub,.quick-text,.item-text,.mini-text,.workflow-text,.check-copy span,.stat-desc,.stat-label,.section-eyebrow,.mini-label){
+    color:var(--muted) !important;
+  }
+
+  html[data-theme="dark"] .admin-db :is(.stat-icon,.quick-icon,.list-icon,.check-mark){
+    background:rgba(93,183,255,.14) !important;
+    border-color:rgba(93,183,255,.30) !important;
+    color:#7dd3fc !important;
+  }
+
+  html[data-theme="dark"] .admin-db .list-icon.alert{
+    background:rgba(251,191,36,.14) !important;
+    border-color:rgba(251,191,36,.32) !important;
+    color:#fde68a !important;
+  }
+
+  html[data-theme="dark"] .admin-db .footer-note{
+    background:rgba(93,183,255,.12) !important;
+    border-color:rgba(93,183,255,.32) !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .admin-db .text-link,
+  html[data-theme="dark"] .admin-db .stat-link{
+    color:#7dd3fc !important;
+  }
+
+  html[data-theme="dark"] .admin-db :is(.stat-card:hover,.quick-card:hover,.quick-card:focus-visible,.list-item:hover,.list-item:focus-visible){
+    border-color:rgba(125,211,252,.48) !important;
+    box-shadow:0 18px 38px rgba(0,0,0,.34) !important;
+  }
+
   @media (max-width: 720px){
     .admin-hero{ padding:24px; }
     .admin-title{ font-size:30px; }

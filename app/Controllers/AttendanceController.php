@@ -49,6 +49,144 @@ final class AttendanceController extends BaseController {
     ]);
   }
 
+  public function autoSync(): void {
+    Auth::requireRole('admin','operator');
+
+    $u = Auth::user();
+    $from = trim((string)($_POST['from'] ?? date('Y-m-01')));
+    $to = trim((string)($_POST['to'] ?? date('Y-m-d')));
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $preferredDeviceId = (int)($_POST['biometric_device_id'] ?? 0);
+
+    if ($from === '') {
+      $from = date('Y-m-01');
+    }
+
+    if ($to === '') {
+      $to = date('Y-m-d');
+    }
+
+    if ($agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
+      Response::json([
+        'ok' => false,
+        'message' => 'Forbidden',
+      ], 403);
+    }
+
+    $devices = $this->attendanceAutoSyncDevices(
+      $u,
+      $preferredDeviceId,
+      $agencyId > 0 ? $agencyId : null
+    );
+
+    $stats = [
+      'devices' => count($devices),
+      'attempted' => 0,
+      'skipped' => 0,
+      'failed' => 0,
+      'fetched' => 0,
+      'inserted' => 0,
+      'duplicates' => 0,
+      'unmapped' => 0,
+    ];
+    $results = [];
+    $interval = $this->attendanceRealtimeSyncIntervalSeconds();
+
+    foreach ($devices as $device) {
+      $deviceId = (int)($device['id'] ?? 0);
+      $ip = trim((string)($device['ip_address'] ?? ''));
+      $port = (int)($device['port'] ?? 4370);
+      $deviceLabel = trim((string)($device['device_name'] ?? 'Biometrics Device'));
+
+      if ($deviceId <= 0 || $ip === '' || !filter_var($ip, FILTER_VALIDATE_IP) || $port <= 0 || $port > 65535) {
+        $stats['skipped']++;
+        $results[] = [
+          'device_id' => $deviceId,
+          'device_name' => $deviceLabel,
+          'status' => 'skipped',
+          'message' => 'Device settings are incomplete.',
+        ];
+        continue;
+      }
+
+      $gate = $this->beginAttendanceRealtimeDeviceSync($deviceId, $interval);
+      if (empty($gate['allowed'])) {
+        $stats['skipped']++;
+        $results[] = [
+          'device_id' => $deviceId,
+          'device_name' => $deviceLabel,
+          'status' => 'skipped',
+          'message' => (string)($gate['message'] ?? 'Device sync is already running.'),
+          'next_check_seconds' => (int)($gate['next_check_seconds'] ?? $interval),
+        ];
+        continue;
+      }
+
+      $stats['attempted']++;
+
+      try {
+        $sync = $this->importAttendanceDeviceLogs(
+          $deviceId,
+          $ip,
+          $port,
+          (int)Auth::id(),
+          'Attendance Realtime Sync',
+          false,
+          false
+        );
+
+        $stats['fetched'] += (int)$sync['fetched'];
+        $stats['inserted'] += (int)$sync['inserted'];
+        $stats['duplicates'] += (int)$sync['duplicates'];
+        $stats['unmapped'] += (int)$sync['unmapped'];
+
+        $results[] = [
+          'device_id' => $deviceId,
+          'device_name' => $deviceLabel,
+          'status' => 'synced',
+          'fetched' => (int)$sync['fetched'],
+          'inserted' => (int)$sync['inserted'],
+          'duplicates' => (int)$sync['duplicates'],
+          'unmapped' => (int)$sync['unmapped'],
+          'latest_log_time' => $sync['latest_log_time'],
+        ];
+
+        $this->finishAttendanceRealtimeDeviceSync($gate, true);
+      } catch (\Throwable $e) {
+        $stats['failed']++;
+        $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+        $results[] = [
+          'device_id' => $deviceId,
+          'device_name' => $deviceLabel,
+          'status' => 'failed',
+          'message' => $debug && $e->getMessage() !== ''
+            ? $e->getMessage()
+            : 'Unable to connect to the ZKTeco device.',
+        ];
+
+        $this->finishAttendanceRealtimeDeviceSync($gate, false);
+      }
+    }
+
+    $liveStatusText = $this->attendanceRealtimeStatusText($stats);
+    $data = $this->buildAttendanceIndexDataWithFilters(
+      $u,
+      $from,
+      $to,
+      $agencyId > 0 ? $agencyId : null
+    );
+
+    Response::json([
+      'ok' => true,
+      'message' => $liveStatusText,
+      'stats' => $stats,
+      'results' => $results,
+      'sections' => $this->renderAttendanceLiveSections($data, $liveStatusText),
+      'live_status_text' => $liveStatusText,
+      'refreshed_at' => date(DATE_ATOM),
+    ]);
+  }
+
   private function buildAttendanceIndexData(array $u): array {
     $agencyId = null;
     $buildingIds = $this->userBuildingIds($u);
@@ -1001,29 +1139,61 @@ final class AttendanceController extends BaseController {
     }
 
     try {
-      $syncData = ZKService::fetchSyncData($ip, $port);
+      $result = $this->importAttendanceDeviceLogs(
+        $deviceId,
+        $ip,
+        $port,
+        (int)Auth::id(),
+        'Attendance Sync',
+        true
+      );
     } catch (\Throwable $e) {
       $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
       $friendly = 'Unable to connect to the ZKTeco device. Please check the IP address, port, power, and network connection.';
 
-      $detail = $e->getMessage();
-      if ($detail === '') {
-        $detail = get_class($e);
-      }
-
-      AuditLog::log(
-        (int)Auth::id(),
-        'Attendance Sync Failed',
-        "Device: {$ip}:{$port}\nError: {$detail}"
-      );
-
       if ($debug) {
+        $detail = $e->getMessage();
+        if ($detail === '') {
+          $detail = get_class($e);
+        }
         $friendly .= ' Debug: ' . $detail;
       }
 
       flash_set('error', $friendly);
       $this->redirect($redirect);
       return;
+    }
+
+    flash_set('success', (string)$result['message']);
+    $this->redirect($redirect);
+  }
+
+  private function importAttendanceDeviceLogs(
+    int $deviceId,
+    string $ip,
+    int $port,
+    int $userId,
+    string $auditAction,
+    bool $auditNoChange,
+    bool $auditFailures = true
+  ): array {
+    try {
+      $syncData = ZKService::fetchSyncData($ip, $port);
+    } catch (\Throwable $e) {
+      $detail = $e->getMessage();
+      if ($detail === '') {
+        $detail = get_class($e);
+      }
+
+      if ($auditFailures) {
+        AuditLog::log(
+          $userId,
+          $auditAction . ' Failed',
+          "Device: {$ip}:{$port}\nError: {$detail}"
+        );
+      }
+
+      throw $e;
     }
 
     $logs = $syncData['logs'] ?? [];
@@ -1056,48 +1226,223 @@ final class AttendanceController extends BaseController {
       ];
     }
 
+    $fetched = count($rows);
+    $inserted = $fetched > 0 ? AttendanceLog::insertMany($rows) : 0;
+    $duplicates = max(0, $fetched - $inserted);
     $serverTime = date('Y-m-d H:i:s');
     $clockDriftLabel = $clockDriftMinutes === null
       ? 'unknown'
       : ($clockDriftMinutes === 0 ? '0' : (string)$clockDriftMinutes);
 
-    if (empty($rows)) {
-      AuditLog::log(
-        (int)Auth::id(),
-        'Attendance Sync',
-        "Device: {$ip}:{$port}\nInserted: 0\nFetched: 0\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
-      );
-
+    if ($fetched === 0) {
       $message = 'Sync completed. No new logs were found from the device.'
         . ' Device time: ' . ($deviceTime ?? 'unknown')
         . '. Server time: ' . $serverTime
         . '. Clock drift (minutes): ' . $clockDriftLabel
         . '. Latest device log: ' . ($latestLogTime ?? 'none') . '.';
-
-      flash_set('success', $message);
-      $this->redirect($redirect);
-      return;
+    } else {
+      $message = "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs."
+        . " Unmapped UIDs: {$unmapped}."
+        . ' Device time: ' . ($deviceTime ?? 'unknown')
+        . '. Server time: ' . $serverTime
+        . '. Clock drift (minutes): ' . $clockDriftLabel
+        . '. Latest device log: ' . ($latestLogTime ?? 'none') . '.';
     }
 
-    $inserted = AttendanceLog::insertMany($rows);
-    $fetched = count($rows);
-    $duplicates = max(0, $fetched - $inserted);
+    if ($auditNoChange || $inserted > 0) {
+      AuditLog::log(
+        $userId,
+        $auditAction,
+        "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
+      );
+    }
 
-    AuditLog::log(
-      (int)Auth::id(),
-      'Attendance Sync',
-      "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
-    );
+    return [
+      'device_id' => $deviceId > 0 ? $deviceId : null,
+      'device_ip' => $ip,
+      'port' => $port,
+      'fetched' => $fetched,
+      'inserted' => $inserted,
+      'duplicates' => $duplicates,
+      'unmapped' => $unmapped,
+      'device_time' => $deviceTime,
+      'server_time' => $serverTime,
+      'clock_drift_minutes' => $clockDriftMinutes,
+      'clock_drift_label' => $clockDriftLabel,
+      'latest_log_time' => $latestLogTime,
+      'message' => $message,
+    ];
+  }
 
-    $message = "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs."
-      . " Unmapped UIDs: {$unmapped}."
-      . ' Device time: ' . ($deviceTime ?? 'unknown')
-      . '. Server time: ' . $serverTime
-      . '. Clock drift (minutes): ' . $clockDriftLabel
-      . '. Latest device log: ' . ($latestLogTime ?? 'none') . '.';
+  private function attendanceAutoSyncDevices(array $user, int $preferredDeviceId, ?int $agencyId): array {
+    if ($preferredDeviceId > 0) {
+      $device = BiometricsDevice::find($preferredDeviceId);
+      if (!$device || !$this->canAccessBiometricsDevice($user, $device) || (int)($device['is_active'] ?? 0) !== 1) {
+        return [];
+      }
 
-    flash_set('success', $message);
-    $this->redirect($redirect);
+      return [$device];
+    }
+
+    $devices = $this->biometricsDevicesForUser($user);
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $agency = Agency::find($agencyId);
+      $buildingId = (int)($agency['building_id'] ?? 0);
+      $devices = array_values(array_filter($devices, static function (array $device) use ($buildingId): bool {
+        return $buildingId > 0 && (int)($device['building_id'] ?? 0) === $buildingId;
+      }));
+    }
+
+    return array_values(array_filter($devices, static function (array $device): bool {
+      $ip = trim((string)($device['ip_address'] ?? ''));
+      $port = (int)($device['port'] ?? 4370);
+
+      return (int)($device['is_active'] ?? 0) === 1
+        && $ip !== ''
+        && filter_var($ip, FILTER_VALIDATE_IP)
+        && $port > 0
+        && $port <= 65535;
+    }));
+  }
+
+  private function attendanceRealtimeSyncIntervalSeconds(): int {
+    $seconds = (int)($_ENV['ATTENDANCE_REALTIME_SYNC_INTERVAL'] ?? 10);
+
+    if ($seconds < 5) {
+      return 5;
+    }
+
+    if ($seconds > 300) {
+      return 300;
+    }
+
+    return $seconds;
+  }
+
+  private function beginAttendanceRealtimeDeviceSync(int $deviceId, int $interval): array {
+    $startedAt = time();
+    $dir = dirname(__DIR__) . '/storage/realtime_sync';
+
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+      return [
+        'allowed' => true,
+        'started_at' => $startedAt,
+      ];
+    }
+
+    $statePath = $dir . '/device_' . $deviceId . '.json';
+    $lockPath = $dir . '/device_' . $deviceId . '.lock';
+    $lock = @fopen($lockPath, 'c+');
+
+    if (!$lock) {
+      return [
+        'allowed' => true,
+        'state_path' => $statePath,
+        'started_at' => $startedAt,
+      ];
+    }
+
+    if (!@flock($lock, LOCK_EX | LOCK_NB)) {
+      @fclose($lock);
+      return [
+        'allowed' => false,
+        'message' => 'Device sync is already running.',
+        'next_check_seconds' => $interval,
+      ];
+    }
+
+    $lastSyncAt = 0;
+    if (is_file($statePath)) {
+      $raw = @file_get_contents($statePath);
+      $state = is_string($raw) ? json_decode($raw, true) : null;
+      if (is_array($state)) {
+        $lastSyncAt = max(
+          (int)($state['last_started_at'] ?? 0),
+          (int)($state['last_finished_at'] ?? 0)
+        );
+      }
+    }
+
+    $elapsed = $lastSyncAt > 0 ? ($startedAt - $lastSyncAt) : $interval;
+    if ($lastSyncAt > 0 && $elapsed < $interval) {
+      @flock($lock, LOCK_UN);
+      @fclose($lock);
+
+      return [
+        'allowed' => false,
+        'message' => 'Device was checked moments ago.',
+        'next_check_seconds' => max(1, $interval - $elapsed),
+      ];
+    }
+
+    @file_put_contents($statePath, json_encode([
+      'last_started_at' => $startedAt,
+      'last_finished_at' => null,
+      'last_status' => 'running',
+    ], JSON_UNESCAPED_SLASHES));
+
+    return [
+      'allowed' => true,
+      'lock' => $lock,
+      'state_path' => $statePath,
+      'started_at' => $startedAt,
+    ];
+  }
+
+  private function finishAttendanceRealtimeDeviceSync(array $gate, bool $ok): void {
+    if (!empty($gate['state_path'])) {
+      @file_put_contents((string)$gate['state_path'], json_encode([
+        'last_started_at' => (int)($gate['started_at'] ?? time()),
+        'last_finished_at' => time(),
+        'last_status' => $ok ? 'ok' : 'failed',
+      ], JSON_UNESCAPED_SLASHES));
+    }
+
+    if (isset($gate['lock']) && is_resource($gate['lock'])) {
+      @flock($gate['lock'], LOCK_UN);
+      @fclose($gate['lock']);
+    }
+  }
+
+  private function attendanceRealtimeStatusText(array $stats): string {
+    $checkedAt = date('M d, Y h:i:s A');
+
+    if ((int)$stats['devices'] <= 0) {
+      return 'Realtime sync waiting for an active saved biometrics device.';
+    }
+
+    if ((int)$stats['inserted'] > 0) {
+      return 'Realtime synced ' . (int)$stats['inserted'] . ' new log(s) at ' . $checkedAt . '.';
+    }
+
+    if ((int)$stats['attempted'] > 0 && (int)$stats['failed'] >= (int)$stats['attempted']) {
+      return 'Realtime sync could not reach the device. Retrying...';
+    }
+
+    if ((int)$stats['attempted'] > 0) {
+      return 'Realtime checked at ' . $checkedAt . '. No new logs.';
+    }
+
+    return 'Realtime sync active. Next device check soon.';
+  }
+
+  private function buildAttendanceIndexDataWithFilters(array $u, string $from, string $to, ?int $agencyId): array {
+    $oldGet = $_GET;
+
+    $_GET['from'] = $from;
+    $_GET['to'] = $to;
+    if ($agencyId !== null && $agencyId > 0) {
+      $_GET['agency_id'] = (string)$agencyId;
+    } else {
+      unset($_GET['agency_id']);
+    }
+
+    try {
+      return $this->buildAttendanceIndexData($u);
+    } finally {
+      $_GET = $oldGet;
+    }
   }
 
   public function generateTimesheets(): void {

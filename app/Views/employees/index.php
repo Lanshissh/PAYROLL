@@ -213,6 +213,41 @@ function employee_status_badge_class(string $status): string {
     gap:10px;
     flex-wrap:wrap;
   }
+  html[data-theme="dark"] .mini-kpi,
+  html[data-theme="dark"] .proposal-summary-card{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#e8edf5 !important;
+    box-shadow:none !important;
+  }
+  html[data-theme="dark"] .mini-kpi .kpi-label,
+  html[data-theme="dark"] .field-hint{
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .mini-kpi .kpi-value,
+  html[data-theme="dark"] .field-hint strong{
+    color:#f4f7fb !important;
+  }
+  html[data-theme="dark"] .uid-badge{
+    border-color:rgba(93,183,255,.34) !important;
+    background:rgba(93,183,255,.14) !important;
+    color:#bfdbfe !important;
+  }
+  html[data-theme="dark"] .uid-badge.missing{
+    border-color:rgba(251,191,36,.38) !important;
+    background:rgba(251,191,36,.14) !important;
+    color:#fde68a !important;
+  }
+  html[data-theme="dark"] .rate-badge{
+    border-color:rgba(74,222,128,.34) !important;
+    background:rgba(74,222,128,.14) !important;
+    color:#86efac !important;
+  }
+  html[data-theme="dark"] .employee-filter-modal .modal{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+  }
   @media (max-width: 720px){
     .employee-filter-grid{
       grid-template-columns:1fr;

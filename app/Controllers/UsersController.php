@@ -93,6 +93,7 @@ final class UsersController extends BaseController {
       'name' => $name,
       'username' => $username,
       'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+      'must_change_password' => 1,
       'role' => $role,
       'agency_id' => $agencyId,
       'building_id' => $buildingId,
@@ -202,7 +203,7 @@ final class UsersController extends BaseController {
 
     $password = $_POST['password'] ?? '';
     if ($password !== '') {
-      User::updatePassword($id, password_hash($password, PASSWORD_DEFAULT));
+      User::updatePassword($id, password_hash($password, PASSWORD_DEFAULT), true);
     }
 
     AuditLog::log((int)Auth::id(), 'update',

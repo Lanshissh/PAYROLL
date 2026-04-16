@@ -155,6 +155,50 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
     line-height:1.6;
   }
 
+  html[data-theme="dark"] .building-filter-modal .modal,
+  html[data-theme="dark"] .buildings-panel{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .buildings-panel-head h2{
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .buildings-panel-head p{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .buildings-count-pill{
+    border-color:rgba(93,183,255,.34) !important;
+    background:rgba(93,183,255,.14) !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .buildings-scroll{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    scrollbar-color:#55657a #202734;
+  }
+
+  html[data-theme="dark"] .buildings-table-compact thead th{
+    background:#121824 !important;
+    box-shadow:0 1px 0 #2b3546 !important;
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .buildings-table-compact .table td{
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .buildings-empty{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#9aa7b8 !important;
+  }
+
   @media (max-width: 720px){
     .building-filter-grid{
       grid-template-columns:1fr;

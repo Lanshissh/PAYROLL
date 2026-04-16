@@ -1211,6 +1211,357 @@ body.modal-open{
   }
 }
 
+/* Dark mode */
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f131b;
+  --bg-soft:#141a24;
+  --card:#171e2a;
+  --text:#e8edf5;
+  --muted:#9aa7b8;
+  --border:#2b3546;
+  --line:#2b3546;
+  --accent:#5db7ff;
+  --accent-2:#38bdf8;
+  --accent-soft:rgba(93, 183, 255, .16);
+  --danger:#fb7185;
+  --danger-soft:rgba(251, 113, 133, .14);
+  --ok:#4ade80;
+  --ok-soft:rgba(74, 222, 128, .14);
+  --warn:#fbbf24;
+  --warn-soft:rgba(251, 191, 36, .14);
+  --shadow-soft:0 18px 42px rgba(0, 0, 0, .28);
+  --shadow-card:0 14px 34px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="dark"] body{
+  background:var(--bg);
+  color:var(--text);
+}
+
+html[data-theme="dark"] :is(h1,h2,h3,h4,h5,h6,p,td,th,label,.form-label,.modal-title,.userName,.payslip-title,.payslip-meta){
+  color:var(--text);
+}
+
+html[data-theme="dark"] :is(.small,.muted,.form-help,.form-note,.help-text,.userRole,.payslip-sub,.payslip-kv .k,.footer){
+  color:var(--muted) !important;
+}
+
+html[data-theme="dark"] :is(.card,.table-wrap,.modal,.userCard,.payslip-paper,.payslip-box,.tour-tooltip,.content-card,.page-card,.stat-card,.summary-card){
+  background:var(--card) !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+  box-shadow:var(--shadow-card);
+}
+
+html[data-theme="dark"] .content :is(
+  [class*="-card"],
+  [class*="-panel"],
+  [class*="-box"],
+  [class*="-tile"],
+  [class*="-stat"],
+  [class*="-summary"],
+  [class*="-section"],
+  [class*="-item"]
+){
+  border-color:var(--line) !important;
+  color:var(--text);
+}
+
+html[data-theme="dark"] .content :is(
+  [class*="-card"],
+  [class*="-panel"],
+  [class*="-box"],
+  [class*="-tile"],
+  [class*="-stat"]
+):not(.btn):not([class*="hero"]):not([class*="badge"]):not([class*="pill"]){
+  background:linear-gradient(180deg, #171e2a 0%, #141a24 100%) !important;
+}
+
+html[data-theme="dark"] :is(.table,.payslip-table,.responsive-table,.rtable){
+  background:var(--card) !important;
+  color:var(--text);
+}
+
+html[data-theme="dark"] :is(.table th,.payslip-table th){
+  background:#121824 !important;
+  color:var(--muted) !important;
+  border-color:var(--line) !important;
+}
+
+html[data-theme="dark"] :is(.table td,.payslip-table td,.payslip-kv,.modal-header,.modal-actions,.tour-tooltip__header,.tour-tooltip__footer){
+  border-color:var(--line) !important;
+}
+
+html[data-theme="dark"] :is(.input,select,textarea,.form-input,.form-select,.form-textarea,input[type="text"],input[type="number"],input[type="date"],input[type="time"],input[type="password"],input[type="search"],input[type="email"]){
+  background:#101722 !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+  box-shadow:none;
+}
+
+html[data-theme="dark"] :is(.input,select,textarea,.form-input,.form-select,.form-textarea,input)::placeholder{
+  color:#7d8ca1;
+}
+
+html[data-theme="dark"] :is(.input,select,textarea,.form-input,.form-select,.form-textarea,input):focus{
+  border-color:var(--accent) !important;
+  box-shadow:0 0 0 3px var(--accent-soft) !important;
+}
+
+html[data-theme="dark"] .btn:not(.primary):not(.danger){
+  background:#141b26 !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+  box-shadow:none;
+}
+
+html[data-theme="dark"] .btn:not(.primary):not(.danger):hover{
+  background:#1b2432 !important;
+  color:#fff !important;
+}
+
+html[data-theme="dark"] :is(.badge,.chip){
+  background:#121824 !important;
+  border-color:var(--line) !important;
+  color:var(--muted) !important;
+}
+
+html[data-theme="dark"] :is(.badge.ok,.status-ok,.app-flash-success,.flash.ok){
+  background:var(--ok-soft) !important;
+  border-color:rgba(74, 222, 128, .28) !important;
+  color:#86efac !important;
+}
+
+html[data-theme="dark"] :is(.badge.warn,.status-warn){
+  background:var(--warn-soft) !important;
+  border-color:rgba(251, 191, 36, .28) !important;
+  color:#fde68a !important;
+}
+
+html[data-theme="dark"] :is(.badge.danger,.status-danger,.app-flash-error,.flash.err){
+  background:var(--danger-soft) !important;
+  border-color:rgba(251, 113, 133, .30) !important;
+  color:#fda4af !important;
+}
+
+html[data-theme="dark"] :is(.flash,.app-flash){
+  background:var(--card) !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] :is(.modal-overlay){
+  background:rgba(0,0,0,.68);
+}
+
+html[data-theme="dark"] :is(.modal-close,.tour-x){
+  background:#121824;
+  border-color:var(--line);
+  color:var(--text);
+}
+
+html[data-theme="dark"] :is(.modal-close:hover,.tour-x:hover){
+  background:#1f2937;
+}
+
+html[data-theme="dark"] :is(.help-fab,.logoutBtn){
+  background:#141b26;
+  border-color:var(--line);
+  color:var(--accent);
+}
+
+html[data-theme="dark"] :is(.responsive-table tr,.rtable tr){
+  background:var(--card) !important;
+  border-color:var(--line) !important;
+  box-shadow:var(--shadow-card);
+}
+
+html[data-theme="dark"] :is(.tour-tooltip__header,.tour-tooltip__footer){
+  background:#121824 !important;
+}
+
+html[data-theme="dark"] :is(.tour-tooltip__title,.tour-tooltip__stepTitle){
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] .tour-tooltip__text{
+  color:var(--muted) !important;
+}
+
+html[data-theme="dark"] :is(.payslip-box,.payslip-paper){
+  background:var(--card) !important;
+}
+
+html[data-theme="dark"] :is(.payslip-kv,.payslip-table th,.payslip-table td,.payslip-footer,.payslip-head){
+  border-color:var(--line) !important;
+}
+
+html[data-theme="dark"] .payslip-sign .line{
+  border-color:#dbeafe !important;
+}
+
+html[data-theme="dark"] :is(.admin-db,.op-db,.fin-db,.agency-db,.bu-db,.tr-db){
+  --text:#e8edf5 !important;
+  --muted:#9aa7b8 !important;
+  --panel-bg:#171e2a !important;
+  --panel-border:#2b3546 !important;
+  --page-tint:#111827 !important;
+  --accent-soft:rgba(93, 183, 255, .14) !important;
+  --accent-surface:rgba(93, 183, 255, .10) !important;
+  --accent-border:rgba(93, 183, 255, .24) !important;
+  --shadow:0 18px 42px rgba(0, 0, 0, .28) !important;
+}
+
+html[data-theme="dark"] :is(.admin-db,.op-db,.fin-db,.agency-db,.bu-db,.tr-db) :is(
+  [class*="-panel"],
+  [class*="-card"],
+  [class*="-tile"],
+  [class*="-section"],
+  [class*="-item"]
+):not([class*="hero"]){
+  background:linear-gradient(180deg, #171e2a 0%, #141a24 100%) !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+  box-shadow:var(--shadow-card) !important;
+}
+
+html[data-theme="dark"] :is(.admin-db,.op-db,.fin-db,.agency-db,.bu-db,.tr-db) :is(.metric-icon,.workflow-icon,[class*="-icon"]):not(svg){
+  background:rgba(93, 183, 255, .14) !important;
+  color:var(--accent) !important;
+}
+
+html[data-theme="dark"] :is(.admin-db,.op-db,.fin-db,.agency-db,.bu-db,.tr-db) :is(.risk-card,.alert-card,[class*="warning"],[class*="attention"]){
+  background:rgba(251, 191, 36, .12) !important;
+  border-color:rgba(251, 191, 36, .28) !important;
+}
+
+html[data-theme="dark"] :is(.attendance-process-step,.attendance-mini-stat,.attendance-tip-box,.attendance-guide-box,.attendance-device-card,.attendance-summary-card,.timekeeping-summary-card,.timekeeping-guide-card,.schedule-card,.calendar-card){
+  background:#141b26 !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] :is(.attendance-process-step.is-final,.status-complete,.done-card){
+  background:var(--ok-soft) !important;
+  border-color:rgba(74, 222, 128, .28) !important;
+}
+
+html[data-theme="dark"] :is(.attendance-process-step-num,.attendance-kicker,.timekeeping-kicker,.sched-dot){
+  background:rgba(93, 183, 255, .14) !important;
+  border-color:rgba(93, 183, 255, .28) !important;
+  color:#bfdbfe !important;
+}
+
+html[data-theme="dark"] :is(.sched-cal-cell,.calendar-day,.calendar-cell){
+  background:#141b26 !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] :is(.sched-cal-cell.rest,.calendar-day.is-muted){
+  background:#101722 !important;
+  color:var(--muted) !important;
+}
+
+html[data-theme="dark"] :is(.sched-cal-cell.work,.calendar-event,.calendar-day.has-event){
+  background:rgba(93, 183, 255, .12) !important;
+  border-color:rgba(93, 183, 255, .28) !important;
+}
+
+html[data-theme="dark"] :is(.sched-cal-cell.team,.sched-cal-cell.today){
+  background:rgba(74, 222, 128, .12) !important;
+  border-color:rgba(74, 222, 128, .28) !important;
+}
+
+html[data-theme="dark"] :is(.sched-cal-daynum,.calendar-day-number){
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] :is(.sched-cal-sub,.sched-legend){
+  color:var(--muted) !important;
+}
+
+html[data-theme="dark"] [style*="background:#fff"],
+html[data-theme="dark"] [style*="background: #fff"],
+html[data-theme="dark"] [style*="background:#ffffff"],
+html[data-theme="dark"] [style*="background: #ffffff"],
+html[data-theme="dark"] [style*="background:#f8fafc"],
+html[data-theme="dark"] [style*="background: #f8fafc"],
+html[data-theme="dark"] [style*="background:#f9fafb"],
+html[data-theme="dark"] [style*="background: #f9fafb"],
+html[data-theme="dark"] [style*="background:#fafafa"],
+html[data-theme="dark"] [style*="background: #fafafa"],
+html[data-theme="dark"] [style*="background:linear-gradient(180deg, #fff"],
+html[data-theme="dark"] [style*="background: linear-gradient(180deg, #fff"],
+html[data-theme="dark"] [style*="background:linear-gradient(180deg, #ffffff"],
+html[data-theme="dark"] [style*="background: linear-gradient(180deg, #ffffff"]{
+  background:var(--card) !important;
+  border-color:var(--line) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] [style*="background:#eff6ff"],
+html[data-theme="dark"] [style*="background: #eff6ff"],
+html[data-theme="dark"] [style*="background:#dbeafe"],
+html[data-theme="dark"] [style*="background: #dbeafe"],
+html[data-theme="dark"] [style*="background:linear-gradient(135deg,#eff6ff"],
+html[data-theme="dark"] [style*="background: linear-gradient(135deg,#eff6ff"]{
+  background:rgba(93, 183, 255, .12) !important;
+  border-color:rgba(93, 183, 255, .28) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] [style*="background:#ecfdf5"],
+html[data-theme="dark"] [style*="background: #ecfdf5"],
+html[data-theme="dark"] [style*="background:#f0fdf4"],
+html[data-theme="dark"] [style*="background: #f0fdf4"]{
+  background:rgba(74, 222, 128, .12) !important;
+  border-color:rgba(74, 222, 128, .28) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] [style*="background:#fffbeb"],
+html[data-theme="dark"] [style*="background: #fffbeb"],
+html[data-theme="dark"] [style*="background:#fff7ed"],
+html[data-theme="dark"] [style*="background: #fff7ed"]{
+  background:rgba(251, 191, 36, .12) !important;
+  border-color:rgba(251, 191, 36, .28) !important;
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] [style*="border:1px solid #e5e7eb"],
+html[data-theme="dark"] [style*="border: 1px solid #e5e7eb"],
+html[data-theme="dark"] [style*="border:1px solid #d1d5db"],
+html[data-theme="dark"] [style*="border: 1px solid #d1d5db"],
+html[data-theme="dark"] [style*="border:1px solid #e2e8f0"],
+html[data-theme="dark"] [style*="border: 1px solid #e2e8f0"]{
+  border-color:var(--line) !important;
+}
+
+html[data-theme="dark"] [style*="border:1px solid #dbeafe"],
+html[data-theme="dark"] [style*="border: 1px solid #dbeafe"],
+html[data-theme="dark"] [style*="border:1px solid #bfdbfe"],
+html[data-theme="dark"] [style*="border: 1px solid #bfdbfe"]{
+  border-color:rgba(93, 183, 255, .28) !important;
+}
+
+html[data-theme="dark"] [style*="color:#0f172a"],
+html[data-theme="dark"] [style*="color: #0f172a"],
+html[data-theme="dark"] [style*="color:#111827"],
+html[data-theme="dark"] [style*="color: #111827"]{
+  color:var(--text) !important;
+}
+
+html[data-theme="dark"] [style*="color:#334155"],
+html[data-theme="dark"] [style*="color: #334155"],
+html[data-theme="dark"] [style*="color:#475569"],
+html[data-theme="dark"] [style*="color: #475569"],
+html[data-theme="dark"] [style*="color:#64748b"],
+html[data-theme="dark"] [style*="color: #64748b"]{
+  color:var(--muted) !important;
+}
+
 /* Print */
 @media print{
   .no-print,

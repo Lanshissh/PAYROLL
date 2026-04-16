@@ -313,6 +313,7 @@ $pageTitle = 'System Users';
             <div class="form-group">
               <label class="form-label" for="create_user_password">Password</label>
               <input class="form-input" type="password" id="create_user_password" name="password" required>
+              <p class="form-help">The user will be required to change this password on first login.</p>
             </div>
 
             <div class="form-group">
@@ -393,6 +394,7 @@ $pageTitle = 'System Users';
             <div class="form-group">
               <label class="form-label" for="edit_user_password">Password (optional)</label>
               <input class="form-input" type="password" name="password" id="edit_user_password">
+              <p class="form-help">Changing this password will require the user to set a new one on next login.</p>
             </div>
 
             <div class="form-group">
