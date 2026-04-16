@@ -132,6 +132,17 @@ if (!function_exists('analytics_percent')) {
   }
 }
 
+if (!function_exists('analytics_report_url')) {
+  function analytics_report_url(array $params = []): string {
+    $cleanParams = array_filter($params, static function ($value): bool {
+      return $value !== null && $value !== '';
+    });
+    $query = http_build_query($cleanParams);
+
+    return \App\Core\Response::url('/payroll/analytics') . ($query !== '' ? '?' . $query : '');
+  }
+}
+
 $monthlyChart = [];
 $previousPayroll = null;
 foreach ($monthlyTotals as $monthRow) {
@@ -153,9 +164,12 @@ foreach ($monthlyTotals as $monthRow) {
 }
 
 $maxMonthlyValue = 0.0;
+$totalMonthlyRuns = 0;
 foreach ($monthlyChart as $monthRow) {
   $maxMonthlyValue = max($maxMonthlyValue, (float)$monthRow['total_payroll']);
+  $totalMonthlyRuns += (int)($monthRow['payroll_runs'] ?? 0);
 }
+$hasMonthlyChartData = $maxMonthlyValue > 0.0 || $totalMonthlyRuns > 0;
 
 $breakdownSegments = [
   ['label' => 'Salary', 'value' => (float)($payrollBreakdown['salary'] ?? 0), 'color' => '#22c55e'],
@@ -201,6 +215,20 @@ $maxPositionValue = 0.0;
 foreach ($positionTotals as $row) {
   $maxPositionValue = max($maxPositionValue, (float)($row['value'] ?? 0));
 }
+
+$contributorsTotal = count($topEmployees);
+$contributorsPerPage = 5;
+$contributorsPageCount = max(1, (int)ceil($contributorsTotal / $contributorsPerPage));
+$requestedContributorsPage = $_GET['contributors_page'] ?? 1;
+$requestedContributorsPage = is_scalar($requestedContributorsPage) ? (int)$requestedContributorsPage : 1;
+$requestedContributorsPage = max(1, $requestedContributorsPage);
+$contributorsPage = min($requestedContributorsPage, $contributorsPageCount);
+$contributorsOffset = ($contributorsPage - 1) * $contributorsPerPage;
+$topEmployeesPage = array_slice($topEmployees, $contributorsOffset, $contributorsPerPage);
+$contributorsFrom = $contributorsTotal > 0 ? $contributorsOffset + 1 : 0;
+$contributorsTo = min($contributorsTotal, $contributorsOffset + count($topEmployeesPage));
+$contributorsBaseQuery = $_GET;
+unset($contributorsBaseQuery['contributors_page']);
 ?>
 
 <style>
@@ -465,9 +493,8 @@ foreach ($positionTotals as $row) {
   .analytics-month-chart{
     display:grid;
     grid-template-columns:repeat(12, minmax(0, 1fr));
-    gap:12px;
+    gap:10px;
     align-items:end;
-    min-height:320px;
   }
 
   .analytics-month-item{
@@ -487,10 +514,10 @@ foreach ($positionTotals as $row) {
   .analytics-month-trend.neutral{ color:#64748b; }
 
   .analytics-month-track{
-    height:220px;
+    height:156px;
     display:flex;
     align-items:flex-end;
-    padding:10px 0 0;
+    padding:8px 0 0;
   }
 
   .analytics-month-bar{
@@ -639,6 +666,81 @@ foreach ($positionTotals as $row) {
     background:#eff6ff;
   }
 
+  .analytics-card-pagination{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    margin-top:14px;
+    padding:12px 14px;
+    border:1px solid #dbeafe;
+    border-radius:18px;
+    background:#f8fbff;
+  }
+
+  .analytics-page-count{
+    color:#64748b;
+    font-size:12px;
+    line-height:1.4;
+  }
+
+  .analytics-page-count strong{
+    color:#0f172a;
+    font-weight:800;
+  }
+
+  .analytics-page-actions{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  .analytics-page-button,
+  .analytics-page-number{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:34px;
+    border:1px solid #cfe0f5;
+    border-radius:999px;
+    background:#ffffff;
+    color:#0f3cc9;
+    font-size:12px;
+    font-weight:800;
+    text-decoration:none;
+    transition:background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+  }
+
+  .analytics-page-button{
+    padding:0 13px;
+  }
+
+  .analytics-page-number{
+    width:34px;
+  }
+
+  .analytics-page-button:hover,
+  .analytics-page-number:hover{
+    border-color:#0f3cc9;
+    background:#eef5ff;
+    transform:translateY(-1px);
+  }
+
+  .analytics-page-number.active{
+    border-color:#0f3cc9;
+    background:#0f3cc9;
+    color:#ffffff;
+    box-shadow:0 10px 22px rgba(15, 60, 201, 0.22);
+  }
+
+  .analytics-page-button.disabled{
+    pointer-events:none;
+    border-color:#e2e8f0;
+    background:#f1f5f9;
+    color:#94a3b8;
+  }
+
   .analytics-name{
     font-weight:800;
     color:#0f172a;
@@ -763,10 +865,15 @@ foreach ($positionTotals as $row) {
   }
 
   .analytics-top-grid,
-  .analytics-kpi-grid,
   .analytics-grid{
     display:grid;
     grid-template-columns:repeat(12, minmax(0, 1fr));
+    gap:16px;
+  }
+
+  .analytics-kpi-grid{
+    display:grid;
+    grid-template-columns:repeat(6, minmax(0, 1fr));
     gap:16px;
   }
 
@@ -919,12 +1026,9 @@ foreach ($positionTotals as $row) {
     line-height:1.45;
   }
 
-  .analytics-kpi{
-    grid-column:span 2;
-  }
-
+  .analytics-kpi,
   .analytics-kpi-wide{
-    grid-column:span 3;
+    grid-column:span 1;
   }
 
   .analytics-kpi-band{
@@ -936,9 +1040,24 @@ foreach ($positionTotals as $row) {
     font-size:38px;
   }
 
+  .analytics-dashboard{
+    display:grid;
+    grid-template-columns:minmax(0, 1.55fr) minmax(320px, 1fr);
+    gap:16px;
+    align-items:start;
+  }
+
+  .analytics-dashboard-main,
+  .analytics-dashboard-side{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+
   .analytics-grid-primary .analytics-panel-month{
     grid-column:span 7;
     grid-row:span 2;
+    align-self:start;
   }
 
   .analytics-grid-primary .analytics-panel-breakdown,
@@ -972,9 +1091,16 @@ foreach ($positionTotals as $row) {
 
   @media (max-width: 1280px){
     .analytics-top-grid,
-    .analytics-kpi-grid,
     .analytics-grid{
       grid-template-columns:repeat(6, minmax(0, 1fr));
+    }
+
+    .analytics-kpi-grid{
+      grid-template-columns:repeat(3, minmax(0, 1fr));
+    }
+
+    .analytics-dashboard{
+      grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr);
     }
 
     .analytics-intro-panel,
@@ -993,20 +1119,24 @@ foreach ($positionTotals as $row) {
       grid-column:span 3;
     }
 
-    .analytics-kpi{
-      grid-column:span 2;
-    }
-
+    .analytics-kpi,
     .analytics-kpi-wide{
-      grid-column:span 3;
+      grid-column:span 1;
     }
   }
 
   @media (max-width: 960px){
     .analytics-top-grid,
-    .analytics-kpi-grid,
     .analytics-grid{
       grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+
+    .analytics-kpi-grid{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+
+    .analytics-dashboard{
+      grid-template-columns:1fr;
     }
 
     .analytics-intro-panel,
@@ -1022,12 +1152,8 @@ foreach ($positionTotals as $row) {
       grid-row:auto;
     }
 
-    .analytics-kpi{
-      grid-column:span 1;
-    }
-
     .analytics-kpi-wide{
-      grid-column:span 2;
+      grid-column:span 1;
     }
 
     .analytics-title{
@@ -1059,6 +1185,15 @@ foreach ($positionTotals as $row) {
 
     .analytics-title{
       font-size:32px;
+    }
+
+    .analytics-card-pagination{
+      align-items:stretch;
+      flex-direction:column;
+    }
+
+    .analytics-page-actions{
+      justify-content:space-between;
     }
   }
 </style>
@@ -1184,219 +1319,250 @@ foreach ($positionTotals as $row) {
     <?php endforeach; ?>
   </section>
 
-  <section class="analytics-grid analytics-grid-primary">
-    <div class="analytics-panel analytics-panel-month">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Total Payroll by Month</h2>
-            <p>Monthly subtotal pay based on payroll vouchers ending inside <?= e((string)$selectedYear) ?>.</p>
-          </div>
-          <span class="analytics-pill"><?= e((string)($summary['payroll_runs'] ?? 0)) ?> vouchers</span>
-        </div>
-
-        <?php if (!empty($monthlyChart)): ?>
-          <div class="analytics-month-chart">
-            <?php foreach ($monthlyChart as $monthRow): ?>
-              <div class="analytics-month-item">
-                <div class="analytics-month-trend <?= e(analytics_delta_class($monthRow['delta'])) ?>">
-                  <?= e(analytics_delta_label($monthRow['delta'])) ?>
-                </div>
-                <div class="analytics-month-track">
-                  <div class="analytics-month-bar" style="height:<?= e(number_format(analytics_bar_height((float)$monthRow['total_payroll'], $maxMonthlyValue), 2, '.', '')) ?>%"></div>
-                </div>
-                <div class="analytics-month-label"><?= e((string)$monthRow['month_label']) ?></div>
-                <div class="analytics-month-value"><?= e(analytics_compact_money((float)$monthRow['total_payroll'])) ?></div>
-                <div class="analytics-month-runs"><?= e((string)$monthRow['payroll_runs']) ?> runs</div>
-              </div>
-            <?php endforeach; ?>
-          </div>
-        <?php else: ?>
-          <div class="analytics-empty">No monthly payroll data is available for the selected scope yet.</div>
-        <?php endif; ?>
-      </div>
-    </div>
-
-    <div class="analytics-panel analytics-panel-breakdown">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Payroll Breakdown</h2>
-            <p>Distribution of salary and variable pay components.</p>
-          </div>
-        </div>
-
-        <div class="analytics-donut-wrap">
-          <div class="analytics-donut" style="background:<?= e(analytics_gradient_segments($breakdownSegments)) ?>">
-            <div class="analytics-donut-hole">
-              <div>
-                <div class="analytics-donut-total"><?= e(analytics_compact_money($breakdownTotal)) ?></div>
-                <div class="analytics-donut-caption">Payroll Total</div>
-              </div>
+  <section class="analytics-dashboard">
+    <div class="analytics-dashboard-main">
+      <div class="analytics-panel analytics-panel-month">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Total Payroll by Month</h2>
+              <p>Monthly subtotal pay based on payroll vouchers ending inside <?= e((string)$selectedYear) ?>.</p>
             </div>
+            <span class="analytics-pill"><?= e((string)($summary['payroll_runs'] ?? 0)) ?> vouchers</span>
           </div>
 
-          <div class="analytics-legend">
-            <?php foreach ($breakdownSegments as $segment): ?>
-              <div class="analytics-legend-item">
-                <span class="analytics-legend-dot" style="background:<?= e((string)$segment['color']) ?>"></span>
-                <div class="analytics-legend-label"><?= e((string)$segment['label']) ?></div>
-                <div class="analytics-legend-meta">
-                  <div><?= e(analytics_compact_money((float)$segment['value'])) ?></div>
-                  <div><?= e(analytics_percent((float)$segment['value'], $breakdownTotal)) ?></div>
+          <?php if ($hasMonthlyChartData): ?>
+            <div class="analytics-month-chart">
+              <?php foreach ($monthlyChart as $monthRow): ?>
+                <div class="analytics-month-item">
+                  <div class="analytics-month-trend <?= e(analytics_delta_class($monthRow['delta'])) ?>">
+                    <?= e(analytics_delta_label($monthRow['delta'])) ?>
+                  </div>
+                  <div class="analytics-month-track">
+                    <div class="analytics-month-bar" style="height:<?= e(number_format(analytics_bar_height((float)$monthRow['total_payroll'], $maxMonthlyValue), 2, '.', '')) ?>%"></div>
+                  </div>
+                  <div class="analytics-month-label"><?= e((string)$monthRow['month_label']) ?></div>
+                  <div class="analytics-month-value"><?= e(analytics_compact_money((float)$monthRow['total_payroll'])) ?></div>
+                  <div class="analytics-month-runs"><?= e((string)$monthRow['payroll_runs']) ?> runs</div>
                 </div>
-              </div>
-            <?php endforeach; ?>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="analytics-panel analytics-panel-status">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Payroll by Workflow Stage</h2>
-            <p>How current payroll value is distributed across voucher status.</p>
-          </div>
-        </div>
-
-        <div class="analytics-donut-wrap">
-          <div class="analytics-donut" style="background:<?= e(analytics_gradient_segments($statusSegments)) ?>">
-            <div class="analytics-donut-hole">
-              <div>
-                <div class="analytics-donut-total"><?= e(analytics_compact_money($statusTotalPayroll)) ?></div>
-                <div class="analytics-donut-caption">Status Value</div>
-              </div>
+              <?php endforeach; ?>
             </div>
-          </div>
-
-          <div class="analytics-legend">
-            <?php foreach ($statusSegments as $segment): ?>
-              <div class="analytics-legend-item">
-                <span class="analytics-legend-dot" style="background:<?= e((string)$segment['color']) ?>"></span>
-                <div class="analytics-legend-label"><?= e((string)$segment['label']) ?></div>
-                <div class="analytics-legend-meta">
-                  <div><?= e((string)$segment['payroll_runs']) ?> runs</div>
-                  <div><?= e(analytics_percent((float)$segment['value'], $statusTotalPayroll)) ?></div>
-                </div>
-              </div>
-            <?php endforeach; ?>
-          </div>
+          <?php else: ?>
+            <div class="analytics-empty">No monthly payroll data is available for the selected scope yet. Once vouchers are recorded for <?= e((string)$selectedYear) ?>, the month-by-month chart will appear here.</div>
+          <?php endif; ?>
         </div>
       </div>
-    </div>
-  </section>
 
-  <section class="analytics-grid analytics-grid-secondary">
-    <div class="analytics-panel analytics-panel-table">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Top Payroll Contributors</h2>
-            <p>Employee-level totals for the current filter in a clean report view.</p>
+      <div class="analytics-panel analytics-panel-table">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Top Payroll Contributors</h2>
+              <p>Employee-level totals for the current filter in a clean report view.</p>
+            </div>
+            <span class="analytics-pill"><?= e((string)count($topEmployees)) ?> employees</span>
           </div>
-          <span class="analytics-pill"><?= e((string)count($topEmployees)) ?> employees</span>
-        </div>
 
-        <?php if (!empty($topEmployees)): ?>
-          <div class="analytics-table-wrap">
-            <table class="table responsive-table">
-              <thead>
-                <tr>
-                  <th>Employee Name</th>
-                  <th>Position</th>
-                  <th>Total Payroll</th>
-                  <th>Total Salary</th>
-                  <th>Overtime</th>
-                  <th>Holiday</th>
-                  <th>Night Diff</th>
-                  <th>Adjustments</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($topEmployees as $employee): ?>
-                  <?php $fullName = trim((string)($employee['last_name'] ?? '') . ', ' . (string)($employee['first_name'] ?? '')); ?>
+          <?php if (!empty($topEmployees)): ?>
+            <div class="analytics-table-wrap">
+              <table class="table responsive-table">
+                <thead>
                   <tr>
-                    <td data-label="Employee Name">
-                      <div class="analytics-name"><?= e($fullName !== ',' ? $fullName : 'Unknown Employee') ?></div>
-                      <div class="analytics-subtext"><?= e((string)($employee['employee_no'] ?? '')) ?></div>
-                    </td>
-                    <td data-label="Position"><?= e((string)($employee['position'] ?? '')) ?></td>
-                    <td data-label="Total Payroll"><?= e(analytics_money((float)($employee['total_payroll'] ?? 0))) ?></td>
-                    <td data-label="Total Salary"><?= e(analytics_money((float)($employee['total_salary'] ?? 0))) ?></td>
-                    <td data-label="Overtime"><?= e(analytics_money((float)($employee['overtime_pay'] ?? 0))) ?></td>
-                    <td data-label="Holiday"><?= e(analytics_money((float)($employee['holiday_pay'] ?? 0))) ?></td>
-                    <td data-label="Night Diff"><?= e(analytics_money((float)($employee['night_diff_pay'] ?? 0))) ?></td>
-                    <td data-label="Adjustments"><?= e(analytics_money((float)($employee['adjustments'] ?? 0))) ?></td>
+                    <th>Employee Name</th>
+                    <th>Position</th>
+                    <th>Total Payroll</th>
+                    <th>Total Salary</th>
+                    <th>Overtime</th>
+                    <th>Holiday</th>
+                    <th>Night Diff</th>
+                    <th>Adjustments</th>
                   </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-        <?php else: ?>
-          <div class="analytics-empty">No payroll employee rows are available for the selected filters.</div>
-        <?php endif; ?>
+                </thead>
+                <tbody>
+                  <?php foreach ($topEmployeesPage as $employee): ?>
+                    <?php $fullName = trim((string)($employee['last_name'] ?? '') . ', ' . (string)($employee['first_name'] ?? '')); ?>
+                    <tr>
+                      <td data-label="Employee Name">
+                        <div class="analytics-name"><?= e($fullName !== ',' ? $fullName : 'Unknown Employee') ?></div>
+                        <div class="analytics-subtext"><?= e((string)($employee['employee_no'] ?? '')) ?></div>
+                      </td>
+                      <td data-label="Position"><?= e((string)($employee['position'] ?? '')) ?></td>
+                      <td data-label="Total Payroll"><?= e(analytics_money((float)($employee['total_payroll'] ?? 0))) ?></td>
+                      <td data-label="Total Salary"><?= e(analytics_money((float)($employee['total_salary'] ?? 0))) ?></td>
+                      <td data-label="Overtime"><?= e(analytics_money((float)($employee['overtime_pay'] ?? 0))) ?></td>
+                      <td data-label="Holiday"><?= e(analytics_money((float)($employee['holiday_pay'] ?? 0))) ?></td>
+                      <td data-label="Night Diff"><?= e(analytics_money((float)($employee['night_diff_pay'] ?? 0))) ?></td>
+                      <td data-label="Adjustments"><?= e(analytics_money((float)($employee['adjustments'] ?? 0))) ?></td>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+            <?php if ($contributorsPageCount > 1): ?>
+              <div class="analytics-card-pagination" aria-label="Top payroll contributors pagination">
+                <div class="analytics-page-count">
+                  Showing <strong><?= e((string)$contributorsFrom) ?>-<?= e((string)$contributorsTo) ?></strong>
+                  of <strong><?= e((string)$contributorsTotal) ?></strong> employees
+                </div>
+                <div class="analytics-page-actions">
+                  <?php if ($contributorsPage > 1): ?>
+                    <a class="analytics-page-button" href="<?= e(analytics_report_url(array_merge($contributorsBaseQuery, ['contributors_page' => $contributorsPage - 1]))) ?>">Previous</a>
+                  <?php else: ?>
+                    <span class="analytics-page-button disabled" aria-disabled="true">Previous</span>
+                  <?php endif; ?>
+
+                  <?php for ($page = 1; $page <= $contributorsPageCount; $page++): ?>
+                    <?php if ($page === $contributorsPage): ?>
+                      <span class="analytics-page-number active" aria-current="page"><?= e((string)$page) ?></span>
+                    <?php else: ?>
+                      <a class="analytics-page-number" href="<?= e(analytics_report_url(array_merge($contributorsBaseQuery, ['contributors_page' => $page]))) ?>"><?= e((string)$page) ?></a>
+                    <?php endif; ?>
+                  <?php endfor; ?>
+
+                  <?php if ($contributorsPage < $contributorsPageCount): ?>
+                    <a class="analytics-page-button" href="<?= e(analytics_report_url(array_merge($contributorsBaseQuery, ['contributors_page' => $contributorsPage + 1]))) ?>">Next</a>
+                  <?php else: ?>
+                    <span class="analytics-page-button disabled" aria-disabled="true">Next</span>
+                  <?php endif; ?>
+                </div>
+              </div>
+            <?php endif; ?>
+          <?php else: ?>
+            <div class="analytics-empty">No payroll employee rows are available for the selected filters.</div>
+          <?php endif; ?>
+        </div>
       </div>
     </div>
 
-    <div class="analytics-panel analytics-panel-agency">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Payroll by Agency</h2>
-            <p>Agency totals inside the current analytics scope.</p>
+    <div class="analytics-dashboard-side">
+      <div class="analytics-panel analytics-panel-breakdown">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Payroll Breakdown</h2>
+              <p>Distribution of salary and variable pay components.</p>
+            </div>
           </div>
-        </div>
 
-        <?php if (!empty($agencyTotals)): ?>
-          <div class="analytics-rank-list">
-            <?php foreach ($agencyTotals as $index => $agencyRow): ?>
-              <?php $color = $rankingPalette[$index % count($rankingPalette)]; ?>
-              <div class="analytics-rank-item">
-                <div class="analytics-rank-row">
-                  <div class="analytics-rank-label"><?= e((string)($agencyRow['label'] ?? 'Unknown Agency')) ?></div>
-                  <div class="analytics-rank-value"><?= e(analytics_compact_money((float)($agencyRow['value'] ?? 0))) ?></div>
-                </div>
-                <div class="analytics-rank-track">
-                  <div class="analytics-rank-bar" style="width:<?= e(number_format(analytics_bar_height((float)($agencyRow['value'] ?? 0), $maxAgencyValue), 2, '.', '')) ?>%; background:<?= e($color) ?>"></div>
+          <div class="analytics-donut-wrap">
+            <div class="analytics-donut" style="background:<?= e(analytics_gradient_segments($breakdownSegments)) ?>">
+              <div class="analytics-donut-hole">
+                <div>
+                  <div class="analytics-donut-total"><?= e(analytics_compact_money($breakdownTotal)) ?></div>
+                  <div class="analytics-donut-caption">Payroll Total</div>
                 </div>
               </div>
-            <?php endforeach; ?>
+            </div>
+
+            <div class="analytics-legend">
+              <?php foreach ($breakdownSegments as $segment): ?>
+                <div class="analytics-legend-item">
+                  <span class="analytics-legend-dot" style="background:<?= e((string)$segment['color']) ?>"></span>
+                  <div class="analytics-legend-label"><?= e((string)$segment['label']) ?></div>
+                  <div class="analytics-legend-meta">
+                    <div><?= e(analytics_compact_money((float)$segment['value'])) ?></div>
+                    <div><?= e(analytics_percent((float)$segment['value'], $breakdownTotal)) ?></div>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
           </div>
-        <?php else: ?>
-          <div class="analytics-empty">Agency totals will appear here once payroll vouchers exist in scope.</div>
-        <?php endif; ?>
+        </div>
       </div>
-    </div>
 
-    <div class="analytics-panel analytics-panel-position">
-      <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Payroll by Job Title</h2>
-            <p>Highest-paying positions in the selected payroll scope.</p>
+      <div class="analytics-panel analytics-panel-status">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Payroll by Workflow Stage</h2>
+              <p>How current payroll value is distributed across voucher status.</p>
+            </div>
           </div>
-        </div>
 
-        <?php if (!empty($positionTotals)): ?>
-          <div class="analytics-rank-list">
-            <?php foreach ($positionTotals as $index => $positionRow): ?>
-              <?php $color = $rankingPalette[($index + 2) % count($rankingPalette)]; ?>
-              <div class="analytics-rank-item">
-                <div class="analytics-rank-row">
-                  <div class="analytics-rank-label"><?= e((string)($positionRow['label'] ?? 'Unassigned')) ?></div>
-                  <div class="analytics-rank-value"><?= e(analytics_compact_money((float)($positionRow['value'] ?? 0))) ?></div>
-                </div>
-                <div class="analytics-rank-track">
-                  <div class="analytics-rank-bar" style="width:<?= e(number_format(analytics_bar_height((float)($positionRow['value'] ?? 0), $maxPositionValue), 2, '.', '')) ?>%; background:<?= e($color) ?>"></div>
+          <div class="analytics-donut-wrap">
+            <div class="analytics-donut" style="background:<?= e(analytics_gradient_segments($statusSegments)) ?>">
+              <div class="analytics-donut-hole">
+                <div>
+                  <div class="analytics-donut-total"><?= e(analytics_compact_money($statusTotalPayroll)) ?></div>
+                  <div class="analytics-donut-caption">Status Value</div>
                 </div>
               </div>
-            <?php endforeach; ?>
+            </div>
+
+            <div class="analytics-legend">
+              <?php foreach ($statusSegments as $segment): ?>
+                <div class="analytics-legend-item">
+                  <span class="analytics-legend-dot" style="background:<?= e((string)$segment['color']) ?>"></span>
+                  <div class="analytics-legend-label"><?= e((string)$segment['label']) ?></div>
+                  <div class="analytics-legend-meta">
+                    <div><?= e((string)$segment['payroll_runs']) ?> runs</div>
+                    <div><?= e(analytics_percent((float)$segment['value'], $statusTotalPayroll)) ?></div>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
           </div>
-        <?php else: ?>
-          <div class="analytics-empty">Job-title totals will appear here once payroll items are available.</div>
-        <?php endif; ?>
+        </div>
+      </div>
+
+      <div class="analytics-panel analytics-panel-agency">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Payroll by Agency</h2>
+              <p>Agency totals inside the current analytics scope.</p>
+            </div>
+          </div>
+
+          <?php if (!empty($agencyTotals)): ?>
+            <div class="analytics-rank-list">
+              <?php foreach ($agencyTotals as $index => $agencyRow): ?>
+                <?php $color = $rankingPalette[$index % count($rankingPalette)]; ?>
+                <div class="analytics-rank-item">
+                  <div class="analytics-rank-row">
+                    <div class="analytics-rank-label"><?= e((string)($agencyRow['label'] ?? 'Unknown Agency')) ?></div>
+                    <div class="analytics-rank-value"><?= e(analytics_compact_money((float)($agencyRow['value'] ?? 0))) ?></div>
+                  </div>
+                  <div class="analytics-rank-track">
+                    <div class="analytics-rank-bar" style="width:<?= e(number_format(analytics_bar_height((float)($agencyRow['value'] ?? 0), $maxAgencyValue), 2, '.', '')) ?>%; background:<?= e($color) ?>"></div>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php else: ?>
+            <div class="analytics-empty">Agency totals will appear here once payroll vouchers exist in scope.</div>
+          <?php endif; ?>
+        </div>
+      </div>
+
+      <div class="analytics-panel analytics-panel-position">
+        <div class="analytics-panel-body">
+          <div class="analytics-panel-head">
+            <div>
+              <h2>Payroll by Job Title</h2>
+              <p>Highest-paying positions in the selected payroll scope.</p>
+            </div>
+          </div>
+
+          <?php if (!empty($positionTotals)): ?>
+            <div class="analytics-rank-list">
+              <?php foreach ($positionTotals as $index => $positionRow): ?>
+                <?php $color = $rankingPalette[($index + 2) % count($rankingPalette)]; ?>
+                <div class="analytics-rank-item">
+                  <div class="analytics-rank-row">
+                    <div class="analytics-rank-label"><?= e((string)($positionRow['label'] ?? 'Unassigned')) ?></div>
+                    <div class="analytics-rank-value"><?= e(analytics_compact_money((float)($positionRow['value'] ?? 0))) ?></div>
+                  </div>
+                  <div class="analytics-rank-track">
+                    <div class="analytics-rank-bar" style="width:<?= e(number_format(analytics_bar_height((float)($positionRow['value'] ?? 0), $maxPositionValue), 2, '.', '')) ?>%; background:<?= e($color) ?>"></div>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php else: ?>
+            <div class="analytics-empty">Job-title totals will appear here once payroll items are available.</div>
+          <?php endif; ?>
+        </div>
       </div>
     </div>
   </section>

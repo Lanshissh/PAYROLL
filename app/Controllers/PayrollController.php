@@ -1476,7 +1476,7 @@ final class PayrollController extends BaseController {
       WHERE {$scope['where']}
       GROUP BY pi.employee_id, e.employee_no, e.first_name, e.last_name, e.position
       ORDER BY total_payroll DESC, e.last_name ASC, e.first_name ASC
-      LIMIT 8
+      LIMIT 50
     ";
 
     $st = DB::pdo()->prepare($sql);
