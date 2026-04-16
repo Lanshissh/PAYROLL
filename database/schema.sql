@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 15, 2026 at 01:54 PM
+-- Generation Time: Apr 16, 2026 at 04:49 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -46,7 +46,8 @@ CREATE TABLE `agencies` (
 INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_person`, `contact_number`, `agency_rate`, `created_at`, `updated_at`) VALUES
 (2, 'AGY-002', 2, 'GLOCKE', 'LISPU', '09613305280', 0.1500, '2026-02-17 01:46:38', NULL),
 (7, 'AGY-003', 4, 'CCS', 'SYSTEM', '00000000000', 0.1500, '2026-03-28 19:09:57', NULL),
-(8, 'AGY-004', 5, 'GRANDIOS', 'SYSTEM', '00000000000', 0.1500, '2026-04-13 01:15:20', NULL);
+(8, 'AGY-004', 5, 'GRANDIOSE', 'SYSTEM', '00000000000', 0.1500, '2026-04-13 01:15:20', NULL),
+(9, 'AGY-001', 5, 'ALL AROUND', '', '', 0.1500, '2026-04-15 23:07:23', NULL);
 
 -- --------------------------------------------------------
 
@@ -69,6 +70,17 @@ CREATE TABLE `attendance_approvals` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `attendance_approvals`
+--
+
+INSERT INTO `attendance_approvals` (`id`, `agency_id`, `period_start`, `period_end`, `status`, `generated_by`, `generated_at`, `submitted_by`, `submitted_at`, `bu_head_approved_by`, `bu_head_approved_at`, `created_at`, `updated_at`) VALUES
+(0, 7, '2026-04-01', '2026-04-15', 'draft', 1, '2026-04-15 20:45:52', NULL, NULL, NULL, NULL, '2026-04-15 20:45:52', NULL),
+(0, 7, '2026-05-02', '2026-05-30', 'draft', 15, '2026-04-15 22:12:52', NULL, NULL, NULL, NULL, '2026-04-15 22:12:52', '2026-04-15 22:12:52'),
+(0, 7, '2026-05-01', '2026-05-30', 'draft', 15, '2026-04-15 22:21:49', NULL, NULL, NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(0, 7, '2026-04-01', '2026-04-15', 'draft', 1, '2026-04-15 22:46:28', NULL, NULL, NULL, NULL, '2026-04-15 22:46:28', '2026-04-15 22:46:28'),
+(0, 7, '2026-04-01', '2026-04-15', 'draft', 1, '2026-04-15 22:46:33', NULL, NULL, NULL, NULL, '2026-04-15 22:46:33', '2026-04-15 22:46:33');
 
 -- --------------------------------------------------------
 
@@ -150,7 +162,31 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (370, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 15:23:05'),
 (371, 14, 'login', 'User logged in\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 15:23:12'),
 (372, 14, 'logout', 'User logged out\nUsername: treasury\nRole: treasury', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 16:29:47'),
-(373, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 16:29:49');
+(373, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 16:29:49'),
+(374, 2, 'update', 'Manpower Posting Approved by Operator\nRequest ID: 0\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:20:34'),
+(375, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 0\nUpdated: 0\nSkipped: 30\nOT Approvals Created/Updated: 0\nAgency Filter: 7\nFrom Date: -\nTo Date: -\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 3: Employee \'Anna Smith\' not found.\nRow 4: Employee \'Anna Smith\' not found.\nRow 5: Employee \'Anna Smith\' not found.\nRow 6: Employee \'Anna Smith\' not found.\nRow 7: Employee \'Anna Smith\' not found.\nRow 8: Employee \'Anna Smith\' not found.\nRow 9: Employee \'Anna Smith\' not found.\nRow 10: Employee \'Anna Smith\' not found.\nRow 11: Employee \'Anna Smith\' not found.\nRow 12: Employee \'Anna Smith\' not found.\nRow 13: Employee \'Anna Smith\' not found.\nRow 14: Employee \'Anna Smith\' not found.\nRow 15: Employee \'Anna Smith\' not found.\nRow 16: Employee \'Anna Smith\' not found.\nRow 17: Employee \'Anna Smith\' not found.\nRow 18: Employee \'Anna Smith\' not found.\nRow 19: Employee \'Anna Smith\' not found.\nRow 20: Employee \'Anna Smith\' not found.\nRow 21: Employee \'Anna Smith\' not found.\nRow 22: Employee \'Anna Smith\' not found.\nRow 23: Employee \'Anna Smith\' not found.\nRow 24: Employee \'Anna Smith\' not found.\nRow 25: Employee \'Anna Smith\' not found.\nRow 26: Employee \'Anna Smith\' not found.\nRow 27: Employee \'Anna Smith\' not found.\nRow 28: Employee \'Anna Smith\' not found.\nRow 29: Employee \'Anna Smith\' not found.\nRow 30: Employee \'Anna Smith\' not found.\nRow 31: Employee \'Anna Smith\' not found.\nRow 32: Employee \'Anna Smith\' not found.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:24:30'),
+(376, 13, 'create', 'Manpower Posting Final Approved by BU Head\nRequest ID: 0\nEmployee ID: 58\nUser ID: 18\nEmployee No: EMP-002\nAgency ID: 7', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:25:11'),
+(377, 15, 'logout', 'User logged out\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:25:31'),
+(378, 18, 'login', 'User logged in\nUsername: EMP-002\nRole: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:25:38'),
+(379, 18, 'logout', 'User logged out\nUsername: EMP-002\nRole: ', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:26:34'),
+(380, 15, 'login', 'User logged in\nUsername: CCS\nRole: agency', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:26:40'),
+(381, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 0\nUpdated: 0\nSkipped: 30\nOT Approvals Created/Updated: 0\nAgency Filter: 7\nFrom Date: -\nTo Date: -\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 3: Employee \'Anna Smith\' not found.\nRow 4: Employee \'Anna Smith\' not found.\nRow 5: Employee \'Anna Smith\' not found.\nRow 6: Employee \'Anna Smith\' not found.\nRow 7: Employee \'Anna Smith\' not found.\nRow 8: Employee \'Anna Smith\' not found.\nRow 9: Employee \'Anna Smith\' not found.\nRow 10: Employee \'Anna Smith\' not found.\nRow 11: Employee \'Anna Smith\' not found.\nRow 12: Employee \'Anna Smith\' not found.\nRow 13: Employee \'Anna Smith\' not found.\nRow 14: Employee \'Anna Smith\' not found.\nRow 15: Employee \'Anna Smith\' not found.\nRow 16: Employee \'Anna Smith\' not found.\nRow 17: Employee \'Anna Smith\' not found.\nRow 18: Employee \'Anna Smith\' not found.\nRow 19: Employee \'Anna Smith\' not found.\nRow 20: Employee \'Anna Smith\' not found.\nRow 21: Employee \'Anna Smith\' not found.\nRow 22: Employee \'Anna Smith\' not found.\nRow 23: Employee \'Anna Smith\' not found.\nRow 24: Employee \'Anna Smith\' not found.\nRow 25: Employee \'Anna Smith\' not found.\nRow 26: Employee \'Anna Smith\' not found.\nRow 27: Employee \'Anna Smith\' not found.\nRow 28: Employee \'Anna Smith\' not found.\nRow 29: Employee \'Anna Smith\' not found.\nRow 30: Employee \'Anna Smith\' not found.\nRow 31: Employee \'Anna Smith\' not found.\nRow 32: Employee \'Anna Smith\' not found.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:28:54'),
+(382, 15, 'update', 'Manpower Updated\nEmployee ID: 57\nEmployee No: EMP-001\nName: Lance Cabe\nAgency ID: 7\nNo material field changes captured', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:35:11'),
+(383, 15, 'update', 'Manpower Updated\nEmployee ID: 58\nEmployee No: EMP-002\nName: John Doe\nAgency ID: 7\nPosition: Security Guard -> Janitorial\nBiometrics UID: BIO-1001 -> 2\nDaily Rate: 500 -> 1346.15\nHourly Rate: 62.5 -> 168.27', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:35:54'),
+(384, 13, 'create', 'Manpower Posting Final Approved by BU Head\nRequest ID: 2\nEmployee ID: 59\nEmployee No: EMP-003\nAgency ID: 7\nSystem User: not created', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:51:25'),
+(385, 1, 'update', 'Manpower Updated\nEmployee ID: 59\nEmployee No: EMP-003\nName: Anna Smith\nAgency ID: 7\nBiometrics UID: NULL -> 3', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:52:53'),
+(386, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 0\nUpdated: 0\nSkipped: 30\nOT Approvals Created/Updated: 0\nAgency Filter: 7\nFrom Date: -\nTo Date: -\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 3: Building name mismatch.\nRow 4: Building name mismatch.\nRow 5: Building name mismatch.\nRow 6: Building name mismatch.\nRow 7: Building name mismatch.\nRow 8: Building name mismatch.\nRow 9: Building name mismatch.\nRow 10: Building name mismatch.\nRow 11: Building name mismatch.\nRow 12: Building name mismatch.\nRow 13: Building name mismatch.\nRow 14: Building name mismatch.\nRow 15: Building name mismatch.\nRow 16: Building name mismatch.\nRow 17: Building name mismatch.\nRow 18: Building name mismatch.\nRow 19: Building name mismatch.\nRow 20: Building name mismatch.\nRow 21: Building name mismatch.\nRow 22: Building name mismatch.\nRow 23: Building name mismatch.\nRow 24: Building name mismatch.\nRow 25: Building name mismatch.\nRow 26: Building name mismatch.\nRow 27: Building name mismatch.\nRow 28: Building name mismatch.\nRow 29: Building name mismatch.\nRow 30: Building name mismatch.\nRow 31: Building name mismatch.\nRow 32: Building name mismatch.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 21:53:22'),
+(387, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 26\nUpdated: 0\nSkipped: 4\nOT Approvals Created/Updated: 4\nAgency Filter: 7\nFrom Date: 2026-05-02\nTo Date: 2026-05-30\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 3: Building name mismatch.\nRow 6: Building name mismatch.\nRow 23: Building name mismatch.\nRow 29: Building name mismatch.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.\n--- OT Details ---\nRow 4 (2026-05-02): OT request #64\nRow 10 (2026-05-08): OT request #65\nRow 19 (2026-05-17): OT request #66\nRow 25 (2026-05-23): OT request #67', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:12:52');
+INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`, `user_agent`, `created_at`) VALUES
+(388, 15, 'Employee Scheduling Imported', 'File: timekeeping_schedule_template.xlsx\nCreated: 30\nUpdated: 0\nSkipped: 0\nOT Approvals Created/Updated: 5\nAgency Filter: 7\nFrom Date: 2026-05-01\nTo Date: 2026-05-30\n--- Skipped Rows Detail ---\nRow 2: Sub-header row (duty labels), skipped.\nRow 33: Empty row, skipped.\nRow 34: Empty row, skipped.\nRow 35: Empty row, skipped.\nRow 36: Empty row, skipped.\nRow 37: Empty row, skipped.\nRow 38: Empty row, skipped.\nRow 39: Empty row, skipped.\nRow 40: Empty row, skipped.\nRow 41: Empty row, skipped.\nRow 42: Empty row, skipped.\nRow 43: Empty row, skipped.\nRow 44: Empty row, skipped.\nRow 45: Empty row, skipped.\nRow 46: Empty row, skipped.\nRow 47: Empty row, skipped.\nRow 48: Empty row, skipped.\nRow 49: Empty row, skipped.\nRow 50: Empty row, skipped.\nRow 51: Empty row, skipped.\nRow 52: Empty row, skipped.\nRow 53: Empty row, skipped.\nRow 54: Empty row, skipped.\nRow 55: Empty row, skipped.\nRow 56: Empty row, skipped.\nRow 57: Empty row, skipped.\nRow 58: Empty row, skipped.\nRow 59: Empty row, skipped.\nRow 60: Empty row, skipped.\nRow 61: Empty row, skipped.\nRow 62: Empty row, skipped.\nRow 63: Empty row, skipped.\nRow 64: Empty row, skipped.\nRow 65: Empty row, skipped.\nRow 66: Empty row, skipped.\nRow 67: Empty row, skipped.\nRow 68: Empty row, skipped.\nRow 69: Empty row, skipped.\nRow 70: Empty row, skipped.\nRow 71: Empty row, skipped.\nRow 72: Empty row, skipped.\nRow 73: Empty row, skipped.\nRow 74: Empty row, skipped.\nRow 75: Empty row, skipped.\nRow 76: Empty row, skipped.\nRow 77: Empty row, skipped.\nRow 78: Empty row, skipped.\nRow 79: Empty row, skipped.\nRow 80: Empty row, skipped.\nRow 81: Empty row, skipped.\nRow 82: Empty row, skipped.\nRow 83: Empty row, skipped.\nRow 84: Empty row, skipped.\nRow 85: Empty row, skipped.\nRow 86: Empty row, skipped.\nRow 87: Empty row, skipped.\nRow 88: Empty row, skipped.\nRow 89: Empty row, skipped.\nRow 90: Empty row, skipped.\nRow 91: Empty row, skipped.\nRow 92: Empty row, skipped.\nRow 93: Empty row, skipped.\nRow 94: Empty row, skipped.\nRow 95: Empty row, skipped.\nRow 96: Empty row, skipped.\nRow 97: Empty row, skipped.\nRow 98: Empty row, skipped.\nRow 99: Empty row, skipped.\nRow 100: Empty row, skipped.\nRow 101: Empty row, skipped.\nRow 102: Empty row, skipped.\nRow 103: Empty row, skipped.\nRow 104: Empty row, skipped.\nRow 105: Empty row, skipped.\nRow 106: Empty row, skipped.\nRow 107: Empty row, skipped.\nRow 108: Empty row, skipped.\nRow 109: Empty row, skipped.\nRow 110: Empty row, skipped.\nRow 111: Empty row, skipped.\nRow 112: Empty row, skipped.\nRow 113: Empty row, skipped.\nRow 114: Empty row, skipped.\nRow 115: Empty row, skipped.\nRow 116: Empty row, skipped.\nRow 117: Empty row, skipped.\nRow 118: Empty row, skipped.\nRow 119: Empty row, skipped.\nRow 120: Empty row, skipped.\nRow 121: Empty row, skipped.\nRow 122: Empty row, skipped.\nRow 123: Empty row, skipped.\nRow 124: Empty row, skipped.\nRow 125: Empty row, skipped.\nRow 126: Empty row, skipped.\nRow 127: Empty row, skipped.\nRow 128: Empty row, skipped.\nRow 129: Empty row, skipped.\nRow 130: Empty row, skipped.\nRow 131: Empty row, skipped.\nRow 132: Empty row, skipped.\nRow 133: Empty row, skipped.\nRow 134: Empty row, skipped.\nRow 135: Empty row, skipped.\nRow 136: Empty row, skipped.\nRow 137: Empty row, skipped.\nRow 138: Empty row, skipped.\nRow 139: Empty row, skipped.\nRow 140: Empty row, skipped.\nRow 141: Empty row, skipped.\nRow 142: Empty row, skipped.\nRow 143: Empty row, skipped.\nRow 144: Empty row, skipped.\nRow 145: Empty row, skipped.\nRow 146: Empty row, skipped.\nRow 147: Empty row, skipped.\nRow 148: Empty row, skipped.\nRow 149: Empty row, skipped.\nRow 150: Empty row, skipped.\nRow 151: Empty row, skipped.\nRow 152: Empty row, skipped.\nRow 153: Empty row, skipped.\nRow 154: Empty row, skipped.\nRow 155: Empty row, skipped.\nRow 156: Empty row, skipped.\nRow 157: Empty row, skipped.\nRow 158: Empty row, skipped.\nRow 159: Empty row, skipped.\nRow 160: Empty row, skipped.\nRow 161: Empty row, skipped.\nRow 162: Empty row, skipped.\nRow 163: Empty row, skipped.\nRow 164: Empty row, skipped.\nRow 165: Empty row, skipped.\nRow 166: Empty row, skipped.\nRow 167: Empty row, skipped.\nRow 168: Empty row, skipped.\nRow 169: Empty row, skipped.\nRow 170: Empty row, skipped.\nRow 171: Empty row, skipped.\nRow 172: Empty row, skipped.\nRow 173: Empty row, skipped.\nRow 174: Empty row, skipped.\nRow 175: Empty row, skipped.\nRow 176: Empty row, skipped.\nRow 177: Empty row, skipped.\nRow 178: Empty row, skipped.\nRow 179: Empty row, skipped.\nRow 180: Empty row, skipped.\nRow 181: Empty row, skipped.\nRow 182: Empty row, skipped.\nRow 183: Empty row, skipped.\nRow 184: Empty row, skipped.\nRow 185: Empty row, skipped.\nRow 186: Empty row, skipped.\nRow 187: Empty row, skipped.\nRow 188: Empty row, skipped.\nRow 189: Empty row, skipped.\nRow 190: Empty row, skipped.\nRow 191: Empty row, skipped.\nRow 192: Empty row, skipped.\nRow 193: Empty row, skipped.\nRow 194: Empty row, skipped.\nRow 195: Empty row, skipped.\nRow 196: Empty row, skipped.\nRow 197: Empty row, skipped.\nRow 198: Empty row, skipped.\nRow 199: Empty row, skipped.\nRow 200: Empty row, skipped.\n--- Warnings ---\nRow 3: Imported schedule building \'Nepo Mart JCS\' differs from employee home building \'Head Office\'.\nRow 6: Imported schedule building \'Nepo Mart JCS\' differs from employee home building \'Head Office\'.\nRow 23: Imported schedule building \'Nepo Mart JCS\' differs from employee home building \'Head Office\'.\nRow 29: Imported schedule building \'Nepo Mart JCS\' differs from employee home building \'Head Office\'.\n--- OT Details ---\nRow 4 (2026-05-02): OT request #68\nRow 6 (2026-05-04): OT request #69\nRow 10 (2026-05-08): OT request #70\nRow 19 (2026-05-17): OT request #71\nRow 25 (2026-05-23): OT request #72', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:21:49'),
+(389, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-04-01 to 2026-04-15\nGenerated: 0\nEmployees: 3\nOT Synced: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:46:28'),
+(390, 1, 'Timesheets Generated', 'Agency ID: 7\nRange: 2026-04-01 to 2026-04-15\nGenerated: 0\nEmployees: 3\nOT Synced: 0', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:46:33'),
+(391, 13, 'create', 'Manpower Posting Final Approved by BU Head\nRequest ID: 3\nEmployee ID: 60\nEmployee No: EMP-004\nAgency ID: 7\nSystem User: not created', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:50:14'),
+(392, 1, 'update', 'Manpower Updated\nEmployee ID: 59\nEmployee No: EMP-003\nName: Anna Smith\nAgency ID: 7\nDaily Rate: 450 -> 1346.15\nHourly Rate: 56.25 -> 168.27', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:50:59'),
+(393, 1, 'update', 'Manpower Updated\nEmployee ID: 60\nEmployee No: EMP-004\nName: Leo Garcia\nAgency ID: 7\nDaily Rate: 800 -> 1730.77\nHourly Rate: 100 -> 216.35', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:51:18'),
+(394, 1, 'update', 'Manpower Updated\nEmployee ID: 60\nEmployee No: EMP-004\nName: Leo Garcia\nAgency ID: 7\nBiometrics UID: NULL -> 4', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:56:00'),
+(395, 1, 'update', 'Manpower Updated\nEmployee ID: 57\nEmployee No: EMP-001\nName: Lance Cabe\nAgency ID: 7\nPosition: DC -> Team Leader\nDaily Rate: 1666.67 -> 1923.08\nHourly Rate: 208.33 -> 240.38', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-15 22:56:22'),
+(396, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-16 10:22:48');
 
 -- --------------------------------------------------------
 
@@ -231,6 +267,13 @@ CREATE TABLE `change_dayoff_requests` (
   `updated_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `change_dayoff_requests`
+--
+
+INSERT INTO `change_dayoff_requests` (`id`, `employee_id`, `agency_id`, `current_rest_days`, `requested_rest_days`, `effective_date`, `reason`, `status`, `remarks`, `reviewed_by`, `reviewed_at`, `created_at`, `updated_at`) VALUES
+(1, 57, 7, 'Saturday', 'Sunday', '2026-04-20', 'Personal request', 'pending', NULL, NULL, NULL, '2026-04-15 20:46:03', '2026-04-15 20:46:03');
+
 -- --------------------------------------------------------
 
 --
@@ -309,7 +352,10 @@ CREATE TABLE `employees` (
 --
 
 INSERT INTO `employees` (`id`, `agency_id`, `employee_no`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `status`, `created_at`, `updated_at`) VALUES
-(57, 7, 'EMP-001', 'Lance', 'Cabe', 'DC', 1666.6700000000000, 208.3300000000000, '1', 'active', '2026-04-13 08:48:51', NULL);
+(57, 7, 'EMP-001', 'Lance', 'Cabe', 'Team Leader', 1923.0800000000000, 240.3800000000000, '1', 'active', '2026-04-13 08:48:51', '2026-04-15 22:56:22'),
+(58, 7, 'EMP-002', 'John', 'Doe', 'Janitorial', 1346.1500000000000, 168.2700000000000, '2', 'active', '2026-04-15 21:25:11', '2026-04-15 21:35:54'),
+(59, 7, 'EMP-003', 'Anna', 'Smith', 'Janitorial', 1346.1500000000000, 168.2700000000000, '3', 'active', '2026-04-15 21:51:25', '2026-04-15 22:50:59'),
+(60, 7, 'EMP-004', 'Leo', 'Garcia', 'Supervisor', 1730.7700000000000, 216.3500000000000, '4', 'active', '2026-04-15 22:50:14', '2026-04-15 22:56:00');
 
 -- --------------------------------------------------------
 
@@ -332,7 +378,10 @@ CREATE TABLE `employee_biometrics` (
 --
 
 INSERT INTO `employee_biometrics` (`id`, `employee_id`, `device_id`, `biometrics_uid`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 57, 1, '1', 1, '2026-04-15 18:51:48', '2026-04-15 18:51:48');
+(4, 58, 1, '2', 1, '2026-04-15 21:35:54', '2026-04-15 21:35:54'),
+(6, 59, 1, '3', 1, '2026-04-15 22:50:59', '2026-04-15 22:50:59'),
+(7, 60, 1, '4', 1, '2026-04-15 22:56:00', '2026-04-15 22:56:00'),
+(8, 57, 1, '1', 1, '2026-04-15 22:56:22', '2026-04-15 22:56:22');
 
 -- --------------------------------------------------------
 
@@ -392,7 +441,37 @@ INSERT INTO `employee_schedules` (`id`, `agency_id`, `building_id`, `pc_from`, `
 (318, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-27', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
 (319, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-28', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
 (320, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-29', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
-(321, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-30', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26');
+(321, 7, 4, '2026-04-01', '2026-04-30', 57, '2026-04-30', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(348, 7, 2, '2026-05-01', '2026-05-30', 59, '2026-05-01', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(349, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-02', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(350, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-03', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(351, 7, 2, '2026-05-01', '2026-05-30', 59, '2026-05-04', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(352, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-05', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(353, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-06', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(354, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-07', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(355, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-08', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(356, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-09', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(357, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-10', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(358, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-11', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(359, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-12', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(360, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-13', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(361, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-14', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(362, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-15', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(363, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-16', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(364, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-17', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(365, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-18', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(366, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-19', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(367, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-20', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(368, 7, 2, '2026-05-01', '2026-05-30', 59, '2026-05-21', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(369, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-22', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(370, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-23', '08:00:00', '12:00:00', '13:00:00', '17:00:00', '17:00:00', '19:00:00', '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(371, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-24', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(372, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-25', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(373, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-26', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(374, 7, 2, '2026-05-01', '2026-05-30', 59, '2026-05-27', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(375, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-28', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(376, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-29', '08:00:00', '12:00:00', '13:00:00', '17:00:00', NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(377, 7, 4, '2026-05-01', '2026-05-30', 59, '2026-05-30', NULL, NULL, NULL, NULL, NULL, NULL, '2026-04-15 22:21:49', '2026-04-15 22:21:49');
 
 -- --------------------------------------------------------
 
@@ -473,6 +552,15 @@ CREATE TABLE `manpower_posting_requests` (
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `manpower_posting_requests`
+--
+
+INSERT INTO `manpower_posting_requests` (`id`, `agency_id`, `first_name`, `last_name`, `position`, `daily_rate`, `hourly_rate`, `biometrics_uid`, `status`, `submitted_by`, `submitted_at`, `operator_reviewed_by`, `operator_reviewed_at`, `bu_head_reviewed_by`, `bu_head_reviewed_at`, `approved_employee_id`, `remarks`, `created_at`, `updated_at`) VALUES
+(1, 7, 'John', 'Doe', 'Security Guard', 500.00, 62.50, 'BIO-1001', 'approved', 15, '2026-04-15 20:45:47', 2, '2026-04-15 21:20:34', 13, '2026-04-15 21:25:11', 58, 'Anna Smith is approved for CCS', '2026-04-15 20:45:47', '2026-04-15 21:25:11'),
+(2, 7, 'Anna', 'Smith', 'Janitorial', 450.00, 56.25, NULL, 'approved', NULL, NULL, 2, '2026-04-15 21:20:34', 13, '2026-04-15 21:51:25', 59, 'Anna Smith approved in ccs', '2026-04-15 20:46:42', '2026-04-15 21:51:25'),
+(3, 7, 'Leo', 'Garcia', 'Supervisor', 800.00, 100.00, NULL, 'approved', NULL, NULL, 2, '2026-04-15 21:20:34', 13, '2026-04-15 22:50:14', 60, 'sample approved by the BU HEAD', '2026-04-15 20:46:42', '2026-04-15 22:50:14');
+
 -- --------------------------------------------------------
 
 --
@@ -538,7 +626,12 @@ INSERT INTO `overtime_requests` (`id`, `timesheet_id`, `employee_id`, `agency_id
 (60, -2004743062, 57, 7, '2026-04-04', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
 (61, -164400939, 57, 7, '2026-04-09', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
 (62, -4151284589, 57, 7, '2026-04-17', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
-(63, -1109808397, 57, 7, '2026-04-20', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26');
+(63, -1109808397, 57, 7, '2026-04-20', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-13 09:34:26', '2026-04-13 09:34:26'),
+(68, -3482575576, 59, 7, '2026-05-02', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(69, -653281261, 59, 7, '2026-05-04', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(70, -793119686, 59, 7, '2026-05-08', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(71, -2799838998, 59, 7, '2026-05-17', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-15 22:21:49', '2026-04-15 22:21:49'),
+(72, -2325917900, 59, 7, '2026-05-23', '17:00:00', '19:00:00', 'Imported from scheduling template', 120, 0, 'pending_bu_head', NULL, NULL, 'Imported from scheduling template', 0, '2026-04-15 22:21:49', '2026-04-15 22:21:49');
 
 -- --------------------------------------------------------
 
@@ -709,6 +802,15 @@ CREATE TABLE `reliever_posting_requests` (
   `updated_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `reliever_posting_requests`
+--
+
+INSERT INTO `reliever_posting_requests` (`id`, `employee_id`, `agency_id`, `duty_date`, `reliever_name`, `reliever_contact`, `reason`, `status`, `remarks`, `reviewed_by`, `reviewed_at`, `created_at`, `updated_at`) VALUES
+(1, 57, 7, '2026-04-18', 'Mark Reliever', '09123456789', 'Employee on leave', 'pending', NULL, NULL, NULL, '2026-04-15 20:45:58', '2026-04-15 20:45:58'),
+(2, 57, 7, '2026-04-21', 'Reliever A', '09999999999', 'Sick leave', 'pending', NULL, NULL, NULL, '2026-04-15 20:46:42', '2026-04-15 20:46:42'),
+(3, 57, 7, '2026-04-22', 'Reliever B', '09888888888', 'Emergency', 'pending', NULL, NULL, NULL, '2026-04-15 20:46:42', '2026-04-15 20:46:42');
+
 -- --------------------------------------------------------
 
 --
@@ -790,7 +892,8 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `ro
 (13, 'USR-005', 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 'bu_head', NULL, 4, 1, NULL, '2026-03-25 09:50:19', NULL),
 (14, 'USR-006', 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 'treasury', NULL, 4, 1, NULL, '2026-03-29 00:41:42', NULL),
 (15, 'USR-007', 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 'agency', 7, NULL, 1, NULL, '2026-04-11 11:59:51', NULL),
-(16, 'USR-008', 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, NULL, '2026-04-13 01:15:47', NULL);
+(16, 'USR-008', 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 'agency', 8, NULL, 1, NULL, '2026-04-13 01:15:47', NULL),
+(18, NULL, 'John Doe', 'EMP-002', '$2y$10$9bUr8ZBhEs36XAVXkc8II.Rf5R71l1Y08i/bGFnkOtT9kAsdM7IGu', '', 7, NULL, 1, NULL, '2026-04-15 21:25:11', NULL);
 
 -- --------------------------------------------------------
 
@@ -935,9 +1038,9 @@ ALTER TABLE `leaves`
 --
 ALTER TABLE `manpower_posting_requests`
   ADD PRIMARY KEY (`id`),
+  ADD KEY `fk_mpr_submitted_by` (`submitted_by`),
   ADD KEY `idx_mpr_agency_status` (`agency_id`,`status`),
-  ADD KEY `idx_mpr_approved_employee` (`approved_employee_id`),
-  ADD KEY `fk_mpr_submitted_by` (`submitted_by`);
+  ADD KEY `idx_mpr_approved_employee` (`approved_employee_id`);
 
 --
 -- Indexes for table `manpower_schedule_proposals`
@@ -1056,7 +1159,7 @@ ALTER TABLE `user_buildings`
 -- AUTO_INCREMENT for table `agencies`
 --
 ALTER TABLE `agencies`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT for table `attendance_logs`
@@ -1068,7 +1171,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=374;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=397;
 
 --
 -- AUTO_INCREMENT for table `biometrics_devices`
@@ -1086,7 +1189,7 @@ ALTER TABLE `buildings`
 -- AUTO_INCREMENT for table `change_dayoff_requests`
 --
 ALTER TABLE `change_dayoff_requests`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `companies`
@@ -1104,19 +1207,19 @@ ALTER TABLE `company_buildings`
 -- AUTO_INCREMENT for table `employees`
 --
 ALTER TABLE `employees`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=58;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=61;
 
 --
 -- AUTO_INCREMENT for table `employee_biometrics`
 --
 ALTER TABLE `employee_biometrics`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
 
 --
 -- AUTO_INCREMENT for table `employee_schedules`
 --
 ALTER TABLE `employee_schedules`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=322;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=378;
 
 --
 -- AUTO_INCREMENT for table `holidays`
@@ -1134,13 +1237,13 @@ ALTER TABLE `leaves`
 -- AUTO_INCREMENT for table `manpower_posting_requests`
 --
 ALTER TABLE `manpower_posting_requests`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `overtime_requests`
 --
 ALTER TABLE `overtime_requests`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=64;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=73;
 
 --
 -- AUTO_INCREMENT for table `payroll_items`
@@ -1170,7 +1273,7 @@ ALTER TABLE `payroll_runs`
 -- AUTO_INCREMENT for table `reliever_posting_requests`
 --
 ALTER TABLE `reliever_posting_requests`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
 -- AUTO_INCREMENT for table `tax_settings`
@@ -1188,7 +1291,7 @@ ALTER TABLE `timesheets`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=18;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=19;
 
 --
 -- AUTO_INCREMENT for table `user_buildings`

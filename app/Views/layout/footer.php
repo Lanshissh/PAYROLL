@@ -20,7 +20,7 @@ $appJsVersion = is_file($appJsPath) ? (string)filemtime($appJsPath) : '1';
   </main>
 </div> <!-- /.layout -->
 
-<div class="container footer">© <?= date('Y') ?> JDN Payroll</div>
+<div class="container footer">© <?= date('Y') ?> Timekeeping Management System</div>
 <?php endif; ?>
 
 <script src="<?= e(Response::url('/assets/app.js') . '?v=' . $appJsVersion) ?>"></script>
