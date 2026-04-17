@@ -13,6 +13,7 @@ final class UsersController extends BaseController {
     Auth::requireRole('admin');
 
     $this->view('users/index', [
+      'title'     => 'System Users',
       'users'     => User::all(),
       'agencies'  => Agency::all(),
       'buildings' => Building::all(),

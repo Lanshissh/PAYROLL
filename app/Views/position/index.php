@@ -14,6 +14,35 @@ function position_value(?array $positionRecord, string $field): string {
 }
 ?>
 
+<style>
+  @media (min-width: 701px){
+    .position-actions-col{
+      width:190px !important;
+    }
+
+    .position-actions-cell{
+      width:190px;
+      text-align:right;
+      vertical-align:middle;
+      white-space:nowrap;
+    }
+
+    .position-actions-cell > .btn,
+    .position-actions-cell > form{
+      display:inline-flex;
+      vertical-align:middle;
+    }
+
+    .position-actions-cell > .btn{
+      margin-right:6px;
+    }
+
+    .position-actions-cell > form{
+      margin:0;
+    }
+  }
+</style>
+
 <h1>Position / Designation</h1>
 
 <div class="actions page-top-actions">
@@ -32,7 +61,7 @@ function position_value(?array $positionRecord, string $field): string {
           <th style="min-width:130px;">Monthly Days</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:120px;">Hourly Rate</th>
-          <th style="width:120px;">Actions</th>
+          <th class="position-actions-col">Actions</th>
         </tr>
       </thead>
 
@@ -48,7 +77,7 @@ function position_value(?array $positionRecord, string $field): string {
             <td data-label="Monthly Days"><?= e(number_format((float)($profile['monthly_no_of_days'] ?? 0), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
-            <td data-label="Actions" class="actions row-actions">
+            <td data-label="Actions" class="actions row-actions position-actions-cell">
               <button
                 class="btn tour-edit-btn"
                 type="button"
@@ -62,6 +91,12 @@ function position_value(?array $positionRecord, string $field): string {
                 data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '')) ?>"
                 data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
               >Edit</button>
+
+              <form method="post" action="<?= e(Response::url('/position/delete')) ?>" data-confirm="Delete this position / designation?">
+                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
+                <button class="btn danger" type="submit">Delete</button>
+              </form>
             </td>
           </tr>
         <?php endforeach; ?>

@@ -20,6 +20,35 @@ function tax_decimal(?array $taxSettings, string $field, string $default = '0.00
 }
 ?>
 
+<style>
+  @media (min-width: 701px){
+    .taxes-actions-col{
+      width:190px !important;
+    }
+
+    .taxes-actions-cell{
+      width:190px;
+      text-align:right;
+      vertical-align:middle;
+      white-space:nowrap;
+    }
+
+    .taxes-actions-cell > .btn,
+    .taxes-actions-cell > form{
+      display:inline-flex;
+      vertical-align:middle;
+    }
+
+    .taxes-actions-cell > .btn{
+      margin-right:6px;
+    }
+
+    .taxes-actions-cell > form{
+      margin:0;
+    }
+  }
+</style>
+
 <h1>Taxes</h1>
 
 <div class="card" style="margin-bottom:14px;">
@@ -52,7 +81,7 @@ function tax_decimal(?array $taxSettings, string $field, string $default = '0.00
           <th style="width:140px;">VAT</th>
           <th style="width:160px;">Withholding</th>
           <th style="min-width:200px;">Notes</th>
-          <th style="width:120px;">Actions</th>
+          <th class="taxes-actions-col">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -64,7 +93,7 @@ function tax_decimal(?array $taxSettings, string $field, string $default = '0.00
             <td data-label="VAT"><?= e(tax_decimal($tax, 'vat_rate', '0.00')) ?></td>
             <td data-label="Withholding"><?= e(tax_decimal($tax, 'withholding_rate', '0.00')) ?></td>
             <td data-label="Notes"><?= e(tax_value($tax, 'notes', '-')) ?></td>
-            <td data-label="Actions" class="actions row-actions">
+            <td data-label="Actions" class="actions row-actions taxes-actions-cell">
               <button
                 class="btn"
                 type="button"

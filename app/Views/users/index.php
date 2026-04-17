@@ -222,7 +222,7 @@ $pageTitle = 'System Users';
             <th>Agency</th>
             <th>Building(s)</th>
             <th>Status</th>
-            <th>Actions</th>
+            <th class="users-actions-col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -257,7 +257,7 @@ $pageTitle = 'System Users';
                   <span class="badge danger">inactive</span>
                 <?php endif; ?>
               </td>
-              <td data-label="Actions" class="actions row-actions">
+              <td data-label="Actions" class="actions row-actions users-actions-cell">
                 <button
                   class="btn tour-edit-btn"
                   type="button"

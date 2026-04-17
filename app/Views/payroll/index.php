@@ -68,6 +68,36 @@ foreach ($runs as $runItem) {
 }
 ?>
 
+<style>
+  .payroll-run-row{
+    cursor:pointer;
+  }
+
+  .payroll-run-row:focus-visible{
+    outline:2px solid #2563eb;
+    outline-offset:-2px;
+  }
+
+  .payroll-run-id-col{
+    width:118px !important;
+  }
+
+  .payroll-run-id-cell{
+    white-space:nowrap;
+    word-break:normal !important;
+  }
+
+  .payroll-run-id-cell strong{
+    white-space:nowrap;
+  }
+
+  @media (min-width: 701px){
+    .payroll-run-row:hover td{
+      background:var(--table-row-hover);
+    }
+  }
+</style>
+
 <h1>Payroll Voucher Workflow</h1>
 
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
@@ -178,7 +208,7 @@ foreach ($runs as $runItem) {
     <div>
       <h2 style="margin-bottom:6px;">Payroll Voucher List</h2>
       <div class="small" style="opacity:.85;">
-        View voucher progress, current workflow stage, and next action.
+        View voucher progress, current workflow stage, and next action. Click any voucher row to open it.
       </div>
     </div>
 
@@ -191,14 +221,13 @@ foreach ($runs as $runItem) {
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th style="width:80px;">ID</th>
+          <th class="payroll-run-id-col">ID</th>
           <th style="min-width:180px;">Agency</th>
           <th style="min-width:170px;">Building</th>
           <th style="min-width:220px;">Cutoff</th>
           <th style="min-width:150px;">System Status</th>
           <th style="min-width:210px;">Workflow Stage</th>
           <th style="min-width:220px;">Next Action</th>
-          <th style="width:170px;">Action</th>
         </tr>
       </thead>
 
@@ -224,9 +253,10 @@ foreach ($runs as $runItem) {
             }
 
             $progressPercent = payroll_stage_percent($workflowStage);
+            $voucherUrl = Response::url('/payroll/show') . '?id=' . urlencode((string)($r['id'] ?? 0));
           ?>
-          <tr>
-            <td data-label="ID"><?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?></td>
+          <tr class="payroll-run-row" tabindex="0" role="link" data-href="<?= e($voucherUrl) ?>" aria-label="Open voucher <?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?>">
+            <td data-label="ID" class="payroll-run-id-cell"><strong><?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?></strong></td>
             <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
             <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
             <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '') . ' → ' . ($r['cutoff_end'] ?? '')) ?></td>
@@ -245,14 +275,11 @@ foreach ($runs as $runItem) {
             <td data-label="Next Action">
               <span class="small"><?= e($nextActionLabel) ?></span>
             </td>
-            <td data-label="Action" class="actions row-actions">
-              <a class="btn" href="<?= e(Response::url('/payroll/show')) ?>?id=<?= e((string)$r['id']) ?>">Open Voucher</a>
-            </td>
           </tr>
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="8" style="text-align:center; padding:24px;">
+          <td colspan="7" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No payroll vouchers found.</div>
             <div class="small" style="opacity:.8;">Create a payroll voucher after attendance has been approved by Operator.</div>
           </td>
@@ -365,6 +392,21 @@ foreach ($runs as $runItem) {
       return;
     }
 
+    var payrollRow = e.target.closest('.payroll-run-row[data-href]');
+    if(payrollRow){
+      window.location.href = payrollRow.getAttribute('data-href');
+      return;
+    }
+  });
+
+  document.addEventListener('keydown', function(e){
+    var payrollRow = e.target.closest('.payroll-run-row[data-href]');
+    if(!payrollRow) return;
+
+    if(e.key === 'Enter' || e.key === ' '){
+      e.preventDefault();
+      window.location.href = payrollRow.getAttribute('data-href');
+    }
   });
 
 })();
