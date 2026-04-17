@@ -270,15 +270,19 @@ final class User extends BaseModel {
       return;
     }
 
-    $st = self::pdo()->prepare("SHOW COLUMNS FROM users LIKE 'must_change_password'");
-    $st->execute();
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $st = $pdo->prepare("SHOW COLUMNS FROM users LIKE 'must_change_password'");
+      $st->execute();
 
-    if (!$st->fetch()) {
-      self::pdo()->exec("
+      if ($st->fetch()) {
+        return;
+      }
+
+      $pdo->exec("
         ALTER TABLE users
         ADD COLUMN must_change_password tinyint(1) NOT NULL DEFAULT 0 AFTER password_hash
       ");
-    }
+    });
 
     self::$passwordPolicyColumnsReady = true;
   }

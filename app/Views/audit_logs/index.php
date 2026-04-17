@@ -29,13 +29,6 @@ function fmt_action(string $a): string {
 }
 ?>
 
-<div class="page-header">
-  <div>
-    <h1>Audit Logs</h1>
-    <p class="small">Admin only. Latest activities across the system.</p>
-  </div>
-</div>
-
 <div class="modal-overlay audit-log-filter-modal" id="auditLogFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="auditLogFilterTitle" data-modal-static="false">
   <div class="modal" tabindex="-1">
     <div class="modal-header">

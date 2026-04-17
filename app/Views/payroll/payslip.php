@@ -49,7 +49,11 @@ $agencyName = (string)($item['agency_name'] ?? ($run['agency_name'] ?? '-'));
 $buildingName = (string)($item['building_name'] ?? ($run['building_name'] ?? '-'));
 $position = (string)($item['position'] ?? '-');
 $employeeNo = (string)($item['employee_no'] ?? '-');
-$shiftLabel = (string)(($item['shift_start'] ?? '-') . ' → ' . ($item['shift_end'] ?? '-'));
+$shiftStart = trim((string)($item['shift_start'] ?? ''));
+$shiftEnd = trim((string)($item['shift_end'] ?? ''));
+$shiftLabel = ($shiftStart !== '' && $shiftEnd !== '')
+  ? ($shiftStart . ' → ' . $shiftEnd)
+  : 'Based on posted schedule';
 ?>
 
 <div class="payslip-wrap">
@@ -124,50 +128,54 @@ $shiftLabel = (string)(($item['shift_start'] ?? '-') . ' → ' . ($item['shift_e
         <h3 style="margin-bottom:12px;">Payroll Breakdown</h3>
 
         <div class="table-wrap">
-          <table class="table responsive-table">
+          <table class="payslip-table">
+            <colgroup>
+              <col>
+              <col style="width:160px;">
+            </colgroup>
             <thead>
               <tr>
                 <th>Description</th>
-                <th style="text-align:right;">Amount</th>
+                <th style="text-align:right; white-space:nowrap;">Amount</th>
               </tr>
             </thead>
             <tbody>
               <?php foreach ($earnings as $row): ?>
                 <tr>
                   <td><?= e($row['label']) ?></td>
-                  <td style="text-align:right;"><?= e(peso($row['value'])) ?></td>
+                  <td style="text-align:right; white-space:nowrap;"><?= e(peso($row['value'])) ?></td>
                 </tr>
               <?php endforeach; ?>
 
               <tr>
                 <td><b>Subtotal</b></td>
-                <td style="text-align:right;"><b><?= e(peso($subtotal)) ?></b></td>
+                <td style="text-align:right; white-space:nowrap;"><b><?= e(peso($subtotal)) ?></b></td>
               </tr>
               <tr>
                 <td>Agency Fee</td>
-                <td style="text-align:right;"><?= e(peso($adminFee)) ?></td>
+                <td style="text-align:right; white-space:nowrap;"><?= e(peso($adminFee)) ?></td>
               </tr>
               <tr>
                 <td>VAT</td>
-                <td style="text-align:right;"><?= e(peso($vatAmount)) ?></td>
+                <td style="text-align:right; white-space:nowrap;"><?= e(peso($vatAmount)) ?></td>
               </tr>
               <tr>
                 <td>Withholding Tax</td>
-                <td style="text-align:right;"><?= e(peso($withholdingTax)) ?></td>
+                <td style="text-align:right; white-space:nowrap;"><?= e(peso($withholdingTax)) ?></td>
               </tr>
               <tr>
                 <td><b>Total Amount</b></td>
-                <td style="text-align:right;"><b><?= e(peso($totalAmount)) ?></b></td>
+                <td style="text-align:right; white-space:nowrap;"><b><?= e(peso($totalAmount)) ?></b></td>
               </tr>
               <tr>
                 <td>Adjustments</td>
-                <td style="text-align:right;"><?= e(peso($adjustments)) ?></td>
+                <td style="text-align:right; white-space:nowrap;"><?= e(peso($adjustments)) ?></td>
               </tr>
             </tbody>
             <tfoot>
               <tr>
                 <th style="text-align:right;">Gross Pay</th>
-                <th style="text-align:right;"><?= e(peso($gross)) ?></th>
+                <th style="text-align:right; white-space:nowrap;"><?= e(peso($gross)) ?></th>
               </tr>
             </tfoot>
           </table>

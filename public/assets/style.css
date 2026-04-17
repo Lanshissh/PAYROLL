@@ -424,6 +424,31 @@ label{
   margin:0;
 }
 
+@media (min-width: 701px){
+  .table td[data-label="Actions"],
+  .table td.table-actions-cell{
+    vertical-align:middle;
+  }
+
+  .table td[data-label="Actions"].actions,
+  .table td[data-label="Actions"].row-actions,
+  .table td.table-actions-cell.actions,
+  .table td.table-actions-cell.row-actions{
+    justify-content:flex-end;
+  }
+
+  .table td[data-label="Actions"] :is(.actions, .row-actions),
+  .table td.table-actions-cell :is(.actions, .row-actions){
+    justify-content:flex-end;
+    padding-right:0;
+  }
+
+  .table td[data-label="Actions"] form,
+  .table td.table-actions-cell form{
+    margin:0;
+  }
+}
+
 .table-wrap{
   width:100%;
   overflow:auto;

@@ -125,10 +125,10 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
   }
 
   .buildings-table-compact .row-actions{
-    justify-content:flex-start;
+    justify-content:flex-end;
     gap:6px;
     flex-wrap:nowrap;
-    padding-right:18px;
+    padding-right:0;
   }
 
   .buildings-table-compact .row-actions form{
@@ -234,8 +234,6 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
     }
   }
 </style>
-
-<h1>Buildings</h1>
 
 <div class="actions page-top-actions">
   <button class="btn primary" id="tourAddBuildingBtn" type="button" data-open-modal="buildingCreateModal">+ Add Building</button>

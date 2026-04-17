@@ -49,24 +49,6 @@ function tax_decimal(?array $taxSettings, string $field, string $default = '0.00
   }
 </style>
 
-<h1>Taxes</h1>
-
-<div class="card" style="margin-bottom:14px;">
-  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
-    <div>
-      <h2 style="margin-bottom:8px;">VAT and Withholding</h2>
-      <div class="small" style="opacity:.9;">
-        Maintain decimal tax rates used as reference for payroll and billing computation.
-        Example: VAT `0.12`, Withholding `0.02`.
-      </div>
-    </div>
-
-    <div class="small" style="padding:8px 12px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe;">
-      Tax Settings
-    </div>
-  </div>
-</div>
-
 <div class="actions page-top-actions">
   <button class="btn primary" type="button" data-open-modal="taxCreateModal">+ Add Tax</button>
 </div>

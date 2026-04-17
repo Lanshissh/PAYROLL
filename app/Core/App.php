@@ -203,6 +203,7 @@ final class App {
 
     $this->router->get('/payroll/show', fn() => $payroll->show());
     $this->router->get('/payroll/voucher', fn() => $payroll->show());
+    $this->router->get('/payroll/export-pdf', fn() => $payroll->exportPdf());
     $this->router->get('/payroll/payslip', fn() => $payroll->payslip());
     $this->router->get('/payroll/export', fn() => $payroll->exportCsv());
 
@@ -218,6 +219,7 @@ final class App {
 
     $this->router->get('/rates', fn() => $payroll->rates());
     $this->router->post('/rates/save', fn() => $payroll->saveRates());
+    $this->router->post('/rates/delete', fn() => $payroll->deleteRate());
 
     $this->router->get('/taxes', fn() => $taxes->index());
     $this->router->post('/taxes/save', fn() => $taxes->save());

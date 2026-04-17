@@ -43,8 +43,6 @@ function position_value(?array $positionRecord, string $field): string {
   }
 </style>
 
-<h1>Position / Designation</h1>
-
 <div class="actions page-top-actions">
   <button class="btn primary" id="tourAddPositionBtn" type="button" data-open-modal="positionCreateModal">+ Add Position / Designation</button>
 </div>

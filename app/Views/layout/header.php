@@ -1702,7 +1702,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <div class="navgrp-title">Management</div>
 
           <?php if ($canManageEmployees): ?>
-            <a class="navitem <?= nav_active('/employees', $path) || nav_active('/manpower', $path) ?>" href="<?= e(Response::url('/employees')) ?>">
+            <a class="navitem <?= (nav_active('/employees', $path) !== '' || nav_active('/manpower', $path) !== '') ? 'active' : '' ?>" href="<?= e(Response::url('/employees')) ?>">
               <span class="ico"><?= icon_svg('users') ?></span>
               <span class="lbl">
                 <?php if ($showAgencyManpowerTools): ?>
@@ -2067,10 +2067,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 (function(){
   const shell = document.getElementById('layoutShell');
   const sidebar = document.getElementById('appSidebar');
+  const sidebarNav = sidebar ? sidebar.querySelector('.sb-nav') : null;
   const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarBackdrop = document.getElementById('sidebarBackdrop');
   const desktopMedia = window.matchMedia('(min-width: 981px)');
+  const sidebarScrollKey = 'jdn_sidebar_scroll_top';
 
   function applySidebarState(open){
     if(!shell || !sidebar) return;
@@ -2104,12 +2106,45 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     } catch (e) {}
   }
 
+  function getSavedSidebarScroll(){
+    if (!sidebarNav) return 0;
+
+    try {
+      const saved = sessionStorage.getItem(sidebarScrollKey);
+      const parsed = Number(saved);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function saveSidebarScroll(){
+    if (!sidebarNav) return;
+
+    try {
+      sessionStorage.setItem(sidebarScrollKey, String(Math.max(0, sidebarNav.scrollTop)));
+    } catch (e) {}
+  }
+
+  function restoreSidebarScroll(){
+    if (!sidebarNav) return;
+
+    const savedScroll = getSavedSidebarScroll();
+    if (savedScroll <= 0) return;
+
+    window.requestAnimationFrame(function(){
+      sidebarNav.scrollTop = savedScroll;
+    });
+  }
+
   function initSidebar(){
     if (desktopMedia.matches) {
       applySidebarState(getSavedDesktopState());
     } else {
       applySidebarState(false);
     }
+
+    restoreSidebarScroll();
   }
 
   function toggleSidebar(forceOpen = null){
@@ -2143,13 +2178,23 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     });
   }
 
+  if (sidebarNav) {
+    sidebarNav.addEventListener('scroll', saveSidebarScroll, { passive: true });
+  }
+
   if (sidebar) {
     sidebar.addEventListener('click', function(e){
+      if (e.target.closest('a.navitem')) {
+        saveSidebarScroll();
+      }
+
       if (!desktopMedia.matches && e.target.closest('a.navitem')) {
         toggleSidebar(false);
       }
     });
   }
+
+  window.addEventListener('beforeunload', saveSidebarScroll);
 
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {

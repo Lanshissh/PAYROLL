@@ -84,6 +84,11 @@ $hasWorkflowAction =
   $canFinanceApprove ||
   $canBuHeadApprove ||
   $canTreasuryRelease;
+
+$canViewPayslips = false;
+if (function_exists('is_role')) {
+  $canViewPayslips = is_role('admin', 'finance');
+}
 ?>
 
 <h1>Payroll Voucher #<?= e((string)$run['id']) ?></h1>
@@ -129,6 +134,7 @@ $hasWorkflowAction =
   <div style="height:12px"></div>
 
   <div class="actions">
+    <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/export-pdf')) ?>?id=<?= e((string)$run['id']) ?>">Export PDF</a>
     <a class="btn" href="<?= e(Response::url('/payroll/export')) ?>?id=<?= e((string)$run['id']) ?>">Export CSV</a>
     <a class="btn" href="<?= e(Response::url('/payroll')) ?>">Back</a>
   </div>
@@ -467,8 +473,10 @@ $hasWorkflowAction =
               <td data-label="Gross"><b><?= e($fmt($it['gross_pay'] ?? 0)) ?></b></td>
 
               <td data-label="Action">
-                <?php if ($isReleased): ?>
+                <?php if ($isReleased && $canViewPayslips): ?>
                   <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$run['id']) ?>&emp=<?= e((string)($it['employee_id'] ?? 0)) ?>">Payslip</a>
+                <?php elseif ($isReleased): ?>
+                  <span class="small">Admin/Finance only</span>
                 <?php else: ?>
                   <span class="small">Not available yet</span>
                 <?php endif; ?>

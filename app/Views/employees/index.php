@@ -83,6 +83,7 @@ if (function_exists('is_role')) {
 
 $canPostManpower = $isAdmin || $isAgency;
 $canEditLiveManpower = $isAdmin;
+$canViewEmployeePayslips = $isAdmin || $isFinance;
 $canReviewPostingAsOperator = $isAdmin || $isOperator;
 $canReviewPostingAsBuHead = $isAdmin || $isBuHead;
 $hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
@@ -255,18 +256,6 @@ function employee_status_badge_class(string $status): string {
   }
 </style>
 
-<h1>
-  <?php if ($isFinance): ?>
-    Manpower Rate Entry
-  <?php elseif ($isBuHead): ?>
-    Manpower Schedule Approval
-  <?php elseif ($isOperator): ?>
-    Manpower Schedule Review
-  <?php else: ?>
-    Manpower & Schedule Management
-  <?php endif; ?>
-</h1>
-
 <?php
 $calHref = Response::url('/employees/schedule');
 if ($selectedAgencyId) {
@@ -411,7 +400,7 @@ if ($selectedAgencyId) {
           <th>Hourly Rate</th>
           <th>Biometrics UID</th>
           <th>Status</th>
-          <th style="width:220px">Actions</th>
+          <th style="width:340px">Actions</th>
         </tr>
       </thead>
 
@@ -419,6 +408,7 @@ if ($selectedAgencyId) {
       <?php foreach ($employees as $e): ?>
         <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
         <?php $matchedProfile = $positionProfileMap[(string)($e['position'] ?? '')] ?? null; ?>
+        <?php $latestPayslipRunId = (int)($e['latest_payslip_run_id'] ?? 0); ?>
         <tr>
           <td data-label="Employee No"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
           <td data-label="Name"><?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?></td>
@@ -463,12 +453,24 @@ if ($selectedAgencyId) {
                 data-status="<?= e($e['status'] ?? 'active') ?>"
               >Edit Manpower</button>
 
+              <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
+                <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
+              <?php elseif ($canViewEmployeePayslips): ?>
+                <span class="small">No payslip yet</span>
+              <?php endif; ?>
+
               <?php if ($isAdmin): ?>
                 <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Delete this employee/manpower record?">
                   <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                   <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
                   <button class="btn danger" type="submit">Delete</button>
                 </form>
+              <?php endif; ?>
+            <?php elseif ($canViewEmployeePayslips): ?>
+              <?php if ($latestPayslipRunId > 0): ?>
+                <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
+              <?php else: ?>
+                <span class="small">No payslip yet</span>
               <?php endif; ?>
             <?php else: ?>
               <span class="small"><?= $isAgency ? 'View only' : 'Review only' ?></span>
