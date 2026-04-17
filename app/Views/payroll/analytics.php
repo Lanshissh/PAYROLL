@@ -625,45 +625,50 @@ unset($contributorsBaseQuery['contributors_page']);
   }
 
   .analytics-table-wrap{
-    border-radius:18px;
-    border:1px solid #dbeafe;
+    border-radius:14px;
+    border:1px solid #e2e8f0;
     overflow:auto;
     background:#ffffff;
+    box-shadow:none;
   }
 
   .analytics-table-wrap table{
     width:100%;
-    border-collapse:collapse;
+    min-width:860px;
+    border-collapse:separate;
+    border-spacing:0;
   }
 
   .analytics-table-wrap thead th{
     position:sticky;
     top:0;
     z-index:1;
-    padding:12px 14px;
-    background:linear-gradient(90deg, #0ea5e9 0%, #10b981 100%);
-    color:#ffffff;
+    padding:11px 10px;
+    background:var(--table-head-bg);
+    color:var(--table-head-text);
     font-size:12px;
-    font-weight:800;
+    font-weight:700;
     letter-spacing:.05em;
     text-transform:uppercase;
     text-align:left;
+    border-bottom:1px solid #e2e8f0;
   }
 
   .analytics-table-wrap tbody td{
-    padding:12px 14px;
-    border-bottom:1px solid #edf2f7;
+    padding:11px 10px;
+    border-bottom:1px solid #e2e8f0;
     color:#0f172a;
-    font-size:13px;
-    vertical-align:top;
+    font-size:14px;
+    vertical-align:middle;
+    line-height:1.45;
   }
 
-  .analytics-table-wrap tbody tr:nth-child(even){
-    background:#f8fbff;
+  .analytics-table-wrap tbody tr:nth-child(even) td{
+    background:var(--table-row-alt);
   }
 
-  .analytics-table-wrap tbody tr:hover{
-    background:#eff6ff;
+  .analytics-table-wrap tbody tr:hover td{
+    background:var(--table-row-hover);
   }
 
   .analytics-card-pagination{
@@ -1127,17 +1132,17 @@ unset($contributorsBaseQuery['contributors_page']);
   }
 
   .analytics-table-wrap thead th{
-    background:#f0f7ff;
-    color:#0f172a;
-    border-bottom:1px solid #dbe7f4;
+    background:var(--table-head-bg);
+    color:var(--table-head-text);
+    border-bottom:1px solid #e2e8f0;
   }
 
-  .analytics-table-wrap tbody tr:nth-child(even){
-    background:#fbfdff;
+  .analytics-table-wrap tbody tr:nth-child(even) td{
+    background:var(--table-row-alt);
   }
 
-  .analytics-table-wrap tbody tr:hover{
-    background:#f5fbff;
+  .analytics-table-wrap tbody tr:hover td{
+    background:var(--table-row-hover);
   }
 
   html[data-theme="dark"] .analytics-panel,
@@ -1254,8 +1259,8 @@ unset($contributorsBaseQuery['contributors_page']);
 
   html[data-theme="dark"] .analytics-table-wrap thead th{
     border-bottom-color:#2b3546 !important;
-    background:#121824 !important;
-    color:#9aa7b8 !important;
+    background:var(--table-head-bg) !important;
+    color:var(--table-head-text) !important;
   }
 
   html[data-theme="dark"] .analytics-table-wrap tbody td{
@@ -1263,12 +1268,12 @@ unset($contributorsBaseQuery['contributors_page']);
     color:#e8edf5 !important;
   }
 
-  html[data-theme="dark"] .analytics-table-wrap tbody tr:nth-child(even){
-    background:#151d2a !important;
+  html[data-theme="dark"] .analytics-table-wrap tbody tr:nth-child(even) td{
+    background:var(--table-row-alt) !important;
   }
 
-  html[data-theme="dark"] .analytics-table-wrap tbody tr:hover{
-    background:#1b2432 !important;
+  html[data-theme="dark"] .analytics-table-wrap tbody tr:hover td{
+    background:var(--table-row-hover) !important;
   }
 
   html[data-theme="dark"] .analytics-filter-modal{
@@ -1478,8 +1483,8 @@ unset($contributorsBaseQuery['contributors_page']);
           </label>
 
           <div class="analytics-filter-actions">
-            <button class="btn primary analytics-filter-button" type="submit">Apply Filters</button>
-            <a class="analytics-reset-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Reset</a>
+            <button class="btn primary analytics-filter-button" type="submit">Apply Filter</button>
+            <a class="analytics-reset-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Clear</a>
           </div>
         </form>
       </div>

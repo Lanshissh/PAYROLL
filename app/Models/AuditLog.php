@@ -12,6 +12,23 @@ final class AuditLog
         return DB::pdo();
     }
 
+    public static function actionOptions(): array
+    {
+        $sql = "SELECT DISTINCT action
+                FROM audit_logs
+                WHERE action IS NOT NULL
+                  AND action <> ''
+                ORDER BY action ASC";
+
+        $stmt = self::pdo()->query($sql);
+        $actions = $stmt ? $stmt->fetchAll(\PDO::FETCH_COLUMN) : [];
+
+        return array_values(array_filter(
+            array_map(static fn($action) => trim((string)$action), $actions ?: []),
+            static fn(string $action): bool => $action !== ''
+        ));
+    }
+
     public static function latest(int $limit = 300, int $offset = 0): array
     {
         $pdo = self::pdo();
@@ -46,7 +63,7 @@ final class AuditLog
             $params[':action'] = $filters['action'];
         }
         if (!empty($filters['q'])) {
-            $where[] = "(al.description LIKE :q OR u.name LIKE :q OR u.username LIKE :q)";
+            $where[] = "(al.action LIKE :q OR al.description LIKE :q OR u.name LIKE :q OR u.username LIKE :q)";
             $params[':q'] = '%' . $filters['q'] . '%';
         }
         if (!empty($filters['from'])) {
@@ -82,7 +99,7 @@ final class AuditLog
             $params[':action'] = $filters['action'];
         }
         if (!empty($filters['q'])) {
-            $where[] = "(al.description LIKE :q OR u.name LIKE :q OR u.username LIKE :q)";
+            $where[] = "(al.action LIKE :q OR al.description LIKE :q OR u.name LIKE :q OR u.username LIKE :q)";
             $params[':q'] = '%' . $filters['q'] . '%';
         }
         if (!empty($filters['from'])) {

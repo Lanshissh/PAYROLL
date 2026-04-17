@@ -86,6 +86,9 @@ final class CalendarController extends BaseController
 
     $agencies = $this->agenciesForUser($u);
     $employees = $this->employeesForCalendarFilter($u, $agencyId);
+    $calendarFilterCount =
+      ((($role !== 'agency') && $agencyId !== null && $agencyId > 0) ? 1 : 0) +
+      ($employeeId !== null ? 1 : 0);
 
     $holidayEvents = $this->holidayEvents($monthStart, $monthEnd);
     $leaveEvents = $this->leaveEvents($agencyId, $employeeId, $monthStart, $monthEnd);
@@ -130,6 +133,8 @@ final class CalendarController extends BaseController
       'headerFilter' => [
         'modal' => 'calendarFilterModal',
         'label' => 'Filter',
+        'active' => $calendarFilterCount > 0,
+        'count' => $calendarFilterCount,
       ],
       'agencies' => $agencies,
       'employees' => $employees,

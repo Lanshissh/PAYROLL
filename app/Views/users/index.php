@@ -244,20 +244,20 @@ $pageTitle = 'System Users';
               }
             ?>
             <tr>
-              <td style="white-space:nowrap; min-width:88px;"><?= e((string)($u['user_code'] ?? $u['id'])) ?></td>
-              <td><?= e($u['name']) ?></td>
-              <td><?= e($u['username']) ?></td>
-              <td><span class="badge"><?= e($role) ?></span></td>
-              <td><?= e($agencyLabel) ?></td>
-              <td><?= e($buildingLabel) ?></td>
-              <td>
+              <td data-label="ID" style="white-space:nowrap; min-width:88px;"><?= e((string)($u['user_code'] ?? $u['id'])) ?></td>
+              <td data-label="Name"><?= e($u['name']) ?></td>
+              <td data-label="Username"><?= e($u['username']) ?></td>
+              <td data-label="Role"><span class="badge"><?= e($role) ?></span></td>
+              <td data-label="Agency"><?= e($agencyLabel) ?></td>
+              <td data-label="Building(s)"><?= e($buildingLabel) ?></td>
+              <td data-label="Status">
                 <?php if ((int)($u['is_active'] ?? 1) === 1): ?>
                   <span class="badge ok">active</span>
                 <?php else: ?>
                   <span class="badge danger">inactive</span>
                 <?php endif; ?>
               </td>
-              <td class="actions">
+              <td data-label="Actions" class="actions row-actions">
                 <button
                   class="btn tour-edit-btn"
                   type="button"
@@ -282,6 +282,14 @@ $pageTitle = 'System Users';
               </td>
             </tr>
           <?php endforeach; ?>
+          <?php if (empty($users)): ?>
+            <tr>
+              <td colspan="8" style="text-align:center; padding:24px;">
+                <div style="font-weight:700; margin-bottom:6px;">No system users found.</div>
+                <div class="small" style="opacity:.8;">Create a system user to give someone access to the app.</div>
+              </td>
+            </tr>
+          <?php endif; ?>
         </tbody>
       </table>
     </div>

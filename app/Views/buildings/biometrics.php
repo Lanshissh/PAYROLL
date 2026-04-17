@@ -82,8 +82,10 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     max-height:min(640px, calc(100vh - 280px));
     overflow-y:auto;
     overflow-x:auto;
-    border-radius:16px;
+    border-radius:14px;
     border:1px solid #e2e8f0;
+    background:#ffffff;
+    box-shadow:none;
   }
 
   .biometrics-scroll.table-wrap{
@@ -97,7 +99,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
   .biometrics-table .table th,
   .biometrics-table .table td{
-    padding:13px 14px;
+    padding:11px 10px;
     vertical-align:middle;
   }
 
@@ -105,7 +107,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     position:sticky;
     top:0;
     z-index:2;
-    background:#f8fafc;
+    background:var(--table-head-bg);
     box-shadow:0 1px 0 #e2e8f0;
   }
 
@@ -133,11 +135,12 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
   }
 
   .biometrics-table .row-actions .btn{
-    width:92px;
+    width:78px;
     min-width:0;
-    min-height:38px;
-    padding:0 10px;
-    border-radius:14px;
+    min-height:34px;
+    padding:0 8px;
+    border-radius:13px;
+    font-size:13px;
     white-space:nowrap;
   }
 
@@ -198,6 +201,15 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
     .biometrics-scroll{
       max-height:none;
+    }
+
+    .biometrics-table .row-actions{
+      flex-wrap:wrap;
+    }
+
+    .biometrics-table .row-actions .btn,
+    .biometrics-table .row-actions form{
+      width:100%;
     }
   }
 </style>

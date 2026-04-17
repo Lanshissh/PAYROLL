@@ -32,6 +32,13 @@ final class LeavesController extends BaseController {
 
     $dateFrom = trim((string)($_GET['from'] ?? ''));
     $dateTo = trim((string)($_GET['to'] ?? ''));
+    $hasLeaveFilter = $leaveSearch !== '' || $leaveStatus !== 'all' || $leaveType !== 'all' || $dateFrom !== '' || $dateTo !== '';
+    $leaveFilterCount =
+      ($leaveSearch !== '' ? 1 : 0) +
+      ($leaveStatus !== 'all' ? 1 : 0) +
+      ($leaveType !== 'all' ? 1 : 0) +
+      ($dateFrom !== '' ? 1 : 0) +
+      ($dateTo !== '' ? 1 : 0);
 
     $employees = Employee::all($agencyId);
     $leaves = Leave::all($agencyId);
@@ -41,6 +48,8 @@ final class LeavesController extends BaseController {
       'headerFilter' => [
         'modal' => 'leaveFilterModal',
         'label' => 'Filter',
+        'active' => $hasLeaveFilter,
+        'count' => $leaveFilterCount,
       ],
       'leaves' => $this->filterLeaves($leaves, $leaveSearch, $leaveStatus, $leaveType, $dateFrom, $dateTo),
       'employees' => $employees,
@@ -50,7 +59,7 @@ final class LeavesController extends BaseController {
       'leaveTypeFilter' => $leaveType,
       'dateFrom' => $dateFrom,
       'dateTo' => $dateTo,
-      'hasLeaveFilter' => $leaveSearch !== '' || $leaveStatus !== 'all' || $leaveType !== 'all' || $dateFrom !== '' || $dateTo !== '',
+      'hasLeaveFilter' => $hasLeaveFilter,
     ]);
   }
 

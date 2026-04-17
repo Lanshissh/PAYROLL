@@ -347,15 +347,17 @@ $attendancePartialData = [
   .attendance-log-wrap{
     border:1px solid var(--line);
     border-radius:14px;
-    overflow:hidden;
-    background:#fff;
+    overflow:auto;
+    background:#ffffff;
+    box-shadow:none;
   }
 
   .timekeeping-table-wrap{
     border:1px solid var(--line);
     border-radius:14px;
-    overflow:hidden;
-    background:#fff;
+    overflow:auto;
+    background:#ffffff;
+    box-shadow:none;
   }
 
   .time-badge{
@@ -590,7 +592,7 @@ $attendancePartialData = [
 
         <div class="modal-actions attendance-filter-actions">
           <button class="btn primary" type="submit">Apply Filter</button>
-          <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Reset</a>
+          <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Clear</a>
         </div>
       </form>
     </div>

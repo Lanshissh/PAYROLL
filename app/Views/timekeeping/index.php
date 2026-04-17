@@ -219,8 +219,9 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   .timekeeping-table-wrap{
     border:1px solid var(--line);
     border-radius:14px;
-    overflow:hidden;
-    background:#fff;
+    overflow:auto;
+    background:#ffffff;
+    box-shadow:none;
   }
 
   .tk-badge{
@@ -479,16 +480,23 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 
   html[data-theme="dark"] .timekeeping-table-wrap .table,
-  html[data-theme="dark"] .timekeeping-table-wrap .table th,
   html[data-theme="dark"] .timekeeping-table-wrap .table td{
-    background:#141b26 !important;
+    background:transparent !important;
     border-color:#2b3546 !important;
     color:#e8edf5 !important;
   }
 
   html[data-theme="dark"] .timekeeping-table-wrap .table th{
-    background:#101722 !important;
+    background:var(--table-head-bg) !important;
     color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-table-wrap .table tbody tr:nth-child(even) td{
+    background:var(--table-row-alt) !important;
+  }
+
+  html[data-theme="dark"] .timekeeping-table-wrap .table tbody tr:hover td{
+    background:var(--table-row-hover) !important;
   }
 
   html[data-theme="dark"] .timekeeping-page .modal{
@@ -594,7 +602,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
         <div class="modal-actions scheduling-filter-actions">
           <button class="btn primary" type="submit">Apply Filter</button>
-          <a class="btn" href="<?= e(Response::url($scheduleFilterPath)) ?>">Reset</a>
+          <a class="btn" href="<?= e(Response::url($scheduleFilterPath)) ?>">Clear</a>
         </div>
       </form>
     </div>

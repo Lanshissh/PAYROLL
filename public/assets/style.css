@@ -30,6 +30,12 @@
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
+  --table-head-bg: #f8fafc;
+  --table-head-text: #64748b;
+  --table-row-alt: #fcfcfd;
+  --table-row-hover: #f8fafc;
+  --table-scroll-track: #eef2f7;
+  --table-scroll-thumb: #cbd5e1;
 }
 
 *{
@@ -341,8 +347,9 @@ label{
 /* Tables */
 .table{
   width:100%;
-  border-collapse:collapse;
-  background:#ffffff;
+  border-collapse:separate;
+  border-spacing:0;
+  background:transparent;
 }
 
 .table th,
@@ -351,29 +358,97 @@ label{
   padding:11px 10px;
   text-align:left;
   font-size:14px;
-  vertical-align:top;
+  vertical-align:middle;
+  background:transparent;
 }
 
 .table th{
-  background:#f8fafc;
-  color:var(--muted);
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:var(--table-head-bg);
+  color:var(--table-head-text);
   font-weight:700;
   font-size:12px;
   text-transform:uppercase;
   letter-spacing:.05em;
+  box-shadow:0 1px 0 var(--line);
+}
+
+.table td{
+  color:var(--text);
+  line-height:1.45;
+}
+
+.table td strong{
+  color:var(--text);
+}
+
+.table td:first-child,
+.table th:first-child{
+  padding-left:14px;
+}
+
+.table td:last-child,
+.table th:last-child{
+  padding-right:14px;
+}
+
+.table tbody tr{
+  transition:background .18s ease;
+}
+
+.table tbody tr:nth-child(even) td{
+  background:var(--table-row-alt);
+}
+
+.table tbody tr:hover td{
+  background:var(--table-row-hover);
 }
 
 .table tr:last-child td{
   border-bottom:none;
 }
 
+.table td.actions .btn,
+.table td.row-actions .btn{
+  min-height:34px;
+  padding:0 10px;
+  border-radius:13px;
+  font-size:13px;
+  white-space:nowrap;
+}
+
+.table td.actions form,
+.table td.row-actions form{
+  margin:0;
+}
+
 .table-wrap{
   width:100%;
   overflow:auto;
   -webkit-overflow-scrolling:touch;
+  scrollbar-gutter:stable;
   border-radius:14px;
   border:1px solid var(--line);
-  background:#fff;
+  background:#ffffff;
+  box-shadow:none;
+}
+
+.table-wrap::-webkit-scrollbar{
+  height:10px;
+  width:10px;
+}
+
+.table-wrap::-webkit-scrollbar-track{
+  background:var(--table-scroll-track);
+  border-radius:999px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb{
+  background:var(--table-scroll-thumb);
+  border-radius:999px;
+  border:2px solid var(--table-scroll-track);
 }
 
 .table-wrap .table{
@@ -556,6 +631,11 @@ label{
 
 /* Responsive table system */
 @media (max-width: 700px){
+  .responsive-table,
+  .rtable{
+    min-width:0 !important;
+  }
+
   .table-wrap .table.responsive-table,
   .table-wrap .table.rtable{
     min-width:0 !important;
@@ -575,8 +655,10 @@ label{
 
   .responsive-table tbody,
   .rtable tbody{
-    display:block;
+    display:grid;
+    gap:10px;
     width:100%;
+    padding:10px;
   }
 
   .responsive-table tr,
@@ -584,20 +666,22 @@ label{
     display:block;
     border:1px solid var(--line);
     border-radius:14px;
-    padding:14px;
-    margin:12px 8px;
-    background:#fff;
-    box-shadow:0 6px 18px rgba(0,0,0,.05);
+    padding:12px 14px;
+    margin:0;
+    background:#ffffff;
+    box-shadow:0 8px 18px rgba(15,23,42,.06);
+    overflow:hidden;
   }
 
   .responsive-table td,
   .rtable td{
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:12px;
+    display:grid;
+    grid-template-columns:minmax(88px, 104px) minmax(0, 1fr);
+    align-items:start;
+    gap:10px;
     padding:8px 0;
     border-bottom:1px solid var(--line);
+    background:transparent !important;
   }
 
   .responsive-table td:last-child,
@@ -608,7 +692,8 @@ label{
   .responsive-table td[colspan],
   .rtable td[colspan]{
     display:block;
-    padding:12px 0;
+    padding:6px 0;
+    background:transparent !important;
   }
 
   .responsive-table td[colspan]::before,
@@ -624,8 +709,12 @@ label{
     letter-spacing:.05em;
     text-transform:uppercase;
     color:var(--muted);
-    flex:0 0 110px;
-    max-width:110px;
+    line-height:1.35;
+  }
+
+  .responsive-table td > *,
+  .rtable td > *{
+    min-width:0;
   }
 
   .responsive-table .actions,
@@ -636,6 +725,11 @@ label{
     align-items:stretch;
     gap:10px;
     justify-content:flex-start;
+  }
+
+  .responsive-table tr:hover,
+  .rtable tr:hover{
+    box-shadow:0 12px 24px rgba(15,23,42,.08);
   }
 
   .responsive-table .actions .btn,
@@ -943,7 +1037,7 @@ body.modal-open{
     display:flex;
     align-items:center;
     justify-content:flex-end;
-    gap:10px;
+    gap:6px;
     flex-wrap:nowrap;
   }
 
@@ -954,7 +1048,7 @@ body.modal-open{
 
   .users-page .row-actions .btn{
     white-space:nowrap;
-    min-width:110px;
+    min-width:0;
   }
 }
 
@@ -1198,15 +1292,12 @@ body.modal-open{
 
   .responsive-table td,
   .rtable td{
-    flex-direction:column;
-    align-items:flex-start;
-    justify-content:flex-start;
-    gap:4px;
+    grid-template-columns:1fr;
+    gap:6px;
   }
 
   .responsive-table td::before,
   .rtable td::before{
-    flex:none;
     max-width:none;
   }
 }
@@ -1232,6 +1323,12 @@ html[data-theme="dark"]{
   --warn-soft:rgba(251, 191, 36, .14);
   --shadow-soft:0 18px 42px rgba(0, 0, 0, .28);
   --shadow-card:0 14px 34px rgba(0, 0, 0, .24);
+  --table-head-bg:#121824;
+  --table-head-text:#9aa7b8;
+  --table-row-alt:#141b26;
+  --table-row-hover:#18202d;
+  --table-scroll-track:#101722;
+  --table-scroll-thumb:#475569;
 }
 
 html[data-theme="dark"] body{
@@ -1279,18 +1376,26 @@ html[data-theme="dark"] .content :is(
 }
 
 html[data-theme="dark"] :is(.table,.payslip-table,.responsive-table,.rtable){
-  background:var(--card) !important;
+  background:transparent !important;
   color:var(--text);
 }
 
 html[data-theme="dark"] :is(.table th,.payslip-table th){
-  background:#121824 !important;
+  background:var(--table-head-bg) !important;
   color:var(--muted) !important;
   border-color:var(--line) !important;
 }
 
 html[data-theme="dark"] :is(.table td,.payslip-table td,.payslip-kv,.modal-header,.modal-actions,.tour-tooltip__header,.tour-tooltip__footer){
   border-color:var(--line) !important;
+}
+
+html[data-theme="dark"] .table tbody tr:nth-child(even) td{
+  background:var(--table-row-alt) !important;
+}
+
+html[data-theme="dark"] .table tbody tr:hover td{
+  background:var(--table-row-hover) !important;
 }
 
 html[data-theme="dark"] :is(.input,select,textarea,.form-input,.form-select,.form-textarea,input[type="text"],input[type="number"],input[type="date"],input[type="time"],input[type="password"],input[type="search"],input[type="email"]){
@@ -1374,7 +1479,7 @@ html[data-theme="dark"] :is(.help-fab,.logoutBtn){
 html[data-theme="dark"] :is(.responsive-table tr,.rtable tr){
   background:var(--card) !important;
   border-color:var(--line) !important;
-  box-shadow:var(--shadow-card);
+  box-shadow:none;
 }
 
 html[data-theme="dark"] :is(.tour-tooltip__header,.tour-tooltip__footer){
