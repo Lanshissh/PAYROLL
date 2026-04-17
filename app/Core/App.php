@@ -214,6 +214,7 @@ final class App {
 
     $this->router->get('/position', fn() => $position->index());
     $this->router->post('/position/save', fn() => $position->save());
+    $this->router->post('/position/delete', fn() => $position->delete());
 
     $this->router->get('/rates', fn() => $payroll->rates());
     $this->router->post('/rates/save', fn() => $payroll->saveRates());

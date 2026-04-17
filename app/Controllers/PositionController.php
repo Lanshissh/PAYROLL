@@ -200,4 +200,70 @@ final class PositionController extends BaseController {
     flash_set('success', 'Position / designation saved successfully.');
     $this->redirect('/position');
   }
+
+  public function delete(): void {
+    Auth::requireRole('admin','agency');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Position / designation was not found.');
+      $this->redirect('/position');
+      return;
+    }
+
+    $pdo = DB::pdo();
+
+    $st = $pdo->prepare("
+      SELECT id, position_name, rates_description, monthly_salary, monthly_no_of_days,
+             daily_rate, hourly_rate, multiplier_profile_id
+      FROM payroll_positions
+      WHERE id = ?
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+    $position = $st->fetch();
+
+    if (!is_array($position)) {
+      flash_set('error', 'Position / designation was not found.');
+      $this->redirect('/position');
+      return;
+    }
+
+    $positionName = trim((string)($position['position_name'] ?? ''));
+
+    $usageCheck = $pdo->prepare("
+      SELECT COUNT(*) AS total
+      FROM employees
+      WHERE position = ?
+    ");
+    $usageCheck->execute([$positionName]);
+    $usageTotal = (int)($usageCheck->fetch()['total'] ?? 0);
+
+    if ($usageTotal > 0) {
+      flash_set('error', 'Cannot delete this position / designation because it is assigned to existing employees.');
+      $this->redirect('/position');
+      return;
+    }
+
+    $delete = $pdo->prepare("
+      DELETE FROM payroll_positions
+      WHERE id = ?
+      LIMIT 1
+    ");
+    $delete->execute([$id]);
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Position Deleted',
+      "Position: {$positionName}\nRates Description: " . (string)($position['rates_description'] ?? '') .
+      "\nMonthly Salary: " . (string)($position['monthly_salary'] ?? '') .
+      "\nMonthly No. of Days: " . (string)($position['monthly_no_of_days'] ?? '') .
+      "\nDaily Rate: " . round((float)($position['daily_rate'] ?? 0), 2) .
+      "\nHourly Rate: " . round((float)($position['hourly_rate'] ?? 0), 2) .
+      "\nMultiplier Profile ID: " . (string)($position['multiplier_profile_id'] ?? '')
+    );
+
+    flash_set('success', 'Position / designation deleted successfully.');
+    $this->redirect('/position');
+  }
 }
