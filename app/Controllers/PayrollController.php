@@ -108,12 +108,17 @@ final class PayrollController extends BaseController {
     for ($year = $currentYear; $year >= ($currentYear - 4); $year--) {
       $availableYears[] = $year;
     }
+    $analyticsFilterCount =
+      (((($u['role'] ?? '') !== 'agency') && $selectedAgencyId !== null) ? 1 : 0) +
+      ($selectedYear !== $currentYear ? 1 : 0);
 
     $this->view('payroll/analytics', [
       'title' => 'Analytics & Reports',
       'headerFilter' => [
         'modal' => 'analyticsFilterModal',
         'label' => 'Filter',
+        'active' => $analyticsFilterCount > 0,
+        'count' => $analyticsFilterCount,
       ],
       'agencies' => $agencies,
       'availableYears' => $availableYears,

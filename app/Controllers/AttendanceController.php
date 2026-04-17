@@ -25,11 +25,18 @@ final class AttendanceController extends BaseController {
   public function index(): void {
     Auth::requireRole('admin','operator','agency','bu_head');
 
-    $data = $this->buildAttendanceIndexData(Auth::user());
+    $u = Auth::user();
+    $data = $this->buildAttendanceIndexData($u);
+    $attendanceFilterCount =
+      (((($u['role'] ?? '') !== 'agency') && !empty($data['agencyId'])) ? 1 : 0) +
+      (((string)($data['from'] ?? '') !== date('Y-m-01')) ? 1 : 0) +
+      (((string)($data['to'] ?? '') !== date('Y-m-d')) ? 1 : 0);
     $data['title'] = 'Attendance';
     $data['headerFilter'] = [
       'modal' => 'attendanceFilterModal',
       'label' => 'Filter',
+      'active' => $attendanceFilterCount > 0,
+      'count' => $attendanceFilterCount,
     ];
     $data['hideHeaderAgencyPicker'] = true;
 
@@ -436,12 +443,18 @@ final class AttendanceController extends BaseController {
       $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
       $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
     }
+    $schedulingFilterCount =
+      (((($u['role'] ?? '') !== 'agency') && $agencyId !== null && $agencyId > 0) ? 1 : 0) +
+      ($from !== date('Y-m-01') ? 1 : 0) +
+      ($to !== date('Y-m-d') ? 1 : 0);
 
     $this->view('timekeeping/index', [
       'title' => 'Scheduling',
       'headerFilter' => [
         'modal' => 'schedulingFilterModal',
         'label' => 'Filter',
+        'active' => $schedulingFilterCount > 0,
+        'count' => $schedulingFilterCount,
       ],
       'hideHeaderAgencyPicker' => true,
       'agencies' => $agencies,

@@ -552,7 +552,7 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
           </div>
 
           <div class="calendar-filter-actions">
-            <button class="btn primary" type="submit">Load</button>
+            <button class="btn primary" type="submit">Apply Filter</button>
             <?php if ($selectedAgencyId !== null || $selectedEmployeeId !== null): ?>
               <a class="btn" href="<?= e($buildUrl($year, $month, null, null)) ?>">Clear</a>
             <?php endif; ?>

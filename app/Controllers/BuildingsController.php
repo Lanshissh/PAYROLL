@@ -14,6 +14,7 @@ final class BuildingsController extends BaseController {
     if (strlen($buildingSearch) > 120) {
       $buildingSearch = substr($buildingSearch, 0, 120);
     }
+    $hasBuildingFilter = $buildingSearch !== '';
 
     $buildings = Building::all();
 
@@ -22,10 +23,12 @@ final class BuildingsController extends BaseController {
       'headerFilter' => [
         'modal' => 'buildingFilterModal',
         'label' => 'Filter',
+        'active' => $hasBuildingFilter,
+        'count' => $hasBuildingFilter ? 1 : 0,
       ],
       'buildings' => $this->filterBuildings($buildings, $buildingSearch),
       'buildingSearch' => $buildingSearch,
-      'hasBuildingFilter' => $buildingSearch !== '',
+      'hasBuildingFilter' => $hasBuildingFilter,
     ]);
   }
 
@@ -41,18 +44,22 @@ final class BuildingsController extends BaseController {
     if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
       $deviceStatus = 'all';
     }
+    $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
+    $biometricsFilterCount = ($deviceSearch !== '' ? 1 : 0) + ($deviceStatus !== 'all' ? 1 : 0);
 
     $this->view('buildings/biometrics', [
       'title' => 'Biometrics Devices',
       'headerFilter' => [
         'modal' => 'biometricsFilterModal',
         'label' => 'Filter',
+        'active' => $hasBiometricsFilter,
+        'count' => $biometricsFilterCount,
       ],
       'buildingOptions' => Building::all(),
       'biometricsDevices' => $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus),
       'deviceSearch' => $deviceSearch,
       'deviceStatus' => $deviceStatus,
-      'hasBiometricsFilter' => $deviceSearch !== '' || $deviceStatus !== 'all',
+      'hasBiometricsFilter' => $hasBiometricsFilter,
     ]);
   }
 

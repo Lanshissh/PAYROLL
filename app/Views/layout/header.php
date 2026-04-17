@@ -82,6 +82,15 @@ $headerFilter = isset($headerFilter) && is_array($headerFilter) ? $headerFilter 
 $headerFilterModal = trim((string)($headerFilter['modal'] ?? ''));
 $headerFilterLabel = trim((string)($headerFilter['label'] ?? 'Filter'));
 $headerFilterLabel = $headerFilterLabel !== '' ? $headerFilterLabel : 'Filter';
+$headerFilterActive = !empty($headerFilter['active']);
+$headerFilterCount = max(0, (int)($headerFilter['count'] ?? 0));
+if (!$headerFilterActive && $headerFilterCount > 0) {
+  $headerFilterActive = true;
+}
+if ($headerFilterActive && $headerFilterCount < 1) {
+  $headerFilterCount = 1;
+}
+$headerFilterAriaLabel = $headerFilterLabel . ($headerFilterActive ? ' (' . $headerFilterCount . ' active)' : '');
 $showHeaderFilter = $headerFilterModal !== '';
 $hideHeaderAgencyPicker = !empty($hideHeaderAgencyPicker);
 
@@ -236,6 +245,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     html[data-theme="dark"] .topbar{
       background:rgba(23,28,38,.88);
       border-color:rgba(255,255,255,.08);
+    }
+
+    html[data-theme="dark"] .table-wrap{
+      box-shadow:none;
     }
 
     html[data-theme="dark"] .app-flash{
@@ -1152,10 +1165,22 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       transition:background .16s ease, box-shadow .16s ease, transform .16s ease;
     }
 
+    .topbar-filter-btn.is-active{
+      background:#ffffff;
+      color:#0f3cc9;
+      border-color:rgba(15,60,201,.22);
+      box-shadow:0 12px 26px rgba(15,60,201,.18);
+    }
+
     .topbar-filter-btn:hover{
       background:#0b2fa3;
       box-shadow:0 14px 28px rgba(15,60,201,.24);
       transform:translateY(-1px);
+    }
+
+    .topbar-filter-btn.is-active:hover{
+      background:#eef4ff;
+      box-shadow:0 14px 28px rgba(15,60,201,.18);
     }
 
     .topbar-filter-btn:focus-visible{
@@ -1167,6 +1192,31 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       width:16px;
       height:16px;
       flex:0 0 auto;
+    }
+
+    .topbar-filter-label{
+      display:inline-flex;
+      align-items:center;
+    }
+
+    .topbar-filter-count{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-width:20px;
+      height:20px;
+      padding:0 6px;
+      border-radius:999px;
+      background:rgba(255,255,255,.18);
+      color:inherit;
+      font-size:11px;
+      font-weight:800;
+      line-height:1;
+    }
+
+    .topbar-filter-btn.is-active .topbar-filter-count{
+      background:#0f3cc9;
+      color:#ffffff;
     }
 
     .att-header-agency{
@@ -1195,8 +1245,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     @media (max-width: 720px){
       .att-header-agency label{ display:none; }
-      .topbar-filter-btn span{ display:none; }
-      .topbar-filter-btn{ width:38px; padding:0; }
+      .topbar-filter-label{ display:none; }
+      .topbar-filter-btn{ min-width:38px; padding:0 10px; }
     }
 
     .chip{
@@ -1891,9 +1941,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
         <div class="topbar-right">
           <?php if ($showHeaderFilter): ?>
-            <button class="topbar-filter-btn" type="button" data-open-modal="<?= e($headerFilterModal) ?>" aria-haspopup="dialog" aria-controls="<?= e($headerFilterModal) ?>">
+            <button class="topbar-filter-btn<?= $headerFilterActive ? ' is-active' : '' ?>" type="button" data-open-modal="<?= e($headerFilterModal) ?>" aria-haspopup="dialog" aria-controls="<?= e($headerFilterModal) ?>" aria-label="<?= e($headerFilterAriaLabel) ?>">
               <?= icon_svg('filter') ?>
-              <span><?= e($headerFilterLabel) ?></span>
+              <span class="topbar-filter-label"><?= e($headerFilterLabel) ?></span>
+              <?php if ($headerFilterActive): ?>
+                <span class="topbar-filter-count"><?= e((string)$headerFilterCount) ?></span>
+              <?php endif; ?>
             </button>
           <?php endif; ?>
 

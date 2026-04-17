@@ -1,6 +1,9 @@
 <?php
+use App\Core\Response;
+
 /** @var array $logs */
 /** @var array $filters */
+/** @var array $actionOptions */
 /** @var int $page */
 /** @var int $perPage */
 /** @var int $total */
@@ -10,6 +13,7 @@ $q = $filters['q'] ?? '';
 $action = $filters['action'] ?? '';
 $from = $filters['from'] ?? '';
 $to = $filters['to'] ?? '';
+$hasAuditFilter = $q !== '' || $action !== '' || $from !== '' || $to !== '';
 
 function audit_qs(array $overrides = []): string {
   $base = $_GET;
@@ -19,20 +23,6 @@ function audit_qs(array $overrides = []): string {
   }
   return '?' . http_build_query($base);
 }
-
-$actionOptions = [
-  '' => 'All',
-  'login' => 'Login',
-  'logout' => 'Logout',
-  'login_failed' => 'Login Failed',
-  'create' => 'Create',
-  'update' => 'Update',
-  'delete' => 'Delete',
-  'deactivate' => 'Deactivate',
-  'submit' => 'Submit',
-  'finalize' => 'Finalize',
-  'password_change' => 'Password Change',
-];
 
 function fmt_action(string $a): string {
   return $a === '' ? '' : ucfirst(str_replace('_', ' ', $a));
@@ -46,40 +36,59 @@ function fmt_action(string $a): string {
   </div>
 </div>
 
+<div class="modal-overlay audit-log-filter-modal" id="auditLogFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="auditLogFilterTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="auditLogFilterTitle">Filter Audit Logs</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Search by user, action, description, or narrow the range by date.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+    </div>
+
+    <form method="get" action="<?= e(Response::url('/audit-logs')) ?>" class="audit-log-filter-form">
+      <div class="modal-body">
+        <div class="row" style="gap:14px;">
+          <div style="flex:1 1 220px;">
+            <label>Search</label>
+            <input class="input" type="text" name="q" value="<?= htmlspecialchars($q) ?>" placeholder="User, username, action, or description">
+          </div>
+
+          <div style="flex:1 1 220px;">
+            <label>Action</label>
+            <select class="input" name="action">
+              <option value="">All actions</option>
+              <?php foreach ($actionOptions as $option): ?>
+                <option value="<?= htmlspecialchars($option) ?>" <?= ($action === $option ? 'selected' : '') ?>>
+                  <?= htmlspecialchars(fmt_action($option)) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+
+          <div style="flex:1 1 180px;">
+            <label>From</label>
+            <input class="input" type="date" name="from" value="<?= htmlspecialchars($from) ?>">
+          </div>
+
+          <div style="flex:1 1 180px;">
+            <label>To</label>
+            <input class="input" type="date" name="to" value="<?= htmlspecialchars($to) ?>">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Apply Filter</button>
+        <?php if ($hasAuditFilter): ?>
+          <a class="btn" href="<?= e(Response::url('/audit-logs')) ?>">Clear</a>
+        <?php endif; ?>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="card" style="margin-bottom:12px;">
-  <form method="get" class="row" style="align-items:end;">
-    <div style="flex:1; min-width:220px;">
-      <label>Search</label>
-      <input class="input" type="text" name="q" value="<?= htmlspecialchars($q) ?>" placeholder="User, username, or description">
-    </div>
-
-    <div style="width:220px; min-width:180px;">
-      <label>Action</label>
-      <select class="input" name="action">
-        <?php foreach ($actionOptions as $val => $label): ?>
-          <option value="<?= htmlspecialchars($val) ?>" <?= ($action === $val ? 'selected' : '') ?>>
-            <?= htmlspecialchars($label) ?>
-          </option>
-        <?php endforeach; ?>
-      </select>
-    </div>
-
-    <div style="width:180px;">
-      <label>From</label>
-      <input class="input" type="date" name="from" value="<?= htmlspecialchars($from) ?>">
-    </div>
-
-    <div style="width:180px;">
-      <label>To</label>
-      <input class="input" type="date" name="to" value="<?= htmlspecialchars($to) ?>">
-    </div>
-
-    <div class="actions">
-      <button class="btn primary" type="submit">Filter</button>
-      <a class="btn" href="<?= audit_qs(['q'=>'','action'=>'','from'=>'','to'=>'','page'=>1]) ?>">Reset</a>
-    </div>
-  </form>
-
   <div class="small" style="margin-top:10px;">
     Showing <strong><?= (int)$total ?></strong> log(s)
   </div>

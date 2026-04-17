@@ -212,6 +212,20 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
       max-height:none;
       overflow:visible;
     }
+
+    .buildings-table-compact .building-name-cell{
+      white-space:normal;
+    }
+
+    .buildings-table-compact .row-actions{
+      padding-right:0;
+      flex-wrap:wrap;
+    }
+
+    .buildings-table-compact .row-actions .btn,
+    .buildings-table-compact .row-actions form{
+      width:100%;
+    }
   }
 
   @media (max-width: 1180px){
@@ -268,7 +282,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
     </div>
   <!-- ✅ Wrap table for scroll fallback on small screens -->
   <div class="table-wrap buildings-scroll buildings-table-compact" id="tourBuildingsTable">
-    <table class="table">
+    <table class="table responsive-table">
       <thead>
         <tr>
           <th class="building-id-col">ID</th>

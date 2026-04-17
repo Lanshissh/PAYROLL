@@ -28,7 +28,13 @@ final class AuditLogsController extends BaseController
             'from' => $from !== '' ? $from : null,
             'to' => $to !== '' ? $to : null,
         ];
+        $auditFilterCount =
+            (($filters['q'] ?? null) !== null ? 1 : 0) +
+            (($filters['action'] ?? null) !== null ? 1 : 0) +
+            (($filters['from'] ?? null) !== null ? 1 : 0) +
+            (($filters['to'] ?? null) !== null ? 1 : 0);
 
+        $actionOptions = AuditLog::actionOptions();
         $total = AuditLog::count($filters);
         $logs = AuditLog::search($filters, $perPage, $offset);
 
@@ -37,8 +43,16 @@ final class AuditLogsController extends BaseController
         if ($page > $totalPages) $page = $totalPages;
 
         $this->view('audit_logs/index', [
+            'title' => 'Audit Logs',
+            'headerFilter' => [
+                'modal' => 'auditLogFilterModal',
+                'label' => 'Filter',
+                'active' => $auditFilterCount > 0,
+                'count' => $auditFilterCount,
+            ],
             'logs' => $logs,
             'filters' => $filters,
+            'actionOptions' => $actionOptions,
             'page' => $page,
             'perPage' => $perPage,
             'total' => $total,

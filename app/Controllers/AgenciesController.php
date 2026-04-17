@@ -16,6 +16,8 @@ final class AgenciesController extends BaseController {
     }
 
     $selectedBuildingId = (int)($_GET['building_id'] ?? 0);
+    $hasAgencyFilter = $agencySearch !== '' || $selectedBuildingId > 0;
+    $agencyFilterCount = ($agencySearch !== '' ? 1 : 0) + ($selectedBuildingId > 0 ? 1 : 0);
 
     $agencies = Agency::all();
     $buildings = Building::all();
@@ -25,12 +27,14 @@ final class AgenciesController extends BaseController {
       'headerFilter' => [
         'modal' => 'agencyFilterModal',
         'label' => 'Filter',
+        'active' => $hasAgencyFilter,
+        'count' => $agencyFilterCount,
       ],
       'agencies' => $this->filterAgencies($agencies, $agencySearch, $selectedBuildingId),
       'buildings' => $buildings, // REQUIRED for modal dropdown
       'agencySearch' => $agencySearch,
       'selectedBuildingId' => $selectedBuildingId,
-      'hasAgencyFilter' => $agencySearch !== '' || $selectedBuildingId > 0,
+      'hasAgencyFilter' => $hasAgencyFilter,
     ]);
   }
 

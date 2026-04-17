@@ -21,6 +21,7 @@ final class EmployeesController extends BaseController {
     $lockedAgencyId = $role === 'agency' ? (int)($u['agency_id'] ?? 0) : null;
     $agencyId = $this->selectedAgencyFilter($u);
     $statusFilter = $this->selectedEmployeeStatusFilter($_GET['status'] ?? null);
+    $employeeFilterCount = ((($role !== 'agency') && $agencyId !== null) ? 1 : 0) + ($statusFilter !== null ? 1 : 0);
 
     $agencies = $this->agenciesForUser($u);
     $employees = $this->visibleEmployeesForUser($u, $agencyId, $statusFilter);
@@ -36,6 +37,8 @@ final class EmployeesController extends BaseController {
       'headerFilter' => [
         'modal' => 'employeeFilterModal',
         'label' => 'Filter',
+        'active' => $employeeFilterCount > 0,
+        'count' => $employeeFilterCount,
       ],
       'employees' => $employees,
       'agencies'  => $agencies,
