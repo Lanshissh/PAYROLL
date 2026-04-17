@@ -22,21 +22,224 @@ if (!empty($companies) && is_array($companies)) {
   }
 }
 ?>
-<h1>Companies</h1>
+<style>
+  .companies-overview-grid{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:16px;
+    align-items:start;
+  }
 
+  .companies-panel{
+    margin:0;
+    overflow:hidden;
+  }
+
+  .companies-panel-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:12px;
+    margin-bottom:14px;
+  }
+
+  .companies-panel-head h2{
+    margin:0 0 5px;
+    font-size:22px;
+    line-height:1.1;
+    color:#0f172a;
+  }
+
+  .companies-panel-head p{
+    margin:0;
+    max-width:640px;
+    color:#64748b;
+    font-size:13px;
+    line-height:1.5;
+  }
+
+  .companies-count-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:34px;
+    padding:0 12px;
+    border-radius:999px;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#0f3cc9;
+    font-size:12px;
+    font-weight:800;
+    white-space:nowrap;
+  }
+
+  .companies-scroll{
+    max-height:min(560px, calc(100vh - 300px));
+    overflow-y:auto;
+    overflow-x:hidden;
+    scrollbar-gutter:stable;
+    border-radius:14px;
+    border:1px solid #e2e8f0;
+  }
+
+  .companies-scroll.table-wrap{
+    margin:0;
+  }
+
+  .companies-table-compact .table th,
+  .companies-table-compact .table td{
+    padding:11px 10px;
+  }
+
+  .companies-table-compact .table{
+    table-layout:fixed;
+    width:100%;
+  }
+
+  .companies-table-compact thead th{
+    position:sticky;
+    top:0;
+    z-index:2;
+    background:#f8fafc;
+    box-shadow:0 1px 0 #e2e8f0;
+  }
+
+  .companies-table-compact .company-id-col{
+    width:108px;
+  }
+
+  .companies-table-compact .company-actions-col{
+    width:220px;
+  }
+
+  .companies-table-compact .company-name-cell{
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
+  .companies-table-compact .company-id-cell{
+    white-space:nowrap;
+    min-width:96px;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .companies-table-compact .company-buildings-cell{
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
+  .companies-table-compact .companies-actions-cell{
+    vertical-align:middle;
+    white-space:nowrap;
+  }
+
+  .companies-table-compact .companies-actions-inner{
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    gap:6px;
+    flex-wrap:nowrap;
+    padding-right:0;
+  }
+
+  .companies-table-compact .companies-actions-inner form{
+    margin:0;
+  }
+
+  .companies-table-compact .companies-actions-inner .btn{
+    width:78px;
+    min-width:0;
+    min-height:34px;
+    padding:0 8px;
+    border-radius:13px;
+    font-size:13px;
+    white-space:nowrap;
+  }
+
+  html[data-theme="dark"] .companies-panel{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .companies-panel-head h2{
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .companies-panel-head p{
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .companies-count-pill{
+    border-color:rgba(93,183,255,.34) !important;
+    background:rgba(93,183,255,.14) !important;
+    color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .companies-scroll{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    scrollbar-color:#55657a #202734;
+  }
+
+  html[data-theme="dark"] .companies-table-compact thead th{
+    background:#121824 !important;
+    box-shadow:0 1px 0 #2b3546 !important;
+    color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .companies-table-compact .table td{
+    color:#e8edf5 !important;
+  }
+
+  @media (max-width: 720px) {
+    .companies-scroll{
+      max-height:none;
+      overflow:visible;
+    }
+
+    .companies-table-compact .company-name-cell,
+    .companies-table-compact .company-buildings-cell{
+      white-space:normal;
+    }
+
+    .companies-table-compact .companies-actions-inner{
+      padding-right:0;
+      flex-wrap:wrap;
+    }
+
+    .companies-table-compact .companies-actions-inner .btn,
+    .companies-table-compact .companies-actions-inner form{
+      width:100%;
+    }
+  }
+</style>
+<div class="companies-page">
 <div class="actions page-top-actions">
   <button class="btn primary" id="tourAddCompanyBtn" type="button" data-open-modal="companyCreateModal">+ Add Company</button>
 </div>
 
-<div class="card">
-  <div class="table-wrap" id="tourCompaniesTable">
+<div class="companies-overview-grid">
+  <div class="card companies-panel">
+    <div class="companies-panel-head">
+      <div>
+        <h2>Company Directory</h2>
+        <p>Manage company records and the building assignments used across payroll workflows.</p>
+      </div>
+      <span class="companies-count-pill"><?= e((string)count($companies)) ?> shown</span>
+    </div>
+
+  <div class="table-wrap companies-scroll companies-table-compact" id="tourCompaniesTable">
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th style="width:90px;">ID</th>
+          <th class="company-id-col">ID</th>
           <th>Name</th>
           <th>Buildings</th>
-          <th style="width:220px;">Actions</th>
+          <th class="company-actions-col">Actions</th>
         </tr>
       </thead>
 
@@ -66,29 +269,37 @@ if (!empty($companies) && is_array($companies)) {
               : '—';
         ?>
         <tr>
-          <td data-label="ID"><?= e((string)($c['company_code'] ?? $c['id'])) ?></td>
-          <td data-label="Name"><?= e($c['name']) ?></td>
-          <td data-label="Buildings"><?= e($assignedBuildingNamesText) ?></td>
-          <td data-label="Actions" class="actions row-actions">
-            <button
-              class="btn tour-edit-btn"
-              type="button"
-              data-open-modal="companyEditModal"
-              data-id="<?= e((string)$c['id']) ?>"
-              data-name="<?= e($c['name']) ?>"
-              data-building-ids="<?= e(json_encode($assignedBuildingIds)) ?>"
-            >Edit</button>
+          <td class="company-id-cell" data-label="ID"><?= e((string)($c['company_code'] ?? $c['id'])) ?></td>
+          <td class="company-name-cell" data-label="Name"><?= e($c['name']) ?></td>
+          <td class="company-buildings-cell" data-label="Buildings" title="<?= e($assignedBuildingNamesText) ?>"><?= e($assignedBuildingNamesText) ?></td>
+          <td data-label="Actions" class="companies-actions-cell">
+            <div class="actions row-actions companies-actions-inner">
+              <button
+                class="btn tour-edit-btn"
+                type="button"
+                data-open-modal="companyEditModal"
+                data-id="<?= e((string)$c['id']) ?>"
+                data-name="<?= e($c['name']) ?>"
+                data-building-ids="<?= e(json_encode($assignedBuildingIds)) ?>"
+              >Edit</button>
 
-            <form method="post" action="<?= e(Response::url('/companies/delete')) ?>" data-confirm="Delete this company?">
-              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-              <input type="hidden" name="id" value="<?= e((string)$c['id']) ?>">
-              <button class="btn danger tour-delete-btn" type="submit">Delete</button>
-            </form>
+              <form method="post" action="<?= e(Response::url('/companies/delete')) ?>" data-confirm="Delete this company?">
+                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                <input type="hidden" name="id" value="<?= e((string)$c['id']) ?>">
+                <button class="btn danger tour-delete-btn" type="submit">Delete</button>
+              </form>
+            </div>
           </td>
         </tr>
       <?php endforeach; ?>
+      <?php if (empty($companies)): ?>
+        <tr>
+          <td colspan="4" class="small" style="padding:18px;">No companies added yet.</td>
+        </tr>
+      <?php endif; ?>
       </tbody>
     </table>
+  </div>
   </div>
 </div>
 
@@ -235,6 +446,8 @@ if (!empty($companies) && is_array($companies)) {
       </div>
     </form>
   </div>
+</div>
+
 </div>
 
 <script>

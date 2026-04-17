@@ -104,8 +104,8 @@ final class PayrollItem extends BaseModel {
         e.position,
         e.daily_rate,
         e.hourly_rate,
-        e.shift_start,
-        e.shift_end,
+        NULL AS shift_start,
+        NULL AS shift_end,
         a.name AS agency_name,
         b.name AS building_name
       FROM payroll_items pi

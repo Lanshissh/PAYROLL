@@ -39,8 +39,6 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
   }
 </style>
 
-<h1>Agencies</h1>
-
 <div class="actions page-top-actions">
   <button class="btn primary" id="tourAddAgencyBtn" type="button" data-open-modal="agencyCreateModal">+ Add Agency</button>
 </div>

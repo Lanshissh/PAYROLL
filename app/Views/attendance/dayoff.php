@@ -17,8 +17,6 @@ function dayoff_admin_badge_class(string $status): string {
 }
 ?>
 
-<h1>Change Day-Off Requests</h1>
-
 <div class="grid grid-2">
   <div class="card">
     <h2>Filter</h2>

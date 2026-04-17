@@ -326,6 +326,64 @@ final class PayrollController extends BaseController {
     $this->redirect('/rates');
   }
 
+  public function deleteRate(): void {
+    Auth::requireRole('admin','finance');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Multiplier profile was not found.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    $pdo = DB::pdo();
+
+    $profileStmt = $pdo->prepare("
+      SELECT id, name, description
+      FROM payroll_multiplier_profiles
+      WHERE id = ?
+      LIMIT 1
+    ");
+    $profileStmt->execute([$id]);
+    $profile = $profileStmt->fetch();
+
+    if (!is_array($profile)) {
+      flash_set('error', 'Multiplier profile was not found.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    $usageStmt = $pdo->prepare("
+      SELECT COUNT(*) AS total
+      FROM payroll_positions
+      WHERE multiplier_profile_id = ?
+    ");
+    $usageStmt->execute([$id]);
+    $usageTotal = (int)($usageStmt->fetch()['total'] ?? 0);
+
+    if ($usageTotal > 0) {
+      flash_set('error', 'Cannot delete this multiplier profile because it is assigned to existing positions / designations.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    $deleteStmt = $pdo->prepare("
+      DELETE FROM payroll_multiplier_profiles
+      WHERE id = ?
+      LIMIT 1
+    ");
+    $deleteStmt->execute([$id]);
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Payroll Multiplier Profile Deleted',
+      "Name: " . (string)($profile['name'] ?? '-') . "\nDescription: " . (string)($profile['description'] ?? '') . "\nMultiplier Profile ID: {$id}"
+    );
+
+    flash_set('success', 'Multiplier profile deleted successfully.');
+    $this->redirect('/rates');
+  }
+
   public function create(): void {
     Auth::requireRole('admin','agency');
     $this->redirect('/payroll');
@@ -438,107 +496,28 @@ final class PayrollController extends BaseController {
   }
 
   public function show(): void {
-    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
-
-    $id = (int)($_GET['id'] ?? 0);
-    $run = PayrollRun::find($id);
-    if (!$run) {
-      flash_set('error','Not found.');
-      $this->redirect('/payroll');
+    $viewData = $this->voucherViewData((int)($_GET['id'] ?? 0));
+    if ($viewData === null) {
       return;
     }
 
-    $u = Auth::user();
-    if (!$this->canAccessRun($u, $run)) {
-      http_response_code(403);
-      echo "Forbidden";
-      exit;
+    $this->view('payroll/view', $viewData);
+  }
+
+  public function exportPdf(): void {
+    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
+
+    $viewData = $this->voucherViewData((int)($_GET['id'] ?? 0));
+    if ($viewData === null) {
+      return;
     }
 
-    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id));
-    $approval = PayrollApproval::findByRun($id);
+    AuditLog::log((int)Auth::id(), 'Payroll Export PDF',
+      "Run ID: " . (int)($viewData['run']['id'] ?? 0) . "\nAgency ID: " . (int)($viewData['run']['agency_id'] ?? 0)
+    );
 
-    $summary = [
-      'employees'                 => 0,
-      'days'                      => 0,
-      'hours'                     => 0.0,
-      'late_min'                  => 0,
-      'ut_min'                    => 0,
-      'ot_min'                    => 0,
-      'nd_min'                    => 0,
-      'regular_pay'               => 0.0,
-      'regular_ot_pay'            => 0.0,
-      'regular_holiday_pay'       => 0.0,
-      'regular_holiday_ot_pay'    => 0.0,
-      'special_holiday_pay'       => 0.0,
-      'special_holiday_ot_pay'    => 0.0,
-      'sunday_pay'                => 0.0,
-      'sunday_ot_pay'             => 0.0,
-      'night_diff_pay'            => 0.0,
-      'subtotal_pay'              => 0.0,
-      'admin_fee'                 => 0.0,
-      'vat_amount'                => 0.0,
-      'withholding_tax'           => 0.0,
-      'total_amount'              => 0.0,
-      'base'                      => 0.0,
-      'holiday'                   => 0.0,
-      'ot_pay'                    => 0.0,
-      'nd_pay'                    => 0.0,
-      'adjustments'               => 0.0,
-      'gross'                     => 0.0,
-    ];
-
-    foreach ($items as $it) {
-      $summary['employees']              += 1;
-      $summary['days']                   += (int)($it['days_present'] ?? 0);
-      $summary['hours']                  += (float)($it['hours_worked'] ?? 0);
-      $summary['late_min']               += (int)($it['late_minutes'] ?? 0);
-      $summary['ut_min']                 += (int)($it['ut_minutes'] ?? 0);
-      $summary['ot_min']                 += (int)($it['ot_minutes'] ?? 0);
-      $summary['nd_min']                 += (int)($it['nd_minutes'] ?? 0);
-      $summary['regular_pay']            += (float)($it['regular_pay'] ?? 0);
-      $summary['regular_ot_pay']         += (float)($it['regular_ot_pay'] ?? 0);
-      $summary['regular_holiday_pay']    += (float)($it['regular_holiday_pay'] ?? 0);
-      $summary['regular_holiday_ot_pay'] += (float)($it['regular_holiday_ot_pay'] ?? 0);
-      $summary['special_holiday_pay']    += (float)($it['special_holiday_pay'] ?? 0);
-      $summary['special_holiday_ot_pay'] += (float)($it['special_holiday_ot_pay'] ?? 0);
-      $summary['sunday_pay']             += (float)($it['sunday_pay'] ?? 0);
-      $summary['sunday_ot_pay']          += (float)($it['sunday_ot_pay'] ?? 0);
-      $summary['night_diff_pay']         += (float)($it['night_diff_pay'] ?? 0);
-      $summary['subtotal_pay']           += (float)($it['subtotal_pay'] ?? 0);
-      $summary['admin_fee']              += (float)($it['admin_fee'] ?? 0);
-      $summary['vat_amount']             += (float)($it['vat_amount'] ?? 0);
-      $summary['withholding_tax']        += (float)($it['withholding_tax'] ?? 0);
-      $summary['total_amount']           += (float)($it['total_amount'] ?? 0);
-      $summary['base']                   += (float)($it['base_pay'] ?? 0);
-      $summary['holiday']                += (float)($it['holiday_pay'] ?? 0);
-      $summary['ot_pay']                 += (float)($it['ot_pay'] ?? 0);
-      $summary['nd_pay']                 += (float)($it['nd_pay'] ?? 0);
-      $summary['adjustments']            += (float)($it['adjustments'] ?? 0);
-      $summary['gross']                  += (float)($it['gross_pay'] ?? 0);
-    }
-
-    foreach ([
-      'hours','regular_pay','regular_ot_pay','regular_holiday_pay','regular_holiday_ot_pay',
-      'special_holiday_pay','special_holiday_ot_pay','sunday_pay','sunday_ot_pay',
-      'night_diff_pay','subtotal_pay','admin_fee','vat_amount','withholding_tax','total_amount','base','holiday',
-      'ot_pay','nd_pay','adjustments','gross'
-    ] as $k) {
-      $summary[$k] = round((float)$summary[$k], 2);
-    }
-
-    $run['workflow_stage'] = PayrollApproval::workflowStage($approval);
-    $run['workflow_label'] = PayrollApproval::stageLabel($approval);
-    $run['next_action_label'] = PayrollApproval::nextActionLabel($approval);
-
-    $this->view('payroll/view', [
-      'run' => $run,
-      'items' => $items,
-      'approval' => $approval,
-      'summary' => $summary,
-      'workflowTimeline' => PayrollApproval::timeline($approval),
-      'nextActionLabel' => PayrollApproval::nextActionLabel($approval),
-    ]);
+    $viewData['standaloneLayout'] = true;
+    $this->view('payroll/voucher_pdf', $viewData);
   }
 
   public function submit(): void {
@@ -998,7 +977,7 @@ final class PayrollController extends BaseController {
   }
 
   public function payslip(): void {
-    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','finance');
 
     $runId = (int)($_GET['id'] ?? 0);
     $empId = (int)($_GET['emp'] ?? 0);
@@ -1041,6 +1020,109 @@ final class PayrollController extends BaseController {
       'run' => $run,
       'item' => $item,
     ]);
+  }
+
+  private function voucherViewData(int $id): ?array {
+    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
+
+    $run = PayrollRun::find($id);
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return null;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo 'Forbidden';
+      exit;
+    }
+
+    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id));
+    $approval = PayrollApproval::findByRun($id);
+
+    $summary = [
+      'employees'                 => 0,
+      'days'                      => 0,
+      'hours'                     => 0.0,
+      'late_min'                  => 0,
+      'ut_min'                    => 0,
+      'ot_min'                    => 0,
+      'nd_min'                    => 0,
+      'regular_pay'               => 0.0,
+      'regular_ot_pay'            => 0.0,
+      'regular_holiday_pay'       => 0.0,
+      'regular_holiday_ot_pay'    => 0.0,
+      'special_holiday_pay'       => 0.0,
+      'special_holiday_ot_pay'    => 0.0,
+      'sunday_pay'                => 0.0,
+      'sunday_ot_pay'             => 0.0,
+      'night_diff_pay'            => 0.0,
+      'subtotal_pay'              => 0.0,
+      'admin_fee'                 => 0.0,
+      'vat_amount'                => 0.0,
+      'withholding_tax'           => 0.0,
+      'total_amount'              => 0.0,
+      'base'                      => 0.0,
+      'holiday'                   => 0.0,
+      'ot_pay'                    => 0.0,
+      'nd_pay'                    => 0.0,
+      'adjustments'               => 0.0,
+      'gross'                     => 0.0,
+    ];
+
+    foreach ($items as $it) {
+      $summary['employees']              += 1;
+      $summary['days']                   += (int)($it['days_present'] ?? 0);
+      $summary['hours']                  += (float)($it['hours_worked'] ?? 0);
+      $summary['late_min']               += (int)($it['late_minutes'] ?? 0);
+      $summary['ut_min']                 += (int)($it['ut_minutes'] ?? 0);
+      $summary['ot_min']                 += (int)($it['ot_minutes'] ?? 0);
+      $summary['nd_min']                 += (int)($it['nd_minutes'] ?? 0);
+      $summary['regular_pay']            += (float)($it['regular_pay'] ?? 0);
+      $summary['regular_ot_pay']         += (float)($it['regular_ot_pay'] ?? 0);
+      $summary['regular_holiday_pay']    += (float)($it['regular_holiday_pay'] ?? 0);
+      $summary['regular_holiday_ot_pay'] += (float)($it['regular_holiday_ot_pay'] ?? 0);
+      $summary['special_holiday_pay']    += (float)($it['special_holiday_pay'] ?? 0);
+      $summary['special_holiday_ot_pay'] += (float)($it['special_holiday_ot_pay'] ?? 0);
+      $summary['sunday_pay']             += (float)($it['sunday_pay'] ?? 0);
+      $summary['sunday_ot_pay']          += (float)($it['sunday_ot_pay'] ?? 0);
+      $summary['night_diff_pay']         += (float)($it['night_diff_pay'] ?? 0);
+      $summary['subtotal_pay']           += (float)($it['subtotal_pay'] ?? 0);
+      $summary['admin_fee']              += (float)($it['admin_fee'] ?? 0);
+      $summary['vat_amount']             += (float)($it['vat_amount'] ?? 0);
+      $summary['withholding_tax']        += (float)($it['withholding_tax'] ?? 0);
+      $summary['total_amount']           += (float)($it['total_amount'] ?? 0);
+      $summary['base']                   += (float)($it['base_pay'] ?? 0);
+      $summary['holiday']                += (float)($it['holiday_pay'] ?? 0);
+      $summary['ot_pay']                 += (float)($it['ot_pay'] ?? 0);
+      $summary['nd_pay']                 += (float)($it['nd_pay'] ?? 0);
+      $summary['adjustments']            += (float)($it['adjustments'] ?? 0);
+      $summary['gross']                  += (float)($it['gross_pay'] ?? 0);
+    }
+
+    foreach ([
+      'hours','regular_pay','regular_ot_pay','regular_holiday_pay','regular_holiday_ot_pay',
+      'special_holiday_pay','special_holiday_ot_pay','sunday_pay','sunday_ot_pay',
+      'night_diff_pay','subtotal_pay','admin_fee','vat_amount','withholding_tax','total_amount','base','holiday',
+      'ot_pay','nd_pay','adjustments','gross'
+    ] as $key) {
+      $summary[$key] = round((float)$summary[$key], 2);
+    }
+
+    $run['workflow_stage'] = PayrollApproval::workflowStage($approval);
+    $run['workflow_label'] = PayrollApproval::stageLabel($approval);
+    $run['next_action_label'] = PayrollApproval::nextActionLabel($approval);
+
+    return [
+      'run' => $run,
+      'items' => $items,
+      'approval' => $approval,
+      'summary' => $summary,
+      'workflowTimeline' => PayrollApproval::timeline($approval),
+      'nextActionLabel' => PayrollApproval::nextActionLabel($approval),
+    ];
   }
 
   private function summarizePayrollItems(array $items): array {

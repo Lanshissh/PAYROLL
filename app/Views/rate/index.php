@@ -12,6 +12,44 @@ function rate_value(?array $rateSettings, string $field): string {
   return (string)$rateSettings[$field];
 }
 ?>
+<style>
+  .rate-actions-col{
+    width:210px;
+  }
+
+  .rate-actions-cell{
+    white-space:nowrap;
+  }
+
+  .rate-actions-cell .row-actions{
+    justify-content:flex-end;
+    gap:6px;
+    flex-wrap:nowrap;
+  }
+
+  .rate-actions-cell form{
+    margin:0;
+  }
+
+  .rate-actions-cell .btn{
+    width:78px;
+    min-width:0;
+    min-height:34px;
+    padding:0 8px;
+    white-space:nowrap;
+  }
+
+  @media (max-width: 720px){
+    .rate-actions-cell .row-actions{
+      flex-wrap:wrap;
+    }
+
+    .rate-actions-cell .btn,
+    .rate-actions-cell form{
+      width:100%;
+    }
+  }
+</style>
 
 <h1>Payroll Rate Multipliers</h1>
 
@@ -45,7 +83,7 @@ function rate_value(?array $rateSettings, string $field): string {
           <th style="min-width:100px;">Holiday</th>
           <th style="min-width:100px;">Sunday</th>
           <th style="min-width:100px;">ND</th>
-          <th style="width:120px;">Actions</th>
+          <th class="rate-actions-col">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -59,24 +97,32 @@ function rate_value(?array $rateSettings, string $field): string {
             <td data-label="Holiday"><?= e((string)($profile['holiday'] ?? '')) ?></td>
             <td data-label="Sunday"><?= e((string)($profile['sunday'] ?? '')) ?></td>
             <td data-label="ND"><?= e((string)($profile['ot_night_diff'] ?? '')) ?></td>
-            <td data-label="Actions" class="actions row-actions">
-              <button
-                class="btn tour-edit-btn"
-                type="button"
-                data-open-modal="rateEditModal"
-                data-id="<?= e((string)($profile['id'] ?? '')) ?>"
-                data-name="<?= e((string)($profile['name'] ?? '')) ?>"
-                data-description="<?= e((string)($profile['description'] ?? '')) ?>"
-                data-regular="<?= e((string)($profile['regular'] ?? '')) ?>"
-                data-regular-ot="<?= e((string)($profile['regular_ot'] ?? '')) ?>"
-                data-holiday="<?= e((string)($profile['holiday'] ?? '')) ?>"
-                data-holiday-ot="<?= e((string)($profile['holiday_ot'] ?? '')) ?>"
-                data-special-holiday="<?= e((string)($profile['special_holiday'] ?? '')) ?>"
-                data-special-holiday-ot="<?= e((string)($profile['special_holiday_ot'] ?? '')) ?>"
-                data-sunday="<?= e((string)($profile['sunday'] ?? '')) ?>"
-                data-sunday-ot="<?= e((string)($profile['sunday_ot'] ?? '')) ?>"
-                data-ot-night-diff="<?= e((string)($profile['ot_night_diff'] ?? '')) ?>"
-              >Edit</button>
+            <td data-label="Actions" class="rate-actions-cell">
+              <div class="actions row-actions">
+                <button
+                  class="btn tour-edit-btn"
+                  type="button"
+                  data-open-modal="rateEditModal"
+                  data-id="<?= e((string)($profile['id'] ?? '')) ?>"
+                  data-name="<?= e((string)($profile['name'] ?? '')) ?>"
+                  data-description="<?= e((string)($profile['description'] ?? '')) ?>"
+                  data-regular="<?= e((string)($profile['regular'] ?? '')) ?>"
+                  data-regular-ot="<?= e((string)($profile['regular_ot'] ?? '')) ?>"
+                  data-holiday="<?= e((string)($profile['holiday'] ?? '')) ?>"
+                  data-holiday-ot="<?= e((string)($profile['holiday_ot'] ?? '')) ?>"
+                  data-special-holiday="<?= e((string)($profile['special_holiday'] ?? '')) ?>"
+                  data-special-holiday-ot="<?= e((string)($profile['special_holiday_ot'] ?? '')) ?>"
+                  data-sunday="<?= e((string)($profile['sunday'] ?? '')) ?>"
+                  data-sunday-ot="<?= e((string)($profile['sunday_ot'] ?? '')) ?>"
+                  data-ot-night-diff="<?= e((string)($profile['ot_night_diff'] ?? '')) ?>"
+                >Edit</button>
+
+                <form method="post" action="<?= e(Response::url('/rates/delete')) ?>" data-confirm="Delete this multiplier profile?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
+                  <button class="btn danger" type="submit">Delete</button>
+                </form>
+              </div>
             </td>
           </tr>
         <?php endforeach; ?>

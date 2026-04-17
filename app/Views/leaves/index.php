@@ -5,8 +5,8 @@ use App\Core\Auth;
 
 $u = Auth::user();
 
-$employees = $employees ?? [];
-$leaves = $leaves ?? [];
+$employeeRows = isset($employees) && is_array($employees) ? $employees : [];
+$leaveRows = isset($leaves) && is_array($leaves) ? $leaves : [];
 $lockedAgencyId = $lockedAgencyId ?? null;
 $agencies = $agencies ?? [];
 $leaveSearch = trim((string)($leaveSearch ?? ''));
@@ -268,11 +268,6 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
 </style>
 
 <div class="leaves-page">
-  <h1><?= e($pageTitle) ?></h1>
-  <p class="page-note">
-    Leave requests are filed by authorized users for employee manpower records. Agency users can only file and manage leaves for their own agency employees.
-  </p>
-
   <?php if ($canFileLeave): ?>
     <div class="actions page-top-actions">
       <button class="btn primary" type="button" data-open-modal="leaveCreateModal">+ File Leave</button>
@@ -359,7 +354,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
           </tr>
         </thead>
         <tbody>
-          <?php foreach ($leaves as $l): ?>
+          <?php foreach ($leaveRows as $l): ?>
             <?php
               $status = strtolower((string)($l['status'] ?? 'pending'));
               $employeeName = $l['employee_name']
@@ -424,7 +419,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
             </tr>
           <?php endforeach; ?>
 
-          <?php if (empty($leaves)): ?>
+          <?php if (empty($leaveRows)): ?>
             <tr>
               <td colspan="7" style="text-align:center; color:#64748b;">
                 <?= $hasLeaveFilter ? 'No leave records matched the selected filter.' : 'No leave records found.' ?>
@@ -453,7 +448,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
                 <label class="form-label" for="leave_create_employee_id">Employee</label>
                 <select class="form-select" name="employee_id" id="leave_create_employee_id" required>
                   <option value="" selected disabled>Select employee...</option>
-                  <?php foreach ($employees as $emp): ?>
+                  <?php foreach ($employeeRows as $emp): ?>
                     <?php
                       $empName = $emp['name']
                         ?? trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? ''));
@@ -520,7 +515,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
                 <label class="form-label" for="leave_edit_employee_id">Employee</label>
                 <select class="form-select" name="employee_id" id="leave_edit_employee_id" required>
                   <option value="" disabled>Select employee...</option>
-                  <?php foreach ($employees as $emp): ?>
+                  <?php foreach ($employeeRows as $emp): ?>
                     <?php
                       $empName = $emp['name']
                         ?? trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? ''));

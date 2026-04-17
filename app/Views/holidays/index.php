@@ -4,7 +4,6 @@ use App\Core\Response;
 
 $holidays = $holidays ?? [];
 ?>
-<h1>Holidays</h1>
 
 <div class="actions page-top-actions">
   <button class="btn primary" type="button" data-open-modal="holidayCreateModal">+ Add Holiday</button>

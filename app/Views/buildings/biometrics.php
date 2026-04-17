@@ -125,7 +125,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
   .biometrics-table .row-actions{
     display:flex;
     align-items:center;
-    justify-content:flex-start;
+    justify-content:flex-end;
     gap:8px;
     flex-wrap:nowrap;
   }
@@ -213,8 +213,6 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     }
   }
 </style>
-
-<h1>Biometrics Devices</h1>
 
 <div class="actions page-top-actions">
   <button class="btn primary" type="button" data-open-modal="biometricCreateModal">+ Add Biometrics</button>

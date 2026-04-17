@@ -686,9 +686,6 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <strong style="font-size:18px;">Moved under Timekeeping</strong>
           <div class="field-hint">Review and approve overtime requests from the scheduling and timesheet workflow.</div>
           <div style="height:10px;"></div>
-          <a class="btn primary" href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$from) . '&to=' . urlencode((string)$to) . (!empty($agencyId) ? '&agency_id=' . urlencode((string)$agencyId) : ''))) ?>">
-            Open Overtime Approval
-          </a>
         </div>
 
         <div class="timekeeping-metric-card">
@@ -858,9 +855,6 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             <a class="btn" href="<?= e(Response::url('/assets/templates/timekeeping_schedule_template.xlsx')) ?>" download>
               Download Template
             </a>
-            <a class="btn" href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$from) . '&to=' . urlencode((string)$to) . (!empty($agencyId) ? '&agency_id=' . urlencode((string)$agencyId) : ''))) ?>">
-              Overtime Approval
-            </a>
           </div>
         </form>
         <div class="field-hint" style="margin-top:10px;">
@@ -870,9 +864,6 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     </div>
 
     <div class="timekeeping-toolbar">
-      <a class="btn" href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$from) . '&to=' . urlencode((string)$to) . (!empty($agencyId) ? '&agency_id=' . urlencode((string)$agencyId) : ''))) ?>">
-        Overtime Approval
-      </a>
       <button class="btn primary" type="button" data-open-modal="addScheduleModal" <?= $needsAgencySelection ? 'disabled' : '' ?>>Add Schedule</button>
     </div>
   <?php endif; ?>

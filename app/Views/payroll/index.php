@@ -98,8 +98,6 @@ foreach ($runs as $runItem) {
   }
 </style>
 
-<h1>Payroll Voucher Workflow</h1>
-
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
   <div class="card">
     <div class="small" style="opacity:.8;">Total Payroll Vouchers</div>

@@ -25,6 +25,19 @@ final class EmployeesController extends BaseController {
 
     $agencies = $this->agenciesForUser($u);
     $employees = $this->visibleEmployeesForUser($u, $agencyId, $statusFilter);
+    $canViewEmployeePayslips = in_array($role, ['admin', 'finance'], true);
+
+    if ($canViewEmployeePayslips && !empty($employees)) {
+      $payslipRunMap = $this->latestReleasedPayrollRunIdsByEmployee(array_map(
+        static fn(array $employee): int => (int)($employee['id'] ?? 0),
+        $employees
+      ));
+
+      foreach ($employees as &$employee) {
+        $employee['latest_payslip_run_id'] = (int)($payslipRunMap[(int)($employee['id'] ?? 0)] ?? 0);
+      }
+      unset($employee);
+    }
 
     $canSeeProposalLists = in_array($role, ['admin','operator','agency','bu_head'], true);
     $postingRequests = array_values(array_filter(
@@ -1151,6 +1164,45 @@ final class EmployeesController extends BaseController {
     }
 
     return array_values($rows);
+  }
+
+  private function latestReleasedPayrollRunIdsByEmployee(array $employeeIds): array {
+    $employeeIds = array_values(array_unique(array_filter(array_map('intval', $employeeIds), static fn(int $id): bool => $id > 0)));
+    if (empty($employeeIds)) {
+      return [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($employeeIds), '?'));
+    $st = DB::pdo()->prepare("
+      SELECT
+        pi.employee_id,
+        MAX(pr.id) AS payroll_run_id
+      FROM payroll_items pi
+      INNER JOIN payroll_runs pr ON pr.id = pi.payroll_run_id
+      WHERE pr.status = 'treasury_released'
+        AND pi.employee_id IN ($placeholders)
+      GROUP BY pi.employee_id
+    ");
+    $st->execute($employeeIds);
+
+    $rows = $st->fetchAll();
+    $map = [];
+
+    if (is_array($rows)) {
+      foreach ($rows as $row) {
+        if (!is_array($row)) {
+          continue;
+        }
+
+        $employeeId = (int)($row['employee_id'] ?? 0);
+        $runId = (int)($row['payroll_run_id'] ?? 0);
+        if ($employeeId > 0 && $runId > 0) {
+          $map[$employeeId] = $runId;
+        }
+      }
+    }
+
+    return $map;
   }
 
   private function userBuildingIds(array $user): array {
