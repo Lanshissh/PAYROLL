@@ -178,6 +178,15 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
     margin: 0;
   }
 
+  .leaves-page .leave-actions-col{
+    width: 280px;
+    text-align: center;
+  }
+
+  .leaves-page .leave-actions-cell{
+    justify-content: center;
+  }
+
   @media (max-width: 768px){
     .leaves-page .modal{
       max-width: 100%;
@@ -212,6 +221,10 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
 
     .leaves-page .leave-filter-grid{
       grid-template-columns: 1fr;
+    }
+
+    .leaves-page .leave-actions-cell{
+      justify-content: flex-start;
     }
   }
 
@@ -350,7 +363,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
             <th style="width:140px;">From</th>
             <th style="width:140px;">To</th>
             <th style="width:130px;">Status</th>
-            <th style="width:280px;">Actions</th>
+            <th class="leave-actions-col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -383,7 +396,7 @@ $canApproveLeave = in_array($u['role'] ?? '', ['admin', 'agency'], true);
                 <?php endif; ?>
               </td>
 
-              <td data-label="Actions" class="actions row-actions">
+              <td data-label="Actions" class="actions row-actions leave-actions-cell" style="justify-content:center;">
                 <?php if ($canFileLeave && $isPending): ?>
                   <button
                     class="btn"

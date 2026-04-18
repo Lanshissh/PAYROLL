@@ -1001,9 +1001,7 @@ final class EmployeesController extends BaseController {
     }
 
     $buildingIds = $this->userBuildingIds($user);
-    $agencyBuildingId = (int)($agency['building_id'] ?? 0);
-
-    return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+    return Agency::overlapsBuildings($agency, $buildingIds);
   }
 
   private function canAccessEmployeeRecord(array $user, array $employee): bool {
@@ -1043,9 +1041,7 @@ final class EmployeesController extends BaseController {
       }
 
       $buildingIds = $this->userBuildingIds($user);
-      $agencyBuildingId = (int)($agency['building_id'] ?? 0);
-
-      return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+      return Agency::overlapsBuildings($agency, $buildingIds);
     }
 
     return false;
@@ -1094,8 +1090,7 @@ final class EmployeesController extends BaseController {
 
       $all = Agency::all();
       return array_values(array_filter($all, function ($agency) use ($buildingIds) {
-        $buildingId = (int)($agency['building_id'] ?? 0);
-        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+        return Agency::overlapsBuildings($agency, $buildingIds);
       }));
     }
 
@@ -1269,10 +1264,13 @@ final class EmployeesController extends BaseController {
     }
 
     $agency = Agency::find($agencyId);
-    $buildingId = (int)($agency['building_id'] ?? 0);
+    $buildingIds = $agency ? Agency::assignedBuildingIds($agency) : [];
 
-    if ($buildingId > 0) {
-      return Employee::findActiveByBuildingAndBiometricsUid($buildingId, $uid, $excludeEmployeeId);
+    foreach ($buildingIds as $buildingId) {
+      $conflict = Employee::findActiveByBuildingAndBiometricsUid($buildingId, $uid, $excludeEmployeeId);
+      if ($conflict) {
+        return $conflict;
+      }
     }
 
     $existing = Employee::findActiveByAgencyAndBiometricsUid($agencyId, $uid);

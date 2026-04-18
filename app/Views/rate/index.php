@@ -15,6 +15,7 @@ function rate_value(?array $rateSettings, string $field): string {
 <style>
   .rate-actions-col{
     width:210px;
+    text-align:center;
   }
 
   .rate-actions-cell{
@@ -22,7 +23,7 @@ function rate_value(?array $rateSettings, string $field): string {
   }
 
   .rate-actions-cell .row-actions{
-    justify-content:flex-end;
+    justify-content:center;
     gap:6px;
     flex-wrap:nowrap;
   }
@@ -42,6 +43,7 @@ function rate_value(?array $rateSettings, string $field): string {
   @media (max-width: 720px){
     .rate-actions-cell .row-actions{
       flex-wrap:wrap;
+      justify-content:flex-start;
     }
 
     .rate-actions-cell .btn,
@@ -83,7 +85,7 @@ function rate_value(?array $rateSettings, string $field): string {
           <th style="min-width:100px;">Holiday</th>
           <th style="min-width:100px;">Sunday</th>
           <th style="min-width:100px;">ND</th>
-          <th class="rate-actions-col">Actions</th>
+          <th class="rate-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
       <tbody>

@@ -53,14 +53,16 @@ final class EmployeeBiometric extends BaseModel
 
         $uid = trim((string)($context['biometrics_uid'] ?? ''));
         $status = strtolower(trim((string)($context['status'] ?? 'inactive')));
-        $buildingId = (int)($context['building_id'] ?? 0);
+        $buildingIds = Agency::assignedBuildingIds($context);
 
-        if ($uid === '' || $status !== 'active' || $buildingId <= 0) {
+        if ($uid === '' || $status !== 'active' || $buildingIds === []) {
             return;
         }
 
-        foreach (BiometricsDevice::activeByBuilding($buildingId) as $device) {
-            self::upsert($employeeId, (int)($device['id'] ?? 0), $uid);
+        foreach ($buildingIds as $buildingId) {
+            foreach (BiometricsDevice::activeByBuilding($buildingId) as $device) {
+                self::upsert($employeeId, (int)($device['id'] ?? 0), $uid);
+            }
         }
     }
 
@@ -72,10 +74,13 @@ final class EmployeeBiometric extends BaseModel
 
     private static function resolveHomeBuildingEmployeeId(int $deviceId, string $uid): ?int
     {
+        Agency::ensureBuildingPivotTable();
+
         $st = self::pdo()->prepare("
             SELECT e.id AS employee_id
             FROM biometrics_devices bd
-            JOIN agencies a ON a.building_id = bd.building_id
+            JOIN agency_buildings ab ON ab.building_id = bd.building_id
+            JOIN agencies a ON a.id = ab.agency_id
             JOIN employees e ON e.agency_id = a.id
             WHERE bd.id = ?
               AND e.biometrics_uid = ?
@@ -117,15 +122,20 @@ final class EmployeeBiometric extends BaseModel
 
     private static function employeeContext(int $employeeId): ?array
     {
+        Agency::ensureBuildingPivotTable();
+
         $st = self::pdo()->prepare("
             SELECT
                 e.id,
                 e.biometrics_uid,
                 e.status,
-                a.building_id
+                a.building_id,
+                GROUP_CONCAT(DISTINCT ab.building_id ORDER BY ab.building_id SEPARATOR ',') AS building_ids_csv
             FROM employees e
             JOIN agencies a ON a.id = e.agency_id
+            LEFT JOIN agency_buildings ab ON ab.agency_id = a.id
             WHERE e.id = ?
+            GROUP BY e.id
             LIMIT 1
         ");
         $st->execute([$employeeId]);

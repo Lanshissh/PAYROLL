@@ -296,7 +296,6 @@ final class OvertimeRequest extends BaseModel {
       return 0;
     }
 
-    $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
     $params = array_merge($buildingIds, [$from, $to]);
 
     $pdo = self::pdo();
@@ -304,7 +303,7 @@ final class OvertimeRequest extends BaseModel {
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       JOIN agencies a ON a.id = e.agency_id
-      WHERE a.building_id IN ($placeholders)
+      WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
         AND t.work_date BETWEEN ? AND ?
         AND t.minutes_ot > 0
       ORDER BY t.work_date ASC");
@@ -354,8 +353,7 @@ final class OvertimeRequest extends BaseModel {
 
     $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
     if (!empty($buildingIds)) {
-      $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
-      $sql .= " AND a.building_id IN ($placeholders)";
+      $sql .= " AND " . Agency::buildingExistsCondition('a', count($buildingIds));
       $params = array_merge($params, $buildingIds);
     }
 

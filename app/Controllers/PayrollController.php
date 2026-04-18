@@ -1212,9 +1212,7 @@ final class PayrollController extends BaseController {
     }
 
     if (in_array($role, ['operator', 'finance', 'bu_head', 'treasury'], true)) {
-      $buildingIds = $this->userBuildingIds($user);
-      $runBuildingId = (int)($run['building_id'] ?? 0);
-      return $runBuildingId > 0 && in_array($runBuildingId, $buildingIds, true);
+      return $this->canAccessAgency($user, (int)($run['agency_id'] ?? 0));
     }
 
     return false;
@@ -1241,9 +1239,7 @@ final class PayrollController extends BaseController {
     }
 
     $buildingIds = $this->userBuildingIds($user);
-    $agencyBuildingId = (int)($agency['building_id'] ?? 0);
-
-    return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+    return Agency::overlapsBuildings($agency, $buildingIds);
   }
 
   private function userBuildingIds(array $user): array {
@@ -1341,8 +1337,7 @@ final class PayrollController extends BaseController {
       }
 
       return array_values(array_filter(Agency::all(), static function (array $agency) use ($buildingIds): bool {
-        $buildingId = (int)($agency['building_id'] ?? 0);
-        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+        return Agency::overlapsBuildings($agency, $buildingIds);
       }));
     }
 
@@ -1373,8 +1368,7 @@ final class PayrollController extends BaseController {
       if (empty($buildingIds)) {
         $where[] = '1 = 0';
       } else {
-        $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
-        $where[] = "a.building_id IN ($placeholders)";
+        $where[] = Agency::buildingExistsCondition('a', count($buildingIds));
         $params = array_merge($params, $buildingIds);
       }
     }

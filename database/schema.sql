@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 16, 2026 at 09:13 PM
+-- Generation Time: Apr 17, 2026 at 04:19 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -48,6 +48,29 @@ INSERT INTO `agencies` (`id`, `agency_code`, `building_id`, `name`, `contact_per
 (7, 'AGY-003', 4, 'CCS', 'SYSTEM', '00000000000', 0.1500, '2026-03-28 19:09:57', NULL),
 (8, 'AGY-004', 5, 'GRANDIOSE', 'SYSTEM', '00000000000', 0.1500, '2026-04-13 01:15:20', NULL),
 (9, 'AGY-001', 5, 'ALL AROUND', '', '', 0.1500, '2026-04-15 23:07:23', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `agency_buildings`
+--
+
+CREATE TABLE `agency_buildings` (
+  `id` int(11) NOT NULL,
+  `agency_id` int(11) NOT NULL,
+  `building_id` int(11) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `agency_buildings`
+--
+
+INSERT INTO `agency_buildings` (`id`, `agency_id`, `building_id`, `created_at`) VALUES
+(1, 2, 2, '2026-02-17 01:46:38'),
+(2, 7, 4, '2026-03-28 19:09:57'),
+(3, 8, 5, '2026-04-13 01:15:20'),
+(4, 9, 5, '2026-04-15 23:07:23');
 
 -- --------------------------------------------------------
 
@@ -113,6 +136,30 @@ CREATE TABLE `audit_logs` (
   `user_agent` varchar(255) DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `audit_logs`
+--
+
+INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`, `user_agent`, `created_at`) VALUES
+(397, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 10:39:42'),
+(398, 1, 'update', 'User updated\nUser ID: 16\nUsername: grandiose\nRole: agency\nAgency ID: 8\nBuilding ID: NULL\nBuilding IDs: NULL', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 10:40:59'),
+(399, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 14:59:19'),
+(400, 13, 'login', 'User logged in\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 14:59:21'),
+(401, 13, 'logout', 'User logged out\nUsername: buhead\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 14:59:27'),
+(402, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 14:59:32'),
+(403, 1, 'create', 'User created\nUser ID: 20\nUsername: buheadj\nRole: bu_head\nAgency ID: NULL\nBuilding ID: 9\nBuilding IDs: 9,10', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 14:59:59'),
+(404, 1, 'logout', 'User logged out\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 15:00:03'),
+(405, 20, 'login', 'User logged in\nUsername: buheadj\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 15:00:06'),
+(406, 20, 'password_change', 'User changed password after first login\nUsername: buheadj', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 15:00:37'),
+(407, 20, 'logout', 'User logged out\nUsername: buheadj\nRole: bu_head', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 15:00:43'),
+(408, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 15:00:50'),
+(409, 1, 'Payroll Export CSV', 'Run ID: 42\nAgency ID: 8', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:28:05'),
+(410, 1, 'Payslip Viewed', 'Run ID: 40\nEmployee ID: 67\nAgency ID: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:54:52'),
+(411, 1, 'Payslip Viewed', 'Run ID: 40\nEmployee ID: 66\nAgency ID: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:56:48'),
+(412, 1, 'Payslip Viewed', 'Run ID: 40\nEmployee ID: 66\nAgency ID: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:58:49'),
+(413, 1, 'Payroll Export CSV', 'Run ID: 42\nAgency ID: 8', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:59:19'),
+(414, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 22:14:35');
 
 -- --------------------------------------------------------
 
@@ -912,8 +959,9 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `mu
 (13, 'USR-005', 'bu head', 'buhead', '$2y$10$YbnWrG3jtuEq88XLDeT32OmuvnOjeV0kni8xWN6PGuDwbAaJdslJW', 0, 'bu_head', NULL, 4, 1, NULL, '2026-03-25 09:50:19', NULL),
 (14, 'USR-006', 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 0, 'treasury', NULL, 4, 1, NULL, '2026-03-29 00:41:42', NULL),
 (15, 'USR-007', 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 0, 'agency', 7, NULL, 1, NULL, '2026-04-11 11:59:51', NULL),
-(16, 'USR-008', 'grandios', 'grandios', '$2y$10$DdkRi2M/VzdGHfyvC8MPEu.wzmI9g.5ptTQ4gZKYH74eaFwyMRFxy', 0, 'agency', 8, NULL, 1, NULL, '2026-04-13 01:15:47', NULL),
-(18, NULL, 'John Doe', 'EMP-002', '$2y$10$9bUr8ZBhEs36XAVXkc8II.Rf5R71l1Y08i/bGFnkOtT9kAsdM7IGu', 0, '', 7, NULL, 1, NULL, '2026-04-15 21:25:11', NULL);
+(16, 'USR-008', 'grandiose', 'grandiose', '$2y$10$uQs2e6XIOyU3wRh3DpgRWO4Ai41y3XRDEsC4YFdmBZAiRguP.PDvO', 1, 'agency', 8, NULL, 1, NULL, '2026-04-13 01:15:47', '2026-04-17 10:40:59'),
+(18, NULL, 'John Doe', 'EMP-002', '$2y$10$9bUr8ZBhEs36XAVXkc8II.Rf5R71l1Y08i/bGFnkOtT9kAsdM7IGu', 0, '', 7, NULL, 1, NULL, '2026-04-15 21:25:11', NULL),
+(20, 'USR-009', 'buheadj', 'buheadj', '$2y$10$AdqlGGV3Zx9RvYqKAi41y.OaQ3uWBe5NSc4VPOkA6Xv59fo9xEyCy', 0, 'bu_head', NULL, 9, 1, NULL, '2026-04-17 14:59:59', '2026-04-17 15:00:37');
 
 -- --------------------------------------------------------
 
@@ -944,7 +992,9 @@ INSERT INTO `user_buildings` (`id`, `user_id`, `building_id`, `created_at`) VALU
 (37, 13, 2, '2026-04-16 11:23:15'),
 (38, 13, 5, '2026-04-16 11:23:15'),
 (39, 14, 2, '2026-04-16 11:23:15'),
-(40, 14, 5, '2026-04-16 11:23:15');
+(40, 14, 5, '2026-04-16 11:23:15'),
+(41, 20, 9, '2026-04-17 14:59:59'),
+(42, 20, 10, '2026-04-17 14:59:59');
 
 --
 -- Indexes for dumped tables
@@ -957,6 +1007,14 @@ ALTER TABLE `agencies`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_agencies_agency_code` (`agency_code`),
   ADD KEY `fk_agency_building` (`building_id`);
+
+--
+-- Indexes for table `agency_buildings`
+--
+ALTER TABLE `agency_buildings`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_agency_building` (`agency_id`,`building_id`),
+  ADD KEY `idx_ab_building` (`building_id`);
 
 --
 -- Indexes for table `attendance_logs`
@@ -1190,6 +1248,12 @@ ALTER TABLE `agencies`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
 
 --
+-- AUTO_INCREMENT for table `agency_buildings`
+--
+ALTER TABLE `agency_buildings`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+
+--
 -- AUTO_INCREMENT for table `attendance_logs`
 --
 ALTER TABLE `attendance_logs`
@@ -1199,7 +1263,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=397;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=415;
 
 --
 -- AUTO_INCREMENT for table `biometrics_devices`
@@ -1277,7 +1341,7 @@ ALTER TABLE `overtime_requests`
 -- AUTO_INCREMENT for table `payroll_items`
 --
 ALTER TABLE `payroll_items`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=239;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=226;
 
 --
 -- AUTO_INCREMENT for table `payroll_multiplier_profiles`
@@ -1319,13 +1383,13 @@ ALTER TABLE `timesheets`
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=20;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=21;
 
 --
 -- AUTO_INCREMENT for table `user_buildings`
 --
 ALTER TABLE `user_buildings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=48;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=43;
 
 --
 -- Constraints for dumped tables
@@ -1336,6 +1400,13 @@ ALTER TABLE `user_buildings`
 --
 ALTER TABLE `agencies`
   ADD CONSTRAINT `fk_agency_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`);
+
+--
+-- Constraints for table `agency_buildings`
+--
+ALTER TABLE `agency_buildings`
+  ADD CONSTRAINT `fk_ab_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_ab_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `attendance_logs`

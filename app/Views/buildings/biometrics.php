@@ -125,9 +125,14 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
   .biometrics-table .row-actions{
     display:flex;
     align-items:center;
-    justify-content:flex-end;
+    justify-content:center;
     gap:8px;
     flex-wrap:nowrap;
+  }
+
+  .biometrics-actions-col{
+    width:220px;
+    text-align:center;
   }
 
   .biometrics-table .row-actions form{
@@ -205,6 +210,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
     .biometrics-table .row-actions{
       flex-wrap:wrap;
+      justify-content:flex-start;
     }
 
     .biometrics-table .row-actions .btn,
@@ -276,7 +282,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
           <th style="width:170px;">IP Address</th>
           <th style="width:90px;">Port</th>
           <th style="width:110px;">Status</th>
-          <th style="width:220px;">Actions</th>
+          <th class="biometrics-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -302,7 +308,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
                 <?= $isActive ? 'Active' : 'Inactive' ?>
               </span>
             </td>
-            <td data-label="Actions" class="actions row-actions">
+            <td data-label="Actions" class="actions row-actions" style="justify-content:center;">
               <button
                 class="btn"
                 type="button"

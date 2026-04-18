@@ -107,14 +107,13 @@ final class Timesheet extends BaseModel {
       return [];
     }
 
-    $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
     $params = array_merge($buildingIds, [$from, $to]);
 
     $st = self::pdo()->prepare("SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position, e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       JOIN agencies a ON a.id = e.agency_id
-      WHERE a.building_id IN ($placeholders)
+      WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
         AND t.work_date BETWEEN ? AND ?
       ORDER BY t.work_date ASC, e.last_name ASC");
     $st->execute($params);
@@ -139,14 +138,13 @@ final class Timesheet extends BaseModel {
       return [];
     }
 
-    $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
     $params = array_merge($buildingIds, [$from, $to]);
 
     $st = self::pdo()->prepare("SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       JOIN agencies a ON a.id = e.agency_id
-      WHERE a.building_id IN ($placeholders)
+      WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
         AND t.work_date BETWEEN ? AND ?
         AND (t.time_in IS NULL OR t.time_out IS NULL)
       ORDER BY t.work_date DESC, e.last_name ASC

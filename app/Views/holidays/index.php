@@ -5,6 +5,36 @@ use App\Core\Response;
 $holidays = $holidays ?? [];
 ?>
 
+<style>
+  .holiday-actions-col{
+    width:220px;
+    text-align:center;
+  }
+
+  thead .holiday-actions-col{
+    text-align:center !important;
+  }
+
+  .holiday-actions-cell{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:nowrap;
+  }
+
+  .holiday-actions-cell form{
+    margin:0;
+  }
+
+  @media (max-width: 720px){
+    .holiday-actions-cell{
+      justify-content:flex-start;
+      flex-wrap:wrap;
+    }
+  }
+</style>
+
 <div class="actions page-top-actions">
   <button class="btn primary" type="button" data-open-modal="holidayCreateModal">+ Add Holiday</button>
 </div>
@@ -15,10 +45,10 @@ $holidays = $holidays ?? [];
       <thead>
         <tr>
           <th style="width:90px;">ID</th>
-          <th style="min-width:180px;">Name</th>
+          <th style="min-width:110px;">Name</th>
           <th style="width:160px;">Date</th>
           <th style="width:160px;">Type</th>
-          <th style="width:220px;">Actions</th>
+          <th class="holiday-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
 
@@ -30,7 +60,7 @@ $holidays = $holidays ?? [];
           <td data-label="Date"><?= e($h['holiday_date'] ?? '') ?></td>
           <td data-label="Type"><?= e($h['type'] ?? '') ?></td>
 
-          <td data-label="Actions" class="actions row-actions">
+          <td data-label="Actions" class="actions row-actions holiday-actions-cell" style="justify-content:center;">
             <button
               class="btn"
               type="button"

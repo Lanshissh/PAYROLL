@@ -32,8 +32,159 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     flex-wrap:wrap;
   }
 
+  .agency-actions-col{
+    width:220px;
+    text-align:center;
+  }
+
+  .agency-actions-cell{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:nowrap;
+  }
+
+  .agency-actions-cell form{
+    margin:0;
+  }
+
+  .agency-building-picker{
+    display:grid;
+    gap:10px;
+  }
+
+  .agency-building-source{
+    position:absolute;
+    left:-9999px;
+    width:1px;
+    height:1px;
+    padding:0;
+    margin:-1px;
+    overflow:hidden;
+    clip:rect(0, 0, 0, 0);
+    white-space:nowrap;
+    border:0;
+  }
+
+  .agency-building-picker .building-picker-toggle{
+    width:100%;
+    justify-content:center;
+    min-height:48px;
+    padding:0 14px;
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:0.04em;
+  }
+
+  .agency-building-picker .building-picker-summary{
+    font-size:13px;
+    line-height:1.5;
+    color:#475569;
+  }
+
+  .agency-building-picker .building-picker-panel{
+    display:grid;
+    gap:10px;
+    padding:12px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-building-picker .building-picker-panel[hidden]{
+    display:none !important;
+  }
+
+  .agency-building-picker .building-picker-toolbar{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+
+  .agency-building-picker .building-picker-link{
+    padding:0;
+    border:0;
+    background:transparent;
+    color:#1d4ed8;
+    font-size:12px;
+    font-weight:600;
+    cursor:pointer;
+  }
+
+  .agency-building-picker .building-picker-link:hover{
+    text-decoration:underline;
+  }
+
+  .agency-building-picker .building-picker-list{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    max-height:220px;
+    overflow-y:auto;
+    padding-right:4px;
+  }
+
+  .agency-building-picker .building-checkbox-item{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    padding:10px 12px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#ffffff;
+    color:#0f172a;
+    font-size:13px;
+    line-height:1.4;
+    cursor:pointer;
+  }
+
+  .agency-building-picker .building-checkbox-item input{
+    margin-top:2px;
+    flex:0 0 auto;
+  }
+
+  .agency-building-picker .building-checkbox-empty{
+    padding:10px 12px;
+    border:1px dashed #cbd5e1;
+    border-radius:10px;
+    color:#64748b;
+    font-size:13px;
+  }
+
+  html[data-theme="dark"] .agency-building-picker .building-picker-summary{
+    color:#9aa7b8;
+  }
+
+  html[data-theme="dark"] .agency-building-picker .building-picker-panel{
+    border-color:#334155;
+    background:#111827;
+  }
+
+  html[data-theme="dark"] .agency-building-picker .building-checkbox-item{
+    border-color:#334155;
+    background:#17202d;
+    color:#e8edf5;
+  }
+
+  html[data-theme="dark"] .agency-building-picker .building-checkbox-empty{
+    border-color:#334155;
+    color:#9aa7b8;
+    background:#111827;
+  }
+
   @media (max-width: 720px){
     .agency-filter-grid{
+      grid-template-columns:1fr;
+    }
+
+    .agency-actions-cell{
+      justify-content:flex-start;
+      flex-wrap:wrap;
+    }
+
+    .agency-building-picker .building-picker-list{
       grid-template-columns:1fr;
     }
   }
@@ -92,30 +243,33 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
         <tr>
           <th style="width:70px;">ID</th>
           <th style="min-width:180px;">Agency</th>
-          <th style="min-width:160px;">Building</th>
+          <th style="min-width:160px;">Buildings</th>
           <th style="min-width:160px;">Contact Person</th>
           <th style="min-width:150px;">Contact No.</th>
-          <th style="width:220px;">Actions</th>
+          <th class="agency-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
 
       <tbody>
       <?php foreach ($agencies as $a): ?>
-        <?php $buildingLabel = $a['building_name'] ?? ('#'.((int)($a['building_id'] ?? 0))); ?>
+        <?php
+          $buildingLabel = $a['building_names'] ?? $a['building_name'] ?? ('#'.((int)($a['building_id'] ?? 0)));
+          $buildingIds = isset($a['building_ids']) && is_array($a['building_ids']) ? $a['building_ids'] : [];
+        ?>
         <tr>
           <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
           <td data-label="Agency"><strong><?= e($a['name'] ?? '') ?></strong></td>
-          <td data-label="Building"><?= e($buildingLabel) ?></td>
+          <td data-label="Buildings"><?= e($buildingLabel) ?></td>
           <td data-label="Contact Person"><?= e($a['contact_person'] ?? '-') ?></td>
           <td data-label="Contact No."><?= e($a['contact_number'] ?? '-') ?></td>
 
-          <td data-label="Actions" class="actions row-actions">
+          <td data-label="Actions" class="actions row-actions agency-actions-cell">
             <button
               class="btn tour-edit-btn"
               type="button"
               data-open-modal="agencyEditModal"
               data-id="<?= e((string)$a['id']) ?>"
-              data-building-id="<?= e((string)($a['building_id'] ?? '')) ?>"
+              data-building-ids="<?= e(json_encode($buildingIds)) ?>"
               data-name="<?= e($a['name'] ?? '') ?>"
               data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
               data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
@@ -186,17 +340,55 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/agencies/store')) ?>">
+    <form method="post" action="<?= e(Response::url('/agencies/store')) ?>" id="agency_create_form">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
-        <label>Building</label>
-        <select name="building_id" required>
+        <label>Buildings</label>
+        <select class="agency-building-source" name="building_ids[]" id="create_agency_building_ids" multiple size="6">
           <option value="" disabled selected>Select building…</option>
           <?php foreach ($buildings as $b): ?>
             <option value="<?= e((string)$b['id']) ?>"><?= e($b['name']) ?></option>
           <?php endforeach; ?>
         </select>
+        <div class="agency-building-picker">
+          <button
+            class="btn btn-secondary building-picker-toggle"
+            type="button"
+            data-building-picker-toggle="create"
+            aria-expanded="false"
+            aria-controls="create_building_panel"
+          >CHOOSE BUILDING</button>
+
+          <div class="building-picker-summary" id="create_building_summary">No buildings selected.</div>
+
+          <div class="building-picker-panel" id="create_building_panel" hidden>
+            <div class="building-picker-toolbar">
+              <button type="button" class="building-picker-link" data-building-picker-select-all="create">Select all</button>
+              <button type="button" class="building-picker-link" data-building-picker-clear="create">Clear</button>
+            </div>
+
+            <div class="building-picker-list">
+              <?php if (!empty($buildings)): ?>
+                <?php foreach ($buildings as $b): ?>
+                  <label class="building-checkbox-item" for="create_agency_building_<?= e((string)$b['id']) ?>">
+                    <input
+                      type="checkbox"
+                      id="create_agency_building_<?= e((string)$b['id']) ?>"
+                      value="<?= e((string)$b['id']) ?>"
+                      data-building-checkbox="create"
+                      data-building-label="<?= e($b['name']) ?>"
+                    >
+                    <span><?= e($b['name']) ?></span>
+                  </label>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <div class="building-checkbox-empty">No buildings available.</div>
+              <?php endif; ?>
+            </div>
+          </div>
+        </div>
+        <p class="small" style="margin-top:6px; opacity:.75;">Select one or more buildings.</p>
 
         <label>Agency Name</label>
         <input class="input" name="name" required>
@@ -235,18 +427,56 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/agencies/update')) ?>">
+    <form method="post" action="<?= e(Response::url('/agencies/update')) ?>" id="agency_edit_form">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" id="edit_agency_id" value="">
 
-        <label>Building</label>
-        <select name="building_id" id="edit_agency_building_id" required>
+        <label>Buildings</label>
+        <select class="agency-building-source" name="building_ids[]" id="edit_agency_building_ids" multiple size="6">
           <option value="" disabled>Select building…</option>
           <?php foreach ($buildings as $b): ?>
             <option value="<?= e((string)$b['id']) ?>"><?= e($b['name']) ?></option>
           <?php endforeach; ?>
         </select>
+        <div class="agency-building-picker">
+          <button
+            class="btn btn-secondary building-picker-toggle"
+            type="button"
+            data-building-picker-toggle="edit"
+            aria-expanded="false"
+            aria-controls="edit_building_panel"
+          >CHOOSE BUILDING</button>
+
+          <div class="building-picker-summary" id="edit_building_summary">No buildings selected.</div>
+
+          <div class="building-picker-panel" id="edit_building_panel" hidden>
+            <div class="building-picker-toolbar">
+              <button type="button" class="building-picker-link" data-building-picker-select-all="edit">Select all</button>
+              <button type="button" class="building-picker-link" data-building-picker-clear="edit">Clear</button>
+            </div>
+
+            <div class="building-picker-list">
+              <?php if (!empty($buildings)): ?>
+                <?php foreach ($buildings as $b): ?>
+                  <label class="building-checkbox-item" for="edit_agency_building_<?= e((string)$b['id']) ?>">
+                    <input
+                      type="checkbox"
+                      id="edit_agency_building_<?= e((string)$b['id']) ?>"
+                      value="<?= e((string)$b['id']) ?>"
+                      data-building-checkbox="edit"
+                      data-building-label="<?= e($b['name']) ?>"
+                    >
+                    <span><?= e($b['name']) ?></span>
+                  </label>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <div class="building-checkbox-empty">No buildings available.</div>
+              <?php endif; ?>
+            </div>
+          </div>
+        </div>
+        <p class="small" style="margin-top:6px; opacity:.75;">Select one or more buildings.</p>
 
         <label>Agency Name</label>
         <input class="input" name="name" id="edit_agency_name" required>
@@ -297,10 +527,135 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     overlay.setAttribute('aria-hidden', 'true');
   }
 
+  function getPickerElements(key) {
+    return {
+      toggle: document.querySelector('[data-building-picker-toggle="' + key + '"]'),
+      panel: document.getElementById(key + '_building_panel'),
+      summary: document.getElementById(key + '_building_summary'),
+      source: document.getElementById(key === 'create' ? 'create_agency_building_ids' : 'edit_agency_building_ids'),
+      checkboxes: Array.from(document.querySelectorAll('[data-building-checkbox="' + key + '"]'))
+    };
+  }
+
+  function setSelectValues(selectEl, values){
+    if(!selectEl) return;
+
+    var normalized = Array.isArray(values) ? values.map(function(value){
+      return String(value);
+    }) : [];
+
+    Array.prototype.forEach.call(selectEl.options, function(option){
+      if(option.disabled){
+        option.selected = false;
+        return;
+      }
+      option.selected = normalized.indexOf(String(option.value)) !== -1;
+    });
+  }
+
+  function setBuildingPanelOpen(key, open) {
+    var picker = getPickerElements(key);
+    if (!picker.panel || !picker.toggle) return;
+
+    picker.panel.hidden = !open;
+    picker.toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function clearBuildingChoices(key) {
+    getPickerElements(key).checkboxes.forEach(function(checkbox) {
+      checkbox.checked = false;
+    });
+    syncPickerToSelect(key);
+  }
+
+  function setBuildingChoices(key, values) {
+    var wanted = new Set((Array.isArray(values) ? values : []).map(String));
+
+    getPickerElements(key).checkboxes.forEach(function(checkbox) {
+      checkbox.checked = wanted.has(String(checkbox.value));
+    });
+    syncPickerToSelect(key);
+  }
+
+  function syncPickerToSelect(key) {
+    var picker = getPickerElements(key);
+    var selectedValues = picker.checkboxes
+      .filter(function(checkbox) { return checkbox.checked; })
+      .map(function(checkbox) { return checkbox.value; });
+
+    setSelectValues(picker.source, selectedValues);
+    return selectedValues;
+  }
+
+  function updateBuildingSummary(key) {
+    var picker = getPickerElements(key);
+    if (!picker.summary) return;
+
+    var labels = picker.checkboxes
+      .filter(function(checkbox) { return checkbox.checked; })
+      .map(function(checkbox) { return checkbox.getAttribute('data-building-label') || checkbox.value; });
+
+    if (labels.length === 0) {
+      picker.summary.textContent = 'No buildings selected.';
+      return;
+    }
+
+    if (labels.length <= 2) {
+      picker.summary.textContent = labels.join(', ');
+      return;
+    }
+
+    picker.summary.textContent = labels.slice(0, 2).join(', ') + ' +' + (labels.length - 2) + ' more';
+  }
+
+  function syncBuildingValidation(key) {
+    var picker = getPickerElements(key);
+    if (!picker.checkboxes.length) return false;
+
+    var hasSelection = picker.checkboxes.some(function(checkbox) {
+      return checkbox.checked;
+    });
+
+    picker.checkboxes.forEach(function(checkbox) {
+      checkbox.setCustomValidity('');
+    });
+
+    picker.checkboxes[0].setCustomValidity(hasSelection ? '' : 'Please select at least one building.');
+    return hasSelection;
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    updateBuildingSummary('create');
+    updateBuildingSummary('edit');
+    setBuildingPanelOpen('create', false);
+    setBuildingPanelOpen('edit', false);
+    syncBuildingValidation('create');
+    syncBuildingValidation('edit');
+  });
+
+  document.addEventListener('change', function(e) {
+    var pickerKey = e.target.getAttribute('data-building-checkbox');
+    if (!pickerKey) return;
+
+    syncPickerToSelect(pickerKey);
+    updateBuildingSummary(pickerKey);
+    syncBuildingValidation(pickerKey);
+  });
+
   document.addEventListener('click', function(e){
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
       var modalId = openBtn.getAttribute('data-open-modal');
+
+      if(modalId === 'agencyCreateModal'){
+        var createForm = document.getElementById('agency_create_form');
+        if(createForm) createForm.reset();
+
+        clearBuildingChoices('create');
+        updateBuildingSummary('create');
+        setBuildingPanelOpen('create', false);
+        syncBuildingValidation('create');
+      }
 
       if(modalId === 'agencyEditModal'){
         var idEl = document.getElementById('edit_agency_id');
@@ -308,7 +663,6 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
         var cpEl = document.getElementById('edit_agency_contact_person');
         var cnEl = document.getElementById('edit_agency_contact_number');
         var agencyRateEl = document.getElementById('edit_agency_rate');
-        var sel = document.getElementById('edit_agency_building_id');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
@@ -316,24 +670,83 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
         if(cnEl) cnEl.value = openBtn.getAttribute('data-contact-number') || '';
         if(agencyRateEl) agencyRateEl.value = openBtn.getAttribute('data-agency-rate') || '';
 
-        var bId = openBtn.getAttribute('data-building-id') || '';
-        if(sel) sel.value = bId;
+        var buildingIdsRaw = openBtn.getAttribute('data-building-ids') || '[]';
+        var buildingIds = [];
+
+        try {
+          buildingIds = JSON.parse(buildingIdsRaw);
+        } catch (err) {
+          buildingIds = [];
+        }
+
+        setBuildingChoices('edit', buildingIds);
+        updateBuildingSummary('edit');
+        setBuildingPanelOpen('edit', false);
+        syncBuildingValidation('edit');
       }
 
       openModal(modalId);
       return;
     }
 
-    if(e.target.matches('[data-close-modal]')){
-      closeModal(e.target.closest('.modal-overlay'));
+    var closeBtn = e.target.closest('[data-close-modal]');
+    if(closeBtn){
+      closeModal(closeBtn.closest('.modal-overlay'));
       return;
     }
 
+    var toggleBtn = e.target.closest('[data-building-picker-toggle]');
+    if(toggleBtn){
+      var toggleKey = toggleBtn.getAttribute('data-building-picker-toggle');
+      var panel = document.getElementById(toggleKey + '_building_panel');
+      if(!panel) return;
+
+      setBuildingPanelOpen(toggleKey, panel.hidden);
+      return;
+    }
+
+    var selectAllBtn = e.target.closest('[data-building-picker-select-all]');
+    if(selectAllBtn){
+      var selectAllKey = selectAllBtn.getAttribute('data-building-picker-select-all');
+      getPickerElements(selectAllKey).checkboxes.forEach(function(checkbox) {
+        checkbox.checked = true;
+      });
+      syncPickerToSelect(selectAllKey);
+      updateBuildingSummary(selectAllKey);
+      syncBuildingValidation(selectAllKey);
+      return;
+    }
+
+    var clearBtn = e.target.closest('[data-building-picker-clear]');
+    if(clearBtn){
+      var clearKey = clearBtn.getAttribute('data-building-picker-clear');
+      clearBuildingChoices(clearKey);
+      updateBuildingSummary(clearKey);
+      syncBuildingValidation(clearKey);
+      return;
+    }
   });
 
-  // confirm delete
   document.addEventListener('submit', function(e){
     var form = e.target;
+    if(form && form.id === 'agency_create_form'){
+      if(!syncBuildingValidation('create')){
+        e.preventDefault();
+        var createPicker = getPickerElements('create');
+        if(createPicker.checkboxes[0]) createPicker.checkboxes[0].reportValidity();
+      }
+      return;
+    }
+
+    if(form && form.id === 'agency_edit_form'){
+      if(!syncBuildingValidation('edit')){
+        e.preventDefault();
+        var editPicker = getPickerElements('edit');
+        if(editPicker.checkboxes[0]) editPicker.checkboxes[0].reportValidity();
+      }
+      return;
+    }
+
     if(form && form.hasAttribute('data-confirm')){
       var msg = form.getAttribute('data-confirm') || 'Are you sure?';
       if(!confirm(msg)) e.preventDefault();
@@ -367,17 +780,17 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     tour.steps = [
       {
         title: "Step 1: Add an agency",
-        text: "Click “+ Add Agency”, choose the Building, fill in Agency Name, contact info, agency rate, then click Save.",
+        text: "Click Add Agency, choose one or more buildings, fill in Agency Name, contact info, agency rate, then click Save.",
         getTarget: function(){ return document.getElementById('tourAddAgencyBtn'); }
       },
       {
         title: "Step 2: View agency list",
-        text: "This table shows all agencies and their assigned building. On mobile, it becomes cards.",
+        text: "This table shows all agencies and their assigned buildings. On mobile, it becomes cards.",
         getTarget: function(){ return document.getElementById('tourAgenciesTable'); }
       },
       {
         title: "Step 3: Edit an agency",
-        text: "Click Edit to update the agency info (building, name, contact, agency rate), then click Update.",
+        text: "Click Edit to update the agency info, including its buildings, then click Update.",
         getTarget: function(){ return findFirst('.tour-edit-btn'); }
       },
       {

@@ -12,14 +12,66 @@ final class UsersController extends BaseController {
   public function index(): void {
     Auth::requireRole('admin');
 
+    $userSearch = trim((string)($_GET['q'] ?? ''));
+    if (strlen($userSearch) > 120) {
+      $userSearch = substr($userSearch, 0, 120);
+    }
+
+    $selectedRole = trim((string)($_GET['role'] ?? ''));
+    if ($selectedRole !== '' && !in_array($selectedRole, User::roles(), true)) {
+      $selectedRole = '';
+    }
+
+    $selectedStatus = strtolower(trim((string)($_GET['status'] ?? '')));
+    if (!in_array($selectedStatus, ['active', 'inactive'], true)) {
+      $selectedStatus = '';
+    }
+
+    $selectedAgencyId = (int)($_GET['agency_id'] ?? 0);
+    $selectedBuildingId = (int)($_GET['building_id'] ?? 0);
+
+    $hasUserFilter = $userSearch !== ''
+      || $selectedRole !== ''
+      || $selectedStatus !== ''
+      || $selectedAgencyId > 0
+      || $selectedBuildingId > 0;
+
+    $userFilterCount =
+      ($userSearch !== '' ? 1 : 0) +
+      ($selectedRole !== '' ? 1 : 0) +
+      ($selectedStatus !== '' ? 1 : 0) +
+      ($selectedAgencyId > 0 ? 1 : 0) +
+      ($selectedBuildingId > 0 ? 1 : 0);
+
+    $users = $this->filterUsers(
+      User::all(),
+      $userSearch,
+      $selectedRole,
+      $selectedStatus,
+      $selectedAgencyId,
+      $selectedBuildingId
+    );
+
     $this->view('users/index', [
       'title'     => 'System Users',
-      'users'     => User::all(),
+      'headerFilter' => [
+        'modal' => 'usersFilterModal',
+        'label' => 'Filter',
+        'active' => $hasUserFilter,
+        'count' => $userFilterCount,
+      ],
+      'users'     => $users,
       'agencies'  => Agency::all(),
       'buildings' => Building::all(),
       'employees' => [],
       'lockedAgencyId' => null,
       'roles'     => User::roles(),
+      'userSearch' => $userSearch,
+      'selectedRole' => $selectedRole,
+      'selectedStatus' => $selectedStatus,
+      'selectedAgencyId' => $selectedAgencyId,
+      'selectedBuildingId' => $selectedBuildingId,
+      'hasUserFilter' => $hasUserFilter,
     ]);
   }
 
@@ -278,5 +330,70 @@ final class UsersController extends BaseController {
       'treasury' => 'Treasury user must be assigned at least one building.',
       default => 'This role must be assigned at least one building.',
     };
+  }
+
+  private function filterUsers(
+    array $users,
+    string $search,
+    string $role,
+    string $status,
+    int $agencyId,
+    int $buildingId
+  ): array {
+    $search = trim($search);
+
+    return array_values(array_filter($users, static function (array $user) use ($search, $role, $status, $agencyId, $buildingId): bool {
+      if ($role !== '' && (string)($user['role'] ?? '') !== $role) {
+        return false;
+      }
+
+      if ($status !== '') {
+        $userStatus = (int)($user['is_active'] ?? 1) === 1 ? 'active' : 'inactive';
+        if ($userStatus !== $status) {
+          return false;
+        }
+      }
+
+      if ($agencyId > 0 && (int)($user['agency_id'] ?? 0) !== $agencyId) {
+        return false;
+      }
+
+      if ($buildingId > 0) {
+        $buildingIds = $user['building_ids'] ?? [];
+        if (!is_array($buildingIds)) {
+          $singleBuildingId = (int)($user['building_id'] ?? 0);
+          $buildingIds = $singleBuildingId > 0 ? [$singleBuildingId] : [];
+        }
+
+        $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), static fn($id): bool => $id > 0)));
+        if (!in_array($buildingId, $buildingIds, true)) {
+          return false;
+        }
+      }
+
+      if ($search === '') {
+        return true;
+      }
+
+      $haystack = [
+        (string)($user['id'] ?? ''),
+        (string)($user['user_code'] ?? ''),
+        (string)($user['name'] ?? ''),
+        (string)($user['username'] ?? ''),
+        (string)($user['role'] ?? ''),
+        (string)($user['agency_name'] ?? ''),
+        (string)($user['building_names'] ?? ''),
+        (string)($user['building_name'] ?? ''),
+        (int)($user['is_active'] ?? 1) === 1 ? 'active' : 'inactive',
+      ];
+
+      foreach ($haystack as $value) {
+        if ($value !== '' && stripos($value, $search) !== false) {
+          return true;
+        }
+      }
+
+      return false;
+    }));
   }
 }

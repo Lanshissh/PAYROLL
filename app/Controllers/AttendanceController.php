@@ -1301,9 +1301,10 @@ final class AttendanceController extends BaseController {
 
     if ($agencyId !== null && $agencyId > 0) {
       $agency = Agency::find($agencyId);
-      $buildingId = (int)($agency['building_id'] ?? 0);
-      $devices = array_values(array_filter($devices, static function (array $device) use ($buildingId): bool {
-        return $buildingId > 0 && (int)($device['building_id'] ?? 0) === $buildingId;
+      $agencyBuildingIds = $agency ? Agency::assignedBuildingIds($agency) : [];
+      $devices = array_values(array_filter($devices, static function (array $device) use ($agencyBuildingIds): bool {
+        $buildingId = (int)($device['building_id'] ?? 0);
+        return $buildingId > 0 && in_array($buildingId, $agencyBuildingIds, true);
       }));
     }
 
@@ -2277,9 +2278,7 @@ final class AttendanceController extends BaseController {
     }
 
     $buildingIds = $this->userBuildingIds($user);
-    $agencyBuildingId = (int)($agency['building_id'] ?? 0);
-
-    return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+    return Agency::overlapsBuildings($agency, $buildingIds);
   }
 
   private function agenciesForUser(array $user): array {
@@ -2306,8 +2305,7 @@ final class AttendanceController extends BaseController {
 
       $all = Agency::all();
       return array_values(array_filter($all, function ($agency) use ($buildingIds) {
-        $buildingId = (int)($agency['building_id'] ?? 0);
-        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+        return Agency::overlapsBuildings($agency, $buildingIds);
       }));
     }
 
@@ -2341,20 +2339,20 @@ final class AttendanceController extends BaseController {
       }
 
       $agencies = Agency::all();
-      $buildingId = 0;
+      $agencyBuildingIds = [];
       foreach ($agencies as $agency) {
         if ((int)($agency['id'] ?? 0) === $agencyId) {
-          $buildingId = (int)($agency['building_id'] ?? 0);
+          $agencyBuildingIds = Agency::assignedBuildingIds($agency);
           break;
         }
       }
 
-      if ($buildingId <= 0) {
+      if ($agencyBuildingIds === []) {
         return [];
       }
 
-      return array_values(array_filter($all, function ($device) use ($buildingId) {
-        return (int)($device['building_id'] ?? 0) === $buildingId;
+      return array_values(array_filter($all, function ($device) use ($agencyBuildingIds) {
+        return in_array((int)($device['building_id'] ?? 0), $agencyBuildingIds, true);
       }));
     }
 
@@ -2384,7 +2382,7 @@ final class AttendanceController extends BaseController {
 
       foreach (Agency::all() as $agency) {
         if ((int)($agency['id'] ?? 0) === $agencyId) {
-          return (int)($agency['building_id'] ?? 0) === $deviceBuildingId;
+          return Agency::usesBuilding($agency, $deviceBuildingId);
         }
       }
     }

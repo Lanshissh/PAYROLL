@@ -113,7 +113,7 @@ final class Employee extends BaseModel
             FROM employees e
             JOIN agencies a ON a.id = e.agency_id
             JOIN buildings b ON b.id = a.building_id
-            WHERE a.building_id = ?
+            WHERE " . Agency::buildingExistsCondition('a', 1) . "
               AND e.biometrics_uid = ?
               AND e.status = 'active'
         ";
