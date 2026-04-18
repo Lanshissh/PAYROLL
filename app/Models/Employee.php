@@ -61,6 +61,30 @@ final class Employee extends BaseModel
         return $st->fetchAll();
     }
 
+    public static function activeByBuilding(int $buildingId): array
+    {
+        if ($buildingId <= 0) {
+            return [];
+        }
+
+        Agency::ensureBuildingPivotTable();
+
+        $sql = "
+            SELECT e.*, a.name AS agency_name, b.name AS building_name
+            FROM employees e
+            JOIN agencies a ON a.id = e.agency_id
+            JOIN buildings b ON b.id = a.building_id
+            WHERE " . Agency::buildingExistsCondition('a', 1) . "
+              AND e.status = 'active'
+            ORDER BY e.id ASC
+        ";
+
+        $st = self::pdo()->prepare($sql);
+        $st->execute([$buildingId]);
+
+        return $st->fetchAll();
+    }
+
     public static function find(int $id): ?array
     {
         $st = self::pdo()->prepare("
@@ -276,6 +300,21 @@ final class Employee extends BaseModel
             WHERE id = ?
         ");
         $st->execute([$id]);
+    }
+
+    public static function updateBiometricsUid(int $id, ?string $uid): void
+    {
+        $uid = is_string($uid) ? trim($uid) : null;
+        if ($uid === '') {
+            $uid = null;
+        }
+
+        $st = self::pdo()->prepare("
+            UPDATE employees
+            SET biometrics_uid = ?, updated_at = NOW()
+            WHERE id = ?
+        ");
+        $st->execute([$uid, $id]);
     }
 
     private static function normalizePayload(array $d): array

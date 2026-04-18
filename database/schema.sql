@@ -182,6 +182,7 @@ CREATE TABLE `biometrics_devices` (
   `serial_number` varchar(120) DEFAULT NULL,
   `notes` varchar(255) DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `is_enrollment_device` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -190,8 +191,8 @@ CREATE TABLE `biometrics_devices` (
 -- Dumping data for table `biometrics_devices`
 --
 
-INSERT INTO `biometrics_devices` (`id`, `building_id`, `device_name`, `device_model`, `ip_address`, `port`, `serial_number`, `notes`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 4, 'Main Entrance', 'K40', '192.168.100.65', 4370, NULL, NULL, 1, '2026-04-15 02:08:44', '2026-04-18 16:33:26');
+INSERT INTO `biometrics_devices` (`id`, `building_id`, `device_name`, `device_model`, `ip_address`, `port`, `serial_number`, `notes`, `is_active`, `is_enrollment_device`, `created_at`, `updated_at`) VALUES
+(1, 4, 'Main Entrance', 'K40', '192.168.100.65', 4370, NULL, NULL, 1, 1, '2026-04-15 02:08:44', '2026-04-18 16:33:26');
 
 -- --------------------------------------------------------
 
