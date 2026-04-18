@@ -696,14 +696,14 @@ if ($selectedAgencyId) {
           </div>
           <div>
             <label>Daily Rate</label>
-            <input class="input js-daily-rate" type="number" step="0.01" name="daily_rate" value="0" required>
+            <input class="input js-daily-rate" type="number" step="any" min="0" name="daily_rate" value="0" required>
           </div>
         </div>
 
         <div class="row">
           <div>
             <label>Hourly Rate</label>
-            <input class="input js-hourly-rate" type="number" step="0.01" name="hourly_rate" value="0" required>
+            <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" value="0" required>
           </div>
           <div></div>
         </div>
@@ -791,14 +791,14 @@ if ($selectedAgencyId) {
           </div>
           <div>
             <label>Daily Rate</label>
-            <input class="input js-daily-rate" type="number" step="0.01" name="daily_rate" id="emp_edit_daily_rate" required>
+            <input class="input js-daily-rate" type="number" step="any" min="0" name="daily_rate" id="emp_edit_daily_rate" required>
           </div>
         </div>
 
         <div class="row">
           <div>
             <label>Hourly Rate</label>
-            <input class="input js-hourly-rate" type="number" step="0.01" name="hourly_rate" id="emp_edit_hourly_rate" required>
+            <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" id="emp_edit_hourly_rate" required>
           </div>
           <div></div>
         </div>

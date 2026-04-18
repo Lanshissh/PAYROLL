@@ -4,6 +4,8 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Models\Agency;
 use App\Models\Building;
+use App\Models\Employee;
+use App\Models\EmployeeBiometric;
 
 final class AgenciesController extends BaseController {
 
@@ -132,6 +134,7 @@ final class AgenciesController extends BaseController {
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,
     ]);
+    $this->syncAgencyEmployeeBiometrics($id);
 
     flash_set('success', 'Updated.');
     $this->redirect('/agencies');
@@ -188,5 +191,16 @@ final class AgenciesController extends BaseController {
     sort($buildingIds);
 
     return $buildingIds;
+  }
+
+  private function syncAgencyEmployeeBiometrics(int $agencyId): void {
+    foreach (Employee::active($agencyId) as $employee) {
+      $employeeId = (int)($employee['id'] ?? 0);
+      if ($employeeId <= 0) {
+        continue;
+      }
+
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($employeeId);
+    }
   }
 }

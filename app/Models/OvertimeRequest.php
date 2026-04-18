@@ -4,13 +4,11 @@ namespace App\Models;
 final class OvertimeRequest extends BaseModel {
 
   public static function upsertFromTimesheet(array $ts): void {
-    $minutesOt = (int)($ts['minutes_ot'] ?? 0);
-    if ($minutesOt <= 0) return;
-
     $timesheetId = (int)($ts['id'] ?? 0);
     $employeeId  = (int)($ts['employee_id'] ?? 0);
     $agencyId    = (int)($ts['agency_id'] ?? 0);
     $workDate    = (string)($ts['work_date'] ?? '');
+    $minutesOt   = (int)($ts['minutes_ot'] ?? 0);
 
     if ($timesheetId <= 0 || $employeeId <= 0 || $agencyId <= 0 || $workDate === '') {
       return;
@@ -24,11 +22,36 @@ final class OvertimeRequest extends BaseModel {
     $st->execute([$timesheetId]);
     $existing = $st->fetch();
 
+    if ($minutesOt <= 0) {
+      if ($existing) {
+        $status = (string)($existing['status'] ?? '');
+        $approvedMinutes = (int)($existing['approved_minutes'] ?? 0);
+
+        if ($status === 'approved' && $approvedMinutes > 0) {
+          $up = $pdo->prepare("UPDATE overtime_requests
+            SET minutes_ot=0,
+                approved_minutes=0,
+                status='pending_bu_head',
+                needs_recheck=1,
+                updated_at=NOW()
+            WHERE timesheet_id=?");
+          $up->execute([$timesheetId]);
+        } else {
+          $del = $pdo->prepare("DELETE FROM overtime_requests WHERE timesheet_id=?");
+          $del->execute([$timesheetId]);
+        }
+      }
+
+      Timesheet::syncApprovedOvertime($timesheetId, 0);
+      return;
+    }
+
     if (!$existing) {
       $ins = $pdo->prepare("INSERT INTO overtime_requests
         (timesheet_id, employee_id, agency_id, work_date, minutes_ot, approved_minutes, status, needs_recheck, created_at, updated_at)
         VALUES (?,?,?,?,?,0,'pending_bu_head',0,NOW(),NOW())");
       $ins->execute([$timesheetId, $employeeId, $agencyId, $workDate, $minutesOt]);
+      Timesheet::syncApprovedOvertime($timesheetId, 0);
       return;
     }
 
@@ -42,11 +65,13 @@ final class OvertimeRequest extends BaseModel {
           SET minutes_ot=?, status='pending_bu_head', needs_recheck=1, updated_at=NOW()
           WHERE timesheet_id=?");
         $up->execute([$minutesOt, $timesheetId]);
+        Timesheet::syncApprovedOvertime($timesheetId, 0);
       } else {
         $up = $pdo->prepare("UPDATE overtime_requests
           SET minutes_ot=?, needs_recheck=0, updated_at=NOW()
           WHERE timesheet_id=?");
         $up->execute([$minutesOt, $timesheetId]);
+        Timesheet::syncApprovedOvertime($timesheetId, $approvedMinutes);
       }
       return;
     }
@@ -55,6 +80,7 @@ final class OvertimeRequest extends BaseModel {
       SET minutes_ot=?, status='pending_bu_head', needs_recheck=0, updated_at=NOW()
       WHERE timesheet_id=?");
     $up->execute([$minutesOt, $timesheetId]);
+    Timesheet::syncApprovedOvertime($timesheetId, 0);
   }
 
   public static function createEmployeeRequest(array $data): int {
@@ -271,12 +297,13 @@ final class OvertimeRequest extends BaseModel {
   }
 
   public static function syncAgencyRange(int $agencyId, string $from, string $to): int {
+    Timesheet::ensureValidationColumns();
+
     $pdo = self::pdo();
-    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, t.minutes_ot, e.agency_id
+    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, COALESCE(t.raw_minutes_ot, t.minutes_ot) AS minutes_ot, e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id=t.employee_id
       WHERE e.agency_id=? AND t.work_date BETWEEN ? AND ?
-        AND t.minutes_ot > 0
       ORDER BY t.work_date ASC");
     $st->execute([$agencyId, $from, $to]);
 
@@ -285,12 +312,16 @@ final class OvertimeRequest extends BaseModel {
 
     foreach ($rows as $r) {
       self::upsertFromTimesheet($r);
-      $count++;
+      if ((int)($r['minutes_ot'] ?? 0) > 0) {
+        $count++;
+      }
     }
     return $count;
   }
 
   public static function syncBuildingRange(array $buildingIds, string $from, string $to): int {
+    Timesheet::ensureValidationColumns();
+
     $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
     if (empty($buildingIds)) {
       return 0;
@@ -299,13 +330,12 @@ final class OvertimeRequest extends BaseModel {
     $params = array_merge($buildingIds, [$from, $to]);
 
     $pdo = self::pdo();
-    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, t.minutes_ot, e.agency_id
+    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, COALESCE(t.raw_minutes_ot, t.minutes_ot) AS minutes_ot, e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       JOIN agencies a ON a.id = e.agency_id
       WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
         AND t.work_date BETWEEN ? AND ?
-        AND t.minutes_ot > 0
       ORDER BY t.work_date ASC");
     $st->execute($params);
 
@@ -314,7 +344,9 @@ final class OvertimeRequest extends BaseModel {
 
     foreach ($rows as $r) {
       self::upsertFromTimesheet($r);
-      $count++;
+      if ((int)($r['minutes_ot'] ?? 0) > 0) {
+        $count++;
+      }
     }
     return $count;
   }
@@ -402,6 +434,8 @@ final class OvertimeRequest extends BaseModel {
   }
 
   public static function approve(int $id, int $reviewedBy, ?string $remarks=null): void {
+    $row = self::find($id);
+
     $st = self::pdo()->prepare("UPDATE overtime_requests
       SET status='approved',
           approved_minutes=minutes_ot,
@@ -412,9 +446,15 @@ final class OvertimeRequest extends BaseModel {
           updated_at=NOW()
       WHERE id=?");
     $st->execute([$reviewedBy, $remarks, $id]);
+
+    if ($row && (int)($row['timesheet_id'] ?? 0) > 0) {
+      Timesheet::syncApprovedOvertime((int)$row['timesheet_id'], (int)($row['minutes_ot'] ?? 0));
+    }
   }
 
   public static function decline(int $id, int $reviewedBy, ?string $remarks=null): void {
+    $row = self::find($id);
+
     $st = self::pdo()->prepare("UPDATE overtime_requests
       SET status='declined',
           approved_minutes=0,
@@ -425,6 +465,10 @@ final class OvertimeRequest extends BaseModel {
           updated_at=NOW()
       WHERE id=?");
     $st->execute([$reviewedBy, $remarks, $id]);
+
+    if ($row && (int)($row['timesheet_id'] ?? 0) > 0) {
+      Timesheet::syncApprovedOvertime((int)$row['timesheet_id'], 0);
+    }
   }
 
   public static function approvedMinutesForEmployeeRange(int $employeeId, string $from, string $to): int {
@@ -433,6 +477,16 @@ final class OvertimeRequest extends BaseModel {
       WHERE employee_id=? AND work_date BETWEEN ? AND ?
         AND status='approved'");
     $st->execute([$employeeId, $from, $to]);
+    $r = $st->fetch();
+    return (int)($r['m'] ?? 0);
+  }
+
+  public static function approvedMinutesForEmployeeDate(int $employeeId, string $workDate): int {
+    $st = self::pdo()->prepare("SELECT COALESCE(SUM(approved_minutes),0) AS m
+      FROM overtime_requests
+      WHERE employee_id=? AND work_date=?
+        AND status='approved'");
+    $st->execute([$employeeId, $workDate]);
     $r = $st->fetch();
     return (int)($r['m'] ?? 0);
   }

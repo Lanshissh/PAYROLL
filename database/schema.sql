@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Apr 17, 2026 at 04:19 PM
+-- Generation Time: Apr 18, 2026 at 10:33 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -117,7 +117,11 @@ CREATE TABLE `attendance_logs` (
   `log_time` datetime NOT NULL,
   `device_ip` varchar(60) DEFAULT NULL,
   `device_id` int(11) DEFAULT NULL,
+  `device_building_id` int(11) DEFAULT NULL,
+  `scheduled_building_id` int(11) DEFAULT NULL,
   `employee_id` int(11) DEFAULT NULL,
+  `validation_status` varchar(40) NOT NULL DEFAULT 'pending',
+  `validation_reason` varchar(255) DEFAULT NULL,
   `created_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -159,7 +163,8 @@ INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `description`, `ip_address`
 (411, 1, 'Payslip Viewed', 'Run ID: 40\nEmployee ID: 66\nAgency ID: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:56:48'),
 (412, 1, 'Payslip Viewed', 'Run ID: 40\nEmployee ID: 66\nAgency ID: 2', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:58:49'),
 (413, 1, 'Payroll Export CSV', 'Run ID: 42\nAgency ID: 8', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 17:59:19'),
-(414, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 22:14:35');
+(414, 1, 'login', 'User logged in\nUsername: admin\nRole: admin', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-17 22:14:35'),
+(415, 1, 'update', 'Biometrics Device Updated\nDevice ID: 1\nBuilding ID: 4\nDevice Name: Main Entrance\nModel: K40\nIP: 192.168.100.65:4370', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36', '2026-04-18 16:33:26');
 
 -- --------------------------------------------------------
 
@@ -186,7 +191,7 @@ CREATE TABLE `biometrics_devices` (
 --
 
 INSERT INTO `biometrics_devices` (`id`, `building_id`, `device_name`, `device_model`, `ip_address`, `port`, `serial_number`, `notes`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 4, 'Main Entrance', 'K40', '192.168.100.105', 4370, NULL, NULL, 1, '2026-04-15 02:08:44', NULL);
+(1, 4, 'Main Entrance', 'K40', '192.168.100.65', 4370, NULL, NULL, 1, '2026-04-15 02:08:44', '2026-04-18 16:33:26');
 
 -- --------------------------------------------------------
 
@@ -911,16 +916,21 @@ INSERT INTO `tax_settings` (`id`, `name`, `description`, `vat_rate`, `withholdin
 CREATE TABLE `timesheets` (
   `id` bigint(20) NOT NULL,
   `employee_id` int(11) NOT NULL,
+  `building_id` int(11) DEFAULT NULL,
   `work_date` date NOT NULL,
   `time_in` datetime DEFAULT NULL,
   `time_out` datetime DEFAULT NULL,
   `minutes_worked` int(11) NOT NULL DEFAULT 0,
+  `raw_minutes_worked` int(11) NOT NULL DEFAULT 0,
   `minutes_late` int(11) NOT NULL DEFAULT 0,
   `minutes_ut` int(11) NOT NULL DEFAULT 0,
   `minutes_ot` int(11) NOT NULL DEFAULT 0,
+  `raw_minutes_ot` int(11) NOT NULL DEFAULT 0,
   `minutes_nd` int(11) NOT NULL DEFAULT 0,
   `is_rest_day` tinyint(1) NOT NULL DEFAULT 0,
   `holiday_type` enum('regular','special') DEFAULT NULL,
+  `validation_status` varchar(40) NOT NULL DEFAULT 'valid',
+  `validation_reason` varchar(255) DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -1024,7 +1034,10 @@ ALTER TABLE `attendance_logs`
   ADD UNIQUE KEY `uniq_log` (`device_ip`,`biometrics_uid`,`log_time`),
   ADD KEY `idx_log_time` (`log_time`),
   ADD KEY `idx_attendance_logs_device` (`device_id`),
-  ADD KEY `idx_attendance_logs_employee_time` (`employee_id`,`log_time`);
+  ADD KEY `idx_attendance_logs_device_building` (`device_building_id`),
+  ADD KEY `idx_attendance_logs_scheduled_building` (`scheduled_building_id`),
+  ADD KEY `idx_attendance_logs_employee_time` (`employee_id`,`log_time`),
+  ADD KEY `idx_attendance_logs_validation` (`validation_status`,`log_time`);
 
 --
 -- Indexes for table `audit_logs`
@@ -1215,7 +1228,9 @@ ALTER TABLE `tax_settings`
 ALTER TABLE `timesheets`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_timesheet` (`employee_id`,`work_date`),
-  ADD KEY `idx_ts_date` (`work_date`);
+  ADD KEY `idx_ts_date` (`work_date`),
+  ADD KEY `idx_ts_building_date` (`building_id`,`work_date`),
+  ADD KEY `idx_ts_validation` (`validation_status`,`work_date`);
 
 --
 -- Indexes for table `users`
@@ -1263,7 +1278,7 @@ ALTER TABLE `attendance_logs`
 -- AUTO_INCREMENT for table `audit_logs`
 --
 ALTER TABLE `audit_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=415;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=416;
 
 --
 -- AUTO_INCREMENT for table `biometrics_devices`
@@ -1413,7 +1428,9 @@ ALTER TABLE `agency_buildings`
 --
 ALTER TABLE `attendance_logs`
   ADD CONSTRAINT `fk_attendance_logs_device` FOREIGN KEY (`device_id`) REFERENCES `biometrics_devices` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_attendance_logs_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `fk_attendance_logs_device_building` FOREIGN KEY (`device_building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_attendance_logs_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_attendance_logs_scheduled_building` FOREIGN KEY (`scheduled_building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `audit_logs`
@@ -1520,6 +1537,7 @@ ALTER TABLE `payroll_runs`
 -- Constraints for table `timesheets`
 --
 ALTER TABLE `timesheets`
+  ADD CONSTRAINT `fk_ts_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_ts_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE;
 
 --
