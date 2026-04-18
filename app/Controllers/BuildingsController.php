@@ -5,6 +5,8 @@ use App\Core\Auth;
 use App\Models\AuditLog;
 use App\Models\BiometricsDevice;
 use App\Models\Building;
+use App\Services\ZK\ZKEnrollmentPushService;
+use App\Services\ZK\ZKEmployeeSyncService;
 
 final class BuildingsController extends BaseController {
 
@@ -157,7 +159,7 @@ final class BuildingsController extends BaseController {
     AuditLog::log(
       Auth::id(),
       'create',
-      "Biometrics Device Created\nDevice ID: {$id}\nBuilding ID: {$payload['building_id']}\nDevice Name: {$payload['device_name']}\nModel: {$payload['device_model']}\nIP: {$payload['ip_address']}:{$payload['port']}"
+      "Biometrics Device Created\nDevice ID: {$id}\nBuilding ID: {$payload['building_id']}\nDevice Name: {$payload['device_name']}\nModel: {$payload['device_model']}\nIP: {$payload['ip_address']}:{$payload['port']}\nEnrollment Device: " . (!empty($payload['is_enrollment_device']) ? 'Yes' : 'No')
     );
 
     flash_set('success', 'Biometrics device added.');
@@ -189,7 +191,7 @@ final class BuildingsController extends BaseController {
     AuditLog::log(
       Auth::id(),
       'update',
-      "Biometrics Device Updated\nDevice ID: {$id}\nBuilding ID: {$payload['building_id']}\nDevice Name: {$payload['device_name']}\nModel: {$payload['device_model']}\nIP: {$payload['ip_address']}:{$payload['port']}"
+      "Biometrics Device Updated\nDevice ID: {$id}\nBuilding ID: {$payload['building_id']}\nDevice Name: {$payload['device_name']}\nModel: {$payload['device_model']}\nIP: {$payload['ip_address']}:{$payload['port']}\nEnrollment Device: " . (!empty($payload['is_enrollment_device']) ? 'Yes' : 'No')
     );
 
     flash_set('success', 'Biometrics device updated.');
@@ -223,6 +225,195 @@ final class BuildingsController extends BaseController {
     $this->redirect('/biometrics');
   }
 
+  public function syncBiometricsEmployees(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid biometrics device.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $device = BiometricsDevice::find($id);
+    if (!$device) {
+      flash_set('error', 'Biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ((int)($device['is_enrollment_device'] ?? 0) !== 1) {
+      flash_set('error', 'Only the designated enrollment device can import employee UIDs.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    try {
+      $result = ZKEmployeeSyncService::syncDeviceEmployees($device);
+    } catch (\Throwable $e) {
+      $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+      $friendly = 'Unable to import enrolled employee UIDs from the enrollment device. Please check the IP address, port, power, and network connection.';
+
+      if ($debug) {
+        $detail = $e->getMessage();
+        if ($detail === '') {
+          $detail = get_class($e);
+        }
+        $friendly .= ' Debug: ' . $detail;
+      }
+
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Enrollment Import Failed',
+        "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nIP: " . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370') . "\nError: " . $e->getMessage()
+      );
+
+      flash_set('error', $friendly);
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $detailLines = [];
+    foreach (array_slice($result['details'] ?? [], 0, 25) as $line) {
+      $detailLines[] = (string)$line;
+    }
+
+    if (count($result['details'] ?? []) > 25) {
+      $detailLines[] = '... additional device records omitted from audit details.';
+    }
+
+    $description = [
+      'Device ID: ' . $id,
+      'Device Name: ' . (string)($device['device_name'] ?? ''),
+      'IP: ' . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370'),
+      'Device Time: ' . (string)($result['device_time'] ?? 'unknown'),
+      'Device Users: ' . (int)($result['total_users'] ?? 0),
+      'Matched: ' . (int)($result['matched'] ?? 0),
+      'New UID Assignments: ' . (int)($result['assigned'] ?? 0),
+      'Updated Existing UIDs: ' . (int)($result['updated'] ?? 0),
+      'Already Synced: ' . (int)($result['already_synced'] ?? 0),
+      'Unmatched: ' . (int)($result['unmatched'] ?? 0),
+      'Conflicts: ' . (int)($result['conflicts'] ?? 0),
+      'Invalid Device Records: ' . (int)($result['invalid'] ?? 0),
+    ];
+
+    if ($detailLines !== []) {
+      $description[] = '';
+      $description[] = 'Sample Details:';
+      foreach ($detailLines as $line) {
+        $description[] = $line;
+      }
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Enrollment Import',
+      implode("\n", $description)
+    );
+
+    flash_set('success', (string)($result['message'] ?? 'Enrollment device import completed.'));
+    $this->redirect('/biometrics');
+  }
+
+  public function pushBiometricsEnrollments(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid biometrics device.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $device = BiometricsDevice::find($id);
+    if (!$device) {
+      flash_set('error', 'Biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ((int)($device['is_enrollment_device'] ?? 0) !== 1) {
+      flash_set('error', 'Only the designated enrollment device can push employee enrollments to other devices.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    try {
+      $importResult = ZKEmployeeSyncService::syncDeviceEmployees($device);
+      $pushResult = ZKEnrollmentPushService::pushBuildingEnrollments($device);
+    } catch (\Throwable $e) {
+      $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+      $friendly = 'Unable to push enrollment data from the enrollment device to the other biometrics devices. Please check device power, network connection, and compatibility.';
+
+      if ($debug) {
+        $detail = $e->getMessage();
+        if ($detail === '') {
+          $detail = get_class($e);
+        }
+        $friendly .= ' Debug: ' . $detail;
+      }
+
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Enrollment Push Failed',
+        "Source Device ID: {$id}\nSource Device Name: " . (string)($device['device_name'] ?? '') . "\nIP: " . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370') . "\nError: " . $e->getMessage()
+      );
+
+      flash_set('error', $friendly);
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $detailLines = [];
+    foreach (array_slice($pushResult['details'] ?? [], 0, 25) as $line) {
+      $detailLines[] = (string)$line;
+    }
+
+    if (count($pushResult['details'] ?? []) > 25) {
+      $detailLines[] = '... additional push details omitted from audit details.';
+    }
+
+    $description = [
+      'Source Device ID: ' . $id,
+      'Source Device Name: ' . (string)($device['device_name'] ?? ''),
+      'IP: ' . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370'),
+      'Source Device Time: ' . (string)($pushResult['device_time'] ?? 'unknown'),
+      'Import Matched: ' . (int)($importResult['matched'] ?? 0),
+      'Import Assigned: ' . (int)($importResult['assigned'] ?? 0),
+      'Import Updated: ' . (int)($importResult['updated'] ?? 0),
+      'Target Devices: ' . (int)($pushResult['target_devices'] ?? 0),
+      'Eligible Employees: ' . (int)($pushResult['eligible_users'] ?? 0),
+      'Replicated Writes: ' . (int)($pushResult['replicated_writes'] ?? 0),
+      'Failed Writes: ' . (int)($pushResult['failed_writes'] ?? 0),
+      'Device Failures: ' . (int)($pushResult['device_failures'] ?? 0),
+      'Skipped Unassigned: ' . (int)($pushResult['skipped_unassigned'] ?? 0),
+      'Skipped Conflicts: ' . (int)($pushResult['skipped_conflicts'] ?? 0),
+      'Skipped No Templates: ' . (int)($pushResult['skipped_no_templates'] ?? 0),
+      'Invalid Source Users: ' . (int)($pushResult['invalid_users'] ?? 0),
+    ];
+
+    if ($detailLines !== []) {
+      $description[] = '';
+      $description[] = 'Sample Details:';
+      foreach ($detailLines as $line) {
+        $description[] = $line;
+      }
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Enrollment Push',
+      implode("\n", $description)
+    );
+
+    flash_set(
+      'success',
+      'Import refreshed ' . (int)($importResult['matched'] ?? 0) . ' employee UID matches. '
+      . (string)($pushResult['message'] ?? 'Enrollment push completed.')
+    );
+    $this->redirect('/biometrics');
+  }
+
   private function validateBiometricsInput(): ?array {
     $buildingId = (int)($_POST['building_id'] ?? 0);
     $deviceName = trim((string)($_POST['device_name'] ?? ''));
@@ -232,6 +423,7 @@ final class BuildingsController extends BaseController {
     $serialNumber = trim((string)($_POST['serial_number'] ?? ''));
     $notes = trim((string)($_POST['notes'] ?? ''));
     $isActive = (string)($_POST['is_active'] ?? '1') === '1';
+    $isEnrollmentDevice = (string)($_POST['is_enrollment_device'] ?? '0') === '1';
 
     if ($buildingId <= 0 || !Building::find($buildingId)) {
       flash_set('error', 'Please select a valid building.');
@@ -262,6 +454,7 @@ final class BuildingsController extends BaseController {
       'serial_number' => $serialNumber,
       'notes' => $notes,
       'is_active' => $isActive,
+      'is_enrollment_device' => $isEnrollmentDevice,
     ];
   }
 
