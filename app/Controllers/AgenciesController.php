@@ -47,12 +47,12 @@ final class AgenciesController extends BaseController {
   public function store(): void {
     Auth::requireRole('admin','operator');
 
-    $building_id = (int)($_POST['building_id'] ?? 0);
+    $buildingIds = $this->normalizeBuildingIds($_POST['building_ids'] ?? []);
     $name = trim($_POST['name'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
 
-    if ($building_id <= 0) {
-      flash_set('error', 'Building is required.');
+    if (empty($buildingIds)) {
+      flash_set('error', 'At least one building is required.');
       $this->redirect('/agencies');
     }
 
@@ -68,7 +68,7 @@ final class AgenciesController extends BaseController {
 
     Agency::create([
       'agency_code'     => Agency::nextAgencyCode(),
-      'building_id'     => $building_id,
+      'building_ids'    => $buildingIds,
       'name'            => $name,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
@@ -94,12 +94,12 @@ final class AgenciesController extends BaseController {
       $this->redirect('/agencies');
     }
 
-    $building_id = (int)($_POST['building_id'] ?? 0);
+    $buildingIds = $this->normalizeBuildingIds($_POST['building_ids'] ?? []);
     $name = trim($_POST['name'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
 
-    if ($building_id <= 0) {
-      flash_set('error', 'Building is required.');
+    if (empty($buildingIds)) {
+      flash_set('error', 'At least one building is required.');
       $this->redirect('/agencies');
     }
 
@@ -126,7 +126,7 @@ final class AgenciesController extends BaseController {
 
     Agency::update($id, [
       'agency_code'     => $agencyCode,
-      'building_id'     => $building_id,
+      'building_ids'    => $buildingIds,
       'name'            => $name,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
@@ -151,7 +151,7 @@ final class AgenciesController extends BaseController {
     $search = trim($search);
 
     return array_values(array_filter($agencies, static function (array $agency) use ($search, $buildingId): bool {
-      if ($buildingId > 0 && (int)($agency['building_id'] ?? 0) !== $buildingId) {
+      if ($buildingId > 0 && !Agency::usesBuilding($agency, $buildingId)) {
         return false;
       }
 
@@ -175,5 +175,18 @@ final class AgenciesController extends BaseController {
 
       return false;
     }));
+  }
+
+  private function normalizeBuildingIds($buildingIds): array {
+    if (!is_array($buildingIds)) {
+      return [];
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), static function ($id): bool {
+      return $id > 0;
+    })));
+    sort($buildingIds);
+
+    return $buildingIds;
   }
 }

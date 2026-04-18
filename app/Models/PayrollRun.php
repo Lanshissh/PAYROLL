@@ -33,14 +33,12 @@ final class PayrollRun extends BaseModel {
         return [];
       }
 
-      $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
-
       $st = $pdo->prepare("
           SELECT pr.*, a.name AS agency_name, b.name AS building_name, b.id AS building_id
           FROM payroll_runs pr
           JOIN agencies a ON a.id = pr.agency_id
           JOIN buildings b ON b.id = a.building_id
-          WHERE a.building_id IN ($placeholders)
+          WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
           ORDER BY pr.id DESC
       ");
       $st->execute($buildingIds);

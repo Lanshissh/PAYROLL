@@ -18,6 +18,7 @@ final class CompaniesController extends BaseController {
     }
 
     $this->view('companies/index', [
+      'title' => 'Companies',
       'companies' => $companies,
       'buildings' => $buildings
     ]);

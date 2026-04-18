@@ -110,6 +110,7 @@ if (!empty($companies) && is_array($companies)) {
 
   .companies-table-compact .company-actions-col{
     width:220px;
+    text-align:center;
   }
 
   .companies-table-compact .company-name-cell{
@@ -137,7 +138,7 @@ if (!empty($companies) && is_array($companies)) {
 
   .companies-table-compact .companies-actions-inner{
     display:flex;
-    justify-content:flex-end;
+    justify-content:center;
     align-items:center;
     gap:6px;
     flex-wrap:nowrap;

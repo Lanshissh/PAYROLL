@@ -116,6 +116,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
 
   .buildings-table-compact .building-actions-col{
     width:220px;
+    text-align:center;
   }
 
   .buildings-table-compact .building-name-cell{
@@ -125,7 +126,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
   }
 
   .buildings-table-compact .row-actions{
-    justify-content:flex-end;
+    justify-content:center;
     gap:6px;
     flex-wrap:nowrap;
     padding-right:0;
@@ -220,6 +221,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
     .buildings-table-compact .row-actions{
       padding-right:0;
       flex-wrap:wrap;
+      justify-content:flex-start;
     }
 
     .buildings-table-compact .row-actions .btn,

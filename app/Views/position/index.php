@@ -18,11 +18,12 @@ function position_value(?array $positionRecord, string $field): string {
   @media (min-width: 701px){
     .position-actions-col{
       width:190px !important;
+      text-align:center;
     }
 
     .position-actions-cell{
       width:190px;
-      text-align:right;
+      text-align:center;
       vertical-align:middle;
       white-space:nowrap;
     }
@@ -59,7 +60,7 @@ function position_value(?array $positionRecord, string $field): string {
           <th style="min-width:130px;">Monthly Days</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:120px;">Hourly Rate</th>
-          <th class="position-actions-col">Actions</th>
+          <th class="position-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
 
@@ -75,7 +76,7 @@ function position_value(?array $positionRecord, string $field): string {
             <td data-label="Monthly Days"><?= e(number_format((float)($profile['monthly_no_of_days'] ?? 0), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
-            <td data-label="Actions" class="actions row-actions position-actions-cell">
+            <td data-label="Actions" class="actions row-actions position-actions-cell" style="justify-content:center;">
               <button
                 class="btn tour-edit-btn"
                 type="button"

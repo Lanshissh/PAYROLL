@@ -214,6 +214,15 @@ function employee_status_badge_class(string $status): string {
     gap:10px;
     flex-wrap:wrap;
   }
+  .employee-actions-col{
+    width:340px;
+    text-align:center;
+  }
+  .employee-actions-cell{
+    justify-content:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
   html[data-theme="dark"] .mini-kpi,
   html[data-theme="dark"] .proposal-summary-card{
     border-color:#2b3546 !important;
@@ -252,6 +261,9 @@ function employee_status_badge_class(string $status): string {
   @media (max-width: 720px){
     .employee-filter-grid{
       grid-template-columns:1fr;
+    }
+    .employee-actions-cell{
+      justify-content:flex-start;
     }
   }
 </style>
@@ -400,7 +412,7 @@ if ($selectedAgencyId) {
           <th>Hourly Rate</th>
           <th>Biometrics UID</th>
           <th>Status</th>
-          <th style="width:340px">Actions</th>
+          <th class="employee-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
 
@@ -435,7 +447,7 @@ if ($selectedAgencyId) {
             </span>
           </td>
 
-          <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
+          <td data-label="Actions" class="actions row-actions employee-actions-cell">
             <?php if ($canEditLiveManpower): ?>
               <button
                 class="btn"
@@ -526,7 +538,7 @@ if ($selectedAgencyId) {
             <th>Biometrics UID</th>
             <th>Status</th>
             <th>Submitted By</th>
-            <th style="width:260px;">Actions</th>
+            <th style="width:260px; text-align:center;">Actions</th>
           </tr>
         </thead>
         <tbody>

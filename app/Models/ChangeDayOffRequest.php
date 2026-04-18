@@ -80,8 +80,7 @@ final class ChangeDayOffRequest extends BaseModel {
 
     $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
     if (!empty($buildingIds)) {
-      $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
-      $sql .= " AND a.building_id IN ($placeholders)";
+      $sql .= " AND " . Agency::buildingExistsCondition('a', count($buildingIds));
       $params = array_merge($params, $buildingIds);
     }
 

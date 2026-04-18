@@ -60,6 +60,7 @@ final class AttendanceLog extends BaseModel {
       $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
       $params = array_merge(
         $buildingIds,
+        $buildingIds,
         [$from . ' 00:00:00', $to . ' 23:59:59']
       );
 
@@ -79,7 +80,13 @@ final class AttendanceLog extends BaseModel {
          AND eb.is_active = 1
         LEFT JOIN employees em ON em.id = eb.employee_id
         LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
-        WHERE COALESCE(bd.building_id, a.building_id) IN ($placeholders)
+        WHERE (
+          bd.building_id IN ($placeholders)
+          OR (
+            (bd.building_id IS NULL OR bd.building_id = 0)
+            AND " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
+          )
+        )
           AND al.log_time BETWEEN ? AND ?
         ORDER BY al.log_time DESC
         LIMIT 500");

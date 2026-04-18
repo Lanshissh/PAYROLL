@@ -445,11 +445,10 @@ final class CalendarController extends BaseController
         return [];
       }
 
-      $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
       $sql .= " AND e.agency_id IN (
         SELECT a.id
         FROM agencies a
-        WHERE a.building_id IN ({$placeholders})
+        WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
       ) ";
       foreach ($buildingIds as $buildingId) {
         $params[] = (int)$buildingId;
@@ -521,9 +520,7 @@ final class CalendarController extends BaseController
     }
 
     $buildingIds = $this->userBuildingIds($user);
-    $agencyBuildingId = (int)($agency['building_id'] ?? 0);
-
-    return $agencyBuildingId > 0 && in_array($agencyBuildingId, $buildingIds, true);
+    return Agency::overlapsBuildings($agency, $buildingIds);
   }
 
   private function agenciesForUser(array $user): array
@@ -552,8 +549,7 @@ final class CalendarController extends BaseController
 
       $all = Agency::all();
       return array_values(array_filter($all, function ($agency) use ($buildingIds) {
-        $buildingId = (int)($agency['building_id'] ?? 0);
-        return $buildingId > 0 && in_array($buildingId, $buildingIds, true);
+        return Agency::overlapsBuildings($agency, $buildingIds);
       }));
     }
 
