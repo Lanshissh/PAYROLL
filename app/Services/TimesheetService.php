@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Config;
 use App\Core\DB;
+use App\Models\AttendanceLog;
 use App\Models\Holiday;
 use App\Models\Timesheet;
 
@@ -11,12 +12,11 @@ final class TimesheetService
     /**
      * Generate (or regenerate) timesheets for an agency over a date range.
      *
-     * Strategy:
-     * - Prefer daily schedule blocks from employee_schedules when available
-     * - Fall back to employee shift_start / shift_end when no daily schedule exists
-     * - Pair biometric logs into actual presence intervals
-     * - Compute worked, late, UT, OT, and ND from interval overlap with the scheduled blocks
-     * - Support split duties and cross-midnight schedules
+     * Rules:
+     * - Daily schedules in employee_schedules are the source of truth
+     * - No schedule means no payable attendance for that date
+     * - Punches from a different building than the scheduled building are blocked
+     * - OT is captured as raw OT first, then routed through BU Head approval
      */
     public static function generateForAgency(int $agencyId, string $from, string $to): array
     {
@@ -34,28 +34,20 @@ final class TimesheetService
 
         $start = new \DateTimeImmutable($from);
         $end = new \DateTimeImmutable($to);
-
         $days = (int) $end->diff($start)->format('%a');
         $generated = 0;
 
         for ($i = 0; $i <= $days; $i++) {
             $date = $start->modify("+{$i} days")->format('Y-m-d');
 
-            foreach ($employees as $e) {
-                $shiftStartRaw = (string)($e['shift_start'] ?? '08:00');
-                $shiftEndRaw = (string)($e['shift_end'] ?? '17:00');
-
-                $shiftStart = self::normalizeShiftTime($shiftStartRaw, '08:00');
-                $shiftEnd = self::normalizeShiftTime($shiftEndRaw, '17:00');
-
-                $restDays = self::parseRestDays((string)($e['rest_days'] ?? '0'));
-                $schedule = $scheduleMap[self::scheduleMapKey((int)($e['id'] ?? 0), $date)] ?? null;
-                $regularSegments = self::buildRegularSegments($date, $schedule, $shiftStart, $shiftEnd);
+            foreach ($employees as $employee) {
+                $employeeId = (int)($employee['id'] ?? 0);
+                $schedule = $scheduleMap[self::scheduleMapKey($employeeId, $date)] ?? null;
+                $regularSegments = self::buildRegularSegments($date, $schedule);
                 $overtimeSegments = self::buildOvertimeSegments($date, $schedule);
-                $isExplicitDayOff = $schedule !== null && empty($regularSegments);
-                $isRestDay = $isExplicitDayOff
-                    ? 1
-                    : (in_array((int)date('w', strtotime($date)), $restDays, true) ? 1 : 0);
+                $scheduledBuildingId = !empty($schedule['building_id']) ? (int)$schedule['building_id'] : null;
+                $hasApprovedSchedule = !empty($regularSegments) || !empty($overtimeSegments);
+                $isRestDay = empty($regularSegments) ? 1 : 0;
 
                 $attendanceCfg = Config::get('payroll.attendance', []);
                 $inWindowBeforeMinutes = (int)($attendanceCfg['in_window_before_minutes'] ?? 240);
@@ -70,21 +62,26 @@ final class TimesheetService
                 );
 
                 $logSt = $pdo->prepare("
-                    SELECT log_time
-                    FROM attendance_logs
+                    SELECT
+                        al.id,
+                        al.log_time,
+                        al.device_id,
+                        COALESCE(al.device_building_id, bd.building_id) AS device_building_id
+                    FROM attendance_logs al
+                    LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
                     WHERE (
-                        employee_id = ?
+                        al.employee_id = ?
                         OR (
-                            employee_id IS NULL
-                            AND biometrics_uid = ?
+                            al.employee_id IS NULL
+                            AND al.biometrics_uid = ?
                         )
                     )
-                      AND log_time BETWEEN ? AND ?
-                    ORDER BY log_time ASC
+                      AND al.log_time BETWEEN ? AND ?
+                    ORDER BY al.log_time ASC
                 ");
                 $logSt->execute([
-                    (int)$e['id'],
-                    $e['biometrics_uid'],
+                    $employeeId,
+                    $employee['biometrics_uid'],
                     $overallWindowStart->format('Y-m-d H:i:s'),
                     $overallWindowEnd->format('Y-m-d H:i:s'),
                 ]);
@@ -94,44 +91,122 @@ final class TimesheetService
                     continue;
                 }
 
-                $logTimes = array_map(
-                    static fn(array $row): string => (string)$row['log_time'],
-                    $logs
-                );
-                $timeIn = $logTimes[0] ?? null;
-                $timeOut = !empty($logTimes) ? $logTimes[count($logTimes) - 1] : null;
+                [$eligibleLogs, $wrongBuildingLogs] = self::partitionLogsByBuilding($logs, $scheduledBuildingId);
+                $holiday = Holiday::findByDate($date);
+                $holidayType = $holiday['type'] ?? null;
 
-                if ($timeIn === null || $timeOut === null) {
+                if (!empty($wrongBuildingLogs)) {
+                    AttendanceLog::markIds(
+                        self::collectLogIds($wrongBuildingLogs),
+                        'wrong_building',
+                        'Punch came from a different building than the approved schedule.',
+                        $scheduledBuildingId
+                    );
+                }
+
+                if (!$hasApprovedSchedule) {
+                    $observedLogs = !empty($eligibleLogs) ? $eligibleLogs : $logs;
+                    $observedLogTimes = self::extractLogTimes($observedLogs);
+                    if (empty($observedLogTimes)) {
+                        continue;
+                    }
+
+                    $presenceIntervals = self::buildPresenceIntervals($observedLogTimes);
+                    $rawObservedWorked = self::sumIntervalMinutes($presenceIntervals);
+
+                    AttendanceLog::markIds(
+                        self::collectLogIds($eligibleLogs),
+                        'no_schedule',
+                        'No approved duty schedule found for this date.',
+                        $scheduledBuildingId
+                    );
+
+                    Timesheet::upsert([
+                        'employee_id' => $employeeId,
+                        'building_id' => self::resolveTimesheetBuildingId($scheduledBuildingId, $observedLogs),
+                        'work_date' => $date,
+                        'time_in' => $observedLogTimes[0] ?? null,
+                        'time_out' => !empty($observedLogTimes) ? $observedLogTimes[count($observedLogTimes) - 1] : null,
+                        'minutes_worked' => 0,
+                        'raw_minutes_worked' => $rawObservedWorked,
+                        'minutes_late' => 0,
+                        'minutes_ut' => 0,
+                        'minutes_ot' => 0,
+                        'raw_minutes_ot' => 0,
+                        'minutes_nd' => 0,
+                        'is_rest_day' => 1,
+                        'holiday_type' => $holidayType,
+                        'validation_status' => 'no_schedule',
+                        'validation_reason' => 'No approved duty schedule found for this date.',
+                    ]);
+
+                    $generated++;
                     continue;
                 }
 
-                if (strtotime($timeOut) < strtotime($timeIn)) {
+                if (empty($eligibleLogs)) {
+                    $observedLogTimes = self::extractLogTimes($wrongBuildingLogs ?: $logs);
+                    if (empty($observedLogTimes)) {
+                        continue;
+                    }
+
+                    $presenceIntervals = self::buildPresenceIntervals($observedLogTimes);
+                    $rawObservedWorked = self::sumIntervalMinutes($presenceIntervals);
+
+                    Timesheet::upsert([
+                        'employee_id' => $employeeId,
+                        'building_id' => self::resolveTimesheetBuildingId($scheduledBuildingId, $logs),
+                        'work_date' => $date,
+                        'time_in' => $observedLogTimes[0] ?? null,
+                        'time_out' => !empty($observedLogTimes) ? $observedLogTimes[count($observedLogTimes) - 1] : null,
+                        'minutes_worked' => 0,
+                        'raw_minutes_worked' => $rawObservedWorked,
+                        'minutes_late' => 0,
+                        'minutes_ut' => 0,
+                        'minutes_ot' => 0,
+                        'raw_minutes_ot' => 0,
+                        'minutes_nd' => 0,
+                        'is_rest_day' => $isRestDay,
+                        'holiday_type' => $holidayType,
+                        'validation_status' => 'wrong_building',
+                        'validation_reason' => 'Punch came from a different building than the approved schedule.',
+                    ]);
+
+                    $generated++;
+                    continue;
+                }
+
+                $eligibleLogIds = self::collectLogIds($eligibleLogs);
+                $logTimes = self::extractLogTimes($eligibleLogs);
+                if (empty($logTimes)) {
+                    continue;
+                }
+
+                $timeIn = $logTimes[0] ?? null;
+                $timeOut = !empty($logTimes) ? $logTimes[count($logTimes) - 1] : null;
+                if ($timeIn !== null && $timeOut !== null && strtotime($timeOut) < strtotime($timeIn)) {
                     $timeOut = $timeIn;
                 }
 
                 $presenceIntervals = self::buildPresenceIntervals($logTimes);
-                if (empty($presenceIntervals)) {
-                    continue;
-                }
+                $rawObservedWorked = self::sumIntervalMinutes($presenceIntervals);
+                $rawRegularWorked = 0;
+                $minutesLate = 0;
+                $minutesUT = 0;
+                $rawMinutesOT = 0;
 
                 if (!empty($regularSegments)) {
-                    [$regularWorkedMinutes, $minutesLate, $minutesUT] = self::computeRegularMetrics(
+                    [$rawRegularWorked, $minutesLate, $minutesUT] = self::computeRegularMetrics(
                         $presenceIntervals,
                         $regularSegments
                     );
-                    $minutesOT = self::computeOvertimeMinutes(
+                    $rawMinutesOT = self::computeOvertimeMinutes(
                         $presenceIntervals,
                         $regularSegments,
                         $overtimeSegments
                     );
-                    $workedMinutes = $regularWorkedMinutes + $minutesOT;
-                } else {
-                    $workedMinutes = self::sumIntervalMinutes($presenceIntervals);
-                    $minutesLate = 0;
-                    $minutesUT = 0;
-                    $minutesOT = !empty($overtimeSegments)
-                        ? self::sumOverlapMinutes($presenceIntervals, $overtimeSegments)
-                        : 0;
+                } elseif (!empty($overtimeSegments)) {
+                    $rawMinutesOT = self::sumOverlapMinutes($presenceIntervals, $overtimeSegments);
                 }
 
                 $grace = (int)Config::get('payroll.rounding.late_grace_minutes', 0);
@@ -140,27 +215,60 @@ final class TimesheetService
                 }
 
                 $otMin = (int)Config::get('payroll.rounding.ot_minimum_minutes', 0);
-                if ($otMin > 0 && $minutesOT < $otMin) {
-                    $minutesOT = 0;
+                if ($otMin > 0 && $rawMinutesOT < $otMin) {
+                    $rawMinutesOT = 0;
                 }
 
+                $rawMinutesWorked = $rawRegularWorked + $rawMinutesOT;
+                $workedMinutes = $rawRegularWorked;
                 $minutesND = self::calcNightDiffMinutesForIntervals($presenceIntervals);
+                $validationStatus = 'valid';
+                $validationReason = null;
 
-                $holiday = Holiday::findByDate($date);
-                $holidayType = $holiday['type'] ?? null;
+                if ($rawRegularWorked <= 0 && $rawMinutesOT <= 0 && $rawObservedWorked > 0) {
+                    $workedMinutes = 0;
+                    $rawMinutesWorked = $rawObservedWorked;
+                    $minutesLate = 0;
+                    $minutesUT = 0;
+                    $minutesND = 0;
+                    $validationStatus = 'outside_schedule';
+                    $validationReason = 'Logs do not fall within the approved schedule window.';
+                } elseif ($rawMinutesOT > 0) {
+                    $validationStatus = 'ot_pending_approval';
+                    $validationReason = 'Overtime captured and waiting BU Head approval.';
+                }
+
+                if ($validationStatus === 'valid') {
+                    AttendanceLog::markIds($eligibleLogIds, 'valid', null, $scheduledBuildingId);
+                } elseif ($validationStatus === 'ot_pending_approval') {
+                    AttendanceLog::markIds($eligibleLogIds, 'valid', null, $scheduledBuildingId);
+                    AttendanceLog::markIds(
+                        self::overtimePendingLogIds($eligibleLogs, $regularSegments, $overtimeSegments),
+                        'ot_pending_approval',
+                        $validationReason,
+                        $scheduledBuildingId
+                    );
+                } else {
+                    AttendanceLog::markIds($eligibleLogIds, $validationStatus, $validationReason, $scheduledBuildingId);
+                }
 
                 Timesheet::upsert([
-                    'employee_id' => (int)$e['id'],
+                    'employee_id' => $employeeId,
+                    'building_id' => self::resolveTimesheetBuildingId($scheduledBuildingId, $eligibleLogs),
                     'work_date' => $date,
                     'time_in' => $timeIn,
                     'time_out' => $timeOut,
                     'minutes_worked' => $workedMinutes,
+                    'raw_minutes_worked' => $rawMinutesWorked,
                     'minutes_late' => $minutesLate,
                     'minutes_ut' => $minutesUT,
-                    'minutes_ot' => $minutesOT,
+                    'minutes_ot' => 0,
+                    'raw_minutes_ot' => $rawMinutesOT,
                     'minutes_nd' => $minutesND,
                     'is_rest_day' => $isRestDay,
                     'holiday_type' => $holidayType,
+                    'validation_status' => $validationStatus,
+                    'validation_reason' => $validationReason,
                 ]);
 
                 $generated++;
@@ -202,41 +310,37 @@ final class TimesheetService
         return $employeeId . '|' . $workDate;
     }
 
-    private static function buildRegularSegments(string $date, ?array $schedule, string $shiftStart, string $shiftEnd): array
+    private static function buildRegularSegments(string $date, ?array $schedule): array
     {
+        if ($schedule === null) {
+            return [];
+        }
+
         $segments = [];
 
-        if ($schedule !== null) {
-            $firstDuty = self::buildSegment(
-                $date,
-                (string)($schedule['first_duty_in'] ?? ''),
-                (string)($schedule['first_duty_out'] ?? '')
-            );
-            if ($firstDuty !== null) {
-                $segments[] = $firstDuty;
-            }
+        $firstDuty = self::buildSegment(
+            $date,
+            (string)($schedule['first_duty_in'] ?? ''),
+            (string)($schedule['first_duty_out'] ?? '')
+        );
+        if ($firstDuty !== null) {
+            $segments[] = $firstDuty;
+        }
 
-            $secondDuty = self::buildSegment(
-                $date,
-                (string)($schedule['second_duty_in'] ?? ''),
-                (string)($schedule['second_duty_out'] ?? '')
-            );
-            if ($secondDuty !== null) {
-                $segments[] = $secondDuty;
-            }
+        $secondDuty = self::buildSegment(
+            $date,
+            (string)($schedule['second_duty_in'] ?? ''),
+            (string)($schedule['second_duty_out'] ?? '')
+        );
+        if ($secondDuty !== null) {
+            $segments[] = $secondDuty;
         }
 
         if (!empty($segments)) {
             usort($segments, static fn(array $a, array $b): int => $a['start'] <=> $b['start']);
-            return $segments;
         }
 
-        if ($schedule === null) {
-            $fallback = self::buildSegment($date, $shiftStart, $shiftEnd);
-            return $fallback !== null ? [$fallback] : [];
-        }
-
-        return [];
+        return $segments;
     }
 
     private static function buildOvertimeSegments(string $date, ?array $schedule): array
@@ -481,14 +585,8 @@ final class TimesheetService
         return $fallback;
     }
 
-    private static function crossesMidnight(string $start, string $end): bool
-    {
-        return strtotime("1970-01-01 {$end}") <= strtotime("1970-01-01 {$start}");
-    }
-
     /**
-     * Rest days as weekday numbers matching PHP date('w'): 0=Sunday … 6=Saturday.
-     * Comma-separated in DB; empty/invalid falls back to [0] (Sunday) per timesheet logic.
+     * Rest days as weekday numbers matching PHP date('w'): 0=Sunday to 6=Saturday.
      */
     public static function parseRestDays(string $csv): array
     {
@@ -552,5 +650,89 @@ final class TimesheetService
         }
 
         return $minutes;
+    }
+
+    private static function partitionLogsByBuilding(array $logs, ?int $scheduledBuildingId): array
+    {
+        if ($scheduledBuildingId === null || $scheduledBuildingId <= 0) {
+            return [$logs, []];
+        }
+
+        $eligible = [];
+        $wrong = [];
+
+        foreach ($logs as $log) {
+            $deviceBuildingId = (int)($log['device_building_id'] ?? 0);
+            if ($deviceBuildingId > 0 && $deviceBuildingId !== $scheduledBuildingId) {
+                $wrong[] = $log;
+                continue;
+            }
+
+            $eligible[] = $log;
+        }
+
+        return [$eligible, $wrong];
+    }
+
+    private static function extractLogTimes(array $logs): array
+    {
+        return array_values(array_filter(array_map(
+            static fn(array $row): string => (string)($row['log_time'] ?? ''),
+            $logs
+        ), static fn(string $value): bool => $value !== ''));
+    }
+
+    private static function collectLogIds(array $logs): array
+    {
+        return array_values(array_unique(array_filter(array_map(
+            static fn(array $row): int => (int)($row['id'] ?? 0),
+            $logs
+        ), static fn(int $id): bool => $id > 0)));
+    }
+
+    private static function resolveTimesheetBuildingId(?int $scheduledBuildingId, array $logs): ?int
+    {
+        if ($scheduledBuildingId !== null && $scheduledBuildingId > 0) {
+            return $scheduledBuildingId;
+        }
+
+        foreach ($logs as $log) {
+            $deviceBuildingId = (int)($log['device_building_id'] ?? 0);
+            if ($deviceBuildingId > 0) {
+                return $deviceBuildingId;
+            }
+        }
+
+        return null;
+    }
+
+    private static function overtimePendingLogIds(array $logs, array $regularSegments, array $overtimeSegments): array
+    {
+        if (empty($logs)) {
+            return [];
+        }
+
+        if (!empty($overtimeSegments)) {
+            $threshold = min(array_column($overtimeSegments, 'start'));
+        } elseif (!empty($regularSegments)) {
+            $threshold = max(array_column($regularSegments, 'end'));
+        } else {
+            return self::collectLogIds($logs);
+        }
+
+        $ids = [];
+        foreach ($logs as $log) {
+            $logTs = strtotime((string)($log['log_time'] ?? ''));
+            if ($logTs === false || $logTs < $threshold) {
+                continue;
+            }
+
+            $logId = (int)($log['id'] ?? 0);
+            if ($logId > 0) {
+                $ids[] = $logId;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

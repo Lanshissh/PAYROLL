@@ -2,19 +2,44 @@
 namespace App\Models;
 
 final class AttendanceLog extends BaseModel {
+  private static bool $validationColumnsReady = false;
+
+  private static function ensureValidationColumns(): void {
+    if (self::$validationColumnsReady) {
+      return;
+    }
+
+    $pdo = self::pdo();
+    $pdo->exec("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS device_building_id int(11) DEFAULT NULL AFTER device_id");
+    $pdo->exec("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS scheduled_building_id int(11) DEFAULT NULL AFTER device_building_id");
+    $pdo->exec("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS validation_status varchar(40) NOT NULL DEFAULT 'pending' AFTER scheduled_building_id");
+    $pdo->exec("ALTER TABLE attendance_logs ADD COLUMN IF NOT EXISTS validation_reason varchar(255) DEFAULT NULL AFTER validation_status");
+
+    self::$validationColumnsReady = true;
+  }
+
   public static function insertMany(array $rows): int {
     if (!$rows) return 0;
+
+    self::ensureValidationColumns();
+
     $pdo = self::pdo();
+    $deviceBuildingMap = self::deviceBuildingMap($rows);
     $pdo->beginTransaction();
-    $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, device_id, employee_id, created_at) VALUES (?,?,?,?,?,NOW())");
+    $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, device_id, device_building_id, employee_id, validation_status, created_at) VALUES (?,?,?,?,?,?,?,NOW())");
     $count = 0;
     foreach ($rows as $r) {
+      $deviceId = isset($r['device_id']) ? (int)$r['device_id'] : 0;
+      $employeeId = isset($r['employee_id']) ? (int)$r['employee_id'] : 0;
+
       $st->execute([
         $r['biometrics_uid'],
         $r['log_time'],
         $r['device_ip'],
-        $r['device_id'] ?? null,
-        $r['employee_id'] ?? null,
+        $deviceId > 0 ? $deviceId : null,
+        $deviceId > 0 ? ($deviceBuildingMap[$deviceId] ?? null) : null,
+        $employeeId > 0 ? $employeeId : null,
+        $employeeId > 0 ? 'pending' : 'unmapped_uid',
       ]);
       $count += $st->rowCount();
     }
@@ -28,16 +53,43 @@ final class AttendanceLog extends BaseModel {
     ?int $agencyId = null,
     array $buildingIds = []
   ): array {
+    self::ensureValidationColumns();
+
     $pdo = self::pdo();
 
     if ($agencyId) {
       $st = $pdo->prepare("SELECT
           al.*,
+          bd.device_name,
+          COALESCE(al.device_building_id, bd.building_id) AS resolved_device_building_id,
+          dbuild.name AS device_building_name,
+          sbuild.name AS scheduled_building_name,
           COALESCE(e.first_name, em.first_name) AS first_name,
           COALESCE(e.last_name, em.last_name) AS last_name,
-          COALESCE(e.employee_no, em.employee_no) AS employee_no
+          COALESCE(e.employee_no, em.employee_no) AS employee_no,
+          ts.time_in AS timesheet_time_in,
+          ts.time_out AS timesheet_time_out,
+          ts.minutes_late AS timesheet_minutes_late,
+          ts.minutes_ut AS timesheet_minutes_ut,
+          ts.validation_status AS timesheet_validation_status,
+          es.first_duty_in AS sched_first_duty_in,
+          es.first_duty_out AS sched_first_duty_out,
+          es.second_duty_in AS sched_second_duty_in,
+          es.second_duty_out AS sched_second_duty_out,
+          (
+            SELECT GROUP_CONCAT(
+              DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
+              ORDER BY daylog.log_time ASC
+              SEPARATOR '|'
+            )
+            FROM attendance_logs daylog
+            WHERE daylog.employee_id = COALESCE(e.id, em.id)
+              AND DATE(daylog.log_time) = DATE(al.log_time)
+          ) AS daily_log_times
         FROM attendance_logs al
         LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+        LEFT JOIN buildings dbuild ON dbuild.id = COALESCE(al.device_building_id, bd.building_id)
+        LEFT JOIN buildings sbuild ON sbuild.id = al.scheduled_building_id
         LEFT JOIN employees e ON e.id = al.employee_id
         LEFT JOIN employee_biometrics eb
           ON e.id IS NULL
@@ -46,6 +98,12 @@ final class AttendanceLog extends BaseModel {
          AND eb.biometrics_uid = al.biometrics_uid
          AND eb.is_active = 1
         LEFT JOIN employees em ON em.id = eb.employee_id
+        LEFT JOIN timesheets ts
+          ON ts.employee_id = COALESCE(e.id, em.id)
+         AND ts.work_date = DATE(al.log_time)
+        LEFT JOIN employee_schedules es
+          ON es.employee_id = COALESCE(e.id, em.id)
+         AND es.work_date = DATE(al.log_time)
         WHERE COALESCE(e.agency_id, em.agency_id) = ?
           AND al.log_time BETWEEN ? AND ?
         ORDER BY al.log_time DESC
@@ -66,11 +124,36 @@ final class AttendanceLog extends BaseModel {
 
       $st = $pdo->prepare("SELECT
           al.*,
+          bd.device_name,
+          COALESCE(al.device_building_id, bd.building_id) AS resolved_device_building_id,
+          dbuild.name AS device_building_name,
+          sbuild.name AS scheduled_building_name,
           COALESCE(e.first_name, em.first_name) AS first_name,
           COALESCE(e.last_name, em.last_name) AS last_name,
-          COALESCE(e.employee_no, em.employee_no) AS employee_no
+          COALESCE(e.employee_no, em.employee_no) AS employee_no,
+          ts.time_in AS timesheet_time_in,
+          ts.time_out AS timesheet_time_out,
+          ts.minutes_late AS timesheet_minutes_late,
+          ts.minutes_ut AS timesheet_minutes_ut,
+          ts.validation_status AS timesheet_validation_status,
+          es.first_duty_in AS sched_first_duty_in,
+          es.first_duty_out AS sched_first_duty_out,
+          es.second_duty_in AS sched_second_duty_in,
+          es.second_duty_out AS sched_second_duty_out,
+          (
+            SELECT GROUP_CONCAT(
+              DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
+              ORDER BY daylog.log_time ASC
+              SEPARATOR '|'
+            )
+            FROM attendance_logs daylog
+            WHERE daylog.employee_id = COALESCE(e.id, em.id)
+              AND DATE(daylog.log_time) = DATE(al.log_time)
+          ) AS daily_log_times
         FROM attendance_logs al
         LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+        LEFT JOIN buildings dbuild ON dbuild.id = COALESCE(al.device_building_id, bd.building_id)
+        LEFT JOIN buildings sbuild ON sbuild.id = al.scheduled_building_id
         LEFT JOIN employees e ON e.id = al.employee_id
         LEFT JOIN employee_biometrics eb
           ON e.id IS NULL
@@ -79,6 +162,12 @@ final class AttendanceLog extends BaseModel {
          AND eb.biometrics_uid = al.biometrics_uid
          AND eb.is_active = 1
         LEFT JOIN employees em ON em.id = eb.employee_id
+        LEFT JOIN timesheets ts
+          ON ts.employee_id = COALESCE(e.id, em.id)
+         AND ts.work_date = DATE(al.log_time)
+        LEFT JOIN employee_schedules es
+          ON es.employee_id = COALESCE(e.id, em.id)
+         AND es.work_date = DATE(al.log_time)
         LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
         WHERE (
           bd.building_id IN ($placeholders)
@@ -96,10 +185,36 @@ final class AttendanceLog extends BaseModel {
 
     $st = $pdo->prepare("SELECT
         al.*,
+        bd.device_name,
+        COALESCE(al.device_building_id, bd.building_id) AS resolved_device_building_id,
+        dbuild.name AS device_building_name,
+        sbuild.name AS scheduled_building_name,
         COALESCE(e.first_name, em.first_name) AS first_name,
         COALESCE(e.last_name, em.last_name) AS last_name,
-        COALESCE(e.employee_no, em.employee_no) AS employee_no
+        COALESCE(e.employee_no, em.employee_no) AS employee_no,
+        ts.time_in AS timesheet_time_in,
+        ts.time_out AS timesheet_time_out,
+        ts.minutes_late AS timesheet_minutes_late,
+        ts.minutes_ut AS timesheet_minutes_ut,
+        ts.validation_status AS timesheet_validation_status,
+        es.first_duty_in AS sched_first_duty_in,
+        es.first_duty_out AS sched_first_duty_out,
+        es.second_duty_in AS sched_second_duty_in,
+        es.second_duty_out AS sched_second_duty_out,
+        (
+          SELECT GROUP_CONCAT(
+            DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
+            ORDER BY daylog.log_time ASC
+            SEPARATOR '|'
+          )
+          FROM attendance_logs daylog
+          WHERE daylog.employee_id = COALESCE(e.id, em.id)
+            AND DATE(daylog.log_time) = DATE(al.log_time)
+        ) AS daily_log_times
       FROM attendance_logs al
+      LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+      LEFT JOIN buildings dbuild ON dbuild.id = COALESCE(al.device_building_id, bd.building_id)
+      LEFT JOIN buildings sbuild ON sbuild.id = al.scheduled_building_id
       LEFT JOIN employees e ON e.id = al.employee_id
       LEFT JOIN employee_biometrics eb
         ON e.id IS NULL
@@ -108,10 +223,68 @@ final class AttendanceLog extends BaseModel {
        AND eb.biometrics_uid = al.biometrics_uid
        AND eb.is_active = 1
       LEFT JOIN employees em ON em.id = eb.employee_id
+      LEFT JOIN timesheets ts
+        ON ts.employee_id = COALESCE(e.id, em.id)
+       AND ts.work_date = DATE(al.log_time)
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = COALESCE(e.id, em.id)
+       AND es.work_date = DATE(al.log_time)
       WHERE al.log_time BETWEEN ? AND ?
       ORDER BY al.log_time DESC
       LIMIT 500");
     $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
     return $st->fetchAll();
+  }
+
+  public static function markIds(array $ids, string $status, ?string $reason = null, ?int $scheduledBuildingId = null): void {
+    self::ensureValidationColumns();
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    if (empty($ids)) {
+      return;
+    }
+
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $params = array_merge(
+      [
+        trim($status) !== '' ? trim($status) : 'pending',
+        $reason !== null && trim($reason) !== '' ? trim($reason) : null,
+        $scheduledBuildingId !== null && $scheduledBuildingId > 0 ? $scheduledBuildingId : null,
+      ],
+      $ids
+    );
+
+    $st = self::pdo()->prepare("UPDATE attendance_logs
+      SET validation_status = ?,
+          validation_reason = ?,
+          scheduled_building_id = ?
+      WHERE id IN ($placeholders)");
+    $st->execute($params);
+  }
+
+  private static function deviceBuildingMap(array $rows): array {
+    $deviceIds = array_values(array_unique(array_filter(array_map(
+      static fn(array $row): int => (int)($row['device_id'] ?? 0),
+      $rows
+    ), static fn(int $id): bool => $id > 0)));
+
+    if (empty($deviceIds)) {
+      return [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($deviceIds), '?'));
+    $st = self::pdo()->prepare("SELECT id, building_id FROM biometrics_devices WHERE id IN ($placeholders)");
+    $st->execute($deviceIds);
+
+    $map = [];
+    foreach ($st->fetchAll() as $row) {
+      $deviceId = (int)($row['id'] ?? 0);
+      $buildingId = (int)($row['building_id'] ?? 0);
+      if ($deviceId > 0 && $buildingId > 0) {
+        $map[$deviceId] = $buildingId;
+      }
+    }
+
+    return $map;
   }
 }
