@@ -1,4 +1,5 @@
 <?php
+use App\Core\Config;
 use App\Core\Response;
 
 $logs = $logs ?? [];
@@ -33,6 +34,10 @@ $fmtStatus = static function (?string $value): string {
   $value = trim((string)$value);
   if ($value === '' || $value === 'pending') {
     return 'Pending Validation';
+  }
+
+  if ($value === 'invalid_no_overtime_approved') {
+    return 'Invalid';
   }
 
   return ucwords(str_replace('_', ' ', $value));
@@ -110,54 +115,52 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     return null;
   }
 
-  $presenceIntervals = [];
-  $rawCount = count($rawLogTimes);
-  for ($i = 0; $i < $rawCount; $i += 2) {
-    $startTs = strtotime($rawLogTimes[$i]);
-    if ($startTs === false) {
-      continue;
+  $logTimestamps = [];
+  foreach ($rawLogTimes as $rawLogTime) {
+    $ts = strtotime($rawLogTime);
+    if ($ts !== false) {
+      $logTimestamps[] = $ts;
     }
-
-    $endSource = $rawLogTimes[$i + 1] ?? $rawLogTimes[$i];
-    $endTs = strtotime($endSource);
-    if ($endTs === false || $endTs < $startTs) {
-      $endTs = $startTs;
-    }
-
-    $presenceIntervals[] = [
-      'start' => $startTs,
-      'end' => $endTs,
-    ];
   }
 
-  if ($presenceIntervals === []) {
+  if ($logTimestamps === []) {
     $dailyTimingNoteCache[$cacheKey] = null;
     return null;
   }
 
+  sort($logTimestamps);
+  usort($segments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+  $attendanceCfg = Config::get('payroll.attendance', []);
+  $beforeSeconds = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240)) * 60;
+  $afterSeconds = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240)) * 60;
   $notes = [];
 
-  foreach ($segments as $segment) {
-    $overlaps = [];
+  foreach ($segments as $index => $segment) {
+    $windowStart = (int)$segment['start'] - $beforeSeconds;
+    $windowEnd = (int)$segment['end'] + $afterSeconds;
+    $previousEnd = $index > 0 ? (int)($segments[$index - 1]['end'] ?? 0) : 0;
+    $nextStart = isset($segments[$index + 1]) ? (int)($segments[$index + 1]['start'] ?? 0) : 0;
 
-    foreach ($presenceIntervals as $interval) {
-      $overlapStart = max((int)$interval['start'], (int)$segment['start']);
-      $overlapEnd = min((int)$interval['end'], (int)$segment['end']);
-      if ($overlapEnd > $overlapStart) {
-        $overlaps[] = [
-          'start' => $overlapStart,
-          'end' => $overlapEnd,
-        ];
-      }
+    if ($previousEnd > 0 && $windowStart <= $previousEnd) {
+      $windowStart = $previousEnd + 1;
     }
 
-    if ($overlaps === []) {
+    if ($nextStart > 0 && $windowEnd >= $nextStart) {
+      $windowEnd = $nextStart - 1;
+    }
+
+    $segmentPunches = array_values(array_filter(
+      $logTimestamps,
+      static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
+    ));
+
+    if ($segmentPunches === []) {
       $notes[] = 'Missed ' . $segment['label'] . ' ' . $fmtDuration((int)$segment['minutes']);
       continue;
     }
 
-    $segmentFirst = min(array_column($overlaps, 'start'));
-    $segmentLast = max(array_column($overlaps, 'end'));
+    $segmentFirst = min($segmentPunches);
+    $segmentLast = max($segmentPunches);
 
     if ($segmentFirst > $segment['start']) {
       $notes[] = 'Late for ' . $segment['label'] . ' ' . $fmtDuration((int) round(($segmentFirst - $segment['start']) / 60));
@@ -233,7 +236,7 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
             }
 
             if ($validationStatus === '' || $validationStatus === 'pending') {
-              $validationReason = 'Raw device log captured. Run Generate Timesheets to validate schedule, day off, building, and OT rules.';
+              $validationReason = 'Raw device log captured. Run Generate Timesheets again to validate schedule, day off, and building rules.';
             } elseif ($validationReason === '' && $timesheetValidationStatus !== '') {
               $timingNote = $buildTimingNote($log);
               if ($timingNote !== null && $timingNote !== '') {

@@ -690,7 +690,7 @@ $attendancePartialData = [
 
           <div class="attendance-tip-box">
             <div class="small">
-              <b>Reminder:</b> Realtime sync only imports raw logs. You still need to generate timesheets for the selected date range.
+              <b>Reminder:</b> Realtime sync imports raw logs and periodically pushes building enrollments. You still need Generate Timesheets for the selected date range.
             </div>
           </div>
         </div>

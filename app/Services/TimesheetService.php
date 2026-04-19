@@ -61,11 +61,21 @@ final class TimesheetService
                     $outWindowAfterMinutes
                 );
 
+                $calendarWindowStart = new \DateTimeImmutable($date . ' 00:00:00');
+                $calendarWindowEnd = new \DateTimeImmutable($date . ' 23:59:59');
+                $scanWindowStart = $overallWindowStart->getTimestamp() < $calendarWindowStart->getTimestamp()
+                    ? $overallWindowStart
+                    : $calendarWindowStart;
+                $scanWindowEnd = $overallWindowEnd->getTimestamp() > $calendarWindowEnd->getTimestamp()
+                    ? $overallWindowEnd
+                    : $calendarWindowEnd;
+
                 $logSt = $pdo->prepare("
                     SELECT
                         al.id,
                         al.log_time,
                         al.device_id,
+                        al.validation_status,
                         COALESCE(al.device_building_id, bd.building_id) AS device_building_id
                     FROM attendance_logs al
                     LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
@@ -82,16 +92,24 @@ final class TimesheetService
                 $logSt->execute([
                     $employeeId,
                     $employee['biometrics_uid'],
-                    $overallWindowStart->format('Y-m-d H:i:s'),
-                    $overallWindowEnd->format('Y-m-d H:i:s'),
+                    $scanWindowStart->format('Y-m-d H:i:s'),
+                    $scanWindowEnd->format('Y-m-d H:i:s'),
                 ]);
-                $logs = $logSt->fetchAll();
+                $scannedLogs = $logSt->fetchAll();
+                $logs = self::filterLogsInsideWindow($scannedLogs, $overallWindowStart, $overallWindowEnd);
+                $outsideWindowLogs = self::filterSameDateLogsOutsideWindow(
+                    $scannedLogs,
+                    $date,
+                    $overallWindowStart,
+                    $overallWindowEnd
+                );
 
-                if (!$logs) {
+                if (!$logs && !$outsideWindowLogs) {
                     continue;
                 }
 
                 [$eligibleLogs, $wrongBuildingLogs] = self::partitionLogsByBuilding($logs, $scheduledBuildingId);
+                [$outsideEligibleLogs, $outsideWrongBuildingLogs] = self::partitionLogsByBuilding($outsideWindowLogs, $scheduledBuildingId);
                 $holiday = Holiday::findByDate($date);
                 $holidayType = $holiday['type'] ?? null;
 
@@ -102,6 +120,71 @@ final class TimesheetService
                         'Punch came from a different building than the approved schedule.',
                         $scheduledBuildingId
                     );
+                }
+
+                if ($hasApprovedSchedule && !empty($outsideWindowLogs)) {
+                    [$outsideOvertimeLogs, $outsideOtherScheduleLogs] = self::partitionLogsByOvertimeContext(
+                        $outsideEligibleLogs,
+                        $regularSegments,
+                        $overtimeSegments
+                    );
+
+                    AttendanceLog::markIds(
+                        self::collectLogIds(self::pendingLogs($outsideWrongBuildingLogs)),
+                        'wrong_building',
+                        'Punch came from a different building than the approved schedule.',
+                        $scheduledBuildingId
+                    );
+
+                    AttendanceLog::markIds(
+                        self::collectLogIds(self::pendingLogs($outsideOvertimeLogs)),
+                        'invalid_no_overtime_approved',
+                        'No overtime approved.',
+                        $scheduledBuildingId
+                    );
+
+                    AttendanceLog::markIds(
+                        self::collectLogIds(self::pendingLogs($outsideOtherScheduleLogs)),
+                        'outside_schedule',
+                        'Outside approved schedule.',
+                        $scheduledBuildingId
+                    );
+                }
+
+                if (!$logs) {
+                    $observedLogs = !empty($outsideEligibleLogs) ? $outsideEligibleLogs : $outsideWrongBuildingLogs;
+                    $observedLogTimes = self::extractLogTimes($observedLogs);
+                    if (empty($observedLogTimes)) {
+                        continue;
+                    }
+
+                    $presenceIntervals = self::buildPresenceIntervals($observedLogTimes);
+                    $rawObservedWorked = self::sumIntervalMinutes($presenceIntervals);
+                    [$outsideStatus, $outsideReason] = !empty($outsideEligibleLogs)
+                        ? self::outsideScheduleValidationForLogs($outsideEligibleLogs, $regularSegments, $overtimeSegments)
+                        : ['wrong_building', 'Punch came from a different building than the approved schedule.'];
+
+                    Timesheet::upsert([
+                        'employee_id' => $employeeId,
+                        'building_id' => self::resolveTimesheetBuildingId($scheduledBuildingId, $observedLogs),
+                        'work_date' => $date,
+                        'time_in' => $observedLogTimes[0] ?? null,
+                        'time_out' => !empty($observedLogTimes) ? $observedLogTimes[count($observedLogTimes) - 1] : null,
+                        'minutes_worked' => 0,
+                        'raw_minutes_worked' => $rawObservedWorked,
+                        'minutes_late' => 0,
+                        'minutes_ut' => 0,
+                        'minutes_ot' => 0,
+                        'raw_minutes_ot' => 0,
+                        'minutes_nd' => 0,
+                        'is_rest_day' => $isRestDay,
+                        'holiday_type' => $holidayType,
+                        'validation_status' => $outsideStatus,
+                        'validation_reason' => $outsideReason,
+                    ]);
+
+                    $generated++;
+                    continue;
                 }
 
                 if (!$hasApprovedSchedule) {
@@ -188,7 +271,12 @@ final class TimesheetService
                     $timeOut = $timeIn;
                 }
 
-                $presenceIntervals = self::buildPresenceIntervals($logTimes);
+                $presenceIntervals = self::buildScheduledPresenceIntervals(
+                    $logTimes,
+                    array_merge($regularSegments, $overtimeSegments),
+                    $inWindowBeforeMinutes,
+                    $outWindowAfterMinutes
+                );
                 $rawObservedWorked = self::sumIntervalMinutes($presenceIntervals);
                 $rawRegularWorked = 0;
                 $minutesLate = 0;
@@ -231,23 +319,15 @@ final class TimesheetService
                     $minutesLate = 0;
                     $minutesUT = 0;
                     $minutesND = 0;
-                    $validationStatus = 'outside_schedule';
-                    $validationReason = 'Logs do not fall within the approved schedule window.';
-                } elseif ($rawMinutesOT > 0) {
-                    $validationStatus = 'ot_pending_approval';
-                    $validationReason = 'Overtime captured and waiting BU Head approval.';
+                    [$validationStatus, $validationReason] = self::outsideScheduleValidationForLogs(
+                        $eligibleLogs,
+                        $regularSegments,
+                        $overtimeSegments
+                    );
                 }
 
                 if ($validationStatus === 'valid') {
                     AttendanceLog::markIds($eligibleLogIds, 'valid', null, $scheduledBuildingId);
-                } elseif ($validationStatus === 'ot_pending_approval') {
-                    AttendanceLog::markIds($eligibleLogIds, 'valid', null, $scheduledBuildingId);
-                    AttendanceLog::markIds(
-                        self::overtimePendingLogIds($eligibleLogs, $regularSegments, $overtimeSegments),
-                        'ot_pending_approval',
-                        $validationReason,
-                        $scheduledBuildingId
-                    );
                 } else {
                     AttendanceLog::markIds($eligibleLogIds, $validationStatus, $validationReason, $scheduledBuildingId);
                 }
@@ -439,6 +519,78 @@ final class TimesheetService
             $intervals[] = [
                 'start' => $startTs,
                 'end' => $endTs,
+            ];
+        }
+
+        return $intervals;
+    }
+
+    private static function buildScheduledPresenceIntervals(
+        array $logTimes,
+        array $segments,
+        int $beforeMinutes,
+        int $afterMinutes
+    ): array {
+        if (empty($segments)) {
+            return self::buildPresenceIntervals($logTimes);
+        }
+
+        $timestamps = [];
+        foreach ($logTimes as $logTime) {
+            $ts = strtotime((string)$logTime);
+            if ($ts !== false) {
+                $timestamps[] = $ts;
+            }
+        }
+
+        if (empty($timestamps)) {
+            return [];
+        }
+
+        sort($timestamps);
+        $segments = array_values(array_filter($segments, static function (array $segment): bool {
+            $start = (int)($segment['start'] ?? 0);
+            $end = (int)($segment['end'] ?? 0);
+            return $start > 0 && $end > $start;
+        }));
+        usort($segments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+
+        $intervals = [];
+        $beforeSeconds = max(0, $beforeMinutes) * 60;
+        $afterSeconds = max(0, $afterMinutes) * 60;
+
+        foreach ($segments as $index => $segment) {
+            $segmentStart = (int)($segment['start'] ?? 0);
+            $segmentEnd = (int)($segment['end'] ?? 0);
+            if ($segmentStart <= 0 || $segmentEnd <= $segmentStart) {
+                continue;
+            }
+
+            $windowStart = $segmentStart - $beforeSeconds;
+            $windowEnd = $segmentEnd + $afterSeconds;
+            $previousEnd = $index > 0 ? (int)($segments[$index - 1]['end'] ?? 0) : 0;
+            $nextStart = isset($segments[$index + 1]) ? (int)($segments[$index + 1]['start'] ?? 0) : 0;
+
+            if ($previousEnd > 0 && $windowStart <= $previousEnd) {
+                $windowStart = $previousEnd + 1;
+            }
+
+            if ($nextStart > 0 && $windowEnd >= $nextStart) {
+                $windowEnd = $nextStart - 1;
+            }
+
+            $candidates = array_values(array_filter(
+                $timestamps,
+                static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
+            ));
+
+            if (empty($candidates)) {
+                continue;
+            }
+
+            $intervals[] = [
+                'start' => min($candidates),
+                'end' => max($candidates),
             ];
         }
 
@@ -674,6 +826,109 @@ final class TimesheetService
         return [$eligible, $wrong];
     }
 
+    private static function filterLogsInsideWindow(
+        array $logs,
+        \DateTimeImmutable $windowStart,
+        \DateTimeImmutable $windowEnd
+    ): array {
+        $startTs = $windowStart->getTimestamp();
+        $endTs = $windowEnd->getTimestamp();
+
+        return array_values(array_filter($logs, static function (array $log) use ($startTs, $endTs): bool {
+            $logTs = strtotime((string)($log['log_time'] ?? ''));
+            return $logTs !== false && $logTs >= $startTs && $logTs <= $endTs;
+        }));
+    }
+
+    private static function filterSameDateLogsOutsideWindow(
+        array $logs,
+        string $date,
+        \DateTimeImmutable $windowStart,
+        \DateTimeImmutable $windowEnd
+    ): array {
+        $startTs = $windowStart->getTimestamp();
+        $endTs = $windowEnd->getTimestamp();
+
+        return array_values(array_filter($logs, static function (array $log) use ($date, $startTs, $endTs): bool {
+            $logTime = (string)($log['log_time'] ?? '');
+            if (substr($logTime, 0, 10) !== $date) {
+                return false;
+            }
+
+            $logTs = strtotime($logTime);
+            return $logTs !== false && ($logTs < $startTs || $logTs > $endTs);
+        }));
+    }
+
+    private static function outsideScheduleValidationForLogs(
+        array $logs,
+        array $regularSegments,
+        array $overtimeSegments
+    ): array {
+        return self::logsAreInOvertimeContext($logs, $regularSegments, $overtimeSegments)
+            ? ['invalid_no_overtime_approved', 'No overtime approved.']
+            : ['outside_schedule', 'Outside approved schedule.'];
+    }
+
+    private static function partitionLogsByOvertimeContext(
+        array $logs,
+        array $regularSegments,
+        array $overtimeSegments
+    ): array {
+        $overtimeLogs = [];
+        $otherLogs = [];
+
+        foreach ($logs as $log) {
+            $logTs = strtotime((string)($log['log_time'] ?? ''));
+            if ($logTs !== false && self::isOvertimeContextTimestamp($logTs, $regularSegments, $overtimeSegments)) {
+                $overtimeLogs[] = $log;
+                continue;
+            }
+
+            $otherLogs[] = $log;
+        }
+
+        return [$overtimeLogs, $otherLogs];
+    }
+
+    private static function logsAreInOvertimeContext(
+        array $logs,
+        array $regularSegments,
+        array $overtimeSegments
+    ): bool {
+        foreach ($logs as $log) {
+            $logTs = strtotime((string)($log['log_time'] ?? ''));
+            if ($logTs !== false && self::isOvertimeContextTimestamp($logTs, $regularSegments, $overtimeSegments)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isOvertimeContextTimestamp(
+        int $logTs,
+        array $regularSegments,
+        array $overtimeSegments
+    ): bool {
+        if (!empty($regularSegments)) {
+            return $logTs > max(array_column($regularSegments, 'end'));
+        }
+
+        return !empty($overtimeSegments);
+    }
+
+    private static function pendingLogs(array $logs): array
+    {
+        return array_values(array_filter($logs, static function (array $log): bool {
+            $status = trim((string)($log['validation_status'] ?? ''));
+            return $status === ''
+                || $status === 'pending'
+                || $status === 'outside_schedule'
+                || $status === 'invalid_no_overtime_approved';
+        }));
+    }
+
     private static function extractLogTimes(array $logs): array
     {
         return array_values(array_filter(array_map(
@@ -706,33 +961,4 @@ final class TimesheetService
         return null;
     }
 
-    private static function overtimePendingLogIds(array $logs, array $regularSegments, array $overtimeSegments): array
-    {
-        if (empty($logs)) {
-            return [];
-        }
-
-        if (!empty($overtimeSegments)) {
-            $threshold = min(array_column($overtimeSegments, 'start'));
-        } elseif (!empty($regularSegments)) {
-            $threshold = max(array_column($regularSegments, 'end'));
-        } else {
-            return self::collectLogIds($logs);
-        }
-
-        $ids = [];
-        foreach ($logs as $log) {
-            $logTs = strtotime((string)($log['log_time'] ?? ''));
-            if ($logTs === false || $logTs < $threshold) {
-                continue;
-            }
-
-            $logId = (int)($log['id'] ?? 0);
-            if ($logId > 0) {
-                $ids[] = $logId;
-            }
-        }
-
-        return array_values(array_unique($ids));
-    }
 }
