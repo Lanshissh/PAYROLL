@@ -3,7 +3,7 @@ namespace App\Models;
 
 final class EmployeeSchedule extends BaseModel {
 
-  public static function all(?int $agencyId = null, ?string $from = null, ?string $to = null): array {
+  public static function all(?int $agencyId = null, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
     $sql = "
       SELECT
         es.*,
@@ -35,6 +35,11 @@ final class EmployeeSchedule extends BaseModel {
     if ($to !== null && $to !== '') {
       $sql .= " AND es.work_date <= ? ";
       $params[] = $to;
+    }
+
+    if ($employeeId !== null && $employeeId > 0) {
+      $sql .= " AND es.employee_id = ? ";
+      $params[] = $employeeId;
     }
 
     $sql .= " ORDER BY es.work_date DESC, e.last_name ASC, e.first_name ASC, es.id DESC ";

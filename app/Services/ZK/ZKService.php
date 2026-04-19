@@ -15,6 +15,7 @@ final class ZKService
         $latestLogTime = null;
         $deviceTime = null;
         $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
 
         try {
             $deviceTime = self::getDeviceTimeForClient($client);
@@ -25,8 +26,8 @@ final class ZKService
                     continue;
                 }
 
-                $uid = trim((string)($row[0] ?? ''));
-                $timestamp = trim((string)($row[3] ?? ''));
+                $uid = trim((string)($row['uid'] ?? ''));
+                $timestamp = trim((string)($row['time'] ?? ''));
 
                 if ($uid === '' || $timestamp === '') {
                     continue;
@@ -39,6 +40,7 @@ final class ZKService
                 $logs[] = [
                     'uid' => $uid,
                     'time' => $timestamp,
+                    'record_uid' => trim((string)($row['record_uid'] ?? $uid)),
                 ];
             }
         } finally {
@@ -59,8 +61,8 @@ final class ZKService
             'device_time' => $deviceTime,
             'clock_drift_minutes' => $clockDriftMinutes,
             'latest_log_time' => $latestLogTime,
-            'library_class' => 'ZKLibrary',
-            'connection_mode' => 'php-socket-library',
+            'library_class' => $clientMeta['library_class'],
+            'connection_mode' => $clientMeta['connection_mode'],
         ];
     }
 
@@ -74,6 +76,7 @@ final class ZKService
     {
         $deviceTime = null;
         $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
 
         try {
             $deviceTime = self::getDeviceTimeForClient($client);
@@ -87,8 +90,8 @@ final class ZKService
         return [
             'users' => $users,
             'device_time' => $deviceTime,
-            'library_class' => 'ZKLibrary',
-            'connection_mode' => 'php-socket-library',
+            'library_class' => $clientMeta['library_class'],
+            'connection_mode' => $clientMeta['connection_mode'],
         ];
     }
 
@@ -107,32 +110,59 @@ final class ZKService
     public static function connectClient(string $ip, int $port = 4370): object
     {
         $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
-        if ($password !== 0) {
-            throw new \RuntimeException('ZK_PASSWORD is set, but the current PHP ZK driver only supports devices with password 0.');
-        }
-
         if (!function_exists('socket_create')) {
             throw new \RuntimeException('PHP sockets extension is not enabled.');
         }
 
-        $className = self::loadPhpLibraryClass();
         $timeout = (int)($_ENV['ZK_TIMEOUT'] ?? 60);
         if ($timeout <= 0) {
             $timeout = 60;
         }
 
-        /** @var object $client */
-        $client = new $className($ip, $port);
+        $udpProbe = null;
+        if ($password === 0) {
+            $className = self::loadPhpLibraryClass();
 
-        if (method_exists($client, 'setTimeout')) {
-            $client->setTimeout($timeout, 0);
+            /** @var object $client */
+            $client = new $className($ip, $port);
+
+            if (method_exists($client, 'ping')) {
+                try {
+                    $udpProbe = $client->ping(3);
+                } catch (\Throwable $probeError) {
+                    $udpProbe = null;
+                }
+            }
+
+            if (method_exists($client, 'setTimeout')) {
+                $client->setTimeout($timeout, 0);
+            }
+
+            if ($client->connect($ip, $port)) {
+                return $client;
+            }
         }
 
-        if (!$client->connect($ip, $port)) {
-            throw new \RuntimeException('Unable to connect to the ZKTeco device via PHP socket library.');
+        $tcpClient = new ZKTcpClient($ip, $port, $password);
+        $tcpClient->setTimeout($timeout, 0);
+
+        if ($tcpClient->connect($ip, $port)) {
+            return $tcpClient;
         }
 
-        return $client;
+        $tcpError = trim($tcpClient->getLastErrorMessage());
+        if ($tcpError !== '') {
+            throw new \RuntimeException($tcpError);
+        }
+
+        if ($udpProbe !== null && $udpProbe !== false && $udpProbe !== 'down') {
+            throw new \RuntimeException(
+                'Device is reachable on TCP port ' . $port . ', but both the UDP handshake and TCP fallback failed. '
+                . 'Check the device communication password/key and firmware compatibility.'
+            );
+        }
+
+        throw new \RuntimeException('Unable to connect to the ZKTeco device via PHP socket library.');
     }
 
     public static function getDeviceTimeForClient(object $client): ?string
@@ -168,8 +198,16 @@ final class ZKService
                 continue;
             }
 
-            $uid = trim((string)($row[0] ?? ''));
-            $timestamp = trim((string)($row[3] ?? ''));
+            if (array_key_exists('uid', $row) || array_key_exists('time', $row)) {
+                $uid = trim((string)($row['uid'] ?? ''));
+                $timestamp = trim((string)($row['time'] ?? ''));
+                $recordUid = trim((string)($row['record_uid'] ?? $uid));
+            } else {
+                $recordUid = trim((string)($row[0] ?? ''));
+                $userId = trim((string)($row[1] ?? ''));
+                $uid = $userId !== '' ? $userId : $recordUid;
+                $timestamp = trim((string)($row[3] ?? ''));
+            }
 
             if ($uid === '' || $timestamp === '') {
                 continue;
@@ -178,6 +216,7 @@ final class ZKService
             $logs[] = [
                 'uid' => $uid,
                 'time' => $timestamp,
+                'record_uid' => $recordUid !== '' ? $recordUid : $uid,
             ];
         }
 
@@ -309,6 +348,23 @@ final class ZKService
         }
 
         throw new \RuntimeException('PHP ZK library loaded, but class ZKLibrary was not found.');
+    }
+
+    private static function describeClient(object $client): array
+    {
+        $className = get_class($client);
+        $shortName = str_contains($className, '\\')
+            ? (string)substr($className, (int)strrpos($className, '\\') + 1)
+            : $className;
+
+        $connectionMode = method_exists($client, 'connectionMode')
+            ? (string)$client->connectionMode()
+            : 'php-socket-library';
+
+        return [
+            'library_class' => $shortName,
+            'connection_mode' => $connectionMode,
+        ];
     }
 
     private static function safeGetDeviceTime(object $client): ?string

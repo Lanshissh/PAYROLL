@@ -1,6 +1,7 @@
 <?php
 use App\Core\CSRF;
 use App\Core\Response;
+use App\Core\View;
 
 $rows = $rows ?? [];
 $agencies = $agencies ?? [];
@@ -8,13 +9,27 @@ $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $status = $status ?? 'pending_bu_head';
 $agencyId = $agencyId ?? null;
+$liveStatusText = $liveStatusText ?? 'Realtime OT refresh every 10 seconds.';
 ?>
+<div
+  id="overtime-page"
+  data-live-url="<?= e(Response::url('/attendance/overtime-live')) ?>"
+  data-live-interval="10000"
+  data-csrf="<?= e(CSRF::token()) ?>"
+  data-from="<?= e($from) ?>"
+  data-to="<?= e($to) ?>"
+  data-status="<?= e((string)$status) ?>"
+  data-agency-id="<?= e((string)($agencyId ?? '')) ?>"
+>
 <h1>Overtime Approvals</h1>
 
 <div class="grid grid-2">
   <div class="card">
     <h2>Filter</h2>
     <form method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
+      <?php if (!is_role('agency') && !empty($agencyId)): ?>
+        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+      <?php endif; ?>
 
       <?php if (is_role('admin','operator','bu_head')): ?>
         <div class="small muted" style="margin-bottom:10px;">Use the <strong>Agency</strong> control in the top bar to filter by agency.</div>
@@ -57,121 +72,25 @@ $agencyId = $agencyId ?? null;
 
     <div style="height:10px"></div>
 
-    <?php if (is_role('admin','operator')): ?>
-      <h2 style="margin-top:0;">Sync OT From Timesheets</h2>
-
-      <form method="post" action="<?= e(Response::url('/attendance/sync-overtime')) ?>">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-
-        <label>Agency</label>
-        <select class="input" name="agency_id" required>
-          <option value="">-- select --</option>
-          <?php foreach ($agencies as $a): ?>
-            <option value="<?= e((string)$a['id']) ?>" <?= ((string)($agencyId ?? '') === (string)$a['id']) ? 'selected' : '' ?>>
-              <?= e($a['name']) ?>
-            </option>
-          <?php endforeach; ?>
-        </select>
-
-        <div class="row">
-          <div>
-            <label>From</label>
-            <input class="input" type="date" name="from" value="<?= e($from) ?>">
-          </div>
-          <div>
-            <label>To</label>
-            <input class="input" type="date" name="to" value="<?= e($to) ?>">
-          </div>
-        </div>
-
-        <div style="height:10px"></div>
-        <button class="btn primary" type="submit">Sync OT</button>
-      </form>
-    <?php endif; ?>
+    <h2 style="margin-top:0;">Realtime OT</h2>
+    <div class="small" id="overtime-live-status-text"><?= e($liveStatusText) ?></div>
+    <div style="height:8px"></div>
+    <div class="small muted">Keep this page open so overtime can refresh from timesheets every 10 seconds.</div>
   </div>
 </div>
 
 <div style="height:14px"></div>
 
-<div class="card">
-  <h2>Overtime Requests</h2>
-
-  <table class="table responsive-table">
-    <thead>
-      <tr>
-        <th>Date</th>
-        <th>Employee</th>
-        <th>OT (min)</th>
-        <th>Approved</th>
-        <th>Status</th>
-        <th>Action</th>
-      </tr>
-    </thead>
-
-    <tbody>
-    <?php foreach ($rows as $r): ?>
-      <?php
-        $st = (string)($r['status'] ?? 'pending_bu_head');
-
-        $isPending = $st === 'pending_bu_head';
-        $canSubmit = is_role('agency','admin') && $isPending;
-        $canApprove = is_role('bu_head','admin') && $isPending;
-      ?>
-      <tr>
-        <td data-label="Date"><?= e($r['work_date'] ?? '') ?></td>
-        <td data-label="Employee"><?= e(trim(($r['last_name'] ?? '').', '.($r['first_name'] ?? ''))) ?></td>
-        <td data-label="OT (min)"><?= e((string)($r['minutes_ot'] ?? 0)) ?></td>
-        <td data-label="Approved"><?= e((string)($r['approved_minutes'] ?? 0)) ?></td>
-        <td data-label="Status"><?= e($st) ?></td>
-
-        <td data-label="Action">
-          <?php if ($canSubmit): ?>
-            <form method="post" action="<?= e(Response::url('/attendance/review-overtime')) ?>">
-              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-              <input type="hidden" name="id" value="<?= e((string)$r['id']) ?>">
-              <input type="hidden" name="action" value="submit">
-              <input type="hidden" name="from" value="<?= e($from) ?>">
-              <input type="hidden" name="to" value="<?= e($to) ?>">
-              <input type="hidden" name="status" value="<?= e($status) ?>">
-              <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
-              <button class="btn" type="submit">Submit to BU Head</button>
-            </form>
-          <?php endif; ?>
-
-          <?php if ($canApprove): ?>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button
-                class="btn primary"
-                type="button"
-                onclick="openOtRemarksModal('approve', '<?= e((string)$r['id']) ?>')"
-              >
-                Approve
-              </button>
-
-              <button
-                class="btn"
-                type="button"
-                onclick="openOtRemarksModal('decline', '<?= e((string)$r['id']) ?>')"
-              >
-                Decline
-              </button>
-            </div>
-          <?php endif; ?>
-
-          <?php if (!$canSubmit && !$canApprove): ?>
-            <span class="small muted">View only</span>
-          <?php endif; ?>
-        </td>
-      </tr>
-    <?php endforeach; ?>
-
-    <?php if (empty($rows)): ?>
-      <tr>
-        <td colspan="6" class="small muted">No overtime requests found.</td>
-      </tr>
-    <?php endif; ?>
-    </tbody>
-  </table>
+<div id="overtime-table-section">
+  <?= View::capture('attendance/partials/overtime_table', [
+    'rows' => $rows,
+    'from' => $from,
+    'to' => $to,
+    'status' => $status,
+    'agencyId' => $agencyId,
+    'standaloneLayout' => true,
+  ]) ?>
+</div>
 </div>
 
 <div id="otRemarksModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9999; align-items:center; justify-content:center; padding:16px;">
@@ -252,4 +171,124 @@ document.getElementById('otRemarksModal').addEventListener('click', function (ev
     closeOtRemarksModal();
   }
 });
+
+(function(){
+  var page = document.getElementById('overtime-page');
+  if (!page || !window.fetch || !window.URLSearchParams) return;
+
+  var liveUrl = page.getAttribute('data-live-url') || '';
+  var csrfToken = page.getAttribute('data-csrf') || '';
+  var tableSection = document.getElementById('overtime-table-section');
+  if (!liveUrl || !csrfToken || !tableSection) return;
+
+  var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
+  if (!Number.isFinite(interval) || interval < 5000) {
+    interval = 10000;
+  }
+
+  var timerId = 0;
+  var isLoading = false;
+
+  function setLiveStatus(text) {
+    var status = document.getElementById('overtime-live-status-text');
+    if (status) {
+      status.textContent = text;
+    }
+  }
+
+  function schedule(delay) {
+    window.clearTimeout(timerId);
+    timerId = window.setTimeout(runPoll, delay);
+  }
+
+  function buildBody() {
+    var params = new URLSearchParams();
+    var from = page.getAttribute('data-from') || '';
+    var to = page.getAttribute('data-to') || '';
+    var status = page.getAttribute('data-status') || '';
+    var agencyId = page.getAttribute('data-agency-id') || '';
+
+    params.set('_csrf', csrfToken);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    params.set('status', status);
+    if (agencyId) params.set('agency_id', agencyId);
+
+    return params;
+  }
+
+  function applyPayload(payload) {
+    if (!payload || typeof payload !== 'object' || !payload.sections || typeof payload.sections.table !== 'string') {
+      throw new Error('Invalid OT live refresh payload.');
+    }
+
+    tableSection.innerHTML = payload.sections.table;
+
+    if (payload.live_status_text) {
+      setLiveStatus(String(payload.live_status_text));
+    }
+  }
+
+  function runPoll() {
+    var modal = document.getElementById('otRemarksModal');
+
+    if (isLoading) {
+      schedule(interval);
+      return;
+    }
+
+    if (document.hidden) {
+      schedule(interval);
+      return;
+    }
+
+    if (modal && modal.style.display === 'flex') {
+      schedule(interval);
+      return;
+    }
+
+    isLoading = true;
+    setLiveStatus('Realtime OT checking...');
+
+    fetch(liveUrl, {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: buildBody()
+    })
+      .then(function(response) {
+        if (!response.ok) {
+          throw new Error('Live OT refresh failed with status ' + response.status);
+        }
+        return response.json();
+      })
+      .then(function(payload) {
+        applyPayload(payload);
+      })
+      .catch(function() {
+        setLiveStatus('Realtime OT update unavailable. Retrying...');
+      })
+      .finally(function() {
+        isLoading = false;
+        schedule(interval);
+      });
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) {
+      schedule(1000);
+    }
+  });
+
+  window.addEventListener('beforeunload', function() {
+    window.clearTimeout(timerId);
+  });
+
+  schedule(1000);
+})();
 </script>
