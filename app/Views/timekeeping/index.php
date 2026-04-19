@@ -6,6 +6,8 @@ use App\Core\Auth;
 $u = Auth::user();
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
+$employeeId = $employeeId ?? null;
+$selectedEmployeeName = $selectedEmployeeName ?? 'All employees';
 $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $employees = $employees ?? [];
@@ -71,6 +73,29 @@ $fmtDate = static function (?string $value): string {
   $ts = strtotime($value);
   return $ts ? date('M d, Y', $ts) : $value;
 };
+
+$schedulePcFromValues = [];
+$schedulePcToValues = [];
+$displayedScheduleEmployeeIds = [];
+foreach ($schedules as $scheduleRow) {
+  $pcFromValue = trim((string)($scheduleRow['pc_from'] ?? ''));
+  $pcToValue = trim((string)($scheduleRow['pc_to'] ?? ''));
+  $scheduleEmployeeId = trim((string)($scheduleRow['employee_id'] ?? ''));
+  $schedulePcFromValues[$pcFromValue] = true;
+  $schedulePcToValues[$pcToValue] = true;
+  if ($scheduleEmployeeId !== '') {
+    $displayedScheduleEmployeeIds[$scheduleEmployeeId] = true;
+  }
+}
+$schedulePcFromKeys = array_keys($schedulePcFromValues);
+$schedulePcToKeys = array_keys($schedulePcToValues);
+$hasMixedSchedulePcPeriod = count($schedulePcFromKeys) > 1 || count($schedulePcToKeys) > 1;
+$schedulePcFromLabel = count($schedulePcFromKeys) === 1 ? $fmtDate($schedulePcFromKeys[0]) : 'Multiple values';
+$schedulePcToLabel = count($schedulePcToKeys) === 1 ? $fmtDate($schedulePcToKeys[0]) : 'Multiple values';
+$displayedScheduleSummary = [
+  'total_rows' => count($schedules),
+  'total_employees' => count($displayedScheduleEmployeeIds),
+];
 
 $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
 $canSubmitApprovalRole = function_exists('is_role')
@@ -222,6 +247,48 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     overflow:auto;
     background:#ffffff;
     box-shadow:none;
+  }
+
+  .timekeeping-period-summary{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:10px;
+    margin-bottom:12px;
+  }
+
+  .timekeeping-period-card{
+    padding:12px 14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:#f8fafc;
+  }
+
+  .timekeeping-period-card strong{
+    display:block;
+    margin-top:4px;
+    font-size:16px;
+    color:#0f172a;
+  }
+
+  .timekeeping-action-col{
+    width:190px;
+    min-width:190px;
+  }
+
+  .timekeeping-table-wrap .table thead th.timekeeping-action-col{
+    padding-left:85px !important;
+  }
+
+  .timekeeping-actions{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:nowrap;
+    white-space:nowrap;
+  }
+
+  .timekeeping-actions form{
+    margin:0;
   }
 
   .tk-badge{
@@ -527,7 +594,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   @media (max-width: 760px){
     .timekeeping-process-grid,
     .timekeeping-summary-grid,
-    .timekeeping-metric-grid{
+    .timekeeping-metric-grid,
+    .timekeeping-period-summary{
       grid-template-columns:1fr;
     }
 
@@ -560,7 +628,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       <div class="modal-header">
         <div>
           <h3 class="modal-title" id="schedulingFilterTitle">Filter Scheduling</h3>
-          <div class="small" style="margin-top:4px; opacity:.8;">Choose the agency and date range for schedule records.</div>
+          <div class="small" style="margin-top:4px; opacity:.8;">Choose the agency, employee, and date range for schedule records.</div>
         </div>
         <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
       </div>
@@ -587,6 +655,37 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               </select>
             </div>
           <?php endif; ?>
+
+          <div style="margin-bottom:12px;">
+            <label>Employee</label>
+            <select class="input" name="employee_id" <?= empty($agencyId) ? 'disabled' : '' ?>>
+              <?php if (empty($agencyId)): ?>
+                <option value="">-- select agency first --</option>
+              <?php else: ?>
+                <option value="">-- all employees --</option>
+                <?php foreach ($employees as $employee): ?>
+                  <?php
+                    $filterEmployeeName = trim((string)($employee['last_name'] ?? '') . ', ' . (string)($employee['first_name'] ?? ''));
+                    if ($filterEmployeeName === ', ') {
+                      $filterEmployeeName = (string)($employee['employee_no'] ?? 'Employee');
+                    }
+                    $filterEmployeeLabel = $filterEmployeeName;
+                    if ($filterEmployeeName !== (string)($employee['employee_no'] ?? '') && !empty($employee['employee_no'])) {
+                      $filterEmployeeLabel .= ' (' . (string)$employee['employee_no'] . ')';
+                    }
+                  ?>
+                  <option value="<?= e((string)($employee['id'] ?? '')) ?>" <?= ((string)$employeeId === (string)($employee['id'] ?? '')) ? 'selected' : '' ?>>
+                    <?= e($filterEmployeeLabel) ?>
+                  </option>
+                <?php endforeach; ?>
+              <?php endif; ?>
+            </select>
+            <?php if (empty($agencyId)): ?>
+              <div class="field-hint">Select an agency first to load employee choices.</div>
+            <?php elseif (!$isAgency): ?>
+              <div class="field-hint">If you switch agencies here, apply the filter once to refresh the employee list for that agency.</div>
+            <?php endif; ?>
+          </div>
 
           <div class="scheduling-filter-dates">
             <div>
@@ -659,6 +758,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         </div>
 
         <div class="timekeeping-mini-stat">
+          <div class="small">Employee</div>
+          <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e($selectedEmployeeName) ?></div>
+        </div>
+
+        <div class="timekeeping-mini-stat">
           <div class="small">Date Range</div>
           <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e($periodLabel) ?></div>
         </div>
@@ -668,13 +772,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
       <div class="timekeeping-metric-grid">
         <div class="timekeeping-metric-card">
-          <div class="small">Schedule Rows</div>
-          <strong><?= e((string)($scheduleSummary['total_rows'] ?? 0)) ?></strong>
+          <div class="small"><?= $employeeId ? 'Filtered Rows' : 'Schedule Rows' ?></div>
+          <strong><?= e((string)($displayedScheduleSummary['total_rows'] ?? 0)) ?></strong>
         </div>
 
         <div class="timekeeping-metric-card">
-          <div class="small">Scheduled Employees</div>
-          <strong><?= e((string)($scheduleSummary['total_employees'] ?? 0)) ?></strong>
+          <div class="small"><?= $employeeId ? 'Filtered Employees' : 'Scheduled Employees' ?></div>
+          <strong><?= e((string)($displayedScheduleSummary['total_employees'] ?? 0)) ?></strong>
         </div>
       </div>
 
@@ -877,6 +981,23 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     </div>
 
     <?php if (!empty($schedules)): ?>
+      <div class="timekeeping-period-summary">
+        <div class="timekeeping-period-card">
+          <div class="small">PC From</div>
+          <strong><?= e($schedulePcFromLabel) ?></strong>
+        </div>
+        <div class="timekeeping-period-card">
+          <div class="small">PC To</div>
+          <strong><?= e($schedulePcToLabel) ?></strong>
+        </div>
+      </div>
+
+      <?php if ($hasMixedSchedulePcPeriod): ?>
+        <div class="field-hint" style="margin:0 0 12px;">
+          Some schedule rows use different PC dates, so the summary above shows mixed values for this list.
+        </div>
+      <?php endif; ?>
+
       <div class="timekeeping-table-wrap">
         <table class="table responsive-table">
           <thead>
@@ -886,13 +1007,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               <th>Employee No</th>
               <th>Agency</th>
               <th>Building</th>
-              <th>PC From</th>
-              <th>PC To</th>
               <th>1st Duty</th>
               <th>2nd Duty</th>
               <th>Overtime</th>
               <?php if ($canManageSchedules): ?>
-                <th style="width:220px;">Actions</th>
+                <th class="timekeeping-action-col">Actions</th>
               <?php endif; ?>
             </tr>
           </thead>
@@ -910,14 +1029,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 <td data-label="Employee No"><?= e((string)($row['employee_no'] ?? '-')) ?></td>
                 <td data-label="Agency"><span class="tk-badge primary"><?= e((string)($row['agency_name'] ?? '-')) ?></span></td>
                 <td data-label="Building"><span class="tk-badge"><?= e((string)($row['building_name'] ?? '-')) ?></span></td>
-                <td data-label="PC From"><?= e($fmtDate((string)($row['pc_from'] ?? ''))) ?></td>
-                <td data-label="PC To"><?= e($fmtDate((string)($row['pc_to'] ?? ''))) ?></td>
                 <td data-label="1st Duty"><span class="tk-badge"><?= e($firstDuty) ?></span></td>
                 <td data-label="2nd Duty"><span class="tk-badge"><?= e($secondDuty) ?></span></td>
                 <td data-label="Overtime"><span class="tk-badge success"><?= e($otDuty) ?></span></td>
 
                 <?php if ($canManageSchedules): ?>
-                  <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
+                  <td data-label="Actions" class="actions row-actions timekeeping-actions">
                     <button
                       class="btn"
                       type="button"
@@ -937,11 +1054,6 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                       data-building_name="<?= e((string)($row['building_name'] ?? '')) ?>"
                     >Edit</button>
 
-                    <a
-                      class="btn"
-                      href="<?= e(Response::url('/attendance/overtime?from=' . urlencode((string)$row['work_date']) . '&to=' . urlencode((string)$row['work_date']) . (!empty($row['agency_id']) ? '&agency_id=' . urlencode((string)$row['agency_id']) : ''))) ?>"
-                    >OT Approval</a>
-
                     <form method="post" action="<?= e(Response::url('/timekeeping/delete')) ?>" data-confirm="Delete this schedule?">
                       <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                       <input type="hidden" name="id" value="<?= e((string)($row['id'] ?? '')) ?>">
@@ -959,6 +1071,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         <div style="font-weight:800; margin-bottom:6px;">No schedules found</div>
         <?php if ($needsAgencySelection): ?>
           <div class="small">Select an agency and apply the filter first to view or import schedule records.</div>
+        <?php elseif ($employeeId): ?>
+          <div class="small">No schedule records were found for <?= e($selectedEmployeeName) ?> within the selected date range.</div>
         <?php else: ?>
           <div class="small">No schedule records were found for the selected agency and date range.</div>
         <?php endif; ?>

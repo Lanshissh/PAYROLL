@@ -47,6 +47,56 @@ final class AttendanceLog extends BaseModel {
     return $count;
   }
 
+  public static function remapDeviceRecordUids(array $rows): int {
+    if (!$rows) return 0;
+
+    self::ensureValidationColumns();
+
+    $pdo = self::pdo();
+    $st = $pdo->prepare("
+      UPDATE IGNORE attendance_logs
+      SET biometrics_uid = ?,
+          employee_id = ?,
+          validation_status = ?
+      WHERE device_ip = ?
+        AND device_id <=> ?
+        AND log_time = ?
+        AND biometrics_uid = ?
+        AND biometrics_uid <> ?
+        AND (employee_id IS NULL OR validation_status = 'unmapped_uid')
+    ");
+
+    $count = 0;
+    $pdo->beginTransaction();
+    foreach ($rows as $r) {
+      $nextUid = trim((string)($r['biometrics_uid'] ?? ''));
+      $recordUid = trim((string)($r['record_uid'] ?? ''));
+      $logTime = trim((string)($r['log_time'] ?? ''));
+      $deviceIp = trim((string)($r['device_ip'] ?? ''));
+      $deviceId = isset($r['device_id']) ? (int)$r['device_id'] : 0;
+      $employeeId = isset($r['employee_id']) ? (int)$r['employee_id'] : 0;
+
+      if ($nextUid === '' || $recordUid === '' || $nextUid === $recordUid || $logTime === '' || $deviceIp === '') {
+        continue;
+      }
+
+      $st->execute([
+        $nextUid,
+        $employeeId > 0 ? $employeeId : null,
+        $employeeId > 0 ? 'pending' : 'unmapped_uid',
+        $deviceIp,
+        $deviceId > 0 ? $deviceId : null,
+        $logTime,
+        $recordUid,
+        $nextUid,
+      ]);
+      $count += $st->rowCount();
+    }
+    $pdo->commit();
+
+    return $count;
+  }
+
   public static function range(
     string $from,
     string $to,

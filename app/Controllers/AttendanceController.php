@@ -93,6 +93,7 @@ final class AttendanceController extends BaseController {
       'failed' => 0,
       'fetched' => 0,
       'inserted' => 0,
+      'remapped' => 0,
       'duplicates' => 0,
       'unmapped' => 0,
     ];
@@ -144,6 +145,7 @@ final class AttendanceController extends BaseController {
 
         $stats['fetched'] += (int)$sync['fetched'];
         $stats['inserted'] += (int)$sync['inserted'];
+        $stats['remapped'] += (int)($sync['remapped'] ?? 0);
         $stats['duplicates'] += (int)$sync['duplicates'];
         $stats['unmapped'] += (int)$sync['unmapped'];
 
@@ -153,6 +155,7 @@ final class AttendanceController extends BaseController {
           'status' => 'synced',
           'fetched' => (int)$sync['fetched'],
           'inserted' => (int)$sync['inserted'],
+          'remapped' => (int)($sync['remapped'] ?? 0),
           'duplicates' => (int)$sync['duplicates'],
           'unmapped' => (int)$sync['unmapped'],
           'latest_log_time' => $sync['latest_log_time'],
@@ -400,6 +403,10 @@ final class AttendanceController extends BaseController {
 
     $u = Auth::user();
     $agencyId = null;
+    $employeeId = (int)($_GET['employee_id'] ?? 0);
+    if ($employeeId <= 0) {
+      $employeeId = null;
+    }
     $from = $_GET['from'] ?? date('Y-m-01');
     $to = $_GET['to'] ?? date('Y-m-d');
 
@@ -425,6 +432,7 @@ final class AttendanceController extends BaseController {
       'total_rows' => 0,
       'total_employees' => 0,
     ];
+    $selectedEmployeeName = 'All employees';
     $attendanceApproval = null;
     $attendanceSummary = [
       'rows_count' => 0,
@@ -438,13 +446,34 @@ final class AttendanceController extends BaseController {
 
     if ($agencyId !== null && $agencyId > 0) {
       $employees = EmployeeSchedule::employeesForAgency($agencyId);
-      $schedules = EmployeeSchedule::all($agencyId, $from, $to);
+      $employeeMap = [];
+      foreach ($employees as $employeeRow) {
+        $employeeMap[(int)($employeeRow['id'] ?? 0)] = $employeeRow;
+      }
+
+      if ($employeeId !== null && !isset($employeeMap[$employeeId])) {
+        $employeeId = null;
+      }
+
+      if ($employeeId !== null && isset($employeeMap[$employeeId])) {
+        $employeeRow = $employeeMap[$employeeId];
+        $employeeName = trim((string)($employeeRow['last_name'] ?? '') . ', ' . (string)($employeeRow['first_name'] ?? ''));
+        $selectedEmployeeName = $employeeName !== ', ' ? $employeeName : ((string)($employeeRow['employee_no'] ?? 'Employee'));
+        if ($employeeName !== ', ' && !empty($employeeRow['employee_no'])) {
+          $selectedEmployeeName .= ' (' . (string)$employeeRow['employee_no'] . ')';
+        }
+      }
+
+      $schedules = EmployeeSchedule::all($agencyId, $from, $to, $employeeId);
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to);
       $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
       $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
+    } else {
+      $employeeId = null;
     }
     $schedulingFilterCount =
       (((($u['role'] ?? '') !== 'agency') && $agencyId !== null && $agencyId > 0) ? 1 : 0) +
+      ($employeeId !== null && $employeeId > 0 ? 1 : 0) +
       ($from !== date('Y-m-01') ? 1 : 0) +
       ($to !== date('Y-m-d') ? 1 : 0);
 
@@ -459,6 +488,8 @@ final class AttendanceController extends BaseController {
       'hideHeaderAgencyPicker' => true,
       'agencies' => $agencies,
       'agencyId' => $agencyId,
+      'employeeId' => $employeeId,
+      'selectedEmployeeName' => $selectedEmployeeName,
       'from' => $from,
       'to' => $to,
       'employees' => $employees,
@@ -1232,6 +1263,7 @@ final class AttendanceController extends BaseController {
 
       $rows[] = [
         'biometrics_uid' => $l['uid'],
+        'record_uid' => $l['record_uid'] ?? $l['uid'],
         'log_time' => $l['time'],
         'device_ip' => $ip,
         'device_id' => $deviceId > 0 ? $deviceId : null,
@@ -1240,6 +1272,7 @@ final class AttendanceController extends BaseController {
     }
 
     $fetched = count($rows);
+    $remapped = $fetched > 0 ? AttendanceLog::remapDeviceRecordUids($rows) : 0;
     $inserted = $fetched > 0 ? AttendanceLog::insertMany($rows) : 0;
     $duplicates = max(0, $fetched - $inserted);
     $serverTime = date('Y-m-d H:i:s');
@@ -1255,6 +1288,7 @@ final class AttendanceController extends BaseController {
         . '. Latest device log: ' . ($latestLogTime ?? 'none') . '.';
     } else {
       $message = "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs."
+        . " Remapped existing logs: {$remapped}."
         . " Unmapped UIDs: {$unmapped}."
         . ' Device time: ' . ($deviceTime ?? 'unknown')
         . '. Server time: ' . $serverTime
@@ -1266,7 +1300,7 @@ final class AttendanceController extends BaseController {
       AuditLog::log(
         $userId,
         $auditAction,
-        "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
+        "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nRemapped Existing: {$remapped}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
       );
     }
 
@@ -1276,6 +1310,7 @@ final class AttendanceController extends BaseController {
       'port' => $port,
       'fetched' => $fetched,
       'inserted' => $inserted,
+      'remapped' => $remapped,
       'duplicates' => $duplicates,
       'unmapped' => $unmapped,
       'device_time' => $deviceTime,
@@ -1428,6 +1463,10 @@ final class AttendanceController extends BaseController {
 
     if ((int)$stats['inserted'] > 0) {
       return 'Realtime synced ' . (int)$stats['inserted'] . ' new log(s) at ' . $checkedAt . '.';
+    }
+
+    if ((int)($stats['remapped'] ?? 0) > 0) {
+      return 'Realtime remapped ' . (int)$stats['remapped'] . ' existing log(s) at ' . $checkedAt . '.';
     }
 
     if ((int)$stats['attempted'] > 0 && (int)$stats['failed'] >= (int)$stats['attempted']) {
@@ -1623,52 +1662,19 @@ final class AttendanceController extends BaseController {
   public function overtime(): void {
     Auth::requireRole('admin','operator','agency','bu_head');
 
-    $u = Auth::user();
-    $from = $_GET['from'] ?? date('Y-m-01');
-    $to = $_GET['to'] ?? date('Y-m-d');
-    $status = $_GET['status'] ?? 'pending_bu_head';
+    $this->view('attendance/overtime', $this->buildOvertimeData(Auth::user(), $_GET));
+  }
 
-    $opts = [
-      'from' => $from,
-      'to' => $to,
-      'status' => $status ?: null,
-    ];
+  public function overtimeLive(): void {
+    Auth::requireRole('admin','operator','agency','bu_head');
 
-    if ($u['role'] === 'agency') {
-      $opts['agency_id'] = (int)$u['agency_id'];
-    } elseif ($u['role'] === 'admin') {
-      $agencyId = (int)($_GET['agency_id'] ?? 0);
-      if ($agencyId > 0) {
-        $opts['agency_id'] = $agencyId;
-      }
-    } else {
-      $agencyId = (int)($_GET['agency_id'] ?? 0);
-      if ($agencyId > 0) {
-        if (!$this->canAccessAgency($u, $agencyId)) {
-          http_response_code(403);
-          echo "Forbidden";
-          exit;
-        }
-        $opts['agency_id'] = $agencyId;
-      } else {
-        $opts['building_ids'] = $this->userBuildingIds($u);
-      }
-    }
+    $data = $this->buildOvertimeData(Auth::user(), $_POST, true);
 
-    $agencies = [];
-    if (in_array($u['role'], ['admin','operator','bu_head'], true)) {
-      $agencies = $this->agenciesForUser($u);
-    }
-
-    $rows = OvertimeRequest::list($opts);
-
-    $this->view('attendance/overtime', [
-      'rows' => $rows,
-      'from' => $from,
-      'to' => $to,
-      'status' => $status,
-      'agencies' => $agencies,
-      'agencyId' => $opts['agency_id'] ?? null
+    Response::json([
+      'ok' => true,
+      'sections' => $this->renderOvertimeLiveSections($data),
+      'live_status_text' => (string)($data['liveStatusText'] ?? ''),
+      'refreshed_at' => date(DATE_ATOM),
     ]);
   }
 
@@ -1796,6 +1802,113 @@ final class AttendanceController extends BaseController {
       $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
     }
     $this->redirect($redir);
+  }
+
+  private function buildOvertimeData(array $user, array $input = [], bool $runRealtimeSync = false): array {
+    $from = trim((string)($input['from'] ?? date('Y-m-01')));
+    $to = trim((string)($input['to'] ?? date('Y-m-d')));
+
+    if ($from === '') {
+      $from = date('Y-m-01');
+    }
+
+    if ($to === '') {
+      $to = date('Y-m-d');
+    }
+
+    $status = array_key_exists('status', $input)
+      ? trim((string)$input['status'])
+      : 'pending_bu_head';
+
+    $requestedAgencyId = (int)($input['agency_id'] ?? 0);
+    $agencyId = null;
+    $buildingIds = [];
+    $role = (string)($user['role'] ?? '');
+
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+    } elseif ($requestedAgencyId > 0) {
+      if (!$this->canAccessAgency($user, $requestedAgencyId)) {
+        http_response_code(403);
+        echo "Forbidden";
+        exit;
+      }
+
+      $agencyId = $requestedAgencyId;
+    } elseif ($role !== 'admin') {
+      $buildingIds = $this->userBuildingIds($user);
+    }
+
+    $liveStatusText = 'Realtime OT refresh every 10 seconds.';
+    if ($runRealtimeSync) {
+      $liveStatusText = $this->syncOvertimeRealtimeScope($user, $agencyId, $buildingIds, $from, $to);
+    }
+
+    $opts = [
+      'from' => $from,
+      'to' => $to,
+      'status' => $status !== '' ? $status : null,
+    ];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $opts['agency_id'] = $agencyId;
+    } elseif ($buildingIds !== []) {
+      $opts['building_ids'] = $buildingIds;
+    }
+
+    return [
+      'rows' => OvertimeRequest::list($opts),
+      'from' => $from,
+      'to' => $to,
+      'status' => $status,
+      'agencies' => $this->agenciesForUser($user),
+      'agencyId' => $agencyId,
+      'liveStatusText' => $liveStatusText,
+    ];
+  }
+
+  private function renderOvertimeLiveSections(array $viewData): array {
+    return [
+      'table' => View::capture('attendance/partials/overtime_table', array_merge($viewData, [
+        'standaloneLayout' => true,
+      ])),
+    ];
+  }
+
+  private function syncOvertimeRealtimeScope(array $user, ?int $agencyId, array $buildingIds, string $from, string $to): string {
+    $refreshed = 0;
+    $role = (string)($user['role'] ?? '');
+    $checkedAt = date('M d, Y h:i:s A');
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $refreshed = OvertimeRequest::syncAgencyRange($agencyId, $from, $to);
+    } elseif ($role === 'agency') {
+      $ownAgencyId = (int)($user['agency_id'] ?? 0);
+      if ($ownAgencyId > 0) {
+        $refreshed = OvertimeRequest::syncAgencyRange($ownAgencyId, $from, $to);
+      }
+    } elseif ($role === 'admin') {
+      foreach ($this->agenciesForUser($user) as $agency) {
+        $currentAgencyId = (int)($agency['id'] ?? 0);
+        if ($currentAgencyId <= 0) {
+          continue;
+        }
+
+        $refreshed += OvertimeRequest::syncAgencyRange($currentAgencyId, $from, $to);
+      }
+    } elseif ($buildingIds !== []) {
+      $refreshed = OvertimeRequest::syncBuildingRange($buildingIds, $from, $to);
+    }
+
+    if ($refreshed > 0) {
+      return 'Realtime OT refreshed from timesheets at ' . $checkedAt . '.';
+    }
+
+    if ($agencyId !== null || $role === 'agency' || $buildingIds !== [] || $role === 'admin') {
+      return 'Realtime OT checked at ' . $checkedAt . '. No overtime changes found.';
+    }
+
+    return 'Realtime OT is waiting for an accessible agency scope.';
   }
 
   public function reliever(): void {

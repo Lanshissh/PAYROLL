@@ -172,6 +172,7 @@ final class App {
     $this->router->post('/attendance/operator-approve', fn() => $attendance->approveAttendance());
 
     $this->router->get('/attendance/overtime', fn() => $attendance->overtime());
+    $this->router->post('/attendance/overtime-live', fn() => $attendance->overtimeLive());
     $this->router->post('/attendance/sync-overtime', fn() => $attendance->syncOvertime());
     $this->router->post('/attendance/review-overtime', fn() => $attendance->reviewOvertime());
 
@@ -190,6 +191,7 @@ final class App {
     $this->router->post('/timekeeping/delete', fn() => $attendance->deleteScheduling());
 
     $this->router->get('/timekeeping/overtime', fn() => $attendance->overtime());
+    $this->router->post('/timekeeping/overtime-live', fn() => $attendance->overtimeLive());
     $this->router->post('/timekeeping/sync-overtime', fn() => $attendance->syncOvertime());
     $this->router->post('/timekeeping/review-overtime', fn() => $attendance->reviewOvertime());
 

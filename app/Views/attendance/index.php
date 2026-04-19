@@ -652,8 +652,8 @@ $attendancePartialData = [
       <div class="card">
         <div class="attendance-section-title">
           <div>
-            <h2 style="margin:0 0 6px;">Sync ZKTeco Device</h2>
-            <div class="small">Import biometric logs from your ZKTeco device into the system.</div>
+            <h2 style="margin:0 0 6px;">Select Biometrics Device</h2>
+            <div class="small">Choose which saved biometrics device the realtime attendance check should use.</div>
           </div>
           <span class="attendance-step-chip">Step 1 of 4</span>
         </div>
@@ -664,28 +664,19 @@ $attendancePartialData = [
           <div style="font-weight:800; margin-bottom:8px;">Quick Guide</div>
           <div class="attendance-guide-grid small">
             <div>1. Make sure the device is powered on and connected to the same network.</div>
-            <div>2. Select the saved biometrics device for the building you want to sync.</div>
-            <div>3. Keep this page open for realtime sync, or click <b>Sync Device Logs</b> for an immediate pull.</div>
-            <div>4. After syncing, go to <b>Generate Timesheets</b> for the selected period.</div>
+            <div>2. Select the saved biometrics device for the building you want to monitor.</div>
+            <div>3. Keep this page open so realtime sync can keep checking the selected device.</div>
+            <div>4. After logs arrive, go to <b>Generate Timesheets</b> for the selected period.</div>
           </div>
         </div>
 
-        <form method="post" action="<?= e(Response::url('/attendance/sync')) ?>">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="from" value="<?= e($from) ?>">
-          <input type="hidden" name="to" value="<?= e($to) ?>">
-          <?php if (!empty($agencyId)): ?>
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <?php endif; ?>
-
+        <div>
           <label>Saved Biometrics Device</label>
           <select class="input" name="biometric_device_id" id="attendance_biometric_device_id">
             <option value="">-- select device --</option>
             <?php foreach ($biometricsDevices as $device): ?>
               <option
                 value="<?= e((string)($device['id'] ?? '')) ?>"
-                data-ip="<?= e((string)($device['ip_address'] ?? '')) ?>"
-                data-port="<?= e((string)($device['port'] ?? '4370')) ?>"
               >
                 <?= e((string)($device['device_name'] ?? '')) ?>
                 <?= !empty($device['building_name']) ? ' - ' . e((string)$device['building_name']) : '' ?>
@@ -694,71 +685,15 @@ $attendancePartialData = [
             <?php endforeach; ?>
           </select>
           <div class="small" style="margin-top:6px;">
-            Choose a biometrics device saved under Buildings. The IP address and port below will auto-fill.
-          </div>
-
-          <div style="height:12px"></div>
-
-          <div class="row">
-            <div>
-              <label>Device IP Address</label>
-              <input
-                class="input"
-                id="attendance_device_ip"
-                name="device_ip"
-                placeholder="e.g. 192.168.1.201"
-                inputmode="decimal"
-                required
-              >
-              <div class="small" style="margin-top:6px;">Example: 192.168.1.201</div>
-            </div>
-
-            <div>
-              <label>Device Port</label>
-              <input
-                class="input"
-                type="number"
-                id="attendance_device_port"
-                name="device_port"
-                value="4370"
-                min="1"
-                max="65535"
-                required
-              >
-              <div class="small" style="margin-top:6px;">Default ZKTeco port is usually 4370.</div>
-            </div>
-          </div>
-
-          <div style="height:12px"></div>
-
-          <div class="actions">
-            <button class="btn primary" type="submit">Sync Device Logs</button>
-            <span class="small">Realtime sync checks active saved devices every 10 seconds. Duplicate logs are ignored automatically.</span>
+            Choose a biometrics device saved under Buildings. Realtime sync checks the selected device every 10 seconds while this page stays open.
           </div>
 
           <div class="attendance-tip-box">
             <div class="small">
-              <b>Reminder:</b> Syncing only imports raw logs. You still need to generate timesheets for the selected date range.
+              <b>Reminder:</b> Realtime sync only imports raw logs. You still need to generate timesheets for the selected date range.
             </div>
           </div>
-        </form>
-
-        <script>
-        (function(){
-          var deviceSelect = document.getElementById('attendance_biometric_device_id');
-          var ipInput = document.getElementById('attendance_device_ip');
-          var portInput = document.getElementById('attendance_device_port');
-
-          if (!deviceSelect || !ipInput || !portInput) return;
-
-          deviceSelect.addEventListener('change', function(){
-            var opt = deviceSelect.options[deviceSelect.selectedIndex];
-            if (!opt || !opt.value) return;
-            ipInput.value = opt.getAttribute('data-ip') || '';
-            portInput.value = opt.getAttribute('data-port') || '4370';
-          });
-        })();
-        </script>
+        </div>
       </div>
     <?php else: ?>
       <div class="card">
