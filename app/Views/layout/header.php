@@ -109,6 +109,7 @@ $canSeeLeaves = in_array($role, ['admin','agency','finance'], true);
 $canSeeCalendar = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operator','agency','bu_head'], true);
+$canSeeOvertime = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
 $canSeeRates = in_array($role, ['admin','finance'], true);
 $canSeeTaxes = in_array($role, ['admin','finance'], true);
@@ -116,7 +117,7 @@ $canSeePosition = in_array($role, ['admin','agency'], true);
 $payroll_open = str_starts_with($path, '/payroll') && !str_starts_with($path, '/payroll/analytics');
 $payroll_analytics_open = $path === '/payroll/analytics';
 
-$showAttendanceHeaderNav = ($canSeeAttendance || $canSeeTimekeeping) && $workforce_open;
+$showAttendanceHeaderNav = ($canSeeAttendance || $canSeeTimekeeping || $canSeeOvertime) && $workforce_open;
 
 $hdrShowAgencyPick = $showAttendanceHeaderNav
   && !$hideHeaderAgencyPicker
@@ -1978,6 +1979,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                 <?php if ($canSeeAttendance): ?>
                   <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
                     <?= icon_svg('clock') ?> Attendance Overview
+                  </a>
+                <?php endif; ?>
+
+                <?php if ($canSeeOvertime): ?>
+                  <a class="<?= e(nav_active('/attendance/overtime', $path)) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
+                    <?= icon_svg('clock') ?> Overtime Approval
                   </a>
                 <?php endif; ?>
 

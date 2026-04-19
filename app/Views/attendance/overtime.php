@@ -9,7 +9,7 @@ $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $status = $status ?? 'pending_bu_head';
 $agencyId = $agencyId ?? null;
-$liveStatusText = $liveStatusText ?? 'Realtime OT refresh every 10 seconds.';
+$liveStatusText = $liveStatusText ?? 'Overtime request list refreshes every 10 seconds.';
 ?>
 <div
   id="overtime-page"
@@ -64,18 +64,30 @@ $liveStatusText = $liveStatusText ?? 'Realtime OT refresh every 10 seconds.';
     <h2>How it works</h2>
     <div class="small">
       <b>Agency → BU Head → Payroll</b><br><br>
-      1. OT comes from generated timesheets<br>
-      2. Agency submits OT to BU Head<br>
-      3. BU Head approves or declines<br>
-      4. Payroll uses <b>approved OT only</b>
+      1. Generate attendance timesheets first<br>
+      2. Sync OT here only when OT should be requested<br>
+      3. Agency submits OT to BU Head<br>
+      4. BU Head approves or declines<br>
+      5. Payroll uses <b>approved OT only</b>
     </div>
 
     <div style="height:10px"></div>
 
-    <h2 style="margin-top:0;">Realtime OT</h2>
+    <?php if (is_role('admin','operator') && !empty($agencyId)): ?>
+      <form method="post" action="<?= e(Response::url('/attendance/sync-overtime')) ?>">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+        <input type="hidden" name="from" value="<?= e($from) ?>">
+        <input type="hidden" name="to" value="<?= e($to) ?>">
+        <button class="btn primary" type="submit">Sync OT Requests</button>
+      </form>
+      <div style="height:10px"></div>
+    <?php endif; ?>
+
+    <h2 style="margin-top:0;">Request List</h2>
     <div class="small" id="overtime-live-status-text"><?= e($liveStatusText) ?></div>
     <div style="height:8px"></div>
-    <div class="small muted">Keep this page open so overtime can refresh from timesheets every 10 seconds.</div>
+    <div class="small muted">Keep this page open to refresh the request list. It will not create OT requests automatically.</div>
   </div>
 </div>
 
@@ -248,7 +260,7 @@ document.getElementById('otRemarksModal').addEventListener('click', function (ev
     }
 
     isLoading = true;
-    setLiveStatus('Realtime OT checking...');
+    setLiveStatus('Refreshing OT request list...');
 
     fetch(liveUrl, {
       method: 'POST',
@@ -271,7 +283,7 @@ document.getElementById('otRemarksModal').addEventListener('click', function (ev
         applyPayload(payload);
       })
       .catch(function() {
-        setLiveStatus('Realtime OT update unavailable. Retrying...');
+        setLiveStatus('OT request list unavailable. Retrying...');
       })
       .finally(function() {
         isLoading = false;
