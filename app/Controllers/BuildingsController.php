@@ -66,23 +66,26 @@ final class BuildingsController extends BaseController {
   public function biometricsLive(): void {
     Auth::requireRole('admin','operator');
 
-    [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
-    $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
-    $devices = $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus);
-    $liveStatusText = 'Last updated ' . date('M d, Y h:i:s A');
+    Response::json($this->buildBiometricsLivePayload());
+  }
 
-    Response::json([
-      'sections' => [
-        'deviceDirectory' => View::capture('buildings/partials/biometrics_directory', [
-          'biometricsDevices' => $devices,
-          'hasBiometricsFilter' => $hasBiometricsFilter,
-          'liveStatusText' => $liveStatusText,
-          'standaloneLayout' => true,
-        ]),
-      ],
-      'live_status_text' => $liveStatusText,
-      'refreshed_at' => date(DATE_ATOM),
-    ]);
+  public function biometricsAutoSync(): void {
+    Auth::requireRole('admin','operator');
+
+    $result = $this->runRealtimeBiometricsSync();
+    $payload = $this->buildBiometricsLivePayload((string)($result['live_status_text'] ?? ''));
+    $payload['auto_sync'] = [
+      'summary' => $result['summary'] ?? [],
+      'notes' => $result['notes'] ?? [],
+    ];
+
+    Response::json($payload);
+  }
+
+  public function biometricsRealtimeHeartbeat(): void {
+    Auth::requireRole('admin','operator');
+
+    Response::json($this->runRealtimeBiometricsSync());
   }
 
   // MODAL-BASED UX: no separate create page anymore
@@ -268,6 +271,8 @@ final class BuildingsController extends BaseController {
       return;
     }
 
+    $pendingFinalization = $this->finalizePendingBiometricsEnrollments($device);
+
     try {
       $result = ZKEmployeeSyncService::syncDeviceEmployees($device);
     } catch (\Throwable $e) {
@@ -294,6 +299,9 @@ final class BuildingsController extends BaseController {
     }
 
     $detailLines = [];
+    foreach (($pendingFinalization['details'] ?? []) as $line) {
+      $detailLines[] = (string)$line;
+    }
     foreach (array_slice($result['details'] ?? [], 0, 25) as $line) {
       $detailLines[] = (string)$line;
     }
@@ -315,8 +323,10 @@ final class BuildingsController extends BaseController {
       'Unmatched: ' . (int)($result['unmatched'] ?? 0),
       'Conflicts: ' . (int)($result['conflicts'] ?? 0),
       'Invalid Device Records: ' . (int)($result['invalid'] ?? 0),
-      'Device User IDs Set To Numeric UID: ' . (int)($result['device_user_ids_updated'] ?? 0),
-      'Device User ID Update Failures: ' . (int)($result['device_user_id_failures'] ?? 0),
+      'Device Profiles Refreshed: ' . (int)($result['device_profiles_updated'] ?? 0),
+      'Device Profile Refresh Failures: ' . (int)($result['device_profile_failures'] ?? 0),
+      'Pending Enrollment Profiles Finalized: ' . (int)($pendingFinalization['completed'] ?? 0),
+      'Pending Enrollment Profile Failures: ' . (int)($pendingFinalization['failed'] ?? 0),
     ];
 
     if ($detailLines !== []) {
@@ -333,7 +343,15 @@ final class BuildingsController extends BaseController {
       implode("\n", $description)
     );
 
-    flash_set('success', (string)($result['message'] ?? 'Enrollment device import completed.'));
+    $successMessage = (string)($result['message'] ?? 'Enrollment device import completed.');
+    if ((int)($pendingFinalization['completed'] ?? 0) > 0) {
+      $successMessage .= ' Finalized ' . (int)$pendingFinalization['completed'] . ' pending enrollment profile(s).';
+    }
+    if ((int)($pendingFinalization['skipped_waiting'] ?? 0) > 0) {
+      $successMessage .= ' Waiting for ' . (int)$pendingFinalization['skipped_waiting'] . ' recent enrollment(s) to finish before finalizing.';
+    }
+
+    flash_set('success', $successMessage);
     $this->redirect('/biometrics');
   }
 
@@ -359,6 +377,8 @@ final class BuildingsController extends BaseController {
       $this->redirect('/biometrics');
       return;
     }
+
+    $pendingFinalization = $this->finalizePendingBiometricsEnrollments($device);
 
     try {
       $importResult = ZKEmployeeSyncService::syncDeviceEmployees($device);
@@ -387,6 +407,9 @@ final class BuildingsController extends BaseController {
     }
 
     $detailLines = [];
+    foreach (($pendingFinalization['details'] ?? []) as $line) {
+      $detailLines[] = (string)$line;
+    }
     foreach (array_slice($pushResult['details'] ?? [], 0, 25) as $line) {
       $detailLines[] = (string)$line;
     }
@@ -400,9 +423,12 @@ final class BuildingsController extends BaseController {
       'Source Device Name: ' . (string)($device['device_name'] ?? ''),
       'IP: ' . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370'),
       'Source Device Time: ' . (string)($pushResult['device_time'] ?? 'unknown'),
+      'Push Work Date: ' . (string)($pushResult['work_date'] ?? date('Y-m-d')),
       'Import Matched: ' . (int)($importResult['matched'] ?? 0),
       'Import Assigned: ' . (int)($importResult['assigned'] ?? 0),
       'Import Updated: ' . (int)($importResult['updated'] ?? 0),
+      'Pending Enrollment Profiles Finalized: ' . (int)($pendingFinalization['completed'] ?? 0),
+      'Pending Enrollment Profile Failures: ' . (int)($pendingFinalization['failed'] ?? 0),
       'Target Devices: ' . (int)($pushResult['target_devices'] ?? 0),
       'Eligible Employees: ' . (int)($pushResult['eligible_users'] ?? 0),
       'Replicated Writes: ' . (int)($pushResult['replicated_writes'] ?? 0),
@@ -411,6 +437,7 @@ final class BuildingsController extends BaseController {
       'Skipped Unassigned: ' . (int)($pushResult['skipped_unassigned'] ?? 0),
       'Skipped Conflicts: ' . (int)($pushResult['skipped_conflicts'] ?? 0),
       'Skipped No Templates: ' . (int)($pushResult['skipped_no_templates'] ?? 0),
+      'Skipped No Schedule: ' . (int)($pushResult['skipped_no_schedule'] ?? 0),
       'Invalid Source Users: ' . (int)($pushResult['invalid_users'] ?? 0),
     ];
 
@@ -428,10 +455,18 @@ final class BuildingsController extends BaseController {
       implode("\n", $description)
     );
 
+    $pushMessage = 'Import refreshed ' . (int)($importResult['matched'] ?? 0) . ' employee UID matches. '
+      . (string)($pushResult['message'] ?? 'Enrollment push completed.');
+    if ((int)($pendingFinalization['completed'] ?? 0) > 0) {
+      $pushMessage .= ' Finalized ' . (int)$pendingFinalization['completed'] . ' pending enrollment profile(s).';
+    }
+    if ((int)($pendingFinalization['skipped_waiting'] ?? 0) > 0) {
+      $pushMessage .= ' Waiting for ' . (int)$pendingFinalization['skipped_waiting'] . ' recent enrollment(s) to finish before finalizing.';
+    }
+
     flash_set(
       'success',
-      'Import refreshed ' . (int)($importResult['matched'] ?? 0) . ' employee UID matches. '
-      . (string)($pushResult['message'] ?? 'Enrollment push completed.')
+      $pushMessage
     );
     $this->redirect('/biometrics');
   }
@@ -482,17 +517,6 @@ final class BuildingsController extends BaseController {
       return;
     }
 
-    $buildingId = (int)($device['building_id'] ?? 0);
-    $buildingEmployeeIds = array_map(
-      static fn(array $row): int => (int)($row['id'] ?? 0),
-      Employee::activeByBuilding($buildingId)
-    );
-    if (!in_array($employeeId, $buildingEmployeeIds, true)) {
-      flash_set('error', 'The selected employee is not assigned to this device building.');
-      $this->redirect('/biometrics');
-      return;
-    }
-
     $currentUid = trim((string)($employee['biometrics_uid'] ?? ''));
     $uidWasProvided = $uid > 0;
     $resolvedUidSource = 'manual';
@@ -528,9 +552,9 @@ final class BuildingsController extends BaseController {
       return;
     }
 
-    $conflict = Employee::findActiveByBuildingAndBiometricsUid($buildingId, (string)$uid, $employeeId);
+    $conflict = Employee::findActiveByBiometricsUid((string)$uid, $employeeId);
     if ($conflict) {
-      flash_set('error', 'UID ' . $uid . ' is already assigned to another active employee in this building.');
+      flash_set('error', 'UID ' . $uid . ' is already assigned to another active employee.');
       $this->redirect('/biometrics');
       return;
     }
@@ -574,9 +598,13 @@ final class BuildingsController extends BaseController {
       "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nEmployee ID: {$employeeId}\nUID: {$uid}\nUID Source: {$resolvedUidSource}\nFinger: {$finger}\nDevice Time: " . (string)($result['device_time'] ?? 'unknown') . "\nConnection: " . (string)($result['connection_mode'] ?? '')
     );
 
+    $this->rememberPendingBiometricsEnrollment($id, $employeeId, $uid, $finger);
+
     $profileNote = !empty($result['profile_written'])
       ? ' The device user details were refreshed for this UID.'
-      : ' If the employee name does not appear on the K40 right away, finish the scan first and then click Import Users.';
+      : (!empty($result['profile_deferred'])
+        ? ' The K40 will create the enrollment record during the scan. The system will finalize the saved device profile, import it, and push it automatically within a few seconds after the employee finishes the 3 scans.'
+        : ' If the employee name does not appear on the K40 right away, finish the scan first and the system will finalize it automatically.');
 
     flash_set('success', 'Enrollment command sent using internal UID ' . $uid . '. Ask the employee to place the selected finger on ' . (string)($device['device_name'] ?? 'the device') . '.' . $profileNote);
     $this->redirect('/biometrics');
@@ -804,16 +832,521 @@ final class BuildingsController extends BaseController {
   }
 
   private function biometricsFiltersFromRequest(): array {
-    $deviceSearch = trim((string)($_GET['q'] ?? ''));
+    $deviceSearch = trim((string)($_POST['q'] ?? $_GET['q'] ?? ''));
     if (strlen($deviceSearch) > 120) {
       $deviceSearch = substr($deviceSearch, 0, 120);
     }
 
-    $deviceStatus = strtolower(trim((string)($_GET['device_status'] ?? 'all')));
+    $deviceStatus = strtolower(trim((string)($_POST['device_status'] ?? $_GET['device_status'] ?? 'all')));
     if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
       $deviceStatus = 'all';
     }
 
     return [$deviceSearch, $deviceStatus];
+  }
+
+  private function buildBiometricsLivePayload(?string $liveStatusText = null): array {
+    [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
+    $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
+    $devices = $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus);
+    $liveStatusText = $liveStatusText !== null && trim($liveStatusText) !== ''
+      ? trim($liveStatusText)
+      : $this->currentBiometricsLiveStatusText();
+
+    return [
+      'sections' => [
+        'deviceDirectory' => View::capture('buildings/partials/biometrics_directory', [
+          'biometricsDevices' => $devices,
+          'hasBiometricsFilter' => $hasBiometricsFilter,
+          'liveStatusText' => $liveStatusText,
+          'standaloneLayout' => true,
+        ]),
+      ],
+      'live_status_text' => $liveStatusText,
+      'refreshed_at' => date(DATE_ATOM),
+    ];
+  }
+
+  private function runRealtimeBiometricsSync(): array {
+    $summary = [
+      'checked_devices' => 0,
+      'finalized_profiles' => 0,
+      'import_matched' => 0,
+      'push_replicated_writes' => 0,
+      'waiting' => 0,
+      'failures' => 0,
+      'throttled' => 0,
+    ];
+    $notes = [];
+    $interval = $this->biometricsRealtimeSyncIntervalSeconds();
+    $gate = $this->beginBiometricsRealtimeTask($interval);
+
+    if (empty($gate['allowed'])) {
+      $state = $this->readBiometricsRealtimeState();
+      if (is_array($state['summary'] ?? null)) {
+        $summary = array_merge($summary, $state['summary']);
+      }
+      $summary['throttled'] = 1;
+      $summary['next_check_seconds'] = (int)($gate['next_check_seconds'] ?? $interval);
+      $notes = is_array($state['notes'] ?? null) ? array_values($state['notes']) : [];
+
+      return [
+        'summary' => $summary,
+        'notes' => $notes,
+        'live_status_text' => $this->biometricsRealtimeStatusText($state, (string)($gate['message'] ?? '')),
+      ];
+    }
+
+    $ok = true;
+
+    try {
+      foreach ($this->pendingBiometricsEnrollmentDevices() as $device) {
+        $summary['checked_devices']++;
+
+        $pendingFinalization = $this->finalizePendingBiometricsEnrollments($device);
+        $summary['finalized_profiles'] += (int)($pendingFinalization['completed'] ?? 0);
+        $summary['waiting'] += (int)($pendingFinalization['skipped_waiting'] ?? 0);
+        if ((int)($pendingFinalization['failed'] ?? 0) > 0) {
+          $summary['failures'] += (int)($pendingFinalization['failed'] ?? 0);
+        }
+
+        if ((int)($pendingFinalization['completed'] ?? 0) <= 0) {
+          continue;
+        }
+
+        try {
+          $importResult = ZKEmployeeSyncService::syncDeviceEmployees($device);
+          $summary['import_matched'] += (int)($importResult['matched'] ?? 0);
+
+          $pushResult = ZKEnrollmentPushService::pushBuildingEnrollments($device);
+          $summary['push_replicated_writes'] += (int)($pushResult['replicated_writes'] ?? 0);
+
+          $notes[] = trim((string)($device['device_name'] ?? 'Enrollment device'))
+            . ': finalized '
+            . (int)($pendingFinalization['completed'] ?? 0)
+            . ', matched '
+            . (int)($importResult['matched'] ?? 0)
+            . ', pushed '
+            . (int)($pushResult['replicated_writes'] ?? 0)
+            . '.';
+        } catch (\Throwable $e) {
+          $summary['failures']++;
+          $notes[] = trim((string)($device['device_name'] ?? 'Enrollment device')) . ': ' . $e->getMessage();
+
+          AuditLog::log(
+            Auth::id(),
+            'Biometrics Realtime Enrollment Sync Failed',
+            "Device ID: " . (int)($device['id'] ?? 0)
+              . "\nDevice Name: " . (string)($device['device_name'] ?? '')
+              . "\nError: " . $e->getMessage()
+          );
+        }
+      }
+    } catch (\Throwable $e) {
+      $ok = false;
+      $summary['failures']++;
+      $notes[] = 'Realtime enrollment sync failed: ' . $e->getMessage();
+
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Realtime Enrollment Sync Failed',
+        "Error: " . $e->getMessage()
+      );
+    }
+
+    $state = [
+      'last_started_at' => (int)($gate['started_at'] ?? time()),
+      'last_finished_at' => time(),
+      'last_status' => $ok ? 'ok' : 'failed',
+      'summary' => $summary,
+      'notes' => array_slice(array_values($notes), -10),
+    ];
+
+    $this->finishBiometricsRealtimeTask($gate, $ok, $state);
+
+    return [
+      'summary' => $summary,
+      'notes' => $notes,
+      'live_status_text' => $this->biometricsRealtimeStatusText($state),
+    ];
+  }
+
+  private function biometricsRealtimeSyncIntervalSeconds(): int {
+    $seconds = (int)($_ENV['BIOMETRICS_REALTIME_SYNC_INTERVAL'] ?? 10);
+
+    if ($seconds < 5) {
+      return 5;
+    }
+
+    if ($seconds > 60) {
+      return 60;
+    }
+
+    return $seconds;
+  }
+
+  private function beginBiometricsRealtimeTask(int $interval): array {
+    $startedAt = time();
+    $statePath = $this->biometricsRealtimeStatePath();
+    $lockPath = $this->biometricsRealtimeStorageDir() . '/biometrics_auto_sync.lock';
+
+    if (!is_dir($this->biometricsRealtimeStorageDir())
+      && !@mkdir($this->biometricsRealtimeStorageDir(), 0775, true)
+      && !is_dir($this->biometricsRealtimeStorageDir())) {
+      return [
+        'allowed' => true,
+        'state_path' => $statePath,
+        'started_at' => $startedAt,
+      ];
+    }
+
+    $lock = @fopen($lockPath, 'c+');
+    if (!$lock) {
+      return [
+        'allowed' => true,
+        'state_path' => $statePath,
+        'started_at' => $startedAt,
+      ];
+    }
+
+    if (!@flock($lock, LOCK_EX | LOCK_NB)) {
+      @fclose($lock);
+      return [
+        'allowed' => false,
+        'message' => 'Realtime enrollment sync is already running.',
+        'next_check_seconds' => $interval,
+      ];
+    }
+
+    $state = $this->readBiometricsRealtimeState();
+    $lastSyncAt = max(
+      (int)($state['last_started_at'] ?? 0),
+      (int)($state['last_finished_at'] ?? 0)
+    );
+
+    $elapsed = $lastSyncAt > 0 ? ($startedAt - $lastSyncAt) : $interval;
+    if ($lastSyncAt > 0 && $elapsed < $interval) {
+      @flock($lock, LOCK_UN);
+      @fclose($lock);
+
+      return [
+        'allowed' => false,
+        'message' => 'Realtime enrollment sync was checked moments ago.',
+        'next_check_seconds' => max(1, $interval - $elapsed),
+      ];
+    }
+
+    @file_put_contents($statePath, json_encode([
+      'last_started_at' => $startedAt,
+      'last_finished_at' => null,
+      'last_status' => 'running',
+    ], JSON_UNESCAPED_SLASHES));
+
+    return [
+      'allowed' => true,
+      'lock' => $lock,
+      'state_path' => $statePath,
+      'started_at' => $startedAt,
+    ];
+  }
+
+  private function finishBiometricsRealtimeTask(array $gate, bool $ok, array $state): void {
+    if (!empty($gate['state_path'])) {
+      $payload = [
+        'last_started_at' => (int)($state['last_started_at'] ?? ($gate['started_at'] ?? time())),
+        'last_finished_at' => (int)($state['last_finished_at'] ?? time()),
+        'last_status' => $ok ? 'ok' : 'failed',
+        'summary' => is_array($state['summary'] ?? null) ? $state['summary'] : [],
+        'notes' => is_array($state['notes'] ?? null) ? array_values($state['notes']) : [],
+      ];
+
+      @file_put_contents((string)$gate['state_path'], json_encode($payload, JSON_UNESCAPED_SLASHES));
+    }
+
+    if (isset($gate['lock']) && is_resource($gate['lock'])) {
+      @flock($gate['lock'], LOCK_UN);
+      @fclose($gate['lock']);
+    }
+  }
+
+  private function biometricsRealtimeStatusText(array $state, string $fallbackMessage = ''): string {
+    $checkedAtTs = max(
+      (int)($state['last_finished_at'] ?? 0),
+      (int)($state['last_started_at'] ?? 0)
+    );
+    $base = 'Last updated ' . date('M d, Y h:i:s A', $checkedAtTs > 0 ? $checkedAtTs : time());
+
+    if (($state['last_status'] ?? '') === 'running') {
+      return 'Realtime enrollment sync is checking devices...';
+    }
+
+    if ($fallbackMessage !== '') {
+      $base .= ' | ' . $fallbackMessage;
+    }
+
+    $summary = is_array($state['summary'] ?? null) ? $state['summary'] : [];
+    if ((int)($summary['finalized_profiles'] ?? 0) > 0
+      || (int)($summary['import_matched'] ?? 0) > 0
+      || (int)($summary['push_replicated_writes'] ?? 0) > 0) {
+      return $base
+        . ' | Realtime enrollment sync: finalized '
+        . (int)($summary['finalized_profiles'] ?? 0)
+        . ', imported '
+        . (int)($summary['import_matched'] ?? 0)
+        . ', pushed '
+        . (int)($summary['push_replicated_writes'] ?? 0)
+        . '.';
+    }
+
+    if ((int)($summary['waiting'] ?? 0) > 0) {
+      return $base . ' | Waiting for fingerprint scan to finish.';
+    }
+
+    if ((int)($summary['checked_devices'] ?? 0) > 0) {
+      return $base . ' | Realtime enrollment sync ready.';
+    }
+
+    return $base;
+  }
+
+  private function currentBiometricsLiveStatusText(): string {
+    return $this->biometricsRealtimeStatusText($this->readBiometricsRealtimeState());
+  }
+
+  private function readBiometricsRealtimeState(): array {
+    $path = $this->biometricsRealtimeStatePath();
+    if (!is_file($path)) {
+      return [];
+    }
+
+    $raw = @file_get_contents($path);
+    $state = is_string($raw) ? json_decode($raw, true) : null;
+
+    return is_array($state) ? $state : [];
+  }
+
+  private function biometricsRealtimeStatePath(): string {
+    return $this->biometricsRealtimeStorageDir() . '/biometrics_auto_sync.json';
+  }
+
+  private function biometricsRealtimeStorageDir(): string {
+    return dirname(__DIR__) . '/storage/realtime_sync';
+  }
+
+  private function rememberPendingBiometricsEnrollment(int $deviceId, int $employeeId, int $uid, int $finger): void {
+    if ($deviceId <= 0 || $employeeId <= 0 || $uid <= 0) {
+      return;
+    }
+
+    $this->migrateLegacyPendingBiometricsEnrollments();
+
+    $entries = $this->readPendingBiometricsEnrollmentsForDevice($deviceId);
+    $entries[(string)$uid] = [
+      'employee_id' => $employeeId,
+      'uid' => $uid,
+      'finger' => $finger,
+      'recorded_at' => time(),
+    ];
+    $this->writePendingBiometricsEnrollmentsForDevice($deviceId, $entries);
+  }
+
+  private function pendingBiometricsEnrollmentDevices(): array {
+    $this->migrateLegacyPendingBiometricsEnrollments();
+
+    $dir = $this->biometricsRealtimeStorageDir();
+    if (!is_dir($dir)) {
+      return [];
+    }
+
+    $devices = [];
+    foreach (glob($dir . '/pending_enrollment_device_*.json') ?: [] as $path) {
+      if (!preg_match('/pending_enrollment_device_(\d+)\.json$/', basename($path), $matches)) {
+        continue;
+      }
+
+      $deviceId = (int)($matches[1] ?? 0);
+      if ($deviceId <= 0) {
+        continue;
+      }
+
+      if ($this->readPendingBiometricsEnrollmentsForDevice($deviceId) === []) {
+        @unlink($path);
+        continue;
+      }
+
+      $device = BiometricsDevice::find($deviceId);
+      if (!$device || (int)($device['is_enrollment_device'] ?? 0) !== 1 || (int)($device['is_active'] ?? 0) !== 1) {
+        continue;
+      }
+
+      $devices[] = $device;
+    }
+
+    return $devices;
+  }
+
+  private function finalizePendingBiometricsEnrollments(array $device): array {
+    $deviceId = (int)($device['id'] ?? 0);
+    $this->migrateLegacyPendingBiometricsEnrollments();
+    $pendingByDevice = $this->readPendingBiometricsEnrollmentsForDevice($deviceId);
+    if ($deviceId <= 0 || !is_array($pendingByDevice) || $pendingByDevice === []) {
+      return [
+        'completed' => 0,
+        'failed' => 0,
+        'skipped_waiting' => 0,
+        'details' => [],
+      ];
+    }
+
+    $details = [];
+    $completed = 0;
+    $failed = 0;
+    $skippedWaiting = 0;
+    $remaining = [];
+    $minimumAgeSeconds = 12;
+
+    foreach ($pendingByDevice as $key => $entry) {
+      $employeeId = (int)($entry['employee_id'] ?? 0);
+      $uid = (int)($entry['uid'] ?? 0);
+      $recordedAt = (int)($entry['recorded_at'] ?? 0);
+
+      if ($employeeId <= 0 || $uid <= 0) {
+        continue;
+      }
+
+      if ($recordedAt > 0 && (time() - $recordedAt) < $minimumAgeSeconds) {
+        $skippedWaiting++;
+        $remaining[$key] = $entry;
+        continue;
+      }
+
+      $employee = Employee::find($employeeId);
+      if (!$employee || (string)($employee['status'] ?? '') !== 'active') {
+        $failed++;
+        $details[] = 'Pending enrollment finalize skipped for employee #' . $employeeId . ': active employee record not found.';
+        continue;
+      }
+
+      try {
+        $result = ZKService::finalizeFingerprintEnrollmentProfile($device, $employee, $uid);
+        $completed++;
+        $details[] = 'Finalized pending enrollment profile for UID ' . $uid . ' (' . trim((string)($employee['first_name'] ?? '') . ' ' . (string)($employee['last_name'] ?? '')) . ') on ' . (string)($device['device_name'] ?? 'the device') . '.';
+      } catch (\Throwable $e) {
+        $failed++;
+        $remaining[$key] = $entry;
+        $details[] = 'Pending enrollment finalize failed for UID ' . $uid . ': ' . $e->getMessage();
+      }
+    }
+
+    $this->writePendingBiometricsEnrollmentsForDevice($deviceId, $remaining);
+
+    return [
+      'completed' => $completed,
+      'failed' => $failed,
+      'skipped_waiting' => $skippedWaiting,
+      'details' => $details,
+    ];
+  }
+
+  private function migrateLegacyPendingBiometricsEnrollments(): void {
+    $legacy = $_SESSION['biometrics_pending_enrollments'] ?? null;
+    if (!is_array($legacy) || $legacy === []) {
+      return;
+    }
+
+    foreach ($legacy as $deviceId => $entries) {
+      $deviceId = (int)$deviceId;
+      if ($deviceId <= 0 || !is_array($entries)) {
+        continue;
+      }
+
+      $merged = $this->readPendingBiometricsEnrollmentsForDevice($deviceId);
+      foreach ($entries as $entry) {
+        if (!is_array($entry)) {
+          continue;
+        }
+
+        $uid = (int)($entry['uid'] ?? 0);
+        $employeeId = (int)($entry['employee_id'] ?? 0);
+        if ($uid <= 0 || $employeeId <= 0) {
+          continue;
+        }
+
+        $merged[(string)$uid] = [
+          'employee_id' => $employeeId,
+          'uid' => $uid,
+          'finger' => (int)($entry['finger'] ?? 0),
+          'recorded_at' => (int)($entry['recorded_at'] ?? time()),
+        ];
+      }
+
+      $this->writePendingBiometricsEnrollmentsForDevice($deviceId, $merged);
+    }
+
+    unset($_SESSION['biometrics_pending_enrollments']);
+  }
+
+  private function readPendingBiometricsEnrollmentsForDevice(int $deviceId): array {
+    $path = $this->pendingBiometricsEnrollmentStatePath($deviceId);
+    if ($deviceId <= 0 || !is_file($path)) {
+      return [];
+    }
+
+    $raw = @file_get_contents($path);
+    $entries = is_string($raw) ? json_decode($raw, true) : null;
+
+    return $this->sanitizePendingBiometricsEnrollments(is_array($entries) ? $entries : []);
+  }
+
+  private function writePendingBiometricsEnrollmentsForDevice(int $deviceId, array $entries): void {
+    if ($deviceId <= 0) {
+      return;
+    }
+
+    $path = $this->pendingBiometricsEnrollmentStatePath($deviceId);
+    $entries = $this->sanitizePendingBiometricsEnrollments($entries);
+
+    if ($entries === []) {
+      if (is_file($path)) {
+        @unlink($path);
+      }
+      return;
+    }
+
+    $dir = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+      return;
+    }
+
+    @file_put_contents($path, json_encode($entries, JSON_UNESCAPED_SLASHES));
+  }
+
+  private function pendingBiometricsEnrollmentStatePath(int $deviceId): string {
+    return $this->biometricsRealtimeStorageDir() . '/pending_enrollment_device_' . $deviceId . '.json';
+  }
+
+  private function sanitizePendingBiometricsEnrollments(array $entries): array {
+    $clean = [];
+
+    foreach ($entries as $entry) {
+      if (!is_array($entry)) {
+        continue;
+      }
+
+      $uid = (int)($entry['uid'] ?? 0);
+      $employeeId = (int)($entry['employee_id'] ?? 0);
+      if ($uid <= 0 || $employeeId <= 0) {
+        continue;
+      }
+
+      $clean[(string)$uid] = [
+        'employee_id' => $employeeId,
+        'uid' => $uid,
+        'finger' => (int)($entry['finger'] ?? 0),
+        'recorded_at' => (int)($entry['recorded_at'] ?? time()),
+      ];
+    }
+
+    return $clean;
   }
 }

@@ -20,7 +20,9 @@ final class ZKEmployeeSyncService
 
         $deviceData = ZKService::fetchUsersData($ip, $port);
         $deviceUsers = is_array($deviceData['users'] ?? null) ? $deviceData['users'] : [];
-        $employees = Employee::activeByBuilding($buildingId);
+        $employees = (int)($device['is_enrollment_device'] ?? 0) === 1
+            ? Employee::active()
+            : Employee::activeByBuilding($buildingId);
         $indexes = self::buildIndexes($employees);
 
         $summary = [
@@ -32,13 +34,13 @@ final class ZKEmployeeSyncService
             'unmatched' => 0,
             'conflicts' => 0,
             'invalid' => 0,
-            'device_user_ids_updated' => 0,
-            'device_user_id_failures' => 0,
+            'device_profiles_updated' => 0,
+            'device_profile_failures' => 0,
         ];
         $details = [];
         $employeesToRefresh = [];
         $lockedEmployeeAssignments = [];
-        $deviceUserIdUpdates = [];
+        $deviceProfileUpdates = [];
 
         $pdo = DB::pdo();
         $pdo->beginTransaction();
@@ -47,7 +49,11 @@ final class ZKEmployeeSyncService
             foreach ($deviceUsers as $user) {
                 $uid = trim((string)($user['uid'] ?? ''));
                 $userId = trim((string)($user['user_id'] ?? ''));
-                $name = trim((string)($user['name'] ?? ''));
+                $name = self::normalizeDeviceName(
+                    trim((string)($user['name'] ?? '')),
+                    $uid,
+                    $userId
+                );
 
                 if ($uid === '') {
                     $summary['invalid']++;
@@ -98,7 +104,7 @@ final class ZKEmployeeSyncService
                         $uid,
                         $userId,
                         $name,
-                        'This UID is already assigned to multiple active employees in the same building.'
+                        'This UID is already assigned to multiple active employees.'
                     );
                     continue;
                 }
@@ -110,16 +116,21 @@ final class ZKEmployeeSyncService
                         $uid,
                         $userId,
                         $name,
-                        'This UID is already assigned to another active employee in the same building.'
+                        'This UID is already assigned to another active employee.'
                     );
                     continue;
                 }
 
                 $currentUid = trim((string)($employee['biometrics_uid'] ?? ''));
-                if ($currentUid === $uid) {
+                $resolvedEmployeeUid = self::resolveEmployeeBiometricsUid($uid, $userId, $employee);
+                if ($resolvedEmployeeUid === '') {
+                    $resolvedEmployeeUid = $uid;
+                }
+
+                if ($currentUid === $resolvedEmployeeUid) {
                     $summary['already_synced']++;
                 } else {
-                    Employee::updateBiometricsUid($employeeId, $uid);
+                    Employee::updateBiometricsUid($employeeId, $resolvedEmployeeUid);
                     if ($currentUid === '') {
                         $summary['assigned']++;
                     } else {
@@ -131,14 +142,16 @@ final class ZKEmployeeSyncService
                 $lockedEmployeeAssignments[$employeeId] = $uid;
                 $employeesToRefresh[$employeeId] = true;
                 $updatedEmployee = $employee;
-                $updatedEmployee['biometrics_uid'] = $uid;
+                $updatedEmployee['biometrics_uid'] = $resolvedEmployeeUid;
                 self::refreshIndexesForEmployee($indexes, $employee, $updatedEmployee);
 
-                if (preg_match('/^\d+$/', $uid) === 1 && $userId !== $uid) {
-                    $deviceUserIdUpdates[$uid] = [
+                $desiredUserId = self::desiredDeviceUserId($uid, $userId, $employee);
+                $desiredName = self::deviceUserName($name, $employee);
+                if ($desiredUserId !== $userId || $desiredName !== $name) {
+                    $deviceProfileUpdates[$uid] = [
                         'uid' => (int)$uid,
-                        'user_id' => $uid,
-                        'name' => self::deviceUserName($name, $employee),
+                        'user_id' => $desiredUserId,
+                        'name' => $desiredName,
                         'password' => trim((string)($user['password'] ?? '')),
                         'privilege' => (int)($user['privilege'] ?? 0),
                     ];
@@ -158,8 +171,8 @@ final class ZKEmployeeSyncService
             throw $e;
         }
 
-        if ($deviceUserIdUpdates !== []) {
-            self::rewriteDeviceUserIds($ip, $port, $deviceUserIdUpdates, $summary, $details);
+        if ($deviceProfileUpdates !== []) {
+            self::rewriteDeviceProfiles($ip, $port, $deviceProfileUpdates, $summary, $details);
         }
 
         $summary['device_time'] = $deviceData['device_time'] ?? null;
@@ -195,7 +208,7 @@ final class ZKEmployeeSyncService
         return $indexes;
     }
 
-    private static function rewriteDeviceUserIds(string $ip, int $port, array $updates, array &$summary, array &$details): void
+    private static function rewriteDeviceProfiles(string $ip, int $port, array $updates, array &$summary, array &$details): void
     {
         $client = null;
 
@@ -207,6 +220,7 @@ final class ZKEmployeeSyncService
                 throw new \RuntimeException('Device connection library does not support updating user IDs.');
             }
 
+            $refreshed = false;
             foreach ($updates as $update) {
                 $uid = (int)($update['uid'] ?? 0);
                 $userId = trim((string)($update['user_id'] ?? ''));
@@ -227,16 +241,24 @@ final class ZKEmployeeSyncService
                         throw new \RuntimeException('The device rejected the user ID update.');
                     }
 
-                    $summary['device_user_ids_updated']++;
-                    $details[] = self::formatDetail('device_user_id_updated', (string)$uid, $userId, (string)($update['name'] ?? ''), 'K40 User ID set to numeric internal UID.');
+                    $summary['device_profiles_updated']++;
+                    $details[] = self::formatDetail('device_profile_updated', (string)$uid, $userId, (string)($update['name'] ?? ''), 'K40 user profile refreshed.');
+                    $refreshed = true;
                 } catch (\Throwable $e) {
-                    $summary['device_user_id_failures']++;
-                    $details[] = self::formatDetail('device_user_id_failed', (string)$uid, $userId, (string)($update['name'] ?? ''), $e->getMessage());
+                    $summary['device_profile_failures']++;
+                    $details[] = self::formatDetail('device_profile_failed', (string)$uid, $userId, (string)($update['name'] ?? ''), $e->getMessage());
+                }
+            }
+
+            if ($refreshed && method_exists($client, 'refreshData')) {
+                try {
+                    $client->refreshData();
+                } catch (\Throwable $e) {
                 }
             }
         } catch (\Throwable $e) {
-            $summary['device_user_id_failures'] += count($updates);
-            $details[] = self::formatDetail('device_user_id_failed', '', '', '', $e->getMessage());
+            $summary['device_profile_failures'] += count($updates);
+            $details[] = self::formatDetail('device_profile_failed', '', '', '', $e->getMessage());
         } finally {
             if ($client !== null) {
                 ZKService::enableClient($client);
@@ -260,6 +282,44 @@ final class ZKEmployeeSyncService
         return trim((string)($employee['employee_no'] ?? ''));
     }
 
+    private static function desiredDeviceUserId(string $uid, string $userId, array $employee): string
+    {
+        $userId = trim($userId);
+        if ($userId !== '' && $userId !== '-') {
+            return $userId;
+        }
+
+        if (preg_match('/^\d+$/', $uid) === 1) {
+            return $uid;
+        }
+
+        $employeeUid = trim((string)($employee['biometrics_uid'] ?? ''));
+        if ($employeeUid !== '') {
+            return $employeeUid;
+        }
+
+        return trim((string)($employee['employee_no'] ?? ''));
+    }
+
+    private static function resolveEmployeeBiometricsUid(string $uid, string $userId, array $employee): string
+    {
+        $userId = trim($userId);
+        if ($userId !== '' && $userId !== '-' && preg_match('/^\d+$/', $userId) === 1) {
+            return $userId;
+        }
+
+        $currentUid = trim((string)($employee['biometrics_uid'] ?? ''));
+        if ($currentUid !== '') {
+            return $currentUid;
+        }
+
+        if (preg_match('/^\d+$/', $uid) === 1) {
+            return $uid;
+        }
+
+        return $userId;
+    }
+
     private static function matchEmployee(string $uid, string $userId, string $name, array $indexes): array
     {
         $uidMatches = self::uniqueEmployees($indexes['by_uid'][self::normalizeKey($uid)] ?? []);
@@ -276,6 +336,23 @@ final class ZKEmployeeSyncService
                 'employee' => null,
                 'bucket' => 'conflicts',
                 'reason' => 'Multiple employees already use this biometrics UID.',
+            ];
+        }
+
+        $userIdUidMatches = self::uniqueEmployees($indexes['by_uid'][self::normalizeKey($userId)] ?? []);
+        if (count($userIdUidMatches) === 1) {
+            return [
+                'employee' => $userIdUidMatches[0],
+                'bucket' => 'matched',
+                'reason' => 'Matched by existing biometrics UID stored in the device user ID.',
+            ];
+        }
+
+        if (count($userIdUidMatches) > 1) {
+            return [
+                'employee' => null,
+                'bucket' => 'conflicts',
+                'reason' => 'Multiple employees already use this device user ID as a biometrics UID.',
             ];
         }
 
@@ -372,6 +449,31 @@ final class ZKEmployeeSyncService
         self::appendIndex($indexes['by_uid'], $after['biometrics_uid'] ?? '', $after);
     }
 
+    private static function normalizeDeviceName(string $name, string $uid, string $userId): string
+    {
+        $name = trim($name);
+        if ($name === '' || $name === '-') {
+            return '';
+        }
+
+        $normalizedName = self::normalizeKey($name);
+        if ($normalizedName === '') {
+            return '';
+        }
+
+        $normalizedUid = self::normalizeKey($uid);
+        if ($normalizedUid !== '' && $normalizedName === $normalizedUid) {
+            return '';
+        }
+
+        $normalizedUserId = self::normalizeKey($userId);
+        if ($normalizedUserId !== '' && $normalizedName === $normalizedUserId && preg_match('/^\d+$/', $userId) === 1) {
+            return '';
+        }
+
+        return $name;
+    }
+
     private static function appendIndex(array &$index, string $rawKey, array $employee): void
     {
         $key = self::normalizeKey($rawKey);
@@ -458,6 +560,6 @@ final class ZKEmployeeSyncService
             . 'Unmatched: ' . (int)($summary['unmatched'] ?? 0) . '. '
             . 'Conflicts: ' . (int)($summary['conflicts'] ?? 0) . '. '
             . 'Invalid device records: ' . (int)($summary['invalid'] ?? 0) . '. '
-            . 'Device User IDs set to numeric UID: ' . (int)($summary['device_user_ids_updated'] ?? 0) . '.';
+            . 'Device profiles refreshed: ' . (int)($summary['device_profiles_updated'] ?? 0) . '.';
     }
 }

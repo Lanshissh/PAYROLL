@@ -20,8 +20,10 @@ final class ZKTcpClient
     private const CMD_CLEAR_ATTLOG = 15;
     private const CMD_DELETE_USER = 18;
     private const CMD_CLEAR_ADMIN = 20;
+    private const CMD_STARTVERIFY = 60;
     private const CMD_STARTENROLL = 61;
     private const CMD_CANCELCAPTURE = 62;
+    private const CMD_REFRESHDATA = 1013;
     private const CMD_GET_TIME = 201;
     private const CMD_SET_TIME = 202;
     private const USHRT_MAX = 65535;
@@ -338,9 +340,34 @@ final class ZKTcpClient
         return $this->execCommand(self::CMD_STARTENROLL, chr($uid % 256) . chr($uid >> 8) . chr($finger)) !== false;
     }
 
+    public function startEnrollEx(string $userId, int $finger, int $flag = 1): bool
+    {
+        $userId = trim($userId);
+        if ($userId === '' || strlen($userId) > 24 || $finger < 0 || $finger > 9) {
+            return false;
+        }
+
+        if (!in_array($flag, [0, 1, 3], true)) {
+            $flag = 1;
+        }
+
+        $payload = str_pad(substr($userId, 0, 24), 24, chr(0)) . chr($finger) . chr($flag);
+        return $this->execCommand(self::CMD_STARTENROLL, $payload) !== false;
+    }
+
+    public function startIdentify(): bool
+    {
+        return $this->execCommand(self::CMD_STARTVERIFY, '') !== false;
+    }
+
     public function cancelCapture()
     {
         return $this->execCommand(self::CMD_CANCELCAPTURE) !== false;
+    }
+
+    public function refreshData()
+    {
+        return $this->execCommand(self::CMD_REFRESHDATA) !== false;
     }
 
     public function getAttendance()

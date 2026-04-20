@@ -108,6 +108,8 @@ final class App {
     $this->router->get('/buildings', fn() => $buildings->index());
     $this->router->get('/biometrics', fn() => $buildings->biometrics());
     $this->router->get('/biometrics/live', fn() => $buildings->biometricsLive());
+    $this->router->post('/biometrics/realtime-heartbeat', fn() => $buildings->biometricsRealtimeHeartbeat());
+    $this->router->post('/biometrics/auto-sync', fn() => $buildings->biometricsAutoSync());
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());

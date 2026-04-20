@@ -13,6 +13,7 @@ define('CMD_TEST_TEMP', 1011);
 define('CMD_TESTVOICE', 1017);
 define('CMD_VERSION', 1100);
 define('CMD_CHANGE_SPEED', 1101);
+define('CMD_REFRESHDATA', 1013);
 
 define('CMD_ACK_OK', 2000);
 define('CMD_ACK_ERROR', 2001);
@@ -727,12 +728,12 @@ class ZKLibrary
         $byte1 = chr((int) ($uid % 256));
         $byte2 = chr((int) ($uid >> 8));
         $command_string = $byte1 . $byte2 . chr($role) . str_pad($password, 8, chr(0)) . str_pad($name, 28, chr(0)) . str_pad(chr(1), 9, chr(0)) . str_pad($userid, 8, chr(0)) . str_repeat(chr(0), 16);
-        return $this->execCommand($command, $command_string);
+        return $this->execAckCommand($command, $command_string);
     }
 
     public function setUserTemplate($data)
     {
-        return $this->execCommand(CMD_USERTEMP_WRQ, $data);
+        return $this->execAckCommand(CMD_USERTEMP_WRQ, $data);
     }
 
     public function clearData()
@@ -763,7 +764,7 @@ class ZKLibrary
 
     public function clearAdmin()
     {
-        return $this->execCommand(CMD_CLEAR_ADMIN);
+        return $this->execAckCommand(CMD_CLEAR_ADMIN);
     }
 
     public function testUserTemplate($uid, $finger)
@@ -784,17 +785,44 @@ class ZKLibrary
         return $this->execCommand($command, $byte1 . $byte2);
     }
 
+    public function startIdentify()
+    {
+        return $this->execAckCommand(CMD_STARTVERIFY);
+    }
+
     public function startEnroll($uid, $finger)
     {
         $command = CMD_STARTENROLL;
         $byte1 = chr((int) ($uid % 256));
         $byte2 = chr((int) ($uid >> 8));
-        return $this->execCommand($command, $byte1 . $byte2 . chr($finger));
+        return $this->execAckCommand($command, $byte1 . $byte2 . chr($finger));
+    }
+
+    public function startEnrollEx($userid, $finger, $flag = 1)
+    {
+        $userid = trim((string)$userid);
+        $finger = (int)$finger;
+        $flag = (int)$flag;
+        if ($userid === '' || strlen($userid) > 24 || $finger < 0 || $finger > 9) {
+            return false;
+        }
+        if (!in_array($flag, [0, 1, 3], true)) {
+            $flag = 1;
+        }
+
+        $command = CMD_STARTENROLL;
+        $command_string = str_pad(substr($userid, 0, 24), 24, chr(0)) . chr($finger) . chr($flag);
+        return $this->execAckCommand($command, $command_string);
     }
 
     public function cancelCapture()
     {
-        return $this->execCommand(CMD_CANCELCAPTURE);
+        return $this->execAckCommand(CMD_CANCELCAPTURE);
+    }
+
+    public function refreshData()
+    {
+        return $this->execAckCommand(CMD_REFRESHDATA);
     }
 
     public function getAttendance()
@@ -849,5 +877,15 @@ class ZKLibrary
     public function clearAttendance()
     {
         return $this->execCommand(CMD_CLEAR_ATTLOG);
+    }
+
+    private function execAckCommand($command, $command_string = '')
+    {
+        $response = $this->execCommand($command, $command_string);
+        if ($response === false) {
+            return false;
+        }
+
+        return $this->checkValid($this->received_data);
     }
 }
