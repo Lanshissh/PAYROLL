@@ -107,6 +107,7 @@ final class App {
 
     $this->router->get('/buildings', fn() => $buildings->index());
     $this->router->get('/biometrics', fn() => $buildings->biometrics());
+    $this->router->get('/biometrics/live', fn() => $buildings->biometricsLive());
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());
@@ -115,6 +116,9 @@ final class App {
     $this->router->post('/buildings/biometrics/delete', fn() => $buildings->deleteBiometrics());
     $this->router->post('/buildings/biometrics/sync-employees', fn() => $buildings->syncBiometricsEmployees());
     $this->router->post('/buildings/biometrics/push-enrollments', fn() => $buildings->pushBiometricsEnrollments());
+    $this->router->post('/buildings/biometrics/start-enrollment', fn() => $buildings->startBiometricsEnrollment());
+    $this->router->post('/buildings/biometrics/unlock-admin', fn() => $buildings->unlockBiometricsAdmin());
+    $this->router->post('/buildings/biometrics/lock-admin', fn() => $buildings->lockBiometricsAdmin());
 
     $this->router->get('/companies', fn() => $companies->index());
     $this->router->post('/companies/store', fn() => $companies->store());

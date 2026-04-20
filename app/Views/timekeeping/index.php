@@ -12,6 +12,8 @@ $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $employees = $employees ?? [];
 $schedules = $schedules ?? [];
+$pendingScheduleApprovals = $pendingScheduleApprovals ?? [];
+$autoSelectedPendingApproval = (bool)($autoSelectedPendingApproval ?? false);
 $scheduleSummary = $scheduleSummary ?? [
   'total_rows' => 0,
   'total_employees' => 0,
@@ -34,6 +36,13 @@ if (function_exists('is_role')) {
   $isAgency = is_role('agency');
 } else {
   $isAgency = (strtolower((string)($u['role'] ?? '')) === 'agency');
+}
+
+$isBuHead = false;
+if (function_exists('is_role')) {
+  $isBuHead = is_role('bu_head');
+} else {
+  $isBuHead = (strtolower((string)($u['role'] ?? '')) === 'bu_head');
 }
 
 $canManageSchedules = false;
@@ -114,6 +123,26 @@ $canApproveApproval = $canBuHeadApprovalRole
 $canRejectApproval = $canBuHeadApprovalRole
   && !empty($agencyId)
   && $attendanceWorkflowStage === 'agency_submitted';
+$approvalUnavailableMessage = 'No approval action is available for your role at this stage.';
+
+if (!$canSubmitApproval && !$canApproveApproval && !$canRejectApproval) {
+  $hasWorkflowRows =
+    ((int)($attendanceSummary['rows_count'] ?? 0) > 0)
+    || ((int)($scheduleSummary['total_rows'] ?? 0) > 0);
+
+  if ($canBuHeadApprovalRole && !empty($agencyId)) {
+    if ($attendanceWorkflowStage === 'draft') {
+      $approvalUnavailableMessage = $hasWorkflowRows
+        ? 'Waiting for Agency submission before BU Head can review this period.'
+        : 'Nothing has been submitted for BU Head review for this agency and period yet.';
+    } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
+      $approvalUnavailableMessage = 'This period was already approved by BU Head.';
+    }
+  } elseif ($canSubmitApprovalRole && !empty($agencyId) && $attendanceWorkflowStage === 'agency_submitted') {
+    $approvalUnavailableMessage = 'This period is already waiting for BU Head review.';
+  }
+}
+
 $scheduleFilterPath = Response::requestPath();
 $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/scheduling'], true) ? $scheduleFilterPath : '/scheduling';
 ?>
@@ -829,6 +858,58 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   </div>
 
   <?php if (!$needsAgencySelection && !empty($agencyId)): ?>
+    <?php if ($isBuHead): ?>
+      <div class="card">
+        <div class="timekeeping-section-title">
+          <div>
+            <h2 style="margin:0 0 6px;">Pending Schedule Reviews</h2>
+            <div class="small">Submitted schedule periods waiting for BU Head review.</div>
+          </div>
+          <span class="tk-badge primary"><?= e((string)count($pendingScheduleApprovals)) ?> Pending</span>
+        </div>
+
+        <?php if (!empty($pendingScheduleApprovals)): ?>
+          <div class="actions" style="flex-wrap:wrap; gap:10px;">
+            <?php foreach ($pendingScheduleApprovals as $pendingApproval): ?>
+              <?php
+                $pendingAgencyId = (int)($pendingApproval['agency_id'] ?? 0);
+                $pendingFrom = (string)($pendingApproval['period_start'] ?? '');
+                $pendingTo = (string)($pendingApproval['period_end'] ?? '');
+                $pendingLabel = trim((string)($pendingApproval['agency_name'] ?? 'Agency'));
+                if (!empty($pendingApproval['building_name'])) {
+                  $pendingLabel .= ' (' . (string)$pendingApproval['building_name'] . ')';
+                }
+                $pendingLabel .= ' - ' . $fmtDate($pendingFrom) . ' to ' . $fmtDate($pendingTo);
+                $pendingLabel .= ' [' . (string)($pendingApproval['schedule_rows'] ?? 0) . ' rows]';
+                $isSelectedPendingApproval =
+                  $pendingAgencyId === (int)$agencyId
+                  && $pendingFrom === (string)$from
+                  && $pendingTo === (string)$to;
+              ?>
+              <a
+                class="btn<?= $isSelectedPendingApproval ? ' primary' : '' ?>"
+                href="<?= e(Response::url($scheduleFilterPath) . '?' . http_build_query([
+                  'agency_id' => $pendingAgencyId,
+                  'from' => $pendingFrom,
+                  'to' => $pendingTo,
+                ])) ?>"
+              ><?= e($pendingLabel) ?></a>
+            <?php endforeach; ?>
+          </div>
+
+          <?php if ($autoSelectedPendingApproval): ?>
+            <div class="field-hint" style="margin-top:10px;">
+              Showing the latest submitted schedule period automatically so BU Head can review it right away.
+            </div>
+          <?php endif; ?>
+        <?php else: ?>
+          <div class="timekeeping-empty">
+            <div class="small">No submitted schedule periods are waiting for BU Head review.</div>
+          </div>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
+
     <div class="card">
       <div class="timekeeping-section-title">
         <div>
@@ -895,7 +976,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         <?php endif; ?>
 
         <?php if (!$canSubmitApproval && !$canApproveApproval && !$canRejectApproval): ?>
-          <span class="small" style="opacity:.85;">No approval action is available for your role at this stage.</span>
+          <span class="small" style="opacity:.85;"><?= e($approvalUnavailableMessage) ?></span>
         <?php endif; ?>
       </div>
 

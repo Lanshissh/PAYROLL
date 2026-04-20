@@ -39,6 +39,7 @@ final class ZKService
 
                 $logs[] = [
                     'uid' => $uid,
+                    'user_id' => trim((string)($row['user_id'] ?? '')),
                     'time' => $timestamp,
                     'record_uid' => trim((string)($row['record_uid'] ?? $uid)),
                 ];
@@ -205,7 +206,7 @@ final class ZKService
             } else {
                 $recordUid = trim((string)($row[0] ?? ''));
                 $userId = trim((string)($row[1] ?? ''));
-                $uid = $userId !== '' ? $userId : $recordUid;
+                $uid = $recordUid !== '' ? $recordUid : $userId;
                 $timestamp = trim((string)($row[3] ?? ''));
             }
 
@@ -215,6 +216,7 @@ final class ZKService
 
             $logs[] = [
                 'uid' => $uid,
+                'user_id' => $userId ?? '',
                 'time' => $timestamp,
                 'record_uid' => $recordUid !== '' ? $recordUid : $uid,
             ];
@@ -326,6 +328,250 @@ final class ZKService
                 throw new \RuntimeException('Unable to write fingerprint template ' . $finger . ' to the target device.');
             }
         }
+    }
+
+    public static function resolveFingerprintEnrollmentUid(array $device, array $employee): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        $employeeNo = trim((string)($employee['employee_no'] ?? ''));
+        $currentUid = trim((string)($employee['biometrics_uid'] ?? ''));
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            self::disableClient($client);
+            $users = self::fetchUsersFromClient($client);
+        } finally {
+            self::enableClient($client);
+            self::disconnectClient($client);
+        }
+
+        $usedUids = [];
+        foreach ($users as $user) {
+            $deviceUid = (int)($user['uid'] ?? 0);
+            if ($deviceUid > 0) {
+                $usedUids[$deviceUid] = true;
+            }
+
+            $deviceUserId = trim((string)($user['user_id'] ?? ''));
+            if ($employeeNo !== '' && strcasecmp($deviceUserId, $employeeNo) === 0 && $deviceUid > 0) {
+                return [
+                    'uid' => $deviceUid,
+                    'source' => 'device_user_id',
+                    'device_user_id' => (string)$deviceUid,
+                    'library_class' => $clientMeta['library_class'] ?? '',
+                    'connection_mode' => $clientMeta['connection_mode'] ?? '',
+                ];
+            }
+        }
+
+        if (ctype_digit($currentUid)) {
+            $uid = (int)$currentUid;
+            if ($uid > 0 && $uid <= 65535 && isset($usedUids[$uid])) {
+                return [
+                    'uid' => $uid,
+                    'source' => 'existing_device_uid',
+                    'device_user_id' => (string)$uid,
+                    'library_class' => $clientMeta['library_class'] ?? '',
+                    'connection_mode' => $clientMeta['connection_mode'] ?? '',
+                ];
+            }
+        }
+
+        for ($uid = 1; $uid <= 65535; $uid++) {
+            if (!isset($usedUids[$uid])) {
+                return [
+                    'uid' => $uid,
+                    'source' => 'lowest_free_uid',
+                    'device_user_id' => (string)$uid,
+                    'library_class' => $clientMeta['library_class'] ?? '',
+                    'connection_mode' => $clientMeta['connection_mode'] ?? '',
+                ];
+            }
+        }
+
+        throw new \RuntimeException('No available numeric internal UID was found on the device.');
+    }
+
+    public static function startFingerprintEnrollment(array $device, array $employee, int $uid, int $finger): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        if ($uid <= 0 || $uid > 65535) {
+            throw new \InvalidArgumentException('Device UID must be between 1 and 65535.');
+        }
+
+        if ($finger < 0 || $finger > 9) {
+            throw new \InvalidArgumentException('Finger slot must be between 0 and 9.');
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            if (!method_exists($client, 'startEnroll')) {
+                throw new \RuntimeException('This ZKTeco connection library does not support remote enrollment start.');
+            }
+
+            $deviceTime = self::getDeviceTimeForClient($client);
+            self::enableClient($client);
+            $employeeNo = trim((string)($employee['employee_no'] ?? ''));
+            $firstName = trim((string)($employee['first_name'] ?? ''));
+            $lastName = trim((string)($employee['last_name'] ?? ''));
+            $name = trim($firstName . ' ' . $lastName);
+            $deviceUserId = (string)$uid;
+
+            if ($name === '') {
+                $name = $employeeNo !== '' ? $employeeNo : $deviceUserId;
+            }
+
+            if (method_exists($client, 'cancelCapture')) {
+                try {
+                    $client->cancelCapture();
+                } catch (\Throwable $ignored) {
+                }
+            }
+
+            $started = $client->startEnroll($uid, $finger);
+            if (!$started) {
+                throw new \RuntimeException('The device rejected the remote enrollment command.');
+            }
+
+            $profileWritten = false;
+            if (method_exists($client, 'setUser')) {
+                try {
+                    $profileWritten = (bool)$client->setUser($uid, $deviceUserId, $name, '', 0);
+                } catch (\Throwable $ignored) {
+                    $profileWritten = false;
+                }
+            }
+        } finally {
+            self::disconnectClient($client);
+        }
+
+        return [
+            'uid' => $uid,
+            'finger' => $finger,
+            'profile_written' => $profileWritten ?? false,
+            'device_time' => $deviceTime ?? null,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
+    }
+
+    public static function clearDeviceAdmin(array $device): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            if (!method_exists($client, 'clearAdmin')) {
+                throw new \RuntimeException('This ZKTeco connection library does not support clearing device administrators.');
+            }
+
+            $deviceTime = self::getDeviceTimeForClient($client);
+            $cleared = $client->clearAdmin();
+            if (!$cleared) {
+                throw new \RuntimeException('The device rejected the clear administrator command.');
+            }
+        } finally {
+            self::disconnectClient($client);
+        }
+
+        return [
+            'device_time' => $deviceTime ?? null,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
+    }
+
+    public static function lockDeviceAdmin(array $device, string $adminUserId = 'ADM-001', string $password = ''): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        $adminUserId = trim($adminUserId);
+        if ($adminUserId === '') {
+            $adminUserId = 'ADM-001';
+        }
+
+        if (strlen($adminUserId) > 8) {
+            throw new \InvalidArgumentException('K40 admin user ID must be 8 characters or fewer.');
+        }
+
+        $password = trim($password);
+        if (strlen($password) > 8) {
+            throw new \InvalidArgumentException('K40 admin password must be 8 characters or fewer.');
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            if (!method_exists($client, 'setUser')) {
+                throw new \RuntimeException('This ZKTeco connection library does not support writing device users.');
+            }
+
+            $deviceTime = self::getDeviceTimeForClient($client);
+            $users = self::fetchUsersFromClient($client);
+            $uid = self::resolveAdminUid($users, $adminUserId);
+            $written = $client->setUser($uid, $adminUserId, $adminUserId, $password, 14);
+            if (!$written) {
+                throw new \RuntimeException('The device rejected the administrator user write command.');
+            }
+        } finally {
+            self::disconnectClient($client);
+        }
+
+        return [
+            'uid' => $uid ?? 0,
+            'user_id' => $adminUserId,
+            'device_time' => $deviceTime ?? null,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
+    }
+
+    private static function resolveAdminUid(array $users, string $adminUserId): int
+    {
+        $usedUids = [];
+
+        foreach ($users as $user) {
+            $uid = (int)($user['uid'] ?? 0);
+            if ($uid > 0) {
+                $usedUids[$uid] = true;
+            }
+
+            if (strcasecmp(trim((string)($user['user_id'] ?? '')), $adminUserId) === 0 && $uid > 0) {
+                return $uid;
+            }
+        }
+
+        for ($uid = 65000; $uid >= 64000; $uid--) {
+            if (!isset($usedUids[$uid])) {
+                return $uid;
+            }
+        }
+
+        throw new \RuntimeException('No available high-range UID was found for the administrator user.');
     }
 
     private static function loadPhpLibraryClass(): string

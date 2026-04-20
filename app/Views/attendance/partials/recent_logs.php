@@ -226,6 +226,10 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
             $timesheetLateMinutes = max(0, (int)($log['timesheet_minutes_late'] ?? 0));
             $timesheetUtMinutes = max(0, (int)($log['timesheet_minutes_ut'] ?? 0));
             $timesheetValidationStatus = trim((string)($log['timesheet_validation_status'] ?? ''));
+            $hasGeneratedTimesheet =
+              $timesheetValidationStatus !== '' ||
+              !empty($log['timesheet_time_in']) ||
+              !empty($log['timesheet_time_out']);
 
             if ($lastName !== '' && $firstName !== '') {
               $employeeName = $lastName . ', ' . $firstName;
@@ -236,7 +240,9 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
             }
 
             if ($validationStatus === '' || $validationStatus === 'pending') {
-              $validationReason = 'Raw device log captured. Run Generate Timesheets again to validate schedule, day off, and building rules.';
+              $validationReason = $hasGeneratedTimesheet
+                ? 'Raw device log captured. Run Generate Timesheets again to refresh schedule, day off, and building validation.'
+                : 'Raw device log captured. Run Generate Timesheets to validate schedule, day off, and building rules.';
             } elseif ($validationReason === '' && $timesheetValidationStatus !== '') {
               $timingNote = $buildTimingNote($log);
               if ($timingNote !== null && $timingNote !== '') {
@@ -257,10 +263,19 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
                 $validationReason = 'On time within the approved schedule.';
               }
             }
+            $displayUid = trim((string)($log['display_biometrics_uid'] ?? ''));
+            if ($displayUid === '') {
+              $displayUid = trim((string)($log['biometrics_uid'] ?? ''));
+            }
+
+            $rawUid = trim((string)($log['raw_biometrics_uid'] ?? $log['biometrics_uid'] ?? ''));
+            $uidTitle = $rawUid !== '' && $rawUid !== $displayUid
+              ? 'Raw device UID: ' . $rawUid
+              : '';
           ?>
           <tr>
             <td data-label="Time"><?= e($fmtDateTime($log['log_time'] ?? null)) ?></td>
-            <td data-label="UID"><?= e((string)($log['biometrics_uid'] ?? '')) ?></td>
+            <td data-label="UID"<?= $uidTitle !== '' ? ' title="' . e($uidTitle) . '"' : '' ?>><?= e($displayUid) ?></td>
             <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
             <td data-label="Employee No"><?= e(($log['employee_no'] ?? '') !== '' ? (string)$log['employee_no'] : '-') ?></td>
             <td data-label="Device">

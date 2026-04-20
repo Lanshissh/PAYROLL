@@ -684,7 +684,7 @@ if ($selectedAgencyId) {
             <label>Biometrics UID</label>
             <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
             <div class="field-hint">
-              Use the exact UID shown by the ZKTeco device logs. This is <strong>not</strong> the Employee No.
+              Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
             </div>
           </div>
         </div>
@@ -779,7 +779,7 @@ if ($selectedAgencyId) {
             <label>Biometrics UID</label>
             <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Example: 1 or 4">
             <div class="field-hint">
-              This must match the exact ZKTeco UID in Recent Logs, such as <strong>1</strong> or <strong>4</strong>.
+              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
             </div>
           </div>
         </div>

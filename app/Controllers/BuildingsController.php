@@ -2,11 +2,16 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Response;
+use App\Core\View;
 use App\Models\AuditLog;
 use App\Models\BiometricsDevice;
 use App\Models\Building;
+use App\Models\Employee;
+use App\Models\EmployeeBiometric;
 use App\Services\ZK\ZKEnrollmentPushService;
 use App\Services\ZK\ZKEmployeeSyncService;
+use App\Services\ZK\ZKService;
 
 final class BuildingsController extends BaseController {
 
@@ -37,15 +42,7 @@ final class BuildingsController extends BaseController {
   public function biometrics(): void {
     Auth::requireRole('admin','operator');
 
-    $deviceSearch = trim((string)($_GET['q'] ?? ''));
-    if (strlen($deviceSearch) > 120) {
-      $deviceSearch = substr($deviceSearch, 0, 120);
-    }
-
-    $deviceStatus = strtolower(trim((string)($_GET['device_status'] ?? 'all')));
-    if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
-      $deviceStatus = 'all';
-    }
+    [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
     $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
     $biometricsFilterCount = ($deviceSearch !== '' ? 1 : 0) + ($deviceStatus !== 'all' ? 1 : 0);
 
@@ -59,9 +56,32 @@ final class BuildingsController extends BaseController {
       ],
       'buildingOptions' => Building::all(),
       'biometricsDevices' => $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus),
+      'employeeOptions' => Employee::active(),
       'deviceSearch' => $deviceSearch,
       'deviceStatus' => $deviceStatus,
       'hasBiometricsFilter' => $hasBiometricsFilter,
+    ]);
+  }
+
+  public function biometricsLive(): void {
+    Auth::requireRole('admin','operator');
+
+    [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
+    $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
+    $devices = $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus);
+    $liveStatusText = 'Last updated ' . date('M d, Y h:i:s A');
+
+    Response::json([
+      'sections' => [
+        'deviceDirectory' => View::capture('buildings/partials/biometrics_directory', [
+          'biometricsDevices' => $devices,
+          'hasBiometricsFilter' => $hasBiometricsFilter,
+          'liveStatusText' => $liveStatusText,
+          'standaloneLayout' => true,
+        ]),
+      ],
+      'live_status_text' => $liveStatusText,
+      'refreshed_at' => date(DATE_ATOM),
     ]);
   }
 
@@ -295,6 +315,8 @@ final class BuildingsController extends BaseController {
       'Unmatched: ' . (int)($result['unmatched'] ?? 0),
       'Conflicts: ' . (int)($result['conflicts'] ?? 0),
       'Invalid Device Records: ' . (int)($result['invalid'] ?? 0),
+      'Device User IDs Set To Numeric UID: ' . (int)($result['device_user_ids_updated'] ?? 0),
+      'Device User ID Update Failures: ' . (int)($result['device_user_id_failures'] ?? 0),
     ];
 
     if ($detailLines !== []) {
@@ -414,6 +436,281 @@ final class BuildingsController extends BaseController {
     $this->redirect('/biometrics');
   }
 
+  public function startBiometricsEnrollment(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $uid = (int)($_POST['uid'] ?? 0);
+    $finger = (int)($_POST['finger'] ?? 0);
+
+    if ($id <= 0) {
+      flash_set('error', 'Invalid biometrics device.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ($employeeId <= 0) {
+      flash_set('error', 'Select the employee to enroll.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $device = BiometricsDevice::find($id);
+    if (!$device) {
+      flash_set('error', 'Biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ((int)($device['is_active'] ?? 0) !== 1) {
+      flash_set('error', 'Only active biometrics devices can start enrollment.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ((int)($device['is_enrollment_device'] ?? 0) !== 1) {
+      flash_set('error', 'Use the designated enrollment device for remote fingerprint enrollment.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $employee = Employee::find($employeeId);
+    if (!$employee || (string)($employee['status'] ?? '') !== 'active') {
+      flash_set('error', 'Active employee not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $buildingId = (int)($device['building_id'] ?? 0);
+    $buildingEmployeeIds = array_map(
+      static fn(array $row): int => (int)($row['id'] ?? 0),
+      Employee::activeByBuilding($buildingId)
+    );
+    if (!in_array($employeeId, $buildingEmployeeIds, true)) {
+      flash_set('error', 'The selected employee is not assigned to this device building.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $currentUid = trim((string)($employee['biometrics_uid'] ?? ''));
+    $uidWasProvided = $uid > 0;
+    $resolvedUidSource = 'manual';
+    if ($uid <= 0) {
+      try {
+        $resolved = ZKService::resolveFingerprintEnrollmentUid($device, $employee);
+        $uid = (int)($resolved['uid'] ?? 0);
+        $resolvedUidSource = (string)($resolved['source'] ?? 'device');
+      } catch (\Throwable $e) {
+        $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+        $friendly = 'Unable to find an available numeric internal UID from the K40. Enter a numeric Internal Device UID, or make sure the device is online and readable.';
+
+        if ($debug) {
+          $detail = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
+          $friendly .= ' Debug: ' . $detail;
+        }
+
+        flash_set('error', $friendly);
+        $this->redirect('/biometrics');
+        return;
+      }
+    }
+
+    if ($uid <= 0 || $uid > 65535) {
+      flash_set('error', 'Enter a numeric device UID from 1 to 65535.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ($uidWasProvided && ctype_digit($currentUid) && $currentUid !== (string)$uid) {
+      flash_set('error', 'This employee already has biometrics UID ' . $currentUid . '. Use that UID for enrollment.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $conflict = Employee::findActiveByBuildingAndBiometricsUid($buildingId, (string)$uid, $employeeId);
+    if ($conflict) {
+      flash_set('error', 'UID ' . $uid . ' is already assigned to another active employee in this building.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ($finger < 0 || $finger > 9) {
+      flash_set('error', 'Finger slot must be between 0 and 9.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    try {
+      $result = ZKService::startFingerprintEnrollment($device, $employee, $uid, $finger);
+    } catch (\Throwable $e) {
+      $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+      $friendly = 'Unable to start remote fingerprint enrollment. Check device power, network connection, and whether this K40 firmware supports remote enrollment.';
+
+      if ($debug) {
+        $detail = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
+        $friendly .= ' Debug: ' . $detail;
+      }
+
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Remote Enrollment Failed',
+        "Device ID: {$id}\nEmployee ID: {$employeeId}\nUID: {$uid}\nFinger: {$finger}\nError: " . $e->getMessage()
+      );
+
+      flash_set('error', $friendly);
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ($currentUid !== (string)$uid) {
+      Employee::updateBiometricsUid($employeeId, (string)$uid);
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($employeeId);
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Remote Enrollment Started',
+      "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nEmployee ID: {$employeeId}\nUID: {$uid}\nUID Source: {$resolvedUidSource}\nFinger: {$finger}\nDevice Time: " . (string)($result['device_time'] ?? 'unknown') . "\nConnection: " . (string)($result['connection_mode'] ?? '')
+    );
+
+    $profileNote = !empty($result['profile_written'])
+      ? ' The device user details were refreshed for this UID.'
+      : ' If the employee name does not appear on the K40 right away, finish the scan first and then click Import Users.';
+
+    flash_set('success', 'Enrollment command sent using internal UID ' . $uid . '. Ask the employee to place the selected finger on ' . (string)($device['device_name'] ?? 'the device') . '.' . $profileNote);
+    $this->redirect('/biometrics');
+  }
+
+  public function unlockBiometricsAdmin(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid biometrics device.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $device = BiometricsDevice::find($id);
+    if (!$device) {
+      flash_set('error', 'Biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ((int)($device['is_active'] ?? 0) !== 1) {
+      flash_set('error', 'Only active biometrics devices can be unlocked.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    try {
+      $result = ZKService::clearDeviceAdmin($device);
+    } catch (\Throwable $e) {
+      $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+      $friendly = 'Unable to unlock device admin. Check device power, network connection, communication password, and firmware compatibility.';
+
+      if ($debug) {
+        $detail = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
+        $friendly .= ' Debug: ' . $detail;
+      }
+
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Admin Unlock Failed',
+        "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nIP: " . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370') . "\nError: " . $e->getMessage()
+      );
+
+      flash_set('error', $friendly);
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Admin Unlocked',
+      "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nIP: " . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370') . "\nDevice Time: " . (string)($result['device_time'] ?? 'unknown') . "\nConnection: " . (string)($result['connection_mode'] ?? '')
+    );
+
+    flash_set('success', 'Device administrator lock cleared. You can now open the K40 menu without admin verification. Recreate an admin on the device after enrollment if you want to lock the menu again.');
+    $this->redirect('/biometrics');
+  }
+
+  public function lockBiometricsAdmin(): void {
+    Auth::requireRole('admin','operator');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $adminUserId = trim((string)($_POST['admin_user_id'] ?? 'ADM-001'));
+    $adminPassword = trim((string)($_POST['admin_password'] ?? ''));
+
+    if ($id <= 0) {
+      flash_set('error', 'Invalid biometrics device.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ($adminUserId === '') {
+      $adminUserId = 'ADM-001';
+    }
+
+    if (strlen($adminUserId) > 8) {
+      flash_set('error', 'Admin ID must be 8 characters or fewer for the K40.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if (strlen($adminPassword) > 8) {
+      flash_set('error', 'Admin PIN must be 8 characters or fewer for the K40.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $device = BiometricsDevice::find($id);
+    if (!$device) {
+      flash_set('error', 'Biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if ((int)($device['is_active'] ?? 0) !== 1) {
+      flash_set('error', 'Only active biometrics devices can be locked.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    try {
+      $result = ZKService::lockDeviceAdmin($device, $adminUserId, $adminPassword);
+    } catch (\Throwable $e) {
+      $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+      $friendly = 'Unable to lock device admin. Check device power, network connection, communication password, and firmware compatibility.';
+
+      if ($debug) {
+        $detail = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
+        $friendly .= ' Debug: ' . $detail;
+      }
+
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Admin Lock Failed',
+        "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nAdmin ID: {$adminUserId}\nError: " . $e->getMessage()
+      );
+
+      flash_set('error', $friendly);
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Admin Locked',
+      "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nAdmin ID: " . (string)($result['user_id'] ?? $adminUserId) . "\nDevice UID: " . (string)($result['uid'] ?? '') . "\nDevice Time: " . (string)($result['device_time'] ?? 'unknown') . "\nConnection: " . (string)($result['connection_mode'] ?? '')
+    );
+
+    flash_set('success', 'Device menu locked with admin ID ' . $adminUserId . '. Keep the admin PIN safe, or use Unlock Admin from this page if the device is locked again.');
+    $this->redirect('/biometrics');
+  }
+
   private function validateBiometricsInput(): ?array {
     $buildingId = (int)($_POST['building_id'] ?? 0);
     $deviceName = trim((string)($_POST['device_name'] ?? ''));
@@ -504,5 +801,19 @@ final class BuildingsController extends BaseController {
 
       return false;
     }));
+  }
+
+  private function biometricsFiltersFromRequest(): array {
+    $deviceSearch = trim((string)($_GET['q'] ?? ''));
+    if (strlen($deviceSearch) > 120) {
+      $deviceSearch = substr($deviceSearch, 0, 120);
+    }
+
+    $deviceStatus = strtolower(trim((string)($_GET['device_status'] ?? 'all')));
+    if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
+      $deviceStatus = 'all';
+    }
+
+    return [$deviceSearch, $deviceStatus];
   }
 }
