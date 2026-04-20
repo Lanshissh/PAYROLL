@@ -423,15 +423,51 @@ final class ZKService
             }
 
             $deviceTime = self::getDeviceTimeForClient($client);
-            self::enableClient($client);
             $employeeNo = trim((string)($employee['employee_no'] ?? ''));
             $firstName = trim((string)($employee['first_name'] ?? ''));
             $lastName = trim((string)($employee['last_name'] ?? ''));
             $name = trim($firstName . ' ' . $lastName);
             $deviceUserId = (string)$uid;
+            $deviceUserAlreadyExists = false;
 
             if ($name === '') {
                 $name = $employeeNo !== '' ? $employeeNo : $deviceUserId;
+            }
+
+            if (method_exists($client, 'getUser')) {
+                try {
+                    self::disableClient($client);
+                    $existingUsers = self::fetchUsersFromClient($client);
+                    foreach ($existingUsers as $existingUser) {
+                        $existingUid = (int)($existingUser['uid'] ?? 0);
+                        $existingUserId = trim((string)($existingUser['user_id'] ?? ''));
+                        if ($existingUid === $uid || $existingUserId === $deviceUserId || ($employeeNo !== '' && strcasecmp($existingUserId, $employeeNo) === 0)) {
+                            $deviceUserAlreadyExists = true;
+                            break;
+                        }
+                    }
+                } catch (\Throwable $ignored) {
+                    $deviceUserAlreadyExists = false;
+                } finally {
+                    self::enableClient($client);
+                }
+            } else {
+                self::enableClient($client);
+            }
+
+            $profileWritten = false;
+            $profileDeferred = false;
+            if ($deviceUserAlreadyExists && method_exists($client, 'setUser')) {
+                try {
+                    $profileWritten = (bool)$client->setUser($uid, $deviceUserId, $name, '', 0);
+                    if ($profileWritten && method_exists($client, 'refreshData')) {
+                        $client->refreshData();
+                    }
+                } catch (\Throwable $ignored) {
+                    $profileWritten = false;
+                }
+            } elseif (!$deviceUserAlreadyExists) {
+                $profileDeferred = true;
             }
 
             if (method_exists($client, 'cancelCapture')) {
@@ -441,18 +477,22 @@ final class ZKService
                 }
             }
 
-            $started = $client->startEnroll($uid, $finger);
-            if (!$started) {
-                throw new \RuntimeException('The device rejected the remote enrollment command.');
+            $enrollmentMode = 'start_enroll';
+            if (method_exists($client, 'startEnrollEx')) {
+                $started = (bool)$client->startEnrollEx($deviceUserId, $finger, 1);
+                if ($started && method_exists($client, 'startIdentify')) {
+                    try {
+                        $client->startIdentify();
+                    } catch (\Throwable $ignored) {
+                    }
+                }
+                $enrollmentMode = 'start_enroll_ex';
+            } else {
+                $started = $client->startEnroll($uid, $finger);
             }
 
-            $profileWritten = false;
-            if (method_exists($client, 'setUser')) {
-                try {
-                    $profileWritten = (bool)$client->setUser($uid, $deviceUserId, $name, '', 0);
-                } catch (\Throwable $ignored) {
-                    $profileWritten = false;
-                }
+            if (!$started) {
+                throw new \RuntimeException('The device rejected the remote enrollment command.');
             }
         } finally {
             self::disconnectClient($client);
@@ -462,6 +502,81 @@ final class ZKService
             'uid' => $uid,
             'finger' => $finger,
             'profile_written' => $profileWritten ?? false,
+            'profile_deferred' => $profileDeferred ?? false,
+            'device_user_exists' => $deviceUserAlreadyExists ?? false,
+            'enrollment_mode' => $enrollmentMode ?? 'start_enroll',
+            'device_time' => $deviceTime ?? null,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
+    }
+
+    public static function finalizeFingerprintEnrollmentProfile(array $device, array $employee, int $uid): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        if ($uid <= 0 || $uid > 65535) {
+            throw new \InvalidArgumentException('Device UID must be between 1 and 65535.');
+        }
+
+        $employeeNo = trim((string)($employee['employee_no'] ?? ''));
+        $firstName = trim((string)($employee['first_name'] ?? ''));
+        $lastName = trim((string)($employee['last_name'] ?? ''));
+        $name = trim($firstName . ' ' . $lastName);
+        $deviceUserId = (string)$uid;
+        if ($name === '') {
+            $name = $employeeNo !== '' ? $employeeNo : $deviceUserId;
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            if (!method_exists($client, 'setUser')) {
+                throw new \RuntimeException('This ZKTeco connection library does not support writing device users.');
+            }
+
+            $writeUid = $uid;
+            if (method_exists($client, 'getUser')) {
+                try {
+                    self::disableClient($client);
+                    foreach (self::fetchUsersFromClient($client) as $existingUser) {
+                        $existingUid = (int)($existingUser['uid'] ?? 0);
+                        $existingUserId = trim((string)($existingUser['user_id'] ?? ''));
+                        if ($existingUid > 0 && ($existingUserId === $deviceUserId || ($employeeNo !== '' && strcasecmp($existingUserId, $employeeNo) === 0))) {
+                            $writeUid = $existingUid;
+                            break;
+                        }
+                    }
+                } finally {
+                    self::enableClient($client);
+                }
+            }
+
+            $written = (bool)$client->setUser($writeUid, $deviceUserId, $name, '', 0);
+            if (!$written) {
+                throw new \RuntimeException('The device rejected the enrollment profile update.');
+            }
+
+            $refreshed = false;
+            if (method_exists($client, 'refreshData')) {
+                $refreshed = (bool)$client->refreshData();
+            }
+
+            $deviceTime = self::getDeviceTimeForClient($client);
+        } finally {
+            self::disconnectClient($client);
+        }
+
+        return [
+            'uid' => $writeUid ?? $uid,
+            'user_id' => $deviceUserId,
+            'name' => $name,
+            'refreshed' => $refreshed ?? false,
             'device_time' => $deviceTime ?? null,
             'library_class' => $clientMeta['library_class'] ?? '',
             'connection_mode' => $clientMeta['connection_mode'] ?? '',

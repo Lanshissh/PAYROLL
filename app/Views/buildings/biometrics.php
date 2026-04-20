@@ -472,17 +472,20 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
       <div id="control_enrollment_controls">
         <div class="row">
-          <form method="post" action="<?= e(Response::url('/buildings/biometrics/sync-employees')) ?>" data-confirm="Import enrolled employee UIDs from this enrollment device?">
+          <form method="post" action="<?= e(Response::url('/buildings/biometrics/sync-employees')) ?>" data-confirm="Run a manual import from this enrollment device now?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" id="control_import_device_id" value="">
-            <button class="btn primary" type="submit" style="width:100%;">Import Users</button>
+            <button class="btn primary" type="submit" style="width:100%;">Import Users Now</button>
           </form>
 
-          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Push matched employee users and fingerprint templates from this enrollment device to the other active devices in the same building?">
+          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Run a manual push from this enrollment device to the active devices for each employee's scheduled building today?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" id="control_push_device_id" value="">
-            <button class="btn primary" type="submit" style="width:100%;">Push Devices</button>
+            <button class="btn primary" type="submit" style="width:100%;">Push Devices Now</button>
           </form>
+        </div>
+        <div class="small" style="margin-top:10px;">
+          New enrollments now finalize, import, and push automatically in realtime. Use these buttons only if you want to run the sync immediately.
         </div>
       </div>
 
@@ -780,7 +783,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
       isLoading = true;
       setLiveStatus('Refreshing devices...');
 
-      fetch(buildLiveUrl(), {
+      var request = fetch(buildLiveUrl(), {
         method: 'GET',
         cache: 'no-store',
         credentials: 'same-origin',
@@ -788,7 +791,9 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
           'Accept': 'application/json',
           'X-Requested-With': 'XMLHttpRequest'
         }
-      })
+      });
+
+      request
         .then(function(response){
           if (!response.ok) {
             throw new Error('Biometrics live refresh failed with status ' + response.status);

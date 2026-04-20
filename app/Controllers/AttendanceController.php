@@ -1853,13 +1853,25 @@ final class AttendanceController extends BaseController {
   }
 
   private function attendanceEnrollmentDeviceForBuilding(int $buildingId): ?array {
+    $fallback = null;
+
     foreach (BiometricsDevice::activeByBuilding($buildingId) as $device) {
       if ((int)($device['is_enrollment_device'] ?? 0) === 1) {
         return $device;
       }
     }
 
-    return null;
+    foreach (BiometricsDevice::all() as $device) {
+      if ((int)($device['is_enrollment_device'] ?? 0) !== 1 || (int)($device['is_active'] ?? 0) !== 1) {
+        continue;
+      }
+
+      if ($fallback === null) {
+        $fallback = $device;
+      }
+    }
+
+    return $fallback;
   }
 
   private function beginAttendanceRealtimeBuildingTask(
