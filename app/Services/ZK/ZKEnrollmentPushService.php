@@ -208,17 +208,22 @@ final class ZKEnrollmentPushService
 
     private static function resolveUserId(array $sourceUser, array $employee): string
     {
+        $uid = trim((string)($employee['biometrics_uid'] ?? ''));
+        if ($uid !== '' && preg_match('/^\d+$/', $uid) === 1) {
+            return $uid;
+        }
+
+        $uid = trim((string)($sourceUser['uid'] ?? ''));
+        if ($uid !== '' && preg_match('/^\d+$/', $uid) === 1) {
+            return $uid;
+        }
+
         $userId = trim((string)($sourceUser['user_id'] ?? ''));
         if ($userId !== '') {
             return $userId;
         }
 
-        $employeeNo = trim((string)($employee['employee_no'] ?? ''));
-        if ($employeeNo !== '') {
-            return $employeeNo;
-        }
-
-        return trim((string)($sourceUser['uid'] ?? ''));
+        return '';
     }
 
     private static function resolveUserName(array $sourceUser, array $employee): string

@@ -436,6 +436,12 @@ final class AttendanceController extends BaseController {
     Auth::requireRole('admin', 'agency', 'operator', 'bu_head');
 
     $u = Auth::user();
+    $isBuHead = (($u['role'] ?? '') === 'bu_head');
+    $hasExplicitSchedulingFilter =
+      isset($_GET['agency_id'])
+      || isset($_GET['from'])
+      || isset($_GET['to'])
+      || isset($_GET['employee_id']);
     $agencyId = null;
     $employeeId = (int)($_GET['employee_id'] ?? 0);
     if ($employeeId <= 0) {
@@ -443,6 +449,8 @@ final class AttendanceController extends BaseController {
     }
     $from = $_GET['from'] ?? date('Y-m-01');
     $to = $_GET['to'] ?? date('Y-m-d');
+    $pendingScheduleApprovals = $isBuHead ? $this->pendingSchedulingApprovalsForUser($u) : [];
+    $autoSelectedPendingApproval = false;
 
     if (($u['role'] ?? '') === 'agency') {
       $agencyId = (int)($u['agency_id'] ?? 0);
@@ -451,6 +459,14 @@ final class AttendanceController extends BaseController {
       if ($agencyId <= 0) {
         $agencyId = null;
       }
+    }
+
+    if ($isBuHead && !$hasExplicitSchedulingFilter && !empty($pendingScheduleApprovals)) {
+      $defaultApproval = $pendingScheduleApprovals[0];
+      $agencyId = (int)($defaultApproval['agency_id'] ?? 0) ?: null;
+      $from = (string)($defaultApproval['period_start'] ?? $from);
+      $to = (string)($defaultApproval['period_end'] ?? $to);
+      $autoSelectedPendingApproval = true;
     }
 
     if ($agencyId !== null && $agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
@@ -533,6 +549,8 @@ final class AttendanceController extends BaseController {
       'attendanceWorkflowStage' => $this->attendanceWorkflowStage($attendanceApproval),
       'attendanceWorkflowLabel' => $this->attendanceWorkflowLabel($attendanceApproval),
       'attendanceSummary' => $attendanceSummary,
+      'pendingScheduleApprovals' => $pendingScheduleApprovals,
+      'autoSelectedPendingApproval' => $autoSelectedPendingApproval,
     ]);
   }
 
@@ -1291,6 +1309,9 @@ final class AttendanceController extends BaseController {
       }
 
       $employeeId = EmployeeBiometric::resolveEmployeeIdForDevice($deviceId > 0 ? $deviceId : null, (string)$l['uid']);
+      if ($employeeId === null && !empty($l['user_id'])) {
+        $employeeId = EmployeeBiometric::resolveEmployeeIdForDevice($deviceId > 0 ? $deviceId : null, (string)$l['user_id']);
+      }
       if ($employeeId === null) {
         $unmapped++;
       }
@@ -1298,6 +1319,7 @@ final class AttendanceController extends BaseController {
       $rows[] = [
         'biometrics_uid' => $l['uid'],
         'record_uid' => $l['record_uid'] ?? $l['uid'],
+        'user_id' => $l['user_id'] ?? null,
         'log_time' => $l['time'],
         'device_ip' => $ip,
         'device_id' => $deviceId > 0 ? $deviceId : null,
@@ -1306,10 +1328,10 @@ final class AttendanceController extends BaseController {
     }
 
     $fetched = count($rows);
-    $scheduleFilter = $this->filterAttendanceRowsWithApprovedSchedules($rows);
-    $rows = $scheduleFilter['rows'];
-    $noScheduleRejected = (int)$scheduleFilter['no_schedule_rejected'];
-    $wrongBuildingRejected = (int)($scheduleFilter['wrong_building_rejected'] ?? 0);
+    // Store raw device punches first. Schedule and building validation happens during
+    // timesheet generation so Recent Logs can still show fresh imports immediately.
+    $noScheduleRejected = 0;
+    $wrongBuildingRejected = 0;
     $accepted = count($rows);
     $remapped = $accepted > 0 ? AttendanceLog::remapDeviceRecordUids($rows) : 0;
     $inserted = $accepted > 0 ? AttendanceLog::insertMany($rows) : 0;
@@ -3013,6 +3035,67 @@ final class AttendanceController extends BaseController {
     return [];
   }
 
+  private function pendingSchedulingApprovalsForUser(array $user): array {
+    if (($user['role'] ?? '') !== 'bu_head') {
+      return [];
+    }
+
+    $agencies = $this->agenciesForUser($user);
+    $agencyIds = array_values(array_unique(array_filter(
+      array_map(static fn(array $agency): int => (int)($agency['id'] ?? 0), $agencies),
+      static fn(int $agencyId): bool => $agencyId > 0
+    )));
+
+    if (empty($agencyIds)) {
+      return [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($agencyIds), '?'));
+    $st = DB::pdo()->prepare("
+      SELECT
+        aa.*,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM attendance_approvals aa
+      JOIN agencies a ON a.id = aa.agency_id
+      LEFT JOIN buildings b ON b.id = a.building_id
+      WHERE aa.status = 'agency_submitted'
+        AND aa.agency_id IN ($placeholders)
+      ORDER BY
+        COALESCE(aa.submitted_at, aa.updated_at, aa.created_at) DESC,
+        aa.submitted_at DESC,
+        aa.updated_at DESC,
+        aa.created_at DESC
+    ");
+    $st->execute($agencyIds);
+
+    $uniqueApprovals = [];
+    foreach ($st->fetchAll() as $row) {
+      $agencyId = (int)($row['agency_id'] ?? 0);
+      $periodStart = (string)($row['period_start'] ?? '');
+      $periodEnd = (string)($row['period_end'] ?? '');
+      if ($agencyId <= 0 || $periodStart === '' || $periodEnd === '') {
+        continue;
+      }
+
+      $key = $agencyId . '|' . $periodStart . '|' . $periodEnd;
+      if (isset($uniqueApprovals[$key])) {
+        continue;
+      }
+
+      $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $periodStart, $periodEnd);
+      $scheduleRows = (int)($scheduleSummary['total_rows'] ?? 0);
+      if ($scheduleRows <= 0) {
+        continue;
+      }
+
+      $row['schedule_rows'] = $scheduleRows;
+      $uniqueApprovals[$key] = $row;
+    }
+
+    return array_values($uniqueApprovals);
+  }
+
   private function biometricsDevicesForUser(array $user): array {
     $role = (string)($user['role'] ?? '');
     $all = BiometricsDevice::all();
@@ -3259,10 +3342,23 @@ final class AttendanceController extends BaseController {
   }
 
   private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {
-    $st = DB::pdo()->prepare("SELECT *
+    $st = DB::pdo()->prepare("
+      SELECT *
       FROM attendance_approvals
       WHERE agency_id = ? AND period_start = ? AND period_end = ?
-      LIMIT 1");
+      ORDER BY
+        CASE status
+          WHEN 'bu_head_approved' THEN 3
+          WHEN 'agency_submitted' THEN 2
+          ELSE 1
+        END DESC,
+        COALESCE(bu_head_approved_at, submitted_at, generated_at, updated_at, created_at) DESC,
+        submitted_at DESC,
+        generated_at DESC,
+        updated_at DESC,
+        created_at DESC
+      LIMIT 1
+    ");
     $st->execute([$agencyId, $from, $to]);
     $row = $st->fetch();
     return $row ?: null;
@@ -3438,21 +3534,115 @@ final class AttendanceController extends BaseController {
       $params[] = $agencyId;
     }
 
-    $sql .= " AND (
-      e.employee_no = ?
-      OR CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) = ?
-      OR CONCAT(TRIM(COALESCE(e.last_name, '')), ', ', TRIM(COALESCE(e.first_name, ''))) = ?
-    )
-    LIMIT 1";
-    $params[] = $employeeCell;
-    $params[] = $employeeCell;
-    $params[] = $employeeCell;
+    $sql .= " ORDER BY e.id ASC ";
 
     $st = DB::pdo()->prepare($sql);
     $st->execute($params);
-    $row = $st->fetch();
+    $rows = $st->fetchAll();
 
-    return $row ?: null;
+    if (!$rows) {
+      return null;
+    }
+
+    $exactMatches = [];
+    $normalizedMatches = [];
+    $containsMatches = [];
+
+    $normalizedInput = $this->normalizeScheduleImportEmployeeKey($employeeCell);
+    $normalizedInputEmployeeNo = $this->normalizeScheduleImportEmployeeNumber($employeeCell);
+
+    foreach ($rows as $row) {
+      $variants = $this->scheduleImportEmployeeVariants($row);
+      $rowId = (int)($row['id'] ?? 0);
+      if ($rowId <= 0) {
+        continue;
+      }
+
+      foreach ($variants as $variant) {
+        if ($variant === '') {
+          continue;
+        }
+
+        if (strcasecmp($variant, $employeeCell) === 0) {
+          $exactMatches[$rowId] = $row;
+          continue;
+        }
+
+        if (
+          $normalizedInputEmployeeNo !== ''
+          && $this->normalizeScheduleImportEmployeeNumber((string)($row['employee_no'] ?? '')) === $normalizedInputEmployeeNo
+        ) {
+          $exactMatches[$rowId] = $row;
+          continue;
+        }
+
+        if ($normalizedInput !== '' && $this->normalizeScheduleImportEmployeeKey($variant) === $normalizedInput) {
+          $normalizedMatches[$rowId] = $row;
+          continue;
+        }
+
+        $normalizedVariant = $this->normalizeScheduleImportEmployeeKey($variant);
+        if (
+          $normalizedInput !== ''
+          && $normalizedVariant !== ''
+          && (str_contains($normalizedInput, $normalizedVariant) || str_contains($normalizedVariant, $normalizedInput))
+        ) {
+          $containsMatches[$rowId] = $row;
+        }
+      }
+    }
+
+    if (count($exactMatches) === 1) {
+      return array_values($exactMatches)[0];
+    }
+
+    if (count($normalizedMatches) === 1) {
+      return array_values($normalizedMatches)[0];
+    }
+
+    if (count($containsMatches) === 1) {
+      return array_values($containsMatches)[0];
+    }
+
+    return null;
+  }
+
+  private function scheduleImportEmployeeVariants(array $row): array {
+    $employeeNo = trim((string)($row['employee_no'] ?? ''));
+    $firstName = trim((string)($row['first_name'] ?? ''));
+    $lastName = trim((string)($row['last_name'] ?? ''));
+    $variants = [
+      $employeeNo,
+      trim($firstName . ' ' . $lastName),
+      trim($lastName . ', ' . $firstName),
+      trim($lastName . ' ' . $firstName),
+    ];
+
+    return array_values(array_unique(array_filter(
+      array_map(static fn(string $value): string => trim(preg_replace('/\s+/', ' ', $value)), $variants),
+      static fn(string $value): bool => $value !== ''
+    )));
+  }
+
+  private function normalizeScheduleImportEmployeeKey(string $value): string {
+    $value = strtolower(trim($value));
+    if ($value === '') {
+      return '';
+    }
+
+    $value = preg_replace('/[^a-z0-9]+/', ' ', $value);
+    $value = preg_replace('/\s+/', ' ', (string)$value);
+
+    return trim((string)$value);
+  }
+
+  private function normalizeScheduleImportEmployeeNumber(string $value): string {
+    $value = strtoupper(trim($value));
+    if ($value === '') {
+      return '';
+    }
+
+    return preg_replace('/[^A-Z0-9]+/', '', $value) ?? '';
   }
 
   /**

@@ -62,7 +62,6 @@ final class AttendanceLog extends BaseModel {
         AND device_id <=> ?
         AND log_time = ?
         AND biometrics_uid = ?
-        AND biometrics_uid <> ?
         AND (employee_id IS NULL OR validation_status = 'unmapped_uid')
     ");
 
@@ -71,26 +70,30 @@ final class AttendanceLog extends BaseModel {
     foreach ($rows as $r) {
       $nextUid = trim((string)($r['biometrics_uid'] ?? ''));
       $recordUid = trim((string)($r['record_uid'] ?? ''));
+      $userId = trim((string)($r['user_id'] ?? ''));
       $logTime = trim((string)($r['log_time'] ?? ''));
       $deviceIp = trim((string)($r['device_ip'] ?? ''));
       $deviceId = isset($r['device_id']) ? (int)$r['device_id'] : 0;
       $employeeId = isset($r['employee_id']) ? (int)$r['employee_id'] : 0;
 
-      if ($nextUid === '' || $recordUid === '' || $nextUid === $recordUid || $logTime === '' || $deviceIp === '') {
+      if ($nextUid === '' || $logTime === '' || $deviceIp === '') {
         continue;
       }
 
-      $st->execute([
-        $nextUid,
-        $employeeId > 0 ? $employeeId : null,
-        $employeeId > 0 ? 'pending' : 'unmapped_uid',
-        $deviceIp,
-        $deviceId > 0 ? $deviceId : null,
-        $logTime,
-        $recordUid,
-        $nextUid,
-      ]);
-      $count += $st->rowCount();
+      $candidateUids = array_values(array_unique(array_filter([$nextUid, $recordUid, $userId], static fn($value): bool => trim((string)$value) !== '')));
+
+      foreach ($candidateUids as $candidateUid) {
+        $st->execute([
+          $nextUid,
+          $employeeId > 0 ? $employeeId : null,
+          $employeeId > 0 ? 'pending' : 'unmapped_uid',
+          $deviceIp,
+          $deviceId > 0 ? $deviceId : null,
+          $logTime,
+          $candidateUid,
+        ]);
+        $count += $st->rowCount();
+      }
     }
     $pdo->commit();
 
@@ -104,6 +107,7 @@ final class AttendanceLog extends BaseModel {
     array $buildingIds = []
   ): array {
     self::ensureValidationColumns();
+    Agency::ensureBuildingPivotTable();
 
     $pdo = self::pdo();
 
@@ -116,6 +120,8 @@ final class AttendanceLog extends BaseModel {
           sbuild.name AS scheduled_building_name,
           COALESCE(e.first_name, em.first_name) AS first_name,
           COALESCE(e.last_name, em.last_name) AS last_name,
+          COALESCE(e.biometrics_uid, em.biometrics_uid, al.biometrics_uid) AS display_biometrics_uid,
+          al.biometrics_uid AS raw_biometrics_uid,
           COALESCE(e.employee_no, em.employee_no) AS employee_no,
           ts.time_in AS timesheet_time_in,
           ts.time_out AS timesheet_time_out,
@@ -154,11 +160,27 @@ final class AttendanceLog extends BaseModel {
         LEFT JOIN employee_schedules es
           ON es.employee_id = COALESCE(e.id, em.id)
          AND es.work_date = DATE(al.log_time)
-        WHERE COALESCE(e.agency_id, em.agency_id) = ?
-          AND al.log_time BETWEEN ? AND ?
+        WHERE al.log_time BETWEEN ? AND ?
+          AND (
+            COALESCE(e.agency_id, em.agency_id) = ?
+            OR (
+              COALESCE(e.id, em.id) IS NULL
+              AND EXISTS (
+                SELECT 1
+                FROM agency_buildings ab
+                WHERE ab.agency_id = ?
+                  AND ab.building_id = COALESCE(al.device_building_id, bd.building_id)
+              )
+            )
+          )
         ORDER BY al.log_time DESC
         LIMIT 500");
-      $st->execute([$agencyId, $from . ' 00:00:00', $to . ' 23:59:59']);
+      $st->execute([
+        $from . ' 00:00:00',
+        $to . ' 23:59:59',
+        $agencyId,
+        $agencyId,
+      ]);
       return $st->fetchAll();
     }
 
@@ -180,6 +202,8 @@ final class AttendanceLog extends BaseModel {
           sbuild.name AS scheduled_building_name,
           COALESCE(e.first_name, em.first_name) AS first_name,
           COALESCE(e.last_name, em.last_name) AS last_name,
+          COALESCE(e.biometrics_uid, em.biometrics_uid, al.biometrics_uid) AS display_biometrics_uid,
+          al.biometrics_uid AS raw_biometrics_uid,
           COALESCE(e.employee_no, em.employee_no) AS employee_no,
           ts.time_in AS timesheet_time_in,
           ts.time_out AS timesheet_time_out,
@@ -241,6 +265,8 @@ final class AttendanceLog extends BaseModel {
         sbuild.name AS scheduled_building_name,
         COALESCE(e.first_name, em.first_name) AS first_name,
         COALESCE(e.last_name, em.last_name) AS last_name,
+        COALESCE(e.biometrics_uid, em.biometrics_uid, al.biometrics_uid) AS display_biometrics_uid,
+        al.biometrics_uid AS raw_biometrics_uid,
         COALESCE(e.employee_no, em.employee_no) AS employee_no,
         ts.time_in AS timesheet_time_in,
         ts.time_out AS timesheet_time_out,

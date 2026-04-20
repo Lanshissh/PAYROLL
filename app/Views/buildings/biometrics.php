@@ -1,9 +1,11 @@
 <?php
 use App\Core\CSRF;
 use App\Core\Response;
+use App\Core\View;
 
 $buildingOptions = $buildingOptions ?? [];
 $biometricsDevices = $biometricsDevices ?? [];
+$employeeOptions = $employeeOptions ?? [];
 $deviceSearch = trim((string)($deviceSearch ?? ''));
 $deviceStatus = strtolower((string)($deviceStatus ?? 'all'));
 if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
@@ -76,6 +78,20 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     color:#0f3cc9;
     font-size:13px;
     font-weight:800;
+    white-space:nowrap;
+  }
+
+  .biometrics-live-stack{
+    display:flex;
+    flex-direction:column;
+    align-items:flex-end;
+    gap:6px;
+  }
+
+  .biometrics-live-status{
+    color:#64748b;
+    font-size:12px;
+    line-height:1.4;
     white-space:nowrap;
   }
 
@@ -289,7 +305,8 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
   html[data-theme="dark"] .biometrics-panel-head p,
   html[data-theme="dark"] .biometrics-building-note,
-  html[data-theme="dark"] .biometrics-network-port{
+  html[data-theme="dark"] .biometrics-network-port,
+  html[data-theme="dark"] .biometrics-live-status{
     color:#9aa7b8 !important;
   }
 
@@ -353,6 +370,11 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
     .biometrics-panel-head{
       flex-direction:column;
+      align-items:flex-start;
+    }
+
+    .biometrics-live-stack{
+      align-items:flex-start;
     }
 
     .biometrics-scroll{
@@ -376,6 +398,15 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     }
   }
 </style>
+
+<div
+  id="biometrics-page"
+  data-live-url="<?= e(Response::url('/biometrics/live')) ?>"
+  data-live-interval="10000"
+  data-q="<?= e($deviceSearch) ?>"
+  data-device-status="<?= e($deviceStatus) ?>"
+  hidden
+></div>
 
 <div class="actions page-top-actions">
   <button class="btn primary" type="button" data-open-modal="biometricCreateModal">+ Add Biometrics</button>
@@ -420,117 +451,128 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
   </div>
 </div>
 
-<div class="card biometrics-panel">
-  <div class="biometrics-panel-head">
-    <div>
-      <h2>Device Directory</h2>
-      <p>Track ZKTeco devices by assigned building, network address, port, active status, and which device acts as the enrollment source for importing and pushing employee templates.</p>
+<div id="biometrics-device-directory">
+  <?= View::capture('buildings/partials/biometrics_directory', [
+    'biometricsDevices' => $biometricsDevices,
+    'hasBiometricsFilter' => $hasBiometricsFilter,
+    'liveStatusText' => 'Realtime refresh every 10 seconds.',
+    'standaloneLayout' => true,
+  ]) ?>
+</div>
+
+<div class="modal-overlay" id="biometricControlModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Control Biometrics</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
-    <span class="biometrics-count-pill"><?= e((string)count($biometricsDevices)) ?> devices</span>
-  </div>
 
-  <div class="table-wrap biometrics-scroll biometrics-table">
-    <table class="table">
-      <thead>
-        <tr>
-          <th style="width:90px;">ID</th>
-          <th style="width:290px;">Device</th>
-          <th style="width:190px;">Building</th>
-          <th style="width:220px;">Network</th>
-          <th style="width:110px;">Status</th>
-          <th class="biometrics-actions-col"><span class="biometrics-actions-title">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-      <?php if ($biometricsDevices !== []): ?>
-        <?php foreach ($biometricsDevices as $device): ?>
-          <?php $isActive = (int)($device['is_active'] ?? 0) === 1; ?>
-          <?php $isEnrollmentDevice = (int)($device['is_enrollment_device'] ?? 0) === 1; ?>
-          <tr>
-            <td data-label="ID">
-              <span class="biometrics-id-badge">#<?= e((string)($device['id'] ?? '')) ?></span>
-            </td>
-            <td data-label="Device">
-              <div class="biometrics-device-name"><?= e((string)($device['device_name'] ?? '')) ?></div>
-              <div class="biometrics-device-meta">
-                <span class="biometrics-meta-chip"><?= e((string)($device['device_model'] ?? 'K40')) ?></span>
-                <?php if (!empty($device['serial_number'])): ?>
-                  <span class="biometrics-meta-chip muted">SN <?= e((string)$device['serial_number']) ?></span>
-                <?php endif; ?>
-                <?php if ($isEnrollmentDevice): ?>
-                  <span class="biometrics-role-badge">Enrollment Device</span>
-                <?php endif; ?>
-              </div>
-            </td>
-            <td data-label="Building">
-              <div class="biometrics-building">
-                <div class="biometrics-building-name"><?= e((string)($device['building_name'] ?? '')) ?></div>
-                <div class="biometrics-building-note">Assigned building</div>
-              </div>
-            </td>
-            <td data-label="Network">
-              <div class="biometrics-network">
-                <div class="biometrics-network-ip"><?= e((string)($device['ip_address'] ?? '')) ?></div>
-                <div class="biometrics-network-port">Port <?= e((string)($device['port'] ?? '4370')) ?></div>
-              </div>
-            </td>
-            <td data-label="Status">
-              <div class="biometrics-status-wrap">
-                <span class="badge biometrics-status-badge <?= $isActive ? 'is-active' : 'is-inactive' ?>">
-                  <?= $isActive ? 'Active' : 'Inactive' ?>
-                </span>
-              </div>
-            </td>
-            <td data-label="Actions" class="table-actions-cell">
-              <div class="actions row-actions">
-                <button
-                  class="btn"
-                  type="button"
-                  data-open-modal="biometricEditModal"
-                  data-id="<?= e((string)($device['id'] ?? '')) ?>"
-                  data-building_id="<?= e((string)($device['building_id'] ?? '')) ?>"
-                  data-device_name="<?= e((string)($device['device_name'] ?? '')) ?>"
-                  data-device_model="<?= e((string)($device['device_model'] ?? 'K40')) ?>"
-                  data-ip_address="<?= e((string)($device['ip_address'] ?? '')) ?>"
-                  data-port="<?= e((string)($device['port'] ?? '4370')) ?>"
-                  data-serial_number="<?= e((string)($device['serial_number'] ?? '')) ?>"
-                  data-notes="<?= e((string)($device['notes'] ?? '')) ?>"
-                  data-is_active="<?= e((string)($device['is_active'] ?? '1')) ?>"
-                  data-is_enrollment_device="<?= e((string)($device['is_enrollment_device'] ?? '0')) ?>"
-                >Edit</button>
+    <div class="modal-body">
+      <div class="small" id="control_biometric_device_label" style="margin-bottom:14px;">Select a device row first.</div>
 
-                <?php if ($isEnrollmentDevice): ?>
-                  <form method="post" action="<?= e(Response::url('/buildings/biometrics/sync-employees')) ?>" data-confirm="Import enrolled employee UIDs from this enrollment device?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
-                    <button class="btn primary" type="submit">Import Users</button>
-                  </form>
+      <div id="control_enrollment_controls">
+        <div class="row">
+          <form method="post" action="<?= e(Response::url('/buildings/biometrics/sync-employees')) ?>" data-confirm="Import enrolled employee UIDs from this enrollment device?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" id="control_import_device_id" value="">
+            <button class="btn primary" type="submit" style="width:100%;">Import Users</button>
+          </form>
 
-                  <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Push matched employee users and fingerprint templates from this enrollment device to the other active devices in the same building?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
-                    <button class="btn primary" type="submit">Push Devices</button>
-                  </form>
-                <?php endif; ?>
+          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Push matched employee users and fingerprint templates from this enrollment device to the other active devices in the same building?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" id="control_push_device_id" value="">
+            <button class="btn primary" type="submit" style="width:100%;">Push Devices</button>
+          </form>
+        </div>
+      </div>
 
-                <form method="post" action="<?= e(Response::url('/buildings/biometrics/delete')) ?>" data-confirm="Delete biometrics device?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
-                  <button class="btn danger" type="submit">Delete</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-      <?php else: ?>
-        <tr>
-          <td colspan="6" class="small biometrics-empty">
-            <?= $hasBiometricsFilter ? 'No biometrics devices matched the selected filter.' : 'No biometrics devices added yet.' ?>
-          </td>
-        </tr>
-      <?php endif; ?>
-      </tbody>
-    </table>
+      <form method="post" action="<?= e(Response::url('/buildings/biometrics/unlock-admin')) ?>" data-confirm="Clear administrator privileges on this device so the local menu unlocks? Fingerprints and users remain, but the device menu will no longer require admin verification until you create a new admin." style="margin-top:10px;">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="control_unlock_device_id" value="">
+        <button class="btn" type="submit" style="width:100%;">Unlock Admin</button>
+      </form>
+
+      <form method="post" action="<?= e(Response::url('/buildings/biometrics/lock-admin')) ?>" data-confirm="Create or update ADM-001 as device administrator and lock the local menu again?" style="margin-top:10px;">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="control_lock_device_id" value="">
+
+        <div class="row">
+          <div>
+            <label>Admin ID</label>
+            <input class="input" name="admin_user_id" value="ADM-001" maxlength="8" required>
+          </div>
+          <div>
+            <label>Admin PIN</label>
+            <input class="input" name="admin_password" value="123456" maxlength="8" required>
+          </div>
+        </div>
+
+        <button class="btn" type="submit" style="width:100%; margin-top:10px;">Lock Admin</button>
+      </form>
+
+      <div id="control_start_enroll_section" style="margin-top:18px;">
+        <h4 style="margin:0 0 10px;">Start Fingerprint Enrollment</h4>
+        <form method="post" action="<?= e(Response::url('/buildings/biometrics/start-enrollment')) ?>">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="id" id="enroll_biometric_id" value="">
+
+          <label>Employee</label>
+          <select class="input" name="employee_id" id="enroll_employee_id" required>
+            <option value="">Select employee</option>
+            <?php foreach ($employeeOptions as $employee): ?>
+              <?php
+                $employeeName = trim((string)($employee['last_name'] ?? '') . ', ' . (string)($employee['first_name'] ?? ''));
+                $employeeLabel = trim((string)($employee['employee_no'] ?? '') . ' - ' . $employeeName);
+                $employeeMeta = trim((string)($employee['agency_name'] ?? '') . ' / ' . (string)($employee['building_name'] ?? ''));
+              ?>
+              <option
+                value="<?= e((string)($employee['id'] ?? '')) ?>"
+                data-employee_no="<?= e((string)($employee['employee_no'] ?? '')) ?>"
+                data-biometrics_uid="<?= e((string)($employee['biometrics_uid'] ?? '')) ?>"
+              >
+                <?= e($employeeLabel !== '-' ? $employeeLabel : 'Employee #' . (string)($employee['id'] ?? '')) ?>
+                <?= $employeeMeta !== '/' ? ' - ' . e($employeeMeta) : '' ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+
+          <div class="row">
+            <div>
+              <label>K40 User ID</label>
+              <input class="input" id="enroll_user_id" value="" readonly placeholder="1">
+            </div>
+            <div>
+              <label>Internal Device UID</label>
+              <input class="input" type="number" name="uid" id="enroll_uid" min="1" max="65535" placeholder="Auto from K40">
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label>Finger Slot</label>
+              <select class="input" name="finger" id="enroll_finger">
+                <?php for ($finger = 0; $finger <= 9; $finger++): ?>
+                  <option value="<?= e((string)$finger) ?>"><?= e((string)$finger) ?></option>
+                <?php endfor; ?>
+              </select>
+            </div>
+            <div></div>
+          </div>
+
+          <div class="small" style="margin-top:8px;">
+            The K40 User ID should stay numeric, such as 1. Leave Internal Device UID blank and the system will reuse the device UID when possible.
+          </div>
+
+          <div class="modal-actions" style="padding-left:0; padding-right:0; padding-bottom:0;">
+            <button class="btn primary" type="submit">Start Enrollment</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="small" id="control_regular_device_note" style="margin-top:12px; display:none;">
+        This is a regular attendance device. Import, push, and start enrollment are available only on the enrollment device.
+      </div>
+    </div>
   </div>
 </div>
 
@@ -677,6 +719,107 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
 <script>
 (function(){
+  var livePage = document.getElementById('biometrics-page');
+  if (livePage && window.fetch) {
+    var liveUrl = livePage.getAttribute('data-live-url') || '';
+    var interval = parseInt(livePage.getAttribute('data-live-interval') || '10000', 10);
+    var timerId = 0;
+    var isLoading = false;
+
+    if (!Number.isFinite(interval) || interval < 5000) {
+      interval = 10000;
+    }
+
+    function setLiveStatus(text){
+      var status = document.getElementById('biometrics-live-status-text');
+      if (status) {
+        status.textContent = text;
+      }
+    }
+
+    function schedule(delay){
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(runLivePoll, delay);
+    }
+
+    function buildLiveUrl(){
+      var params = new URLSearchParams();
+      var search = livePage.getAttribute('data-q') || '';
+      var status = livePage.getAttribute('data-device-status') || 'all';
+
+      if (search) params.set('q', search);
+      if (status) params.set('device_status', status);
+      params.set('_ts', String(Date.now()));
+
+      return liveUrl + (liveUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
+    }
+
+    function applyLivePayload(payload){
+      var target = document.getElementById('biometrics-device-directory');
+      if (!payload || typeof payload !== 'object' || !payload.sections || typeof payload.sections.deviceDirectory !== 'string' || !target) {
+        throw new Error('Invalid biometrics live payload.');
+      }
+
+      target.innerHTML = payload.sections.deviceDirectory;
+      if (payload.live_status_text) {
+        setLiveStatus(String(payload.live_status_text));
+      }
+    }
+
+    function runLivePoll(){
+      if (!liveUrl) return;
+      if (isLoading) {
+        schedule(interval);
+        return;
+      }
+      if (document.hidden) {
+        schedule(interval);
+        return;
+      }
+
+      isLoading = true;
+      setLiveStatus('Refreshing devices...');
+
+      fetch(buildLiveUrl(), {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: {
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      })
+        .then(function(response){
+          if (!response.ok) {
+            throw new Error('Biometrics live refresh failed with status ' + response.status);
+          }
+          return response.json();
+        })
+        .then(function(payload){
+          applyLivePayload(payload);
+        })
+        .catch(function(){
+          setLiveStatus('Live update unavailable. Retrying...');
+        })
+        .finally(function(){
+          isLoading = false;
+          schedule(interval);
+        });
+    }
+
+    document.addEventListener('visibilitychange', function(){
+      if (!document.hidden) {
+        schedule(1000);
+      }
+    });
+
+    window.addEventListener('beforeunload', function(){
+      window.clearTimeout(timerId);
+    });
+
+    schedule(1000);
+  }
+
   document.addEventListener('click', function(e){
     var openBtn = e.target.closest('[data-open-modal="biometricEditModal"]');
     if(!openBtn) return;
@@ -696,6 +839,59 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     setVal('edit_biometric_notes', openBtn.getAttribute('data-notes'));
     setVal('edit_biometric_is_active', openBtn.getAttribute('data-is_active'));
     setVal('edit_biometric_is_enrollment_device', openBtn.getAttribute('data-is_enrollment_device'));
+  });
+
+  document.addEventListener('click', function(e){
+    var openBtn = e.target.closest('[data-open-modal="biometricControlModal"]');
+    if(!openBtn) return;
+
+    var deviceId = openBtn.getAttribute('data-id') || '';
+    var isEnrollmentDevice = openBtn.getAttribute('data-is_enrollment_device') === '1';
+    var label = document.getElementById('control_biometric_device_label');
+    var enrollmentControls = document.getElementById('control_enrollment_controls');
+    var startEnrollSection = document.getElementById('control_start_enroll_section');
+    var regularDeviceNote = document.getElementById('control_regular_device_note');
+    var employee = document.getElementById('enroll_employee_id');
+    var userId = document.getElementById('enroll_user_id');
+    var uid = document.getElementById('enroll_uid');
+    var finger = document.getElementById('enroll_finger');
+
+    ['control_import_device_id', 'control_push_device_id', 'control_unlock_device_id', 'control_lock_device_id', 'enroll_biometric_id'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.value = deviceId;
+    });
+
+    if(label) {
+      var deviceName = openBtn.getAttribute('data-device_name') || 'Selected device';
+      var buildingName = openBtn.getAttribute('data-building_name') || '';
+      label.textContent = buildingName ? deviceName + ' - ' + buildingName : deviceName;
+    }
+
+    if(enrollmentControls) enrollmentControls.style.display = isEnrollmentDevice ? '' : 'none';
+    if(startEnrollSection) startEnrollSection.style.display = isEnrollmentDevice ? '' : 'none';
+    if(regularDeviceNote) regularDeviceNote.style.display = isEnrollmentDevice ? 'none' : '';
+
+    if(employee) employee.value = '';
+    if(userId) userId.value = '';
+    if(uid) uid.value = '';
+    if(finger) finger.value = '0';
+  });
+
+  document.addEventListener('change', function(e){
+    if(e.target.id !== 'enroll_employee_id') return;
+
+    var selected = e.target.options[e.target.selectedIndex];
+    var userId = document.getElementById('enroll_user_id');
+    var uid = document.getElementById('enroll_uid');
+    var savedUid = selected ? (selected.getAttribute('data-biometrics_uid') || '') : '';
+
+    if(userId && selected) {
+      userId.value = /^\d+$/.test(savedUid) ? savedUid : '';
+    }
+
+    if(uid) {
+      uid.value = /^\d+$/.test(savedUid) ? savedUid : '';
+    }
   });
 })();
 </script>

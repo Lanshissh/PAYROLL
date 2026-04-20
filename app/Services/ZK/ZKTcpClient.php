@@ -20,6 +20,8 @@ final class ZKTcpClient
     private const CMD_CLEAR_ATTLOG = 15;
     private const CMD_DELETE_USER = 18;
     private const CMD_CLEAR_ADMIN = 20;
+    private const CMD_STARTENROLL = 61;
+    private const CMD_CANCELCAPTURE = 62;
     private const CMD_GET_TIME = 201;
     private const CMD_SET_TIME = 202;
     private const USHRT_MAX = 65535;
@@ -323,6 +325,22 @@ final class ZKTcpClient
     public function clearAdmin()
     {
         return $this->execCommand(self::CMD_CLEAR_ADMIN) !== false;
+    }
+
+    public function startEnroll($uid, $finger)
+    {
+        $uid = (int)$uid;
+        $finger = (int)$finger;
+        if ($uid <= 0 || $uid > self::USHRT_MAX || $finger < 0 || $finger > 9) {
+            return false;
+        }
+
+        return $this->execCommand(self::CMD_STARTENROLL, chr($uid % 256) . chr($uid >> 8) . chr($finger)) !== false;
+    }
+
+    public function cancelCapture()
+    {
+        return $this->execCommand(self::CMD_CANCELCAPTURE) !== false;
     }
 
     public function getAttendance()

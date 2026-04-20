@@ -32,10 +32,13 @@ final class ZKEmployeeSyncService
             'unmatched' => 0,
             'conflicts' => 0,
             'invalid' => 0,
+            'device_user_ids_updated' => 0,
+            'device_user_id_failures' => 0,
         ];
         $details = [];
         $employeesToRefresh = [];
         $lockedEmployeeAssignments = [];
+        $deviceUserIdUpdates = [];
 
         $pdo = DB::pdo();
         $pdo->beginTransaction();
@@ -130,6 +133,16 @@ final class ZKEmployeeSyncService
                 $updatedEmployee = $employee;
                 $updatedEmployee['biometrics_uid'] = $uid;
                 self::refreshIndexesForEmployee($indexes, $employee, $updatedEmployee);
+
+                if (preg_match('/^\d+$/', $uid) === 1 && $userId !== $uid) {
+                    $deviceUserIdUpdates[$uid] = [
+                        'uid' => (int)$uid,
+                        'user_id' => $uid,
+                        'name' => self::deviceUserName($name, $employee),
+                        'password' => trim((string)($user['password'] ?? '')),
+                        'privilege' => (int)($user['privilege'] ?? 0),
+                    ];
+                }
             }
 
             foreach (array_keys($employeesToRefresh) as $employeeId) {
@@ -143,6 +156,10 @@ final class ZKEmployeeSyncService
             }
 
             throw $e;
+        }
+
+        if ($deviceUserIdUpdates !== []) {
+            self::rewriteDeviceUserIds($ip, $port, $deviceUserIdUpdates, $summary, $details);
         }
 
         $summary['device_time'] = $deviceData['device_time'] ?? null;
@@ -176,6 +193,71 @@ final class ZKEmployeeSyncService
         }
 
         return $indexes;
+    }
+
+    private static function rewriteDeviceUserIds(string $ip, int $port, array $updates, array &$summary, array &$details): void
+    {
+        $client = null;
+
+        try {
+            $client = ZKService::connectClient($ip, $port);
+            ZKService::disableClient($client);
+
+            if (!method_exists($client, 'setUser')) {
+                throw new \RuntimeException('Device connection library does not support updating user IDs.');
+            }
+
+            foreach ($updates as $update) {
+                $uid = (int)($update['uid'] ?? 0);
+                $userId = trim((string)($update['user_id'] ?? ''));
+                if ($uid <= 0 || $userId === '') {
+                    continue;
+                }
+
+                try {
+                    $written = $client->setUser(
+                        $uid,
+                        $userId,
+                        trim((string)($update['name'] ?? $userId)),
+                        trim((string)($update['password'] ?? '')),
+                        (int)($update['privilege'] ?? 0)
+                    );
+
+                    if (!$written) {
+                        throw new \RuntimeException('The device rejected the user ID update.');
+                    }
+
+                    $summary['device_user_ids_updated']++;
+                    $details[] = self::formatDetail('device_user_id_updated', (string)$uid, $userId, (string)($update['name'] ?? ''), 'K40 User ID set to numeric internal UID.');
+                } catch (\Throwable $e) {
+                    $summary['device_user_id_failures']++;
+                    $details[] = self::formatDetail('device_user_id_failed', (string)$uid, $userId, (string)($update['name'] ?? ''), $e->getMessage());
+                }
+            }
+        } catch (\Throwable $e) {
+            $summary['device_user_id_failures'] += count($updates);
+            $details[] = self::formatDetail('device_user_id_failed', '', '', '', $e->getMessage());
+        } finally {
+            if ($client !== null) {
+                ZKService::enableClient($client);
+                ZKService::disconnectClient($client);
+            }
+        }
+    }
+
+    private static function deviceUserName(string $deviceName, array $employee): string
+    {
+        $deviceName = trim($deviceName);
+        if ($deviceName !== '') {
+            return $deviceName;
+        }
+
+        $fullName = self::employeeFullName($employee);
+        if ($fullName !== '') {
+            return $fullName;
+        }
+
+        return trim((string)($employee['employee_no'] ?? ''));
     }
 
     private static function matchEmployee(string $uid, string $userId, string $name, array $indexes): array
@@ -375,6 +457,7 @@ final class ZKEmployeeSyncService
             . 'Already synced: ' . (int)($summary['already_synced'] ?? 0) . '. '
             . 'Unmatched: ' . (int)($summary['unmatched'] ?? 0) . '. '
             . 'Conflicts: ' . (int)($summary['conflicts'] ?? 0) . '. '
-            . 'Invalid device records: ' . (int)($summary['invalid'] ?? 0) . '.';
+            . 'Invalid device records: ' . (int)($summary['invalid'] ?? 0) . '. '
+            . 'Device User IDs set to numeric UID: ' . (int)($summary['device_user_ids_updated'] ?? 0) . '.';
     }
 }

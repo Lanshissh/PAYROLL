@@ -31,7 +31,9 @@ final class EmployeeBiometric extends BaseModel
 
         $employeeId = self::resolveHomeBuildingEmployeeId($deviceId, $uid);
         if ($employeeId !== null) {
+          if (preg_match('/^\d+$/', $uid) === 1) {
             self::upsert($employeeId, $deviceId, $uid);
+          }
         }
 
         return $employeeId;
@@ -83,11 +85,11 @@ final class EmployeeBiometric extends BaseModel
             JOIN agencies a ON a.id = ab.agency_id
             JOIN employees e ON e.agency_id = a.id
             WHERE bd.id = ?
-              AND e.biometrics_uid = ?
+              AND (e.biometrics_uid = ? OR e.employee_no = ?)
               AND e.status = 'active'
             ORDER BY e.id ASC
         ");
-        $st->execute([$deviceId, $uid]);
+        $st->execute([$deviceId, $uid, $uid]);
         $rows = $st->fetchAll();
 
         if (count($rows) !== 1) {
