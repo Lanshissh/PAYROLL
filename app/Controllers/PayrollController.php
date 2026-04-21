@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
+use App\Models\Building;
 use App\Models\PayrollApproval;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -15,6 +16,7 @@ use App\Services\PayrollCalculator;
 use RuntimeException;
 
 final class PayrollController extends BaseController {
+  private const REPORT_PREVIEW_LIMIT = 120;
 
   public function index(): void {
     Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
@@ -54,47 +56,12 @@ final class PayrollController extends BaseController {
     Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
 
     $u = Auth::user();
-    $currentYear = (int)date('Y');
-    $selectedYear = (int)($_GET['year'] ?? $currentYear);
-
-    if ($selectedYear < ($currentYear - 5) || $selectedYear > ($currentYear + 1)) {
-      $selectedYear = $currentYear;
-    }
-
-    $agencies = $this->analyticsVisibleAgencies($u);
-    $allowedAgencyIds = array_values(array_filter(array_map(
-      static fn(array $agency): int => (int)($agency['id'] ?? 0),
-      $agencies
-    )));
-
-    $selectedAgencyId = null;
-    if (($u['role'] ?? '') === 'agency') {
-      $selectedAgencyId = (int)($u['agency_id'] ?? 0);
-    } else {
-      $requestedAgencyId = (int)($_GET['agency_id'] ?? 0);
-      if ($requestedAgencyId > 0) {
-        if (!in_array($requestedAgencyId, $allowedAgencyIds, true) || !$this->canAccessAgency($u, $requestedAgencyId)) {
-          http_response_code(403);
-          echo 'Forbidden';
-          exit;
-        }
-        $selectedAgencyId = $requestedAgencyId;
-      }
-    }
-
-    $selectedAgencyName = 'All visible agencies';
-    foreach ($agencies as $agency) {
-      if ((int)($agency['id'] ?? 0) === (int)$selectedAgencyId) {
-        $selectedAgencyName = (string)($agency['name'] ?? 'Selected Agency');
-        break;
-      }
-    }
-
-    if (($u['role'] ?? '') === 'agency' && $selectedAgencyId) {
-      $selectedAgencyName = $selectedAgencyName !== 'All visible agencies'
-        ? $selectedAgencyName
-        : 'Your agency';
-    }
+    $selection = $this->analyticsSelectionContext($u);
+    $currentYear = (int)$selection['currentYear'];
+    $selectedYear = (int)$selection['selectedYear'];
+    $agencies = $selection['agencies'];
+    $selectedAgencyId = $selection['selectedAgencyId'];
+    $selectedAgencyName = $selection['selectedAgencyName'];
 
     $summary = $this->analyticsSummary($u, $selectedAgencyId, $selectedYear);
     $monthlyTotals = $this->analyticsMonthlyTotals($u, $selectedAgencyId, $selectedYear);
@@ -103,6 +70,8 @@ final class PayrollController extends BaseController {
     $topEmployees = $this->analyticsTopEmployees($u, $selectedAgencyId, $selectedYear);
     $agencyTotals = $this->analyticsAgencyTotals($u, $selectedAgencyId, $selectedYear);
     $positionTotals = $this->analyticsPositionTotals($u, $selectedAgencyId, $selectedYear);
+    $reportCatalog = $this->analyticsReportCatalog();
+    $reportContext = $this->analyticsReportContext($u, $agencies, $selectedAgencyId, $selectedYear, $reportCatalog);
 
     $availableYears = [];
     for ($year = $currentYear; $year >= ($currentYear - 4); $year--) {
@@ -132,6 +101,50 @@ final class PayrollController extends BaseController {
       'topEmployees' => $topEmployees,
       'agencyTotals' => $agencyTotals,
       'positionTotals' => $positionTotals,
+      'reportCatalog' => array_values($reportCatalog),
+      'reportFilters' => $reportContext['filters'],
+      'reportBuildings' => $reportContext['buildings'],
+      'reportEmployees' => $reportContext['employees'],
+      'activeReport' => $reportContext['report'],
+    ]);
+  }
+
+  public function exportAnalyticsExcel(): void {
+    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
+
+    $exportContext = $this->analyticsExportContext(Auth::user());
+    if ($exportContext === null) {
+      return;
+    }
+
+    AuditLog::log((int)Auth::id(), 'Analytics Report Export Excel', $this->analyticsReportAuditContext(
+      $exportContext['report'],
+      $exportContext['filters']
+    ));
+
+    $this->streamAnalyticsReportExcel($exportContext['report'], $exportContext['filters']);
+  }
+
+  public function exportAnalyticsPdf(): void {
+    Auth::requireRole('admin','operator','agency','finance','bu_head','treasury');
+
+    $exportContext = $this->analyticsExportContext(Auth::user());
+    if ($exportContext === null) {
+      return;
+    }
+
+    AuditLog::log((int)Auth::id(), 'Analytics Report PDF View', $this->analyticsReportAuditContext(
+      $exportContext['report'],
+      $exportContext['filters']
+    ));
+
+    $this->view('payroll/analytics_report_pdf', [
+      'title' => (string)($exportContext['report']['title'] ?? 'Analytics Report PDF'),
+      'report' => $exportContext['report'],
+      'reportFilters' => $exportContext['filters'],
+      'selectedYear' => $exportContext['selectedYear'],
+      'selectedAgencyName' => $exportContext['selectedAgencyName'],
+      'standaloneLayout' => true,
     ]);
   }
 
@@ -1344,6 +1357,59 @@ final class PayrollController extends BaseController {
     return [];
   }
 
+  private function analyticsSelectionContext(array $user): array {
+    $currentYear = (int)date('Y');
+    $selectedYear = (int)($_GET['year'] ?? $currentYear);
+
+    if ($selectedYear < ($currentYear - 5) || $selectedYear > ($currentYear + 1)) {
+      $selectedYear = $currentYear;
+    }
+
+    $agencies = $this->analyticsVisibleAgencies($user);
+    $allowedAgencyIds = array_values(array_filter(array_map(
+      static fn(array $agency): int => (int)($agency['id'] ?? 0),
+      $agencies
+    )));
+
+    $selectedAgencyId = null;
+    if (($user['role'] ?? '') === 'agency') {
+      $selectedAgencyId = (int)($user['agency_id'] ?? 0);
+    } else {
+      $requestedAgencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($requestedAgencyId > 0) {
+        if (!in_array($requestedAgencyId, $allowedAgencyIds, true) || !$this->canAccessAgency($user, $requestedAgencyId)) {
+          http_response_code(403);
+          echo 'Forbidden';
+          exit;
+        }
+
+        $selectedAgencyId = $requestedAgencyId;
+      }
+    }
+
+    $selectedAgencyName = 'All visible agencies';
+    foreach ($agencies as $agency) {
+      if ((int)($agency['id'] ?? 0) === (int)$selectedAgencyId) {
+        $selectedAgencyName = (string)($agency['name'] ?? 'Selected Agency');
+        break;
+      }
+    }
+
+    if (($user['role'] ?? '') === 'agency' && $selectedAgencyId) {
+      $selectedAgencyName = $selectedAgencyName !== 'All visible agencies'
+        ? $selectedAgencyName
+        : 'Your agency';
+    }
+
+    return [
+      'currentYear' => $currentYear,
+      'selectedYear' => $selectedYear,
+      'agencies' => $agencies,
+      'selectedAgencyId' => $selectedAgencyId,
+      'selectedAgencyName' => $selectedAgencyName,
+    ];
+  }
+
   private function analyticsScope(array $user, ?int $agencyId, int $year): array {
     $yearStart = sprintf('%04d-01-01', $year);
     $yearEnd = sprintf('%04d-12-31', $year);
@@ -1643,5 +1709,1647 @@ final class PayrollController extends BaseController {
         'value' => round((float)($row['total_payroll'] ?? 0), 2),
       ];
     }, is_array($rows) ? $rows : []);
+  }
+
+  private function analyticsReportCatalog(): array {
+    return [
+      'time_logs' => [
+        'key' => 'time_logs',
+        'title' => 'Time Logs',
+        'category' => 'Attendance',
+        'description' => 'Mapped attendance punches with validation status, device source, and scheduled-building context.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+      'payroll_voucher' => [
+        'key' => 'payroll_voucher',
+        'title' => 'Payroll Voucher',
+        'category' => 'Payroll',
+        'description' => 'Voucher-level register showing cutoff, workflow stage, and payroll totals per payroll run.',
+        'supports' => 'Date range, agency, building',
+      ],
+      'payroll_summary' => [
+        'key' => 'payroll_summary',
+        'title' => 'Payroll Summary',
+        'category' => 'Payroll',
+        'description' => 'Employee-level payroll breakdown by voucher, including base pay, OT, holiday, ND, and gross.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+      'employee_ledger' => [
+        'key' => 'employee_ledger',
+        'title' => 'Employee Ledger',
+        'category' => 'Payroll',
+        'description' => 'Payroll history ledger per employee across released and in-progress payroll vouchers.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+      'payroll_summary_building' => [
+        'key' => 'payroll_summary_building',
+        'title' => 'Payroll Summary per Building',
+        'category' => 'Payroll',
+        'description' => 'Building roll-up of vouchers, employees, salary totals, and total payroll value.',
+        'supports' => 'Date range, agency, building',
+      ],
+      'payroll_summary_agency' => [
+        'key' => 'payroll_summary_agency',
+        'title' => 'Payroll Summary per Agency',
+        'category' => 'Payroll',
+        'description' => 'Agency roll-up with voucher counts, headcount, gross payroll, and total amount.',
+        'supports' => 'Date range, agency, building',
+      ],
+      'manpower_designation' => [
+        'key' => 'manpower_designation',
+        'title' => 'Manpower List with Designation',
+        'category' => 'Workforce',
+        'description' => 'Current manpower roster with designation, rate, status, agency, and building assignment.',
+        'supports' => 'Agency, building, employee',
+      ],
+      'monthly_salary' => [
+        'key' => 'monthly_salary',
+        'title' => 'Monthly Salary',
+        'category' => 'Workforce',
+        'description' => 'Employee roster with mapped monthly salary, daily rate, and hourly rate by designation.',
+        'supports' => 'Agency, building, employee',
+      ],
+      'posting_schedule' => [
+        'key' => 'posting_schedule',
+        'title' => 'Employee Posting Schedule',
+        'category' => 'Scheduling',
+        'description' => 'Scheduled duty postings with first duty, second duty, overtime, and posting period details.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+      'overtime_requests' => [
+        'key' => 'overtime_requests',
+        'title' => 'Overtime Requests',
+        'category' => 'Scheduling',
+        'description' => 'Overtime request register with requested vs approved minutes, work dates, and approval status.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+      'change_dayoff' => [
+        'key' => 'change_dayoff',
+        'title' => 'Change Day-Off',
+        'category' => 'Requests',
+        'description' => 'Change day-off requests with current/rest-day mapping, effective date, and review result.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+      'reliever_approval' => [
+        'key' => 'reliever_approval',
+        'title' => 'Reliever Approval',
+        'category' => 'Requests',
+        'description' => 'Reliever posting requests with reliever details, duty date, and approval trail.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
+    ];
+  }
+
+  private function analyticsReportContext(
+    array $user,
+    array $agencies,
+    ?int $selectedAgencyId,
+    int $selectedYear,
+    array $catalog,
+    ?int $limit = self::REPORT_PREVIEW_LIMIT,
+    bool $exportMode = false
+  ): array {
+    $accessibleAgencyIds = array_values(array_unique(array_filter(array_map(
+      static fn(array $agency): int => (int)($agency['id'] ?? 0),
+      $agencies
+    ), static fn(int $id): bool => $id > 0)));
+    sort($accessibleAgencyIds);
+
+    $defaultFrom = sprintf('%04d-01-01', $selectedYear);
+    $defaultTo = sprintf('%04d-12-31', $selectedYear);
+
+    $reportKey = trim((string)($_GET['report_key'] ?? ''));
+    if (!isset($catalog[$reportKey])) {
+      $reportKey = '';
+    }
+
+    $reportFrom = $this->normalizeReportDate($_GET['report_from'] ?? $defaultFrom, $defaultFrom);
+    $reportTo = $this->normalizeReportDate($_GET['report_to'] ?? $defaultTo, $defaultTo);
+    if ($reportFrom > $reportTo) {
+      [$reportFrom, $reportTo] = [$reportTo, $reportFrom];
+    }
+
+    $role = (string)($user['role'] ?? '');
+    if ($role === 'agency') {
+      $reportAgencyId = (int)($user['agency_id'] ?? 0);
+    } else {
+      $requestedAgencyId = (int)($_GET['report_agency_id'] ?? ($selectedAgencyId ?? 0));
+      $reportAgencyId = in_array($requestedAgencyId, $accessibleAgencyIds, true) ? $requestedAgencyId : 0;
+    }
+
+    $buildings = $this->analyticsReportVisibleBuildings($agencies, $reportAgencyId > 0 ? $reportAgencyId : null);
+    $accessibleBuildingIds = array_values(array_unique(array_filter(array_map(
+      static fn(array $building): int => (int)($building['id'] ?? 0),
+      $buildings
+    ), static fn(int $id): bool => $id > 0)));
+    sort($accessibleBuildingIds);
+
+    $requestedBuildingId = (int)($_GET['report_building_id'] ?? 0);
+    $reportBuildingId = in_array($requestedBuildingId, $accessibleBuildingIds, true) ? $requestedBuildingId : 0;
+
+    $employees = $this->analyticsReportVisibleEmployees(
+      $accessibleAgencyIds,
+      $reportAgencyId > 0 ? $reportAgencyId : null,
+      $reportBuildingId > 0 ? $reportBuildingId : null
+    );
+    $accessibleEmployeeIds = array_values(array_unique(array_filter(array_map(
+      static fn(array $employee): int => (int)($employee['id'] ?? 0),
+      $employees
+    ), static fn(int $id): bool => $id > 0)));
+    sort($accessibleEmployeeIds);
+
+    $requestedEmployeeId = (int)($_GET['report_employee_id'] ?? 0);
+    $reportEmployeeId = in_array($requestedEmployeeId, $accessibleEmployeeIds, true) ? $requestedEmployeeId : 0;
+
+    $reportAgencyName = 'All visible agencies';
+    if ($reportAgencyId > 0) {
+      foreach ($agencies as $agency) {
+        if ((int)($agency['id'] ?? 0) === $reportAgencyId) {
+          $reportAgencyName = (string)($agency['name'] ?? 'Selected agency');
+          break;
+        }
+      }
+    }
+
+    $reportBuildingName = 'All visible buildings';
+    if ($reportBuildingId > 0) {
+      foreach ($buildings as $building) {
+        if ((int)($building['id'] ?? 0) === $reportBuildingId) {
+          $reportBuildingName = (string)($building['name'] ?? 'Selected building');
+          break;
+        }
+      }
+    }
+
+    $reportEmployeeName = 'All visible employees';
+    if ($reportEmployeeId > 0) {
+      foreach ($employees as $employee) {
+        if ((int)($employee['id'] ?? 0) === $reportEmployeeId) {
+          $reportEmployeeName = $this->reportEmployeeOptionLabel($employee);
+          break;
+        }
+      }
+    }
+
+    $filters = [
+      'key' => $reportKey,
+      'from' => $reportFrom,
+      'to' => $reportTo,
+      'agency_id' => $reportAgencyId > 0 ? $reportAgencyId : null,
+      'building_id' => $reportBuildingId > 0 ? $reportBuildingId : null,
+      'employee_id' => $reportEmployeeId > 0 ? $reportEmployeeId : null,
+      'agency_name' => $reportAgencyName,
+      'building_name' => $reportBuildingName,
+      'employee_name' => $reportEmployeeName,
+      'accessible_agency_ids' => $accessibleAgencyIds,
+      'limit' => $limit,
+      'export_mode' => $exportMode,
+    ];
+
+    $report = null;
+    if ($reportKey !== '') {
+      $report = $this->analyticsGenerateStandardReport($catalog[$reportKey], $filters);
+      if ($exportMode) {
+        $report = $this->analyticsPrepareReportForExport($report);
+      }
+    }
+
+    return [
+      'filters' => $filters,
+      'buildings' => $buildings,
+      'employees' => $employees,
+      'report' => $report,
+    ];
+  }
+
+  private function analyticsReportVisibleBuildings(array $agencies, ?int $agencyId): array {
+    $allowedBuildingIds = [];
+
+    foreach ($agencies as $agency) {
+      if ($agencyId !== null && (int)($agency['id'] ?? 0) !== $agencyId) {
+        continue;
+      }
+
+      $allowedBuildingIds = array_merge($allowedBuildingIds, Agency::assignedBuildingIds($agency));
+    }
+
+    $allowedBuildingIds = array_values(array_unique(array_filter(array_map('intval', $allowedBuildingIds), static fn(int $id): bool => $id > 0)));
+    sort($allowedBuildingIds);
+
+    if ($allowedBuildingIds === []) {
+      return [];
+    }
+
+    $rows = [];
+    foreach (Building::all() as $building) {
+      $buildingId = (int)($building['id'] ?? 0);
+      if (!in_array($buildingId, $allowedBuildingIds, true)) {
+        continue;
+      }
+
+      $rows[] = $building;
+    }
+
+    usort($rows, static function (array $left, array $right): int {
+      return strcasecmp((string)($left['name'] ?? ''), (string)($right['name'] ?? ''));
+    });
+
+    return $rows;
+  }
+
+  private function analyticsReportVisibleEmployees(array $accessibleAgencyIds, ?int $agencyId, ?int $buildingId): array {
+    $accessibleAgencyIds = array_values(array_unique(array_filter(array_map('intval', $accessibleAgencyIds), static fn(int $id): bool => $id > 0)));
+    if ($accessibleAgencyIds === []) {
+      return [];
+    }
+
+    $where = [];
+    $params = [];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $where[] = 'e.agency_id = ?';
+      $params[] = $agencyId;
+    } else {
+      $placeholders = implode(',', array_fill(0, count($accessibleAgencyIds), '?'));
+      $where[] = "e.agency_id IN ({$placeholders})";
+      $params = array_merge($params, $accessibleAgencyIds);
+    }
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $where[] = Agency::buildingExistsCondition('a', 1);
+      $params[] = $buildingId;
+    }
+
+    $sql = "
+      SELECT
+        e.id,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        e.status,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM employees e
+      JOIN agencies a ON a.id = e.agency_id
+      LEFT JOIN buildings b ON b.id = a.building_id
+      WHERE " . implode(' AND ', $where) . "
+      ORDER BY (e.status = 'active') DESC, e.last_name ASC, e.first_name ASC, e.id ASC
+      LIMIT 500
+    ";
+
+    return $this->analyticsFetchRows($sql, $params);
+  }
+
+  private function normalizeReportDate($value, string $fallback): string {
+    $value = trim((string)$value);
+    if ($value !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+      return $value;
+    }
+
+    return $fallback;
+  }
+
+  private function analyticsReportQueryScope(
+    array $filters,
+    string $agencyExpr,
+    ?string $buildingExpr = null,
+    ?string $employeeExpr = null,
+    ?string $dateExpr = null
+  ): array {
+    $where = [];
+    $params = [];
+
+    $accessibleAgencyIds = array_values(array_unique(array_filter(array_map(
+      'intval',
+      is_array($filters['accessible_agency_ids'] ?? null) ? $filters['accessible_agency_ids'] : []
+    ), static fn(int $id): bool => $id > 0)));
+
+    if ($accessibleAgencyIds === []) {
+      $where[] = '1 = 0';
+    } elseif (!empty($filters['agency_id'])) {
+      $where[] = $agencyExpr . ' = ?';
+      $params[] = (int)$filters['agency_id'];
+    } else {
+      $placeholders = implode(',', array_fill(0, count($accessibleAgencyIds), '?'));
+      $where[] = $agencyExpr . " IN ({$placeholders})";
+      $params = array_merge($params, $accessibleAgencyIds);
+    }
+
+    if ($buildingExpr !== null && !empty($filters['building_id'])) {
+      $where[] = $buildingExpr . ' = ?';
+      $params[] = (int)$filters['building_id'];
+    }
+
+    if ($employeeExpr !== null && !empty($filters['employee_id'])) {
+      $where[] = $employeeExpr . ' = ?';
+      $params[] = (int)$filters['employee_id'];
+    }
+
+    if ($dateExpr !== null) {
+      $where[] = $dateExpr . ' >= ?';
+      $params[] = (string)($filters['from'] ?? '');
+      $where[] = $dateExpr . ' <= ?';
+      $params[] = (string)($filters['to'] ?? '');
+    }
+
+    return [
+      'where' => 'WHERE ' . implode(' AND ', $where),
+      'params' => $params,
+    ];
+  }
+
+  private function analyticsGenerateStandardReport(array $template, array $filters): array {
+    $report = match ($template['key']) {
+      'time_logs' => $this->analyticsReportTimeLogs($filters),
+      'payroll_voucher' => $this->analyticsReportPayrollVoucher($filters),
+      'payroll_summary' => $this->analyticsReportPayrollSummary($filters),
+      'employee_ledger' => $this->analyticsReportEmployeeLedger($filters),
+      'payroll_summary_building' => $this->analyticsReportPayrollSummaryPerBuilding($filters),
+      'payroll_summary_agency' => $this->analyticsReportPayrollSummaryPerAgency($filters),
+      'manpower_designation' => $this->analyticsReportManpowerDesignation($filters),
+      'monthly_salary' => $this->analyticsReportMonthlySalary($filters),
+      'posting_schedule' => $this->analyticsReportPostingSchedule($filters),
+      'overtime_requests' => $this->analyticsReportOvertimeRequests($filters),
+      'change_dayoff' => $this->analyticsReportChangeDayoff($filters),
+      'reliever_approval' => $this->analyticsReportRelieverApproval($filters),
+      default => [
+        'columns' => [],
+        'rows' => [],
+        'summary' => [],
+        'empty_message' => 'This report is not available yet.',
+        'preview_note' => '',
+      ],
+    };
+
+    $report['key'] = (string)($template['key'] ?? '');
+    $report['title'] = (string)($template['title'] ?? 'Standard Report');
+    $report['category'] = (string)($template['category'] ?? 'Reports');
+    $report['description'] = (string)($template['description'] ?? '');
+    $report['supports'] = (string)($template['supports'] ?? '');
+    $report['preview_limit'] = self::REPORT_PREVIEW_LIMIT;
+    $report['generated_at'] = date('Y-m-d H:i:s');
+
+    return $report;
+  }
+
+  private function analyticsExportContext(array $user): ?array {
+    $selection = $this->analyticsSelectionContext($user);
+    $reportCatalog = $this->analyticsReportCatalog();
+    $reportContext = $this->analyticsReportContext(
+      $user,
+      $selection['agencies'],
+      $selection['selectedAgencyId'],
+      $selection['selectedYear'],
+      $reportCatalog,
+      null,
+      true
+    );
+
+    $report = $reportContext['report'] ?? null;
+    if (!is_array($report)) {
+      flash_set('error', 'Generate a standard report first before exporting.');
+      $this->redirect('/payroll/analytics');
+      return null;
+    }
+
+    return [
+      'selectedYear' => (int)$selection['selectedYear'],
+      'selectedAgencyId' => $selection['selectedAgencyId'],
+      'selectedAgencyName' => (string)($selection['selectedAgencyName'] ?? 'All visible agencies'),
+      'filters' => $reportContext['filters'],
+      'report' => $report,
+    ];
+  }
+
+  private function analyticsPrepareReportForExport(array $report): array {
+    $summary = is_array($report['summary'] ?? null) ? $report['summary'] : [];
+    foreach ($summary as &$metric) {
+      $metric['label'] = preg_replace('/^Preview\s+/i', '', (string)($metric['label'] ?? 'Metric')) ?? (string)($metric['label'] ?? 'Metric');
+    }
+    unset($metric);
+    $report['summary'] = $summary;
+
+    $note = trim((string)($report['preview_note'] ?? ''));
+    if ($note !== '') {
+      $note = preg_replace('/\bpreview\b\s*/i', '', $note) ?? $note;
+      $note = preg_replace('/\s{2,}/', ' ', $note) ?? $note;
+      $report['preview_note'] = trim($note);
+    }
+
+    return $report;
+  }
+
+  private function analyticsReportAuditContext(array $report, array $filters): string {
+    return 'Report: ' . (string)($report['title'] ?? 'Analytics Report')
+      . "\nKey: " . (string)($report['key'] ?? '')
+      . "\nFrom: " . (string)($filters['from'] ?? '')
+      . "\nTo: " . (string)($filters['to'] ?? '')
+      . "\nAgency: " . (string)($filters['agency_name'] ?? 'All visible agencies')
+      . "\nBuilding: " . (string)($filters['building_name'] ?? 'All visible buildings')
+      . "\nEmployee: " . (string)($filters['employee_name'] ?? 'All visible employees')
+      . "\nRows: " . count(is_array($report['rows'] ?? null) ? $report['rows'] : []);
+  }
+
+  private function analyticsReportFilename(array $report, string $extension): string {
+    $title = strtolower(trim((string)($report['title'] ?? 'analytics_report')));
+    $title = preg_replace('/[^a-z0-9]+/i', '_', $title) ?? 'analytics_report';
+    $title = trim($title, '_');
+    if ($title === '') {
+      $title = 'analytics_report';
+    }
+
+    return $title . '_' . date('Ymd_His') . '.' . ltrim($extension, '.');
+  }
+
+  private function streamAnalyticsReportExcel(array $report, array $filters): void {
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheetTitle = preg_replace('/[\\\\\\/?*:\\[\\]]+/', ' ', (string)($report['title'] ?? 'Analytics Report')) ?? 'Analytics Report';
+    $sheetTitle = trim($sheetTitle);
+    if ($sheetTitle === '') {
+      $sheetTitle = 'Analytics Report';
+    }
+    $sheet->setTitle(substr($sheetTitle, 0, 31));
+
+    $columns = is_array($report['columns'] ?? null) ? $report['columns'] : [];
+    $rows = is_array($report['rows'] ?? null) ? $report['rows'] : [];
+    $summary = is_array($report['summary'] ?? null) ? $report['summary'] : [];
+    $columnCount = max(1, count($columns));
+    $lastColumn = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnCount);
+
+    $rowIndex = 1;
+    $sheet->setCellValueExplicit('A' . $rowIndex, (string)($report['title'] ?? 'Analytics Report'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    if ($columnCount > 1) {
+      $sheet->mergeCells('A' . $rowIndex . ':' . $lastColumn . $rowIndex);
+    }
+    $sheet->getStyle('A' . $rowIndex)->getFont()->setBold(true)->setSize(16);
+    $rowIndex++;
+
+    $sheet->setCellValueExplicit('A' . $rowIndex, (string)($report['description'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    if ($columnCount > 1) {
+      $sheet->mergeCells('A' . $rowIndex . ':' . $lastColumn . $rowIndex);
+    }
+    $sheet->getStyle('A' . $rowIndex)->getFont()->setItalic(true);
+    $rowIndex += 2;
+
+    $metaRows = [
+      ['Category', (string)($report['category'] ?? 'Reports')],
+      ['Generated', date('M d, Y h:i A', strtotime((string)($report['generated_at'] ?? 'now')))],
+      ['Date Range', (string)($filters['from'] ?? '') . ' to ' . (string)($filters['to'] ?? '')],
+      ['Agency', (string)($filters['agency_name'] ?? 'All visible agencies')],
+      ['Building', (string)($filters['building_name'] ?? 'All visible buildings')],
+      ['Employee', (string)($filters['employee_name'] ?? 'All visible employees')],
+    ];
+
+    if (!empty($report['preview_note'])) {
+      $metaRows[] = ['Note', (string)$report['preview_note']];
+    }
+
+    foreach ($summary as $metric) {
+      $metaRows[] = [
+        (string)($metric['label'] ?? 'Metric'),
+        (string)($metric['value'] ?? '0'),
+      ];
+    }
+
+    foreach ($metaRows as [$label, $value]) {
+      $sheet->setCellValueExplicit('A' . $rowIndex, $label, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('B' . $rowIndex, $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->getStyle('A' . $rowIndex)->getFont()->setBold(true);
+      $rowIndex++;
+    }
+
+    $rowIndex++;
+    $headerRow = $rowIndex;
+
+    foreach ($columns as $index => $column) {
+      $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . $headerRow;
+      $sheet->setCellValueExplicit($cell, (string)($column['label'] ?? 'Column'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    }
+
+    $headerRange = 'A' . $headerRow . ':' . $lastColumn . $headerRow;
+    $sheet->getStyle($headerRange)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+    $sheet->getStyle($headerRange)->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('1D4ED8');
+    $sheet->getStyle($headerRange)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+    $dataRow = $headerRow + 1;
+    if ($rows === []) {
+      $sheet->setCellValueExplicit('A' . $dataRow, (string)($report['empty_message'] ?? 'No rows matched the selected filters.'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      if ($columnCount > 1) {
+        $sheet->mergeCells('A' . $dataRow . ':' . $lastColumn . $dataRow);
+      }
+    } else {
+      foreach ($rows as $row) {
+        foreach ($columns as $index => $column) {
+          $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . $dataRow;
+          $columnKey = (string)($column['key'] ?? '');
+          $sheet->setCellValueExplicit(
+            $cell,
+            (string)($row[$columnKey] ?? '-'),
+            \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+          );
+        }
+        $dataRow++;
+      }
+    }
+
+    $sheet->freezePane('A' . ($headerRow + 1));
+    $sheet->getStyle('A1:' . $lastColumn . max($dataRow, $headerRow + 1))
+      ->getAlignment()
+      ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_TOP);
+
+    for ($columnIndex = 1; $columnIndex <= $columnCount; $columnIndex++) {
+      $columnLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex);
+      $sheet->getColumnDimension($columnLetter)->setAutoSize(true);
+    }
+
+    $filename = $this->analyticsReportFilename($report, 'xlsx');
+
+    while (ob_get_level() > 0) {
+      ob_end_clean();
+    }
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Cache-Control: max-age=0');
+
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->save('php://output');
+    $spreadsheet->disconnectWorksheets();
+    exit;
+  }
+
+  private function analyticsReportLimitClause(array $filters): string {
+    $limit = $filters['limit'] ?? self::REPORT_PREVIEW_LIMIT;
+    if ($limit === null) {
+      return '';
+    }
+
+    $limit = (int)$limit;
+    if ($limit <= 0) {
+      return '';
+    }
+
+    return ' LIMIT ' . $limit;
+  }
+
+  private function analyticsReportTimeLogs(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope(
+      $filters,
+      'a.id',
+      'COALESCE(al.scheduled_building_id, al.device_building_id, a.building_id)',
+      'e.id',
+      'DATE(al.log_time)'
+    );
+
+    $sql = "
+      SELECT
+        al.log_time,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        COALESCE(db.name, '-') AS device_building_name,
+        COALESCE(sb.name, '-') AS scheduled_building_name,
+        al.device_ip,
+        al.validation_status,
+        al.validation_reason
+      FROM attendance_logs al
+      JOIN employees e ON e.id = al.employee_id
+      JOIN agencies a ON a.id = e.agency_id
+      LEFT JOIN buildings db ON db.id = al.device_building_id
+      LEFT JOIN buildings sb ON sb.id = al.scheduled_building_id
+      {$scope['where']}
+      ORDER BY al.log_time DESC, al.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $validCount = 0;
+    $exceptionCount = 0;
+    $employees = [];
+
+    $mappedRows = array_map(function (array $row) use (&$validCount, &$exceptionCount, &$employees): array {
+      $status = (string)($row['validation_status'] ?? '');
+      if ($status === 'valid') {
+        $validCount++;
+      } else {
+        $exceptionCount++;
+      }
+
+      $employeeNo = (string)($row['employee_no'] ?? '');
+      if ($employeeNo !== '') {
+        $employees[$employeeNo] = true;
+      }
+
+      return [
+        'log_time' => $this->reportDateTime((string)($row['log_time'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'device_building' => $this->reportText($row['device_building_name'] ?? null),
+        'scheduled_building' => $this->reportText($row['scheduled_building_name'] ?? null),
+        'device_ip' => $this->reportText($row['device_ip'] ?? null),
+        'status' => $this->reportStatusLabel($status),
+        'reason' => $this->reportText($row['validation_reason'] ?? null),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'log_time', 'label' => 'Log Time'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'device_building', 'label' => 'Device Building'],
+        ['key' => 'scheduled_building', 'label' => 'Scheduled Building'],
+        ['key' => 'device_ip', 'label' => 'Device IP'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'reason', 'label' => 'Reason'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Valid', 'value' => $this->reportNumber($validCount)],
+        ['label' => 'Exceptions', 'value' => $this->reportNumber($exceptionCount)],
+        ['label' => 'Employees', 'value' => $this->reportNumber(count($employees))],
+      ],
+      'empty_message' => 'No attendance logs matched the current report filters.',
+      'preview_note' => 'Showing the latest attendance log preview rows for the selected scope.',
+    ];
+  }
+
+  private function analyticsReportPayrollVoucher(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', null, 'pr.cutoff_end');
+
+    $sql = "
+      SELECT
+        pr.id,
+        pr.cutoff_start,
+        pr.cutoff_end,
+        pr.status,
+        pr.created_at,
+        a.name AS agency_name,
+        b.name AS building_name,
+        COUNT(DISTINCT pi.employee_id) AS employee_count,
+        COALESCE(SUM(pi.subtotal_pay), 0) AS subtotal_pay,
+        COALESCE(SUM(pi.admin_fee), 0) AS admin_fee,
+        COALESCE(SUM(pi.total_amount), 0) AS total_amount,
+        COALESCE(SUM(pi.gross_pay), 0) AS gross_pay
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      {$scope['where']}
+      GROUP BY pr.id, pr.cutoff_start, pr.cutoff_end, pr.status, pr.created_at, a.name, b.name
+      ORDER BY pr.cutoff_end DESC, pr.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $totalAmount = 0.0;
+    $totalGross = 0.0;
+
+    $mappedRows = array_map(function (array $row) use (&$totalAmount, &$totalGross): array {
+      $amount = (float)($row['total_amount'] ?? 0);
+      $gross = (float)($row['gross_pay'] ?? 0);
+      $totalAmount += $amount;
+      $totalGross += $gross;
+
+      return [
+        'voucher_no' => 'PYRL-' . str_pad((string)max(0, (int)($row['id'] ?? 0)), 3, '0', STR_PAD_LEFT),
+        'cutoff' => $this->reportDate((string)($row['cutoff_start'] ?? '')) . ' to ' . $this->reportDate((string)($row['cutoff_end'] ?? '')),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'employees' => $this->reportNumber((int)($row['employee_count'] ?? 0)),
+        'status' => $this->reportStatusLabel((string)($row['status'] ?? '')),
+        'subtotal_pay' => $this->reportMoney($row['subtotal_pay'] ?? 0),
+        'admin_fee' => $this->reportMoney($row['admin_fee'] ?? 0),
+        'total_amount' => $this->reportMoney($amount),
+        'gross_pay' => $this->reportMoney($gross),
+        'created_at' => $this->reportDateTime((string)($row['created_at'] ?? '')),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'voucher_no', 'label' => 'Voucher No'],
+        ['key' => 'cutoff', 'label' => 'Cutoff'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'employees', 'label' => 'Employees'],
+        ['key' => 'status', 'label' => 'Workflow Stage'],
+        ['key' => 'subtotal_pay', 'label' => 'Subtotal Pay'],
+        ['key' => 'admin_fee', 'label' => 'Agency Fee'],
+        ['key' => 'total_amount', 'label' => 'Total Amount'],
+        ['key' => 'gross_pay', 'label' => 'Gross Pay'],
+        ['key' => 'created_at', 'label' => 'Created'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Vouchers', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Total Amount', 'value' => $this->reportMoney($totalAmount)],
+        ['label' => 'Gross Pay', 'value' => $this->reportMoney($totalGross)],
+      ],
+      'empty_message' => 'No payroll vouchers matched the current report filters.',
+      'preview_note' => 'Showing the latest payroll voucher rows based on the selected cutoff range.',
+    ];
+  }
+
+  private function analyticsReportPayrollSummary(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', 'e.id', 'pr.cutoff_end');
+
+    $sql = "
+      SELECT
+        pr.id,
+        pr.cutoff_start,
+        pr.cutoff_end,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        b.name AS building_name,
+        pi.days_present,
+        pi.hours_worked,
+        pi.base_pay,
+        pi.ot_pay,
+        pi.holiday_pay,
+        pi.nd_pay,
+        pi.adjustments,
+        pi.gross_pay
+      FROM payroll_runs pr
+      JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      JOIN employees e ON e.id = pi.employee_id
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      {$scope['where']}
+      ORDER BY pr.cutoff_end DESC, e.last_name ASC, e.first_name ASC, pr.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $grossTotal = 0.0;
+    $employeeSet = [];
+
+    $mappedRows = array_map(function (array $row) use (&$grossTotal, &$employeeSet): array {
+      $gross = (float)($row['gross_pay'] ?? 0);
+      $grossTotal += $gross;
+
+      $employeeNo = (string)($row['employee_no'] ?? '');
+      if ($employeeNo !== '') {
+        $employeeSet[$employeeNo] = true;
+      }
+
+      return [
+        'voucher_no' => 'PYRL-' . str_pad((string)max(0, (int)($row['id'] ?? 0)), 3, '0', STR_PAD_LEFT),
+        'cutoff' => $this->reportDate((string)($row['cutoff_start'] ?? '')) . ' to ' . $this->reportDate((string)($row['cutoff_end'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'days_present' => $this->reportNumber((int)($row['days_present'] ?? 0)),
+        'hours_worked' => number_format((float)($row['hours_worked'] ?? 0), 2),
+        'base_pay' => $this->reportMoney($row['base_pay'] ?? 0),
+        'ot_pay' => $this->reportMoney($row['ot_pay'] ?? 0),
+        'holiday_pay' => $this->reportMoney($row['holiday_pay'] ?? 0),
+        'nd_pay' => $this->reportMoney($row['nd_pay'] ?? 0),
+        'adjustments' => $this->reportMoney($row['adjustments'] ?? 0),
+        'gross_pay' => $this->reportMoney($gross),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'voucher_no', 'label' => 'Voucher No'],
+        ['key' => 'cutoff', 'label' => 'Cutoff'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'days_present', 'label' => 'Days Present'],
+        ['key' => 'hours_worked', 'label' => 'Hours Worked'],
+        ['key' => 'base_pay', 'label' => 'Base Pay'],
+        ['key' => 'ot_pay', 'label' => 'OT Pay'],
+        ['key' => 'holiday_pay', 'label' => 'Holiday Pay'],
+        ['key' => 'nd_pay', 'label' => 'ND Pay'],
+        ['key' => 'adjustments', 'label' => 'Adjustments'],
+        ['key' => 'gross_pay', 'label' => 'Gross Pay'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Employees', 'value' => $this->reportNumber(count($employeeSet))],
+        ['label' => 'Gross Total', 'value' => $this->reportMoney($grossTotal)],
+      ],
+      'empty_message' => 'No payroll summary rows matched the current report filters.',
+      'preview_note' => 'Showing payroll item preview rows inside the selected payroll scope.',
+    ];
+  }
+
+  private function analyticsReportEmployeeLedger(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', 'e.id', 'pr.cutoff_end');
+
+    $sql = "
+      SELECT
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        b.name AS building_name,
+        pr.id,
+        pr.cutoff_start,
+        pr.cutoff_end,
+        pr.status,
+        pi.base_pay,
+        COALESCE(pi.holiday_pay, 0) + COALESCE(pi.ot_pay, 0) + COALESCE(pi.nd_pay, 0) + COALESCE(pi.adjustments, 0) AS variable_pay,
+        pi.gross_pay,
+        pi.total_amount
+      FROM payroll_runs pr
+      JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      JOIN employees e ON e.id = pi.employee_id
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      {$scope['where']}
+      ORDER BY e.last_name ASC, e.first_name ASC, pr.cutoff_end DESC, pr.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $ledgerTotal = 0.0;
+    $employeeSet = [];
+
+    $mappedRows = array_map(function (array $row) use (&$ledgerTotal, &$employeeSet): array {
+      $gross = (float)($row['gross_pay'] ?? 0);
+      $ledgerTotal += $gross;
+      $employeeNo = (string)($row['employee_no'] ?? '');
+      if ($employeeNo !== '') {
+        $employeeSet[$employeeNo] = true;
+      }
+
+      return [
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'voucher_no' => 'PYRL-' . str_pad((string)max(0, (int)($row['id'] ?? 0)), 3, '0', STR_PAD_LEFT),
+        'cutoff' => $this->reportDate((string)($row['cutoff_start'] ?? '')) . ' to ' . $this->reportDate((string)($row['cutoff_end'] ?? '')),
+        'status' => $this->reportStatusLabel((string)($row['status'] ?? '')),
+        'base_pay' => $this->reportMoney($row['base_pay'] ?? 0),
+        'variable_pay' => $this->reportMoney($row['variable_pay'] ?? 0),
+        'gross_pay' => $this->reportMoney($gross),
+        'total_amount' => $this->reportMoney($row['total_amount'] ?? 0),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'voucher_no', 'label' => 'Voucher No'],
+        ['key' => 'cutoff', 'label' => 'Cutoff'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'base_pay', 'label' => 'Base Pay'],
+        ['key' => 'variable_pay', 'label' => 'Variable Pay'],
+        ['key' => 'gross_pay', 'label' => 'Gross Pay'],
+        ['key' => 'total_amount', 'label' => 'Total Amount'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Employees', 'value' => $this->reportNumber(count($employeeSet))],
+        ['label' => 'Ledger Gross', 'value' => $this->reportMoney($ledgerTotal)],
+      ],
+      'empty_message' => 'No employee ledger rows matched the current report filters.',
+      'preview_note' => 'Showing the latest ledger entries per employee inside the selected payroll range.',
+    ];
+  }
+
+  private function analyticsReportPayrollSummaryPerBuilding(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', null, 'pr.cutoff_end');
+
+    $sql = "
+      SELECT
+        b.name AS building_name,
+        COUNT(DISTINCT a.id) AS agency_count,
+        COUNT(DISTINCT pi.employee_id) AS employee_count,
+        COUNT(DISTINCT pr.id) AS voucher_count,
+        COALESCE(SUM(pi.base_pay), 0) AS salary_total,
+        COALESCE(SUM(pi.gross_pay), 0) AS gross_total,
+        COALESCE(SUM(pi.total_amount), 0) AS total_amount
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      {$scope['where']}
+      GROUP BY b.id, b.name
+      ORDER BY gross_total DESC, b.name ASC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $grossTotal = 0.0;
+
+    $mappedRows = array_map(function (array $row) use (&$grossTotal): array {
+      $gross = (float)($row['gross_total'] ?? 0);
+      $grossTotal += $gross;
+
+      return [
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'agencies' => $this->reportNumber((int)($row['agency_count'] ?? 0)),
+        'employees' => $this->reportNumber((int)($row['employee_count'] ?? 0)),
+        'vouchers' => $this->reportNumber((int)($row['voucher_count'] ?? 0)),
+        'salary_total' => $this->reportMoney($row['salary_total'] ?? 0),
+        'gross_total' => $this->reportMoney($gross),
+        'total_amount' => $this->reportMoney($row['total_amount'] ?? 0),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'agencies', 'label' => 'Agencies'],
+        ['key' => 'employees', 'label' => 'Employees'],
+        ['key' => 'vouchers', 'label' => 'Vouchers'],
+        ['key' => 'salary_total', 'label' => 'Salary Total'],
+        ['key' => 'gross_total', 'label' => 'Gross Total'],
+        ['key' => 'total_amount', 'label' => 'Total Amount'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Buildings', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Gross Total', 'value' => $this->reportMoney($grossTotal)],
+      ],
+      'empty_message' => 'No building payroll summary matched the current report filters.',
+      'preview_note' => 'Showing grouped payroll totals by building for the current cutoff scope.',
+    ];
+  }
+
+  private function analyticsReportPayrollSummaryPerAgency(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', null, 'pr.cutoff_end');
+
+    $sql = "
+      SELECT
+        a.name AS agency_name,
+        b.name AS building_name,
+        COUNT(DISTINCT pi.employee_id) AS employee_count,
+        COUNT(DISTINCT pr.id) AS voucher_count,
+        COALESCE(SUM(pi.base_pay), 0) AS salary_total,
+        COALESCE(SUM(pi.gross_pay), 0) AS gross_total,
+        COALESCE(SUM(pi.total_amount), 0) AS total_amount
+      FROM payroll_runs pr
+      JOIN agencies a ON a.id = pr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      {$scope['where']}
+      GROUP BY a.id, a.name, b.name
+      ORDER BY gross_total DESC, a.name ASC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $grossTotal = 0.0;
+
+    $mappedRows = array_map(function (array $row) use (&$grossTotal): array {
+      $gross = (float)($row['gross_total'] ?? 0);
+      $grossTotal += $gross;
+
+      return [
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'employees' => $this->reportNumber((int)($row['employee_count'] ?? 0)),
+        'vouchers' => $this->reportNumber((int)($row['voucher_count'] ?? 0)),
+        'salary_total' => $this->reportMoney($row['salary_total'] ?? 0),
+        'gross_total' => $this->reportMoney($gross),
+        'total_amount' => $this->reportMoney($row['total_amount'] ?? 0),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'employees', 'label' => 'Employees'],
+        ['key' => 'vouchers', 'label' => 'Vouchers'],
+        ['key' => 'salary_total', 'label' => 'Salary Total'],
+        ['key' => 'gross_total', 'label' => 'Gross Total'],
+        ['key' => 'total_amount', 'label' => 'Total Amount'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Agencies', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Gross Total', 'value' => $this->reportMoney($grossTotal)],
+      ],
+      'empty_message' => 'No agency payroll summary matched the current report filters.',
+      'preview_note' => 'Showing grouped payroll totals by agency for the current cutoff scope.',
+    ];
+  }
+
+  private function analyticsReportManpowerDesignation(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'a.building_id', 'e.id', null);
+
+    $sql = "
+      SELECT
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        e.status,
+        e.daily_rate,
+        e.hourly_rate,
+        a.name AS agency_name,
+        b.name AS building_name,
+        e.created_at
+      FROM employees e
+      JOIN agencies a ON a.id = e.agency_id
+      LEFT JOIN buildings b ON b.id = a.building_id
+      {$scope['where']}
+      ORDER BY (e.status = 'active') DESC, e.last_name ASC, e.first_name ASC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $active = 0;
+    $inactive = 0;
+
+    $mappedRows = array_map(function (array $row) use (&$active, &$inactive): array {
+      $status = strtolower((string)($row['status'] ?? ''));
+      if ($status === 'active') {
+        $active++;
+      } else {
+        $inactive++;
+      }
+
+      return [
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'designation' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'status' => $this->reportStatusLabel($status),
+        'daily_rate' => $this->reportMoney($row['daily_rate'] ?? 0),
+        'hourly_rate' => $this->reportMoney($row['hourly_rate'] ?? 0),
+        'created_at' => $this->reportDate((string)($row['created_at'] ?? '')),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'designation', 'label' => 'Designation'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'daily_rate', 'label' => 'Daily Rate'],
+        ['key' => 'hourly_rate', 'label' => 'Hourly Rate'],
+        ['key' => 'created_at', 'label' => 'Created'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Headcount', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Active', 'value' => $this->reportNumber($active)],
+        ['label' => 'Inactive', 'value' => $this->reportNumber($inactive)],
+      ],
+      'empty_message' => 'No manpower records matched the current report filters.',
+      'preview_note' => 'Showing the current manpower roster preview with designation and rate information.',
+    ];
+  }
+
+  private function analyticsReportMonthlySalary(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'a.building_id', 'e.id', null);
+
+    $sql = "
+      SELECT
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        e.status,
+        COALESCE(pp.monthly_salary, ROUND(e.daily_rate * 26, 2)) AS monthly_salary,
+        e.daily_rate,
+        e.hourly_rate,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM employees e
+      JOIN agencies a ON a.id = e.agency_id
+      LEFT JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN (
+        SELECT
+          LOWER(TRIM(position_name)) AS position_key,
+          MAX(monthly_salary) AS monthly_salary
+        FROM payroll_positions
+        GROUP BY LOWER(TRIM(position_name))
+      ) pp ON pp.position_key = LOWER(TRIM(COALESCE(e.position, '')))
+      {$scope['where']}
+      ORDER BY monthly_salary DESC, e.last_name ASC, e.first_name ASC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $monthlyTotal = 0.0;
+
+    $mappedRows = array_map(function (array $row) use (&$monthlyTotal): array {
+      $monthlySalary = (float)($row['monthly_salary'] ?? 0);
+      $monthlyTotal += $monthlySalary;
+
+      return [
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'monthly_salary' => $this->reportMoney($monthlySalary),
+        'daily_rate' => $this->reportMoney($row['daily_rate'] ?? 0),
+        'hourly_rate' => $this->reportMoney($row['hourly_rate'] ?? 0),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'status' => $this->reportStatusLabel((string)($row['status'] ?? '')),
+      ];
+    }, $rows);
+
+    $averageMonthly = count($mappedRows) > 0 ? $monthlyTotal / count($mappedRows) : 0.0;
+
+    return [
+      'columns' => [
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'monthly_salary', 'label' => 'Monthly Salary'],
+        ['key' => 'daily_rate', 'label' => 'Daily Rate'],
+        ['key' => 'hourly_rate', 'label' => 'Hourly Rate'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'status', 'label' => 'Status'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Employees', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Average Monthly', 'value' => $this->reportMoney($averageMonthly)],
+        ['label' => 'Monthly Total', 'value' => $this->reportMoney($monthlyTotal)],
+      ],
+      'empty_message' => 'No monthly salary rows matched the current report filters.',
+      'preview_note' => 'Showing the current salary mapping preview based on employee position and stored payroll-position rates.',
+    ];
+  }
+
+  private function analyticsReportPostingSchedule(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'es.agency_id', 'es.building_id', 'e.id', 'es.work_date');
+
+    $sql = "
+      SELECT
+        es.work_date,
+        es.pc_from,
+        es.pc_to,
+        es.first_duty_in,
+        es.first_duty_out,
+        es.second_duty_in,
+        es.second_duty_out,
+        es.overtime_in,
+        es.overtime_out,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      JOIN agencies a ON a.id = es.agency_id
+      LEFT JOIN buildings b ON b.id = es.building_id
+      {$scope['where']}
+      ORDER BY es.work_date DESC, e.last_name ASC, e.first_name ASC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $employeeSet = [];
+    $buildingSet = [];
+
+    $mappedRows = array_map(function (array $row) use (&$employeeSet, &$buildingSet): array {
+      $employeeNo = (string)($row['employee_no'] ?? '');
+      $building = (string)($row['building_name'] ?? '');
+      if ($employeeNo !== '') {
+        $employeeSet[$employeeNo] = true;
+      }
+      if ($building !== '') {
+        $buildingSet[$building] = true;
+      }
+
+      return [
+        'work_date' => $this->reportDate((string)($row['work_date'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'posting_period' => $this->reportDate((string)($row['pc_from'] ?? '')) . ' to ' . $this->reportDate((string)($row['pc_to'] ?? '')),
+        'first_duty' => $this->reportTimeRange($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'Off / Not set'),
+        'second_duty' => $this->reportTimeRange($row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'Off / Not set'),
+        'overtime_duty' => $this->reportTimeRange($row['overtime_in'] ?? null, $row['overtime_out'] ?? null, 'None'),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'work_date', 'label' => 'Work Date'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'posting_period', 'label' => 'Posting Period'],
+        ['key' => 'first_duty', 'label' => '1st Duty'],
+        ['key' => 'second_duty', 'label' => '2nd Duty'],
+        ['key' => 'overtime_duty', 'label' => 'OT Duty'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Employees', 'value' => $this->reportNumber(count($employeeSet))],
+        ['label' => 'Buildings', 'value' => $this->reportNumber(count($buildingSet))],
+      ],
+      'empty_message' => 'No employee posting schedules matched the current report filters.',
+      'preview_note' => 'Showing scheduled posting rows for the selected date range.',
+    ];
+  }
+
+  private function analyticsReportOvertimeRequests(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope(
+      $filters,
+      'a.id',
+      'COALESCE(es.building_id, a.building_id)',
+      'e.id',
+      'otr.work_date'
+    );
+
+    $sql = "
+      SELECT
+        otr.work_date,
+        otr.start_time,
+        otr.end_time,
+        otr.minutes_ot,
+        otr.approved_minutes,
+        otr.status,
+        otr.reason,
+        otr.remarks,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        COALESCE(b.name, pb.name) AS building_name
+      FROM overtime_requests otr
+      JOIN employees e ON e.id = otr.employee_id
+      JOIN agencies a ON a.id = otr.agency_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = otr.employee_id
+       AND es.work_date = otr.work_date
+      LEFT JOIN buildings b ON b.id = es.building_id
+      LEFT JOIN buildings pb ON pb.id = a.building_id
+      {$scope['where']}
+      ORDER BY otr.work_date DESC, e.last_name ASC, e.first_name ASC, otr.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $approvedMinutes = 0;
+    $pendingCount = 0;
+
+    $mappedRows = array_map(function (array $row) use (&$approvedMinutes, &$pendingCount): array {
+      $approved = (int)($row['approved_minutes'] ?? 0);
+      $approvedMinutes += $approved;
+
+      $status = strtolower((string)($row['status'] ?? ''));
+      if (in_array($status, ['pending', 'pending_bu_head'], true)) {
+        $pendingCount++;
+      }
+
+      return [
+        'work_date' => $this->reportDate((string)($row['work_date'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'time_range' => $this->reportTimeRange($row['start_time'] ?? null, $row['end_time'] ?? null, 'Not set'),
+        'requested_minutes' => $this->reportNumber((int)($row['minutes_ot'] ?? 0)),
+        'approved_minutes' => $this->reportNumber($approved),
+        'status' => $this->reportStatusLabel($status),
+        'reason' => $this->reportText($row['reason'] ?? null),
+        'remarks' => $this->reportText($row['remarks'] ?? null),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'work_date', 'label' => 'Work Date'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'time_range', 'label' => 'Time Range'],
+        ['key' => 'requested_minutes', 'label' => 'Requested Min'],
+        ['key' => 'approved_minutes', 'label' => 'Approved Min'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'reason', 'label' => 'Reason'],
+        ['key' => 'remarks', 'label' => 'Remarks'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Requests', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Approved Minutes', 'value' => $this->reportNumber($approvedMinutes)],
+        ['label' => 'Pending', 'value' => $this->reportNumber($pendingCount)],
+      ],
+      'empty_message' => 'No overtime requests matched the current report filters.',
+      'preview_note' => 'Showing overtime request rows with current approval status and approved-minute values.',
+    ];
+  }
+
+  private function analyticsReportChangeDayoff(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', 'e.id', 'cdr.effective_date');
+
+    $sql = "
+      SELECT
+        cdr.effective_date,
+        cdr.current_rest_days,
+        cdr.requested_rest_days,
+        cdr.status,
+        cdr.reviewed_at,
+        cdr.remarks,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM change_dayoff_requests cdr
+      JOIN employees e ON e.id = cdr.employee_id
+      JOIN agencies a ON a.id = cdr.agency_id
+      JOIN buildings b ON b.id = a.building_id
+      {$scope['where']}
+      ORDER BY cdr.effective_date DESC, e.last_name ASC, e.first_name ASC, cdr.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $approved = 0;
+    $pending = 0;
+
+    $mappedRows = array_map(function (array $row) use (&$approved, &$pending): array {
+      $status = strtolower((string)($row['status'] ?? ''));
+      if ($status === 'approved') {
+        $approved++;
+      } elseif ($status === 'pending') {
+        $pending++;
+      }
+
+      return [
+        'effective_date' => $this->reportDate((string)($row['effective_date'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'current_rest_days' => $this->reportText($row['current_rest_days'] ?? null),
+        'requested_rest_days' => $this->reportText($row['requested_rest_days'] ?? null),
+        'status' => $this->reportStatusLabel($status),
+        'reviewed_at' => $this->reportDateTime((string)($row['reviewed_at'] ?? '')),
+        'remarks' => $this->reportText($row['remarks'] ?? null),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'effective_date', 'label' => 'Effective Date'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'current_rest_days', 'label' => 'Current Rest Days'],
+        ['key' => 'requested_rest_days', 'label' => 'Requested Rest Days'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'reviewed_at', 'label' => 'Reviewed At'],
+        ['key' => 'remarks', 'label' => 'Remarks'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Requests', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Approved', 'value' => $this->reportNumber($approved)],
+        ['label' => 'Pending', 'value' => $this->reportNumber($pending)],
+      ],
+      'empty_message' => 'No change day-off requests matched the current report filters.',
+      'preview_note' => 'Showing change day-off requests with requested rest-day movement and review status.',
+    ];
+  }
+
+  private function analyticsReportRelieverApproval(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope(
+      $filters,
+      'a.id',
+      'COALESCE(es.building_id, a.building_id)',
+      'e.id',
+      'rpr.duty_date'
+    );
+
+    $sql = "
+      SELECT
+        rpr.duty_date,
+        rpr.reliever_name,
+        rpr.reliever_contact,
+        rpr.reason,
+        rpr.status,
+        rpr.reviewed_at,
+        rpr.remarks,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        COALESCE(b.name, pb.name) AS building_name
+      FROM reliever_posting_requests rpr
+      JOIN employees e ON e.id = rpr.employee_id
+      JOIN agencies a ON a.id = rpr.agency_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = rpr.employee_id
+       AND es.work_date = rpr.duty_date
+      LEFT JOIN buildings b ON b.id = es.building_id
+      LEFT JOIN buildings pb ON pb.id = a.building_id
+      {$scope['where']}
+      ORDER BY rpr.duty_date DESC, e.last_name ASC, e.first_name ASC, rpr.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $approved = 0;
+    $pending = 0;
+
+    $mappedRows = array_map(function (array $row) use (&$approved, &$pending): array {
+      $status = strtolower((string)($row['status'] ?? ''));
+      if ($status === 'approved') {
+        $approved++;
+      } elseif ($status === 'pending') {
+        $pending++;
+      }
+
+      return [
+        'duty_date' => $this->reportDate((string)($row['duty_date'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'reliever_name' => $this->reportText($row['reliever_name'] ?? null),
+        'reliever_contact' => $this->reportText($row['reliever_contact'] ?? null),
+        'reason' => $this->reportText($row['reason'] ?? null),
+        'status' => $this->reportStatusLabel($status),
+        'reviewed_at' => $this->reportDateTime((string)($row['reviewed_at'] ?? '')),
+        'remarks' => $this->reportText($row['remarks'] ?? null),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'duty_date', 'label' => 'Duty Date'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'reliever_name', 'label' => 'Reliever Name'],
+        ['key' => 'reliever_contact', 'label' => 'Reliever Contact'],
+        ['key' => 'reason', 'label' => 'Reason'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'reviewed_at', 'label' => 'Reviewed At'],
+        ['key' => 'remarks', 'label' => 'Remarks'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Requests', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Approved', 'value' => $this->reportNumber($approved)],
+        ['label' => 'Pending', 'value' => $this->reportNumber($pending)],
+      ],
+      'empty_message' => 'No reliever requests matched the current report filters.',
+      'preview_note' => 'Showing reliever posting requests with reliever details and current approval status.',
+    ];
+  }
+
+  private function analyticsFetchRows(string $sql, array $params = []): array {
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    $rows = $st->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
+  private function reportEmployeeName(array $row): string {
+    $first = trim((string)($row['first_name'] ?? ''));
+    $last = trim((string)($row['last_name'] ?? ''));
+
+    if ($last !== '' && $first !== '') {
+      return $last . ', ' . $first;
+    }
+    if ($last !== '') {
+      return $last;
+    }
+    if ($first !== '') {
+      return $first;
+    }
+
+    return 'Unknown Employee';
+  }
+
+  private function reportEmployeeOptionLabel(array $row): string {
+    $prefix = trim((string)($row['employee_no'] ?? ''));
+    $label = $this->reportEmployeeName($row);
+    $status = strtolower((string)($row['status'] ?? ''));
+
+    $value = ($prefix !== '' ? $prefix . ' - ' : '') . $label;
+    if ($status === 'inactive') {
+      $value .= ' (Inactive)';
+    }
+
+    return $value;
+  }
+
+  private function reportText($value, string $fallback = '-'): string {
+    $text = trim((string)$value);
+    return $text !== '' ? $text : $fallback;
+  }
+
+  private function reportMoney($value): string {
+    return number_format((float)$value, 2);
+  }
+
+  private function reportNumber($value): string {
+    return number_format((float)$value, 0);
+  }
+
+  private function reportDate(string $value): string {
+    $value = trim($value);
+    if ($value === '') {
+      return '-';
+    }
+
+    $ts = strtotime($value);
+    return $ts !== false ? date('M d, Y', $ts) : $value;
+  }
+
+  private function reportDateTime(string $value): string {
+    $value = trim($value);
+    if ($value === '') {
+      return '-';
+    }
+
+    $ts = strtotime($value);
+    return $ts !== false ? date('M d, Y h:i A', $ts) : $value;
+  }
+
+  private function reportTime($value): string {
+    $value = trim((string)$value);
+    if ($value === '') {
+      return '-';
+    }
+
+    $ts = strtotime('1970-01-01 ' . $value);
+    return $ts !== false ? date('h:i A', $ts) : $value;
+  }
+
+  private function reportTimeRange($start, $end, string $fallback = '-'): string {
+    $start = trim((string)$start);
+    $end = trim((string)$end);
+
+    if ($start === '' && $end === '') {
+      return $fallback;
+    }
+    if ($start === '' || $end === '') {
+      return $this->reportTime($start !== '' ? $start : $end);
+    }
+
+    return $this->reportTime($start) . ' - ' . $this->reportTime($end);
+  }
+
+  private function reportStatusLabel(string $status): string {
+    $status = strtolower(trim($status));
+    if ($status === '') {
+      return '-';
+    }
+
+    if (in_array($status, PayrollRun::allowedStatuses(), true)) {
+      return PayrollRun::stageLabel($status);
+    }
+
+    return ucwords(str_replace(['_', '-'], ' ', $status));
   }
 }

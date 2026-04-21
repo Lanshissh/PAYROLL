@@ -31,6 +31,21 @@ $statusBreakdown = $statusBreakdown ?? [];
 $topEmployees = $topEmployees ?? [];
 $agencyTotals = $agencyTotals ?? [];
 $positionTotals = $positionTotals ?? [];
+$reportCatalog = $reportCatalog ?? [];
+$reportFilters = array_merge([
+  'key' => '',
+  'from' => sprintf('%04d-01-01', (int)$selectedYear),
+  'to' => sprintf('%04d-12-31', (int)$selectedYear),
+  'agency_id' => null,
+  'building_id' => null,
+  'employee_id' => null,
+  'agency_name' => 'All visible agencies',
+  'building_name' => 'All visible buildings',
+  'employee_name' => 'All visible employees',
+], is_array($reportFilters ?? null) ? $reportFilters : []);
+$reportBuildings = $reportBuildings ?? [];
+$reportEmployees = $reportEmployees ?? [];
+$activeReport = isset($activeReport) && is_array($activeReport) ? $activeReport : null;
 
 if (!function_exists('analytics_compact_money')) {
   function analytics_compact_money(float $value): string {
@@ -143,6 +158,52 @@ if (!function_exists('analytics_report_url')) {
   }
 }
 
+if (!function_exists('analytics_action_url')) {
+  function analytics_action_url(string $path, array $params = []): string {
+    $cleanParams = array_filter($params, static function ($value): bool {
+      return $value !== null && $value !== '';
+    });
+    $query = http_build_query($cleanParams);
+
+    return \App\Core\Response::url($path) . ($query !== '' ? '?' . $query : '');
+  }
+}
+
+if (!function_exists('analytics_report_employee_option_label')) {
+  function analytics_report_employee_option_label(array $employee): string {
+    $employeeNo = trim((string)($employee['employee_no'] ?? ''));
+    $firstName = trim((string)($employee['first_name'] ?? ''));
+    $lastName = trim((string)($employee['last_name'] ?? ''));
+    $status = strtolower(trim((string)($employee['status'] ?? '')));
+
+    $name = 'Unknown Employee';
+    if ($lastName !== '' && $firstName !== '') {
+      $name = $lastName . ', ' . $firstName;
+    } elseif ($lastName !== '') {
+      $name = $lastName;
+    } elseif ($firstName !== '') {
+      $name = $firstName;
+    }
+
+    $label = ($employeeNo !== '' ? $employeeNo . ' - ' : '') . $name;
+    if ($status === 'inactive') {
+      $label .= ' (Inactive)';
+    }
+
+    return $label;
+  }
+}
+
+if (!function_exists('analytics_report_support_items')) {
+  function analytics_report_support_items(string $supports): array {
+    $items = array_map('trim', explode(',', $supports));
+
+    return array_values(array_filter($items, static function ($item): bool {
+      return $item !== '';
+    }));
+  }
+}
+
 $monthlyChart = [];
 $previousPayroll = null;
 foreach ($monthlyTotals as $monthRow) {
@@ -229,6 +290,65 @@ $contributorsFrom = $contributorsTotal > 0 ? $contributorsOffset + 1 : 0;
 $contributorsTo = min($contributorsTotal, $contributorsOffset + count($topEmployeesPage));
 $contributorsBaseQuery = $_GET;
 unset($contributorsBaseQuery['contributors_page']);
+
+$reportBaseParams = ['year' => (int)$selectedYear];
+if ($selectedAgencyId !== null && $selectedAgencyId > 0) {
+  $reportBaseParams['agency_id'] = (int)$selectedAgencyId;
+}
+
+$reportCatalogList = array_values(is_array($reportCatalog) ? $reportCatalog : []);
+
+$selectedReportTemplate = null;
+foreach ($reportCatalogList as $reportTemplate) {
+  if ((string)($reportTemplate['key'] ?? '') === (string)($reportFilters['key'] ?? '')) {
+    $selectedReportTemplate = $reportTemplate;
+    break;
+  }
+}
+
+if ($selectedReportTemplate === null && $activeReport !== null) {
+  $selectedReportTemplate = [
+    'key' => (string)($activeReport['key'] ?? ''),
+    'title' => (string)($activeReport['title'] ?? 'Selected Report'),
+    'category' => (string)($activeReport['category'] ?? 'Reports'),
+    'description' => (string)($activeReport['description'] ?? ''),
+    'supports' => (string)($activeReport['supports'] ?? 'Date range, agency, building, employee'),
+  ];
+}
+
+if ($selectedReportTemplate === null && $reportCatalogList !== []) {
+  $selectedReportTemplate = $reportCatalogList[0];
+}
+
+if ($selectedReportTemplate === null) {
+  $selectedReportTemplate = [
+    'key' => '',
+    'title' => 'Select a standard report',
+    'category' => 'Reports',
+    'description' => 'Choose a report template, adjust the scope, then generate a preview below.',
+    'supports' => 'Date range, agency, building, employee',
+  ];
+}
+
+$selectedReportSupportItems = analytics_report_support_items((string)($selectedReportTemplate['supports'] ?? ''));
+$reportHasAdvancedFilters = !empty($reportFilters['building_id']) || !empty($reportFilters['employee_id']);
+$reportFeaturedKeys = ['time_logs', 'payroll_voucher', 'payroll_summary', 'reliever_approval'];
+$reportSubmitLabel = 'Generate ' . (string)($selectedReportTemplate['title'] ?? 'Report');
+$reportExportParams = $reportBaseParams;
+$reportExportParams['report_key'] = (string)($reportFilters['key'] ?? '');
+$reportExportParams['report_from'] = (string)($reportFilters['from'] ?? '');
+$reportExportParams['report_to'] = (string)($reportFilters['to'] ?? '');
+if (!empty($reportFilters['agency_id'])) {
+  $reportExportParams['report_agency_id'] = (int)$reportFilters['agency_id'];
+}
+if (!empty($reportFilters['building_id'])) {
+  $reportExportParams['report_building_id'] = (int)$reportFilters['building_id'];
+}
+if (!empty($reportFilters['employee_id'])) {
+  $reportExportParams['report_employee_id'] = (int)$reportFilters['employee_id'];
+}
+$reportExcelUrl = analytics_action_url('/payroll/analytics/export-excel', $reportExportParams);
+$reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExportParams);
 ?>
 
 <style>
@@ -1098,36 +1218,35 @@ unset($contributorsBaseQuery['contributors_page']);
 
   .analytics-dashboard{
     display:grid;
-    grid-template-columns:minmax(0, 1.55fr) minmax(320px, 1fr);
+    grid-template-columns:repeat(12, minmax(0, 1fr));
     gap:16px;
     align-items:start;
+    grid-auto-flow:row dense;
   }
 
   .analytics-dashboard-main,
   .analytics-dashboard-side{
-    display:flex;
-    flex-direction:column;
-    gap:16px;
+    display:contents;
   }
 
-  .analytics-grid-primary .analytics-panel-month{
-    grid-column:span 7;
-    grid-row:span 2;
-    align-self:start;
+  .analytics-panel-month,
+  .analytics-panel-table,
+  .analytics-panel-position,
+  .analytics-panel-breakdown,
+  .analytics-panel-status,
+  .analytics-panel-agency{
+    min-width:0;
   }
 
-  .analytics-grid-primary .analytics-panel-breakdown,
-  .analytics-grid-primary .analytics-panel-status{
-    grid-column:span 5;
-  }
-
-  .analytics-grid-secondary .analytics-panel-table{
+  .analytics-panel-month,
+  .analytics-panel-table,
+  .analytics-panel-position{
     grid-column:span 8;
-    grid-row:span 2;
   }
 
-  .analytics-grid-secondary .analytics-panel-agency,
-  .analytics-grid-secondary .analytics-panel-position{
+  .analytics-panel-breakdown,
+  .analytics-panel-status,
+  .analytics-panel-agency{
     grid-column:span 4;
   }
 
@@ -1291,26 +1410,24 @@ unset($contributorsBaseQuery['contributors_page']);
     }
 
     .analytics-dashboard{
-      grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr);
+      grid-template-columns:repeat(6, minmax(0, 1fr));
     }
 
     .analytics-intro-panel,
-    .analytics-grid-primary .analytics-panel-month,
-    .analytics-grid-secondary .analytics-panel-table{
+    .analytics-panel-month,
+    .analytics-panel-table,
+    .analytics-panel-position{
       grid-column:span 6;
-      grid-row:auto;
-    }
-
-    .analytics-scope-panel,
-    .analytics-grid-primary .analytics-panel-breakdown,
-    .analytics-grid-primary .analytics-panel-status,
-    .analytics-grid-secondary .analytics-panel-agency,
-    .analytics-grid-secondary .analytics-panel-position{
-      grid-column:span 3;
     }
 
     .analytics-scope-panel{
       grid-column:span 6;
+    }
+
+    .analytics-panel-breakdown,
+    .analytics-panel-status,
+    .analytics-panel-agency{
+      grid-column:span 2;
     }
 
     .analytics-kpi,
@@ -1334,15 +1451,17 @@ unset($contributorsBaseQuery['contributors_page']);
     }
 
     .analytics-intro-panel,
-    .analytics-scope-panel,
-    .analytics-grid-primary .analytics-panel-month,
-    .analytics-grid-primary .analytics-panel-breakdown,
-    .analytics-grid-primary .analytics-panel-status,
-    .analytics-grid-secondary .analytics-panel-table,
-    .analytics-grid-secondary .analytics-panel-agency,
-    .analytics-grid-secondary .analytics-panel-position{
+    .analytics-scope-panel{
       grid-column:span 2;
-      grid-row:auto;
+    }
+
+    .analytics-panel-month,
+    .analytics-panel-breakdown,
+    .analytics-panel-status,
+    .analytics-panel-table,
+    .analytics-panel-agency,
+    .analytics-panel-position{
+      grid-column:span 1;
     }
 
     .analytics-kpi-wide{
@@ -1358,6 +1477,7 @@ unset($contributorsBaseQuery['contributors_page']);
     .analytics-top-grid,
     .analytics-kpi-grid,
     .analytics-grid,
+    .analytics-dashboard,
     .analytics-scope-grid{
       grid-template-columns:1fr;
     }
@@ -1366,12 +1486,12 @@ unset($contributorsBaseQuery['contributors_page']);
     .analytics-scope-panel,
     .analytics-kpi,
     .analytics-kpi-wide,
-    .analytics-grid-primary .analytics-panel-month,
-    .analytics-grid-primary .analytics-panel-breakdown,
-    .analytics-grid-primary .analytics-panel-status,
-    .analytics-grid-secondary .analytics-panel-table,
-    .analytics-grid-secondary .analytics-panel-agency,
-    .analytics-grid-secondary .analytics-panel-position{
+    .analytics-panel-month,
+    .analytics-panel-breakdown,
+    .analytics-panel-status,
+    .analytics-panel-table,
+    .analytics-panel-agency,
+    .analytics-panel-position{
       grid-column:span 1;
     }
 
@@ -1386,6 +1506,761 @@ unset($contributorsBaseQuery['contributors_page']);
 
     .analytics-page-actions{
       justify-content:space-between;
+    }
+  }
+</style>
+
+<style>
+  .analytics-report-hub{
+    display:grid;
+    grid-template-columns:minmax(0, 1.2fr) minmax(320px, .8fr);
+    gap:16px;
+    margin-bottom:16px;
+    align-items:start;
+  }
+
+  .analytics-report-side-panel{
+    position:sticky;
+    top:18px;
+  }
+
+  .analytics-report-builder-form{
+    display:grid;
+    gap:16px;
+  }
+
+  .analytics-report-step{
+    display:grid;
+    gap:14px;
+    padding:18px;
+    border-radius:22px;
+    border:1px solid rgba(148, 163, 184, .18);
+    background:linear-gradient(180deg, rgba(255, 255, 255, .98) 0%, rgba(248, 250, 252, .92) 100%);
+    box-shadow:0 14px 34px rgba(15, 23, 42, .05);
+  }
+
+  .analytics-report-step-head{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+
+  .analytics-report-step-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:32px;
+    height:32px;
+    border-radius:999px;
+    background:linear-gradient(135deg, #2563eb 0%, #0f766e 100%);
+    color:#ffffff;
+    font-size:13px;
+    font-weight:800;
+    box-shadow:0 12px 24px rgba(37, 99, 235, .18);
+  }
+
+  .analytics-report-step-copy{
+    display:grid;
+    gap:4px;
+    max-width:680px;
+  }
+
+  .analytics-report-step-copy strong{
+    color:#0f172a;
+    font-size:16px;
+  }
+
+  .analytics-report-step-copy p{
+    margin:0;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .analytics-report-chooser{
+    display:grid;
+    gap:16px;
+  }
+
+  .analytics-report-group{
+    display:grid;
+    gap:12px;
+  }
+
+  .analytics-report-group-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .analytics-report-group-title{
+    display:grid;
+    gap:4px;
+  }
+
+  .analytics-report-group-title strong{
+    color:#0f172a;
+    font-size:14px;
+  }
+
+  .analytics-report-group-title p{
+    margin:0;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .analytics-report-group-count{
+    display:inline-flex;
+    align-items:center;
+    padding:7px 10px;
+    border-radius:999px;
+    border:1px solid rgba(148, 163, 184, .18);
+    background:#ffffff;
+    color:#475569;
+    font-size:11px;
+    font-weight:700;
+    white-space:nowrap;
+  }
+
+  .analytics-report-option-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:12px;
+  }
+
+  .analytics-report-option{
+    position:relative;
+    display:block;
+  }
+
+  .analytics-report-option-input{
+    position:absolute;
+    opacity:0;
+    pointer-events:none;
+  }
+
+  .analytics-report-option-card{
+    display:grid;
+    gap:10px;
+    min-height:178px;
+    padding:16px;
+    border-radius:20px;
+    border:1px solid rgba(148, 163, 184, .18);
+    background:linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    box-shadow:0 14px 28px rgba(15, 23, 42, .05);
+    cursor:pointer;
+    transition:border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+  }
+
+  .analytics-report-option-card:hover{
+    border-color:rgba(37, 99, 235, .28);
+    box-shadow:0 18px 32px rgba(37, 99, 235, .10);
+    transform:translateY(-1px);
+  }
+
+  .analytics-report-option-input:checked + .analytics-report-option-card{
+    border-color:#2563eb;
+    background:linear-gradient(180deg, rgba(239, 246, 255, .98) 0%, rgba(236, 253, 245, .92) 100%);
+    box-shadow:0 20px 36px rgba(37, 99, 235, .14);
+  }
+
+  .analytics-report-option-input:focus-visible + .analytics-report-option-card{
+    outline:3px solid rgba(37, 99, 235, .24);
+    outline-offset:3px;
+  }
+
+  .analytics-report-option-top{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .analytics-report-option-title{
+    color:#0f172a;
+    font-size:15px;
+    font-weight:800;
+    line-height:1.4;
+  }
+
+  .analytics-report-option-text{
+    color:#64748b;
+    font-size:12px;
+    line-height:1.65;
+  }
+
+  .analytics-report-option-support{
+    margin-top:auto;
+    color:#475569;
+    font-size:12px;
+    line-height:1.65;
+  }
+
+  .analytics-report-feature{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 8px;
+    border-radius:999px;
+    background:rgba(245, 158, 11, .14);
+    color:#b45309;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+  }
+
+  .analytics-report-tag{
+    display:inline-flex;
+    width:max-content;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    background:rgba(16, 185, 129, .10);
+    color:#047857;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+  }
+
+  .analytics-report-filter-grid{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:12px;
+  }
+
+  .analytics-report-field--wide{
+    grid-column:span 2;
+  }
+
+  .analytics-report-helper{
+    margin:0;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.7;
+  }
+
+  .analytics-report-advanced{
+    border:1px dashed rgba(148, 163, 184, .34);
+    border-radius:20px;
+    background:rgba(248, 250, 252, .92);
+    padding:14px;
+  }
+
+  .analytics-report-advanced[open]{
+    background:linear-gradient(180deg, rgba(255, 255, 255, .98) 0%, rgba(248, 250, 252, .96) 100%);
+  }
+
+  .analytics-report-advanced summary{
+    list-style:none;
+    cursor:pointer;
+    color:#0f172a;
+    font-size:14px;
+    font-weight:700;
+  }
+
+  .analytics-report-advanced summary::-webkit-details-marker{
+    display:none;
+  }
+
+  .analytics-report-advanced-note{
+    margin:6px 0 0;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .analytics-report-advanced-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:12px;
+    margin-top:14px;
+  }
+
+  .analytics-report-actions{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:10px;
+  }
+
+  .analytics-report-action-note{
+    color:#64748b;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .analytics-report-selected{
+    display:grid;
+    gap:10px;
+    padding:18px;
+    margin-bottom:16px;
+    border-radius:22px;
+    border:1px solid rgba(37, 99, 235, .14);
+    background:
+      linear-gradient(135deg, rgba(37, 99, 235, .08), rgba(16, 185, 129, .06)),
+      linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  }
+
+  .analytics-report-selected h3{
+    margin:0;
+    color:#0f172a;
+    font-size:22px;
+    line-height:1.25;
+  }
+
+  .analytics-report-selected p{
+    margin:0;
+    color:#64748b;
+    line-height:1.7;
+  }
+
+  .analytics-report-coverage{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-bottom:16px;
+  }
+
+  .analytics-report-coverage-pill{
+    display:inline-flex;
+    align-items:center;
+    padding:8px 10px;
+    border-radius:999px;
+    border:1px solid rgba(148, 163, 184, .22);
+    background:#ffffff;
+    color:#334155;
+    font-size:12px;
+    font-weight:600;
+  }
+
+  .analytics-report-tip-list{
+    display:grid;
+    gap:10px;
+    margin-bottom:16px;
+  }
+
+  .analytics-report-tip{
+    padding:12px 14px;
+    border-radius:18px;
+    border:1px solid rgba(148, 163, 184, .16);
+    background:linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    color:#475569;
+    font-size:12px;
+    line-height:1.7;
+  }
+
+  .analytics-report-tip strong{
+    display:block;
+    margin-bottom:4px;
+    color:#0f172a;
+    font-size:13px;
+  }
+
+  .analytics-report-scope{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+  }
+
+  .analytics-report-scope-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:10px 12px;
+    border-radius:14px;
+    border:1px solid rgba(148, 163, 184, .22);
+    background:rgba(248, 250, 252, .95);
+    color:#334155;
+    font-size:12px;
+    box-shadow:0 10px 22px rgba(148, 163, 184, .10);
+  }
+
+  .analytics-report-scope-pill strong{
+    color:#0f172a;
+  }
+
+  .analytics-report-output{
+    margin-bottom:16px;
+  }
+
+  .analytics-report-preview-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:14px;
+    flex-wrap:wrap;
+  }
+
+  .analytics-report-kicker{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 10px;
+    border-radius:999px;
+    background:rgba(37, 99, 235, .10);
+    color:#1d4ed8;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    margin-bottom:10px;
+  }
+
+  .analytics-report-preview-head h2{
+    margin:0 0 6px;
+  }
+
+  .analytics-report-preview-head p{
+    margin:0;
+    color:#64748b;
+    line-height:1.7;
+  }
+
+  .analytics-report-preview-meta{
+    display:grid;
+    gap:8px;
+  }
+
+  .analytics-report-export-actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:10px;
+  }
+
+  .analytics-report-summary{
+    display:flex;
+    flex-wrap:wrap;
+    gap:12px;
+    margin:14px 0 10px;
+  }
+
+  .analytics-report-metric{
+    min-width:150px;
+    padding:12px 14px;
+    border-radius:16px;
+    border:1px solid rgba(148, 163, 184, .18);
+    background:linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    box-shadow:0 12px 30px rgba(15, 23, 42, .06);
+  }
+
+  .analytics-report-metric-label{
+    color:#64748b;
+    font-size:12px;
+    font-weight:600;
+    margin-bottom:6px;
+  }
+
+  .analytics-report-metric-value{
+    color:#0f172a;
+    font-size:22px;
+    font-weight:800;
+    line-height:1.1;
+  }
+
+  .analytics-report-snapshot{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-bottom:12px;
+  }
+
+  .analytics-report-note{
+    margin:0 0 10px;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.7;
+  }
+
+  .analytics-report-table-wrap{
+    border-radius:20px;
+    overflow:auto;
+  }
+
+  .analytics-report-empty{
+    padding:22px 18px;
+    border-radius:18px;
+    border:1px dashed rgba(148, 163, 184, .35);
+    background:linear-gradient(180deg, rgba(248, 250, 252, .95) 0%, rgba(241, 245, 249, .95) 100%);
+    color:#475569;
+    text-align:center;
+    line-height:1.7;
+  }
+
+  html[data-theme="dark"] .analytics-report-step,
+  html[data-theme="dark"] .analytics-report-option-card,
+  html[data-theme="dark"] .analytics-report-selected,
+  html[data-theme="dark"] .analytics-report-tip,
+  html[data-theme="dark"] .analytics-report-advanced,
+  html[data-theme="dark"] .analytics-report-scope-pill,
+  html[data-theme="dark"] .analytics-report-coverage-pill,
+  html[data-theme="dark"] .analytics-report-metric,
+  html[data-theme="dark"] .analytics-report-empty{
+    background:#10131b;
+    border-color:#2b3546;
+    color:#e8edf5;
+    box-shadow:none;
+  }
+
+  html[data-theme="dark"] .analytics-report-group-count{
+    border-color:#2b3546;
+    background:#141b26;
+    color:#9aa7b8;
+  }
+
+  html[data-theme="dark"] .analytics-report-step-copy strong,
+  html[data-theme="dark"] .analytics-report-group-title strong,
+  html[data-theme="dark"] .analytics-report-option-title,
+  html[data-theme="dark"] .analytics-report-title strong,
+  html[data-theme="dark"] .analytics-report-selected h3,
+  html[data-theme="dark"] .analytics-report-metric-value,
+  html[data-theme="dark"] .analytics-report-scope-pill strong{
+    color:#e8edf5;
+  }
+
+  html[data-theme="dark"] .analytics-report-option-text,
+  html[data-theme="dark"] .analytics-report-option-support,
+  html[data-theme="dark"] .analytics-report-group-title p,
+  html[data-theme="dark"] .analytics-report-title p,
+  html[data-theme="dark"] .analytics-report-selected p,
+  html[data-theme="dark"] .analytics-report-action-note,
+  html[data-theme="dark"] .analytics-report-advanced-note,
+  html[data-theme="dark"] .analytics-report-note,
+  html[data-theme="dark"] .analytics-report-helper,
+  html[data-theme="dark"] .analytics-report-metric-label{
+    color:#9aa7b8;
+  }
+
+  html[data-theme="dark"] .analytics-report-option-input:checked + .analytics-report-option-card{
+    border-color:#3b82f6;
+    background:linear-gradient(180deg, rgba(37, 99, 235, .16) 0%, rgba(16, 185, 129, .10) 100%);
+  }
+
+  html[data-theme="dark"] .analytics-report-feature{
+    background:rgba(245, 158, 11, .16);
+    color:#fbbf24;
+  }
+
+  html[data-theme="dark"] .analytics-report-tag,
+  html[data-theme="dark"] .analytics-report-kicker{
+    background:rgba(93, 183, 255, .12);
+    color:#7dd3fc;
+  }
+
+  html[data-theme="dark"] .analytics-report-step-badge{
+    box-shadow:none;
+  }
+
+  @media (max-width: 1180px){
+    .analytics-report-hub{
+      grid-template-columns:1fr;
+    }
+
+    .analytics-report-side-panel{
+      position:static;
+    }
+
+    .analytics-report-option-grid,
+    .analytics-report-filter-grid{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px){
+    .analytics-report-option-grid,
+    .analytics-report-filter-grid,
+    .analytics-report-advanced-grid{
+      grid-template-columns:1fr;
+    }
+
+    .analytics-report-field--wide{
+      grid-column:span 1;
+    }
+
+    .analytics-report-step{
+      padding:16px;
+    }
+
+    .analytics-report-selected h3{
+      font-size:19px;
+    }
+
+    .analytics-report-metric{
+      min-width:unset;
+      width:100%;
+    }
+  }
+</style>
+
+<style>
+  .analytics-report-hub{
+    grid-template-columns:1fr;
+  }
+
+  .analytics-report-builder-form{
+    gap:14px;
+  }
+
+  .analytics-report-selected{
+    gap:8px;
+    padding:16px 18px;
+    margin-bottom:0;
+  }
+
+  .analytics-report-selected h3{
+    font-size:20px;
+  }
+
+  .analytics-report-coverage{
+    margin-bottom:0;
+  }
+
+  .analytics-report-section{
+    display:grid;
+    gap:12px;
+    padding:16px 18px;
+    border-radius:20px;
+    border:1px solid rgba(148, 163, 184, .18);
+    background:linear-gradient(180deg, rgba(255, 255, 255, .98) 0%, rgba(248, 250, 252, .94) 100%);
+    box-shadow:0 12px 28px rgba(15, 23, 42, .05);
+  }
+
+  .analytics-report-section-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .analytics-report-section-head strong{
+    color:#0f172a;
+    font-size:14px;
+  }
+
+  .analytics-report-count{
+    display:inline-flex;
+    align-items:center;
+    padding:6px 10px;
+    border-radius:999px;
+    border:1px solid rgba(148, 163, 184, .2);
+    background:#ffffff;
+    color:#475569;
+    font-size:11px;
+    font-weight:700;
+  }
+
+  .analytics-report-section-note{
+    margin:0;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.6;
+  }
+
+  .analytics-report-template-wrap{
+    max-height:340px;
+    overflow:auto;
+    padding-right:4px;
+  }
+
+  .analytics-report-option-grid{
+    grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));
+    gap:10px;
+  }
+
+  .analytics-report-option-card{
+    min-height:118px;
+    padding:12px;
+    gap:8px;
+    border-radius:16px;
+  }
+
+  .analytics-report-option-title{
+    font-size:13px;
+  }
+
+  .analytics-report-option-text{
+    font-size:11px;
+    line-height:1.55;
+    display:-webkit-box;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    overflow:hidden;
+  }
+
+  .analytics-report-option-support{
+    font-size:11px;
+    line-height:1.5;
+    color:#64748b;
+  }
+
+  .analytics-report-filter-grid{
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+  }
+
+  .analytics-report-advanced{
+    padding:12px 14px;
+    border-radius:16px;
+  }
+
+  .analytics-report-advanced-grid{
+    gap:10px;
+  }
+
+  .analytics-report-actions{
+    justify-content:flex-start;
+  }
+
+  .analytics-report-action-note{
+    margin-left:auto;
+  }
+
+  html[data-theme="dark"] .analytics-report-section,
+  html[data-theme="dark"] .analytics-report-count{
+    background:#10131b;
+    border-color:#2b3546;
+    color:#9aa7b8;
+    box-shadow:none;
+  }
+
+  html[data-theme="dark"] .analytics-report-section-head strong{
+    color:#e8edf5;
+  }
+
+  @media (max-width: 960px){
+    .analytics-report-filter-grid{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px){
+    .analytics-report-section{
+      padding:14px 16px;
+    }
+
+    .analytics-report-option-grid,
+    .analytics-report-filter-grid,
+    .analytics-report-advanced-grid{
+      grid-template-columns:1fr;
+    }
+
+    .analytics-report-selected h3{
+      font-size:18px;
+    }
+
+    .analytics-report-action-note{
+      margin-left:0;
+      width:100%;
+    }
+
+    .analytics-report-export-actions .btn{
+      width:100%;
+      justify-content:center;
     }
   }
 </style>
@@ -1482,6 +2357,21 @@ unset($contributorsBaseQuery['contributors_page']);
             <?php endif; ?>
           </label>
 
+          <?php if ((string)($reportFilters['key'] ?? '') !== ''): ?>
+            <input type="hidden" name="report_key" value="<?= e((string)($reportFilters['key'] ?? '')) ?>">
+            <input type="hidden" name="report_from" value="<?= e((string)($reportFilters['from'] ?? '')) ?>">
+            <input type="hidden" name="report_to" value="<?= e((string)($reportFilters['to'] ?? '')) ?>">
+            <?php if (!empty($reportFilters['agency_id'])): ?>
+              <input type="hidden" name="report_agency_id" value="<?= e((string)$reportFilters['agency_id']) ?>">
+            <?php endif; ?>
+            <?php if (!empty($reportFilters['building_id'])): ?>
+              <input type="hidden" name="report_building_id" value="<?= e((string)$reportFilters['building_id']) ?>">
+            <?php endif; ?>
+            <?php if (!empty($reportFilters['employee_id'])): ?>
+              <input type="hidden" name="report_employee_id" value="<?= e((string)$reportFilters['employee_id']) ?>">
+            <?php endif; ?>
+          <?php endif; ?>
+
           <div class="analytics-filter-actions">
             <button class="btn primary analytics-filter-button" type="submit">Apply Filter</button>
             <a class="analytics-reset-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Clear</a>
@@ -1512,6 +2402,237 @@ unset($contributorsBaseQuery['contributors_page']);
         </div>
       </div>
     <?php endforeach; ?>
+  </section>
+
+  <section class="analytics-report-hub">
+    <article class="analytics-panel">
+      <div class="analytics-panel-body">
+        <div class="analytics-panel-head">
+          <div>
+            <h2>Generate Standard Report</h2>
+            <p>Pick a report, keep the scope broad or narrow it if needed, then generate the preview below.</p>
+          </div>
+          <span class="analytics-pill"><?= e((string)count($reportCatalogList)) ?> templates</span>
+        </div>
+
+        <form method="get" action="<?= e(Response::url('/payroll/analytics')) ?>" class="analytics-report-builder-form" id="analyticsReportBuilder">
+          <input type="hidden" name="year" value="<?= e((string)$selectedYear) ?>">
+          <?php if ($selectedAgencyId !== null && $selectedAgencyId > 0): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$selectedAgencyId) ?>">
+          <?php endif; ?>
+
+          <div class="analytics-report-selected">
+            <span class="analytics-report-kicker" data-report-selected-category><?= e((string)($selectedReportTemplate['category'] ?? 'Reports')) ?> Report</span>
+            <h3 data-report-selected-title><?= e((string)($selectedReportTemplate['title'] ?? 'Select a standard report')) ?></h3>
+            <p data-report-selected-description><?= e((string)($selectedReportTemplate['description'] ?? '')) ?></p>
+            <div class="analytics-report-coverage" data-report-selected-supports>
+              <?php foreach ($selectedReportSupportItems as $supportItem): ?>
+                <span class="analytics-report-coverage-pill"><?= e((string)$supportItem) ?></span>
+              <?php endforeach; ?>
+            </div>
+          </div>
+
+          <div class="analytics-report-section">
+            <div class="analytics-report-section-head">
+              <strong>Choose a template</strong>
+              <span class="analytics-report-count"><?= e((string)count($reportCatalogList)) ?> templates</span>
+            </div>
+            <p class="analytics-report-section-note">Pick the report type first. The current selection is highlighted, and the list stays compact so it does not push the rest of the page down.</p>
+
+            <?php if ($reportCatalogList !== []): ?>
+              <div class="analytics-report-template-wrap">
+                <div class="analytics-report-option-grid">
+                  <?php foreach ($reportCatalogList as $reportTemplate): ?>
+                    <?php
+                      $reportKey = (string)($reportTemplate['key'] ?? '');
+                      $isSelectedReport = $reportKey === (string)($selectedReportTemplate['key'] ?? '');
+                      $reportSupports = (string)($reportTemplate['supports'] ?? '');
+                    ?>
+                    <label class="analytics-report-option">
+                      <input class="analytics-report-option-input" type="radio" name="report_key" value="<?= e($reportKey) ?>" <?= $isSelectedReport ? 'checked' : '' ?> required>
+                      <span
+                        class="analytics-report-option-card"
+                        data-report-option-card
+                        data-report-title="<?= e((string)($reportTemplate['title'] ?? 'Standard Report')) ?>"
+                        data-report-category="<?= e((string)($reportTemplate['category'] ?? 'Reports')) ?>"
+                        data-report-description="<?= e((string)($reportTemplate['description'] ?? '')) ?>"
+                        data-report-supports="<?= e($reportSupports) ?>"
+                      >
+                        <span class="analytics-report-option-top">
+                          <span class="analytics-report-tag"><?= e((string)($reportTemplate['category'] ?? 'Reports')) ?></span>
+                          <?php if (in_array($reportKey, $reportFeaturedKeys, true)): ?>
+                            <span class="analytics-report-feature">Popular</span>
+                          <?php endif; ?>
+                        </span>
+                        <span class="analytics-report-option-title"><?= e((string)($reportTemplate['title'] ?? 'Standard Report')) ?></span>
+                        <span class="analytics-report-option-text"><?= e((string)($reportTemplate['description'] ?? '')) ?></span>
+                        <span class="analytics-report-option-support">Coverage: <?= e($reportSupports) ?></span>
+                      </span>
+                    </label>
+                  <?php endforeach; ?>
+                </div>
+              </div>
+            <?php else: ?>
+              <div class="analytics-report-empty">No standard report templates are available yet.</div>
+            <?php endif; ?>
+          </div>
+
+          <div class="analytics-report-section">
+            <div class="analytics-report-section-head">
+              <strong>Filter the preview</strong>
+              <span class="analytics-report-section-note">Leave building and employee blank unless you want a narrower result.</span>
+            </div>
+
+            <div class="analytics-report-filter-grid">
+              <label class="analytics-field">
+                <span>From</span>
+                <input class="input" type="date" name="report_from" value="<?= e((string)($reportFilters['from'] ?? '')) ?>">
+              </label>
+
+              <label class="analytics-field">
+                <span>To</span>
+                <input class="input" type="date" name="report_to" value="<?= e((string)($reportFilters['to'] ?? '')) ?>">
+              </label>
+
+              <label class="analytics-field">
+                <span>Agency</span>
+                <?php if (is_role('agency')): ?>
+                  <input class="input" value="<?= e((string)($reportFilters['agency_name'] ?? $selectedAgencyName)) ?>" disabled>
+                  <input type="hidden" name="report_agency_id" value="<?= e((string)($reportFilters['agency_id'] ?? $selectedAgencyId ?? '')) ?>">
+                <?php else: ?>
+                  <select class="input" name="report_agency_id">
+                    <option value="">All visible agencies</option>
+                    <?php foreach ($agencies as $agency): ?>
+                      <option value="<?= e((string)($agency['id'] ?? '')) ?>" <?= (int)($reportFilters['agency_id'] ?? 0) === (int)($agency['id'] ?? 0) ? 'selected' : '' ?>>
+                        <?= e((string)($agency['name'] ?? '')) ?>
+                      </option>
+                    <?php endforeach; ?>
+                  </select>
+                <?php endif; ?>
+              </label>
+            </div>
+
+            <details class="analytics-report-advanced" <?= $reportHasAdvancedFilters ? 'open' : '' ?>>
+              <summary>Optional filters: building and employee</summary>
+              <p class="analytics-report-advanced-note">Use these only when you want a focused preview for a specific post or person.</p>
+
+              <div class="analytics-report-advanced-grid">
+                <label class="analytics-field">
+                  <span>Building</span>
+                  <select class="input" name="report_building_id">
+                    <option value="">All visible buildings</option>
+                    <?php foreach ($reportBuildings as $building): ?>
+                      <option value="<?= e((string)($building['id'] ?? '')) ?>" <?= (int)($reportFilters['building_id'] ?? 0) === (int)($building['id'] ?? 0) ? 'selected' : '' ?>>
+                        <?= e((string)($building['name'] ?? '')) ?>
+                      </option>
+                    <?php endforeach; ?>
+                  </select>
+                </label>
+
+                <label class="analytics-field">
+                  <span>Employee</span>
+                  <select class="input" name="report_employee_id">
+                    <option value="">All visible employees</option>
+                    <?php foreach ($reportEmployees as $employee): ?>
+                      <option value="<?= e((string)($employee['id'] ?? '')) ?>" <?= (int)($reportFilters['employee_id'] ?? 0) === (int)($employee['id'] ?? 0) ? 'selected' : '' ?>>
+                        <?= e(analytics_report_employee_option_label($employee)) ?>
+                      </option>
+                    <?php endforeach; ?>
+                  </select>
+                </label>
+              </div>
+            </details>
+
+            <div class="analytics-report-actions">
+              <button class="btn primary" type="submit" <?= $reportCatalogList === [] ? 'disabled' : '' ?>><span data-report-submit-label><?= e($reportSubmitLabel) ?></span></button>
+              <a class="btn" href="<?= e(analytics_report_url($reportBaseParams)) ?>">Clear Report</a>
+              <span class="analytics-report-action-note">The preview opens below as a clean table.</span>
+            </div>
+          </div>
+
+          <div class="analytics-report-scope">
+            <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+          </div>
+        </form>
+      </div>
+    </article>
+  </section>
+
+  <section class="analytics-panel analytics-report-output">
+    <div class="analytics-panel-body">
+      <?php if ($activeReport !== null): ?>
+        <div class="analytics-report-preview-head">
+          <div>
+            <span class="analytics-report-kicker"><?= e((string)($activeReport['category'] ?? 'Reports')) ?> Report</span>
+            <h2><?= e((string)($activeReport['title'] ?? 'Generated Report')) ?></h2>
+            <p><?= e((string)($activeReport['description'] ?? '')) ?></p>
+          </div>
+          <div class="analytics-report-preview-meta">
+            <span class="analytics-pill"><?= e((string)($activeReport['supports'] ?? 'Standard scope')) ?></span>
+            <span class="analytics-pill">Generated <?= e(date('M d, Y h:i A', strtotime((string)($activeReport['generated_at'] ?? 'now')))) ?></span>
+            <div class="analytics-report-export-actions">
+              <a class="btn primary" href="<?= e($reportExcelUrl) ?>">Export Excel</a>
+              <a class="btn" target="_blank" rel="noopener" href="<?= e($reportPdfUrl) ?>">Print / PDF</a>
+            </div>
+          </div>
+        </div>
+
+        <?php if (!empty($activeReport['summary']) && is_array($activeReport['summary'])): ?>
+          <div class="analytics-report-summary">
+            <?php foreach ($activeReport['summary'] as $metric): ?>
+              <div class="analytics-report-metric">
+                <div class="analytics-report-metric-label"><?= e((string)($metric['label'] ?? 'Metric')) ?></div>
+                <div class="analytics-report-metric-value"><?= e((string)($metric['value'] ?? '0')) ?></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+
+        <div class="analytics-report-snapshot">
+          <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+          <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
+          <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
+          <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+        </div>
+
+        <?php if (!empty($activeReport['preview_note'])): ?>
+          <p class="analytics-report-note"><?= e((string)$activeReport['preview_note']) ?></p>
+        <?php endif; ?>
+
+        <?php if (!empty($activeReport['rows']) && !empty($activeReport['columns'])): ?>
+          <div class="table-wrap analytics-report-table-wrap">
+            <table class="table responsive-table">
+              <thead>
+                <tr>
+                  <?php foreach (($activeReport['columns'] ?? []) as $column): ?>
+                    <th><?= e((string)($column['label'] ?? 'Column')) ?></th>
+                  <?php endforeach; ?>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach (($activeReport['rows'] ?? []) as $row): ?>
+                  <tr>
+                    <?php foreach (($activeReport['columns'] ?? []) as $column): ?>
+                      <?php $columnKey = (string)($column['key'] ?? ''); ?>
+                      <td data-label="<?= e((string)($column['label'] ?? 'Column')) ?>"><?= e((string)($row[$columnKey] ?? '-')) ?></td>
+                    <?php endforeach; ?>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php else: ?>
+          <div class="analytics-report-empty"><?= e((string)($activeReport['empty_message'] ?? 'No report rows were generated for the selected filters.')) ?></div>
+        <?php endif; ?>
+      <?php else: ?>
+        <div class="analytics-report-empty">
+          Select a standard report above, then click <strong>Generate Report</strong> to preview a clean table for payroll, workforce, scheduling, overtime, day-off, or reliever approvals.
+        </div>
+      <?php endif; ?>
+    </div>
   </section>
 
   <section class="analytics-dashboard">
@@ -1763,3 +2884,81 @@ unset($contributorsBaseQuery['contributors_page']);
     </div>
   </section>
 </div>
+
+<script>
+  (function () {
+    var reportBuilder = document.getElementById('analyticsReportBuilder');
+    if (!reportBuilder) {
+      return;
+    }
+
+    var reportRadios = reportBuilder.querySelectorAll('.analytics-report-option-input[name="report_key"]');
+    if (!reportRadios.length) {
+      return;
+    }
+
+    var selectedCategory = document.querySelector('[data-report-selected-category]');
+    var selectedTitle = document.querySelector('[data-report-selected-title]');
+    var selectedDescription = document.querySelector('[data-report-selected-description]');
+    var selectedSupports = document.querySelector('[data-report-selected-supports]');
+    var submitLabel = document.querySelector('[data-report-submit-label]');
+
+    function parseSupports(value) {
+      return value.split(',').map(function (item) {
+        return item.trim();
+      }).filter(function (item) {
+        return item !== '';
+      });
+    }
+
+    function updateReportSummary(radio) {
+      if (!radio || !radio.nextElementSibling) {
+        return;
+      }
+
+      var card = radio.nextElementSibling;
+      var title = card.getAttribute('data-report-title') || 'Selected Report';
+      var category = card.getAttribute('data-report-category') || 'Reports';
+      var description = card.getAttribute('data-report-description') || 'Choose a report template, adjust the scope, then generate the preview below.';
+      var supports = parseSupports(card.getAttribute('data-report-supports') || '');
+
+      if (selectedCategory) {
+        selectedCategory.textContent = category + ' Report';
+      }
+
+      if (selectedTitle) {
+        selectedTitle.textContent = title;
+      }
+
+      if (selectedDescription) {
+        selectedDescription.textContent = description;
+      }
+
+      if (submitLabel) {
+        submitLabel.textContent = 'Generate ' + title;
+      }
+
+      if (selectedSupports) {
+        selectedSupports.innerHTML = '';
+        if (!supports.length) {
+          supports = ['Standard scope'];
+        }
+
+        supports.forEach(function (item) {
+          var pill = document.createElement('span');
+          pill.className = 'analytics-report-coverage-pill';
+          pill.textContent = item;
+          selectedSupports.appendChild(pill);
+        });
+      }
+    }
+
+    Array.prototype.forEach.call(reportRadios, function (radio) {
+      radio.addEventListener('change', function () {
+        updateReportSummary(radio);
+      });
+    });
+
+    updateReportSummary(reportBuilder.querySelector('.analytics-report-option-input[name="report_key"]:checked') || reportRadios[0]);
+  }());
+</script>

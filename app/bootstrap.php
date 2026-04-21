@@ -71,7 +71,7 @@ register_shutdown_function(function (): void {
 
     if (http_response_code() === 403 && trim($body) === 'Forbidden') {
         ob_clean();
-        echo View::capture('dashboard/forbidden', [
+        echo View::capture('errors/403', [
             'title' => 'Forbidden',
             'standaloneLayout' => true,
         ]);
