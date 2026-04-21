@@ -581,7 +581,7 @@ final class BuildingsController extends BaseController {
         'Biometrics Remote Enrollment Failed',
         "Device ID: {$id}\nEmployee ID: {$employeeId}\nUID: {$uid}\nFinger: {$finger}\nError: " . $e->getMessage()
       );
-
+ 
       flash_set('error', $friendly);
       $this->redirect('/biometrics');
       return;

@@ -209,6 +209,8 @@ final class App {
 
     $this->router->get('/payroll', fn() => $payroll->index());
     $this->router->get('/payroll/analytics', fn() => $payroll->analytics());
+    $this->router->get('/payroll/analytics/export-excel', fn() => $payroll->exportAnalyticsExcel());
+    $this->router->get('/payroll/analytics/export-pdf', fn() => $payroll->exportAnalyticsPdf());
     $this->router->post('/payroll/store', fn() => $payroll->store());
 
     $this->router->get('/payroll/show', fn() => $payroll->show());
