@@ -892,7 +892,6 @@ INSERT INTO `users` (`id`, `user_code`, `name`, `username`, `password_hash`, `mu
 (14, 'USR-006', 'Treasury', 'treasury', '$2y$10$TKLyIp/PCqOicPfL6duB5eFJP/tn3MWrz7wiHgFSyKR3bm9szU2KW', 0, 'treasury', NULL, 4, 1, NULL, '2026-03-29 00:41:42', NULL),
 (15, 'USR-007', 'ccs', 'CCS', '$2y$10$aH6MGur5F5x5nwCkiM7nXOFXTOy60FJWtV16jKFHou4muiMPrcLyG', 0, 'agency', 7, NULL, 1, NULL, '2026-04-11 11:59:51', NULL),
 (16, 'USR-008', 'grandiose', 'grandiose', '$2y$10$uQs2e6XIOyU3wRh3DpgRWO4Ai41y3XRDEsC4YFdmBZAiRguP.PDvO', 1, 'agency', 8, NULL, 1, NULL, '2026-04-13 01:15:47', '2026-04-17 10:40:59'),
-(18, NULL, 'John Doe', 'EMP-002', '$2y$10$9bUr8ZBhEs36XAVXkc8II.Rf5R71l1Y08i/bGFnkOtT9kAsdM7IGu', 0, '', 7, NULL, 1, NULL, '2026-04-15 21:25:11', NULL),
 (20, 'USR-009', 'buheadj', 'buheadj', '$2y$10$AdqlGGV3Zx9RvYqKAi41y.OaQ3uWBe5NSc4VPOkA6Xv59fo9xEyCy', 0, 'bu_head', NULL, 9, 1, NULL, '2026-04-17 14:59:59', '2026-04-17 15:00:37');
 
 -- --------------------------------------------------------
