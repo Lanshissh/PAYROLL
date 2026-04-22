@@ -169,6 +169,7 @@ final class App {
 
     $this->router->get('/attendance', fn() => $attendance->index());
     $this->router->get('/attendance/live', fn() => $attendance->live());
+    $this->router->post('/attendance/realtime-heartbeat', fn() => $attendance->realtimeHeartbeat());
     $this->router->post('/attendance/auto-sync', fn() => $attendance->autoSync());
     $this->router->post('/attendance/sync', fn() => $attendance->sync());
     $this->router->post('/attendance/generate-timesheets', fn() => $attendance->generateTimesheets());
