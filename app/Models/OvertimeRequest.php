@@ -498,7 +498,7 @@ final class OvertimeRequest extends BaseModel {
     return $row ?: null;
   }
 
-  public static function submitToOperator(int $id, ?string $remarks=null): void {
+  public static function submitToBuHead(int $id, ?string $remarks=null): void {
     $st = self::pdo()->prepare("UPDATE overtime_requests
       SET status='pending_bu_head',
           remarks=?,

@@ -14,25 +14,28 @@ $liveStatusText = $liveStatusText ?? 'Overtime request list refreshes every 10 s
 
 $statusValue = (string)($status ?? '');
 $totalRequests = count($rows);
-$pendingOperatorCount = 0;
+$pendingAgencyCount = 0;
+$pendingBuHeadCount = 0;
 $approvedCount = 0;
 $declinedCount = 0;
 
 foreach ($rows as $row) {
   $rowStatus = strtolower((string)($row['status'] ?? 'pending_bu_head'));
 
-  if ($rowStatus === 'approved') {
+  if ($rowStatus === 'pending') {
+    $pendingAgencyCount++;
+  } elseif ($rowStatus === 'approved') {
     $approvedCount++;
   } elseif ($rowStatus === 'declined') {
     $declinedCount++;
   } elseif ($rowStatus === 'pending_bu_head') {
-    $pendingOperatorCount++;
+    $pendingBuHeadCount++;
   }
 }
 
 $selectedStatusLabel = match ($statusValue) {
   'pending' => 'Pending agency submission',
-  'pending_bu_head' => 'Pending Operator',
+  'pending_bu_head' => 'Pending BU Head',
   'approved' => 'Approved',
   'declined' => 'Declined',
   default => 'All statuses',
@@ -45,6 +48,53 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
 $agencyScopeLabel = !empty($agencyId)
   ? 'Agency #' . (string)$agencyId
   : (is_role('agency') ? 'My agency' : 'All agencies');
+$showFilterCard = is_role('admin');
+$selectedAgencyName = is_role('agency') ? 'My Agency' : $agencyScopeLabel;
+
+foreach ($agencies as $agencyRow) {
+  if ((int)($agencyRow['id'] ?? 0) !== (int)($agencyId ?? 0)) {
+    continue;
+  }
+
+  $selectedAgencyName = trim((string)($agencyRow['name'] ?? ''));
+  if (!empty($agencyRow['building_name'])) {
+    $selectedAgencyName .= ' (' . (string)$agencyRow['building_name'] . ')';
+  }
+  break;
+}
+
+$otViewerReminder = null;
+if ($totalRequests <= 0) {
+  $otViewerReminder = [
+    'tone' => 'empty',
+    'title' => 'No overtime requests in this viewer',
+    'body' => 'Open the OT viewer anytime to inspect requests once the agency files them or the system detects overtime in attendance.',
+  ];
+} elseif ($pendingAgencyCount > 0) {
+  $otViewerReminder = [
+    'tone' => 'draft',
+    'title' => 'Some overtime requests still need agency submission',
+    'body' => $pendingAgencyCount . ' request(s) are still waiting for Agency submission before BU Head can review them.',
+  ];
+} elseif ($pendingBuHeadCount > 0) {
+  $otViewerReminder = [
+    'tone' => 'review',
+    'title' => 'Overtime requests are waiting for BU Head review',
+    'body' => $pendingBuHeadCount . ' request(s) are ready for approval or decline.',
+  ];
+} elseif ($declinedCount > 0) {
+  $otViewerReminder = [
+    'tone' => 'declined',
+    'title' => 'Some overtime requests were declined',
+    'body' => $declinedCount . ' request(s) were declined and will stay out of payroll.',
+  ];
+} else {
+  $otViewerReminder = [
+    'tone' => 'approved',
+    'title' => 'Overtime requests are already approved',
+    'body' => $approvedCount . ' request(s) are approved and ready for payroll processing.',
+  ];
+}
 ?>
 
 <style>
@@ -60,6 +110,10 @@ $agencyScopeLabel = !empty($agencyId)
   align-items: stretch;
 }
 
+.ot-hero--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .ot-approvals-page .card {
   border: 1px solid rgba(11, 31, 63, .08);
   box-shadow: 0 18px 45px rgba(15, 23, 42, .06);
@@ -68,8 +122,8 @@ $agencyScopeLabel = !empty($agencyId)
 .ot-hero-card,
 .ot-filter-card,
 .ot-request-card,
-.ot-sync-card,
-.ot-table-card {
+.ot-table-card,
+.ot-browser-card {
   border-radius: 22px;
   overflow: hidden;
 }
@@ -159,7 +213,7 @@ $agencyScopeLabel = !empty($agencyId)
   color: #0f172a;
 }
 
-.ot-process-step span {
+.ot-process-step > span:not(.ot-process-step-num) {
   display: block;
   margin-top: 6px;
   color: #64748b;
@@ -208,7 +262,7 @@ $agencyScopeLabel = !empty($agencyId)
 .ot-filter-card h2,
 .ot-request-card h2,
 .ot-table-card h2,
-.ot-sync-card h2 {
+.ot-browser-card h2 {
   margin: 0;
   color: #0f172a;
   letter-spacing: -.03em;
@@ -302,19 +356,9 @@ $agencyScopeLabel = !empty($agencyId)
   background: #f1f5f9;
 }
 
-.ot-sync-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: center;
-  padding: 20px;
-  background:
-    radial-gradient(circle at top right, rgba(234, 179, 8, .18), transparent 30%),
-    #fff;
-}
-
 .ot-request-card,
-.ot-table-card {
+.ot-table-card,
+.ot-browser-card {
   padding: 22px;
 }
 
@@ -322,6 +366,10 @@ $agencyScopeLabel = !empty($agencyId)
   background:
     radial-gradient(circle at bottom right, rgba(15, 118, 110, .14), transparent 34%),
     #fff;
+}
+
+.ot-browser-card {
+  background: #fff;
 }
 
 .timekeeping-section-title {
@@ -336,6 +384,131 @@ $agencyScopeLabel = !empty($agencyId)
   margin: 6px 0 0;
   color: #64748b;
   line-height: 1.55;
+}
+
+.ot-request-cta {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ot-request-launch {
+  min-width: 138px;
+}
+
+.ot-browser-surface {
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 22px 20px;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at top right, rgba(34, 197, 94, .18), transparent 30%),
+    linear-gradient(135deg, #f7fbff 0%, #f4fbf7 48%, #fffdf5 100%);
+}
+
+.ot-browser-copy {
+  display: grid;
+  gap: 14px;
+}
+
+.ot-browser-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ot-browser-open {
+  min-width: 300px;
+  min-height: 68px;
+  border-radius: 22px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.ot-browser-dashboard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.ot-browser-dashboard-card {
+  padding: 18px;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 20px;
+  background: #fff;
+}
+
+.ot-browser-dashboard-card.is-draft {
+  border-color: rgba(245, 158, 11, .35);
+  background: rgba(255, 251, 235, .85);
+}
+
+.ot-browser-dashboard-card.is-review {
+  border-color: rgba(59, 130, 246, .28);
+  background: rgba(239, 246, 255, .88);
+}
+
+.ot-browser-dashboard-card.is-approved {
+  border-color: rgba(34, 197, 94, .28);
+  background: rgba(240, 253, 244, .88);
+}
+
+.ot-browser-dashboard-card.is-declined {
+  border-color: rgba(244, 114, 182, .28);
+  background: rgba(253, 242, 248, .88);
+}
+
+.ot-browser-dashboard-value {
+  margin-top: 6px;
+  color: #0f172a;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ot-browser-reminder {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 22px;
+  background: #f8fafc;
+}
+
+.ot-browser-reminder strong {
+  display: block;
+  margin-top: 6px;
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.ot-browser-reminder.is-draft {
+  border-color: rgba(245, 158, 11, .35);
+  background: rgba(255, 251, 235, .82);
+}
+
+.ot-browser-reminder.is-review {
+  border-color: rgba(59, 130, 246, .28);
+  background: rgba(239, 246, 255, .86);
+}
+
+.ot-browser-reminder.is-approved {
+  border-color: rgba(34, 197, 94, .28);
+  background: rgba(240, 253, 244, .88);
+}
+
+.ot-browser-reminder.is-declined {
+  border-color: rgba(244, 114, 182, .28);
+  background: rgba(253, 242, 248, .86);
+}
+
+.ot-browser-reminder.is-empty {
+  border-color: rgba(148, 163, 184, .28);
+  background: rgba(248, 250, 252, .92);
 }
 
 .timekeeping-table-wrap {
@@ -460,6 +633,24 @@ $agencyScopeLabel = !empty($agencyId)
   margin: 0;
 }
 
+.ot-remarks-modal.ot-request-modal .modal {
+  width: min(920px, calc(100vw - 40px));
+  max-width: none;
+}
+
+.ot-remarks-modal.ot-viewer-modal {
+  padding: 12px;
+}
+
+.ot-remarks-modal.ot-viewer-modal .modal {
+  width: min(1600px, calc(100vw - 24px));
+  max-width: none;
+}
+
+.ot-remarks-modal.ot-viewer-modal .modal-body {
+  padding: 16px;
+}
+
 html[data-theme="dark"] .ot-hero-card {
   color: #e5eef9;
   background:
@@ -473,34 +664,49 @@ html[data-theme="dark"] .ot-mini-stat b,
 html[data-theme="dark"] .ot-filter-card h2,
 html[data-theme="dark"] .ot-request-card h2,
 html[data-theme="dark"] .ot-table-card h2,
-html[data-theme="dark"] .ot-sync-card h2,
+html[data-theme="dark"] .ot-browser-card h2,
+html[data-theme="dark"] .ot-browser-copy strong,
+html[data-theme="dark"] .ot-browser-dashboard-value,
+html[data-theme="dark"] .ot-browser-reminder strong,
 html[data-theme="dark"] .ot-remarks-modal .modal-header h2,
 html[data-theme="dark"] .timekeeping-empty strong {
   color: #f8fafc;
 }
 
 html[data-theme="dark"] .ot-hero-lead,
-html[data-theme="dark"] .ot-process-step span,
+html[data-theme="dark"] .ot-process-step > span:not(.ot-process-step-num),
 html[data-theme="dark"] .ot-mini-stat span,
 html[data-theme="dark"] .timekeeping-section-title p,
 html[data-theme="dark"] .ot-note-cell,
+html[data-theme="dark"] .ot-browser-copy .small,
+html[data-theme="dark"] .ot-browser-dashboard-card .small,
+html[data-theme="dark"] .ot-browser-reminder .small,
 html[data-theme="dark"] .timekeeping-empty {
   color: #cbd5e1;
 }
 
 html[data-theme="dark"] .ot-filter-card,
 html[data-theme="dark"] .ot-request-card,
-html[data-theme="dark"] .ot-sync-card,
 html[data-theme="dark"] .ot-table-card,
+html[data-theme="dark"] .ot-browser-card,
 html[data-theme="dark"] .ot-remarks-modal .modal {
   background: #111827;
 }
 
 html[data-theme="dark"] .ot-process-step,
 html[data-theme="dark"] .ot-mini-stat,
+html[data-theme="dark"] .ot-browser-dashboard-card,
+html[data-theme="dark"] .ot-browser-reminder,
 html[data-theme="dark"] .timekeeping-table-wrap {
   border-color: rgba(148, 163, 184, .18);
   background: rgba(15, 23, 42, .82);
+}
+
+html[data-theme="dark"] .ot-browser-surface {
+  border-color: rgba(148, 163, 184, .18);
+  background:
+    radial-gradient(circle at top right, rgba(20, 184, 166, .16), transparent 34%),
+    linear-gradient(135deg, #0f172a 0%, #111827 48%, #1f2937 100%);
 }
 
 html[data-theme="dark"] .ot-filter-note,
@@ -515,8 +721,18 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
 
 @media (max-width: 1040px) {
   .ot-hero,
-  .ot-summary-grid {
+  .ot-summary-grid,
+  .ot-browser-dashboard {
     grid-template-columns: 1fr;
+  }
+
+  .ot-browser-surface {
+    display: grid;
+  }
+
+  .ot-browser-open {
+    min-width: 0;
+    width: 100%;
   }
 }
 
@@ -524,18 +740,18 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
   .ot-hero-card,
   .ot-filter-card,
   .ot-request-card,
-  .ot-sync-card,
-  .ot-table-card {
+  .ot-table-card,
+  .ot-browser-card {
     border-radius: 18px;
     padding: 18px;
   }
 
   .ot-process-grid,
-  .ot-form-grid {
+  .ot-form-grid,
+  .ot-browser-dashboard {
     grid-template-columns: 1fr;
   }
 
-  .ot-sync-card,
   .timekeeping-section-title {
     display: grid;
   }
@@ -553,7 +769,7 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
   data-status="<?= e($statusValue) ?>"
   data-agency-id="<?= e((string)($agencyId ?? '')) ?>"
 >
-  <section class="ot-hero" aria-labelledby="ot-page-title">
+  <section class="ot-hero<?= $showFilterCard ? '' : ' ot-hero--single' ?>" aria-labelledby="ot-page-title">
     <div class="card ot-hero-card">
       <div class="ot-hero-content">
         <p class="ot-kicker">Timekeeping Workflow</p>
@@ -567,11 +783,11 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
           <div class="ot-process-step">
             <span class="ot-process-step-num">1</span>
             <strong>Agency files OT</strong>
-            <span>Requests can come from schedule sync or a manual agency submission.</span>
+            <span>Requests can come from detected attendance OT or a manual agency submission.</span>
           </div>
           <div class="ot-process-step">
             <span class="ot-process-step-num">2</span>
-            <strong>Operator reviews</strong>
+            <strong>BU Head reviews</strong>
             <span>Approval or decline requires remarks for a clean audit trail.</span>
           </div>
           <div class="ot-process-step">
@@ -587,7 +803,7 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
             <span>Total</span>
           </div>
           <div class="ot-mini-stat">
-            <b><?= e((string)$pendingOperatorCount) ?></b>
+            <b><?= e((string)$pendingBuHeadCount) ?></b>
             <span>For Review</span>
           </div>
           <div class="ot-mini-stat">
@@ -602,75 +818,58 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
       </div>
     </div>
 
-    <aside class="card ot-filter-card">
-      <p class="ot-kicker">Request Scope</p>
-      <h2>Filter Requests</h2>
+    <?php if ($showFilterCard): ?>
+      <aside class="card ot-filter-card">
+        <p class="ot-kicker">Request Scope</p>
+        <h2>Filter Requests</h2>
 
-      <div class="ot-status-strip" aria-label="Current filter summary">
-        <span class="tk-badge primary"><?= e($selectedStatusLabel) ?></span>
-        <span class="tk-badge muted"><?= e($periodLabel) ?></span>
-        <span class="tk-badge muted"><?= e($agencyScopeLabel) ?></span>
-      </div>
+        <div class="ot-status-strip" aria-label="Current filter summary">
+          <span class="tk-badge primary"><?= e($selectedStatusLabel) ?></span>
+          <span class="tk-badge muted"><?= e($periodLabel) ?></span>
+          <span class="tk-badge muted"><?= e($agencyScopeLabel) ?></span>
+        </div>
 
-      <form class="ot-filter-form" method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
-        <?php if (!is_role('agency') && !empty($agencyId)): ?>
-          <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-        <?php endif; ?>
+        <form class="ot-filter-form" method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
+          <?php if (!is_role('agency') && !empty($agencyId)): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+          <?php endif; ?>
 
-        <?php if (is_role('admin','operator')): ?>
-          <div class="ot-filter-note">
-            Use the <strong>Agency</strong> control in the top bar to focus this board on one agency.
+          <?php if (is_role('admin','bu_head')): ?>
+            <div class="ot-filter-note">
+              Use the <strong>Agency</strong> control in the top bar to focus this board on one agency.
+            </div>
+          <?php endif; ?>
+
+          <div class="ot-form-grid">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e($from) ?>">
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e($to) ?>">
+            </div>
           </div>
-        <?php endif; ?>
 
-        <div class="ot-form-grid">
           <div>
-            <label>From</label>
-            <input class="input" type="date" name="from" value="<?= e($from) ?>">
+            <label>Status</label>
+            <select class="input" name="status">
+              <option value="pending_bu_head" <?= ($statusValue === 'pending_bu_head') ? 'selected' : '' ?>>Pending BU Head</option>
+              <option value="approved" <?= ($statusValue === 'approved') ? 'selected' : '' ?>>Approved</option>
+              <option value="declined" <?= ($statusValue === 'declined') ? 'selected' : '' ?>>Declined</option>
+              <option value="" <?= ($statusValue === '') ? 'selected' : '' ?>>All</option>
+            </select>
           </div>
-          <div>
-            <label>To</label>
-            <input class="input" type="date" name="to" value="<?= e($to) ?>">
+
+          <div class="ot-actions-row">
+            <button class="btn primary" type="submit">Apply Filter</button>
+            <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Clear</a>
+            <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Back</a>
           </div>
-        </div>
-
-        <div>
-          <label>Status</label>
-          <select class="input" name="status">
-            <option value="pending_bu_head" <?= ($statusValue === 'pending_bu_head') ? 'selected' : '' ?>>Pending Operator</option>
-            <option value="approved" <?= ($statusValue === 'approved') ? 'selected' : '' ?>>Approved</option>
-            <option value="declined" <?= ($statusValue === 'declined') ? 'selected' : '' ?>>Declined</option>
-            <option value="" <?= ($statusValue === '') ? 'selected' : '' ?>>All</option>
-          </select>
-        </div>
-
-        <div class="ot-actions-row">
-          <button class="btn primary" type="submit">Apply Filter</button>
-          <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Clear</a>
-          <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Back</a>
-        </div>
-      </form>
-    </aside>
+        </form>
+      </aside>
+    <?php endif; ?>
   </section>
-
-  <?php if (is_role('admin','operator') && !empty($agencyId)): ?>
-    <section class="card ot-sync-card">
-      <div>
-        <p class="ot-kicker">Schedule Sync</p>
-        <h2>Pull overtime from approved schedules</h2>
-        <p class="small muted">
-          Use this when schedule rows already contain OT windows and the agency needs them queued for review.
-        </p>
-      </div>
-      <form method="post" action="<?= e(Response::url('/attendance/sync-overtime')) ?>">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-        <input type="hidden" name="from" value="<?= e($from) ?>">
-        <input type="hidden" name="to" value="<?= e($to) ?>">
-        <button class="btn primary" type="submit">Sync OT Requests</button>
-      </form>
-    </section>
-  <?php endif; ?>
 
   <?php if (is_role('agency')): ?>
     <section class="card ot-request-card">
@@ -679,10 +878,114 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
           <p class="ot-kicker">Manual Filing</p>
           <h2>New OT Request</h2>
           <p>
-            File an overtime request for employees when the OT did not come from synced attendance or the schedule import.
+            File an overtime request for employees when the OT did not come from detected attendance or the schedule import.
           </p>
         </div>
-        <span class="tk-badge primary">Agency Request</span>
+        <div class="ot-request-cta">
+          <span class="tk-badge primary">Agency Request</span>
+          <button
+            class="btn primary ot-request-launch"
+            type="button"
+            onclick="openOtRequestModal()"
+            <?= empty($employees) ? 'disabled' : '' ?>
+          >
+            Request OT
+          </button>
+        </div>
+      </div>
+
+      <div class="ot-note">
+        Use the <strong>Request OT</strong> button to open the overtime filing form in a modal.
+        <?php if (empty($employees)): ?>
+          No employees are available for filing right now.
+        <?php endif; ?>
+      </div>
+    </section>
+  <?php endif; ?>
+
+  <section class="card ot-browser-card">
+    <div class="timekeeping-section-title">
+      <div>
+        <h2 style="margin:0 0 6px;">Overtime Request Viewer</h2>
+        <div class="small">Open one viewer modal to inspect requests, submit them, and review approvals without keeping the list on the dashboard.</div>
+      </div>
+      <span class="tk-badge primary"><?= e((string)$totalRequests) ?> Requests</span>
+    </div>
+
+    <div class="ot-browser-surface">
+      <div class="ot-browser-copy">
+        <div>
+          <div class="small">Current OT Context</div>
+          <strong style="font-size:20px; line-height:1.2;"><?= e($selectedAgencyName) ?></strong>
+        </div>
+
+        <div class="ot-browser-meta">
+          <span class="tk-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
+          <span class="tk-badge"><?= e('Status: ' . $selectedStatusLabel) ?></span>
+          <span class="tk-badge"><?= e((string)$totalRequests) ?> Requests</span>
+          <span class="tk-badge primary"><?= e((string)$pendingBuHeadCount) ?> For Review</span>
+        </div>
+      </div>
+
+      <button class="btn primary ot-browser-open" type="button" onclick="openOtViewerModal()">Open Overtime Request Viewer</button>
+    </div>
+
+    <div class="ot-browser-dashboard">
+      <div class="ot-browser-dashboard-card is-draft">
+        <div class="small">New Uploads / Drafts</div>
+        <div class="ot-browser-dashboard-value"><?= e((string)$pendingAgencyCount) ?></div>
+        <div class="small">Requests that still need Agency submission before BU Head can review them.</div>
+      </div>
+
+      <div class="ot-browser-dashboard-card is-review">
+        <div class="small">Waiting for BU Head</div>
+        <div class="ot-browser-dashboard-value"><?= e((string)$pendingBuHeadCount) ?></div>
+        <div class="small">Requests already routed and waiting for BU Head approval or decline.</div>
+      </div>
+
+      <div class="ot-browser-dashboard-card is-approved">
+        <div class="small">Approved Requests</div>
+        <div class="ot-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
+        <div class="small">Approved overtime that can move forward into payroll processing.</div>
+      </div>
+
+      <div class="ot-browser-dashboard-card is-declined">
+        <div class="small">Declined Requests</div>
+        <div class="ot-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
+        <div class="small">Requests that were reviewed and declined, so they stay out of payroll.</div>
+      </div>
+    </div>
+
+    <?php if ($otViewerReminder !== null): ?>
+      <div class="ot-browser-reminder is-<?= e((string)($otViewerReminder['tone'] ?? 'empty')) ?>">
+        <div class="small">Reminder Dashboard</div>
+        <strong><?= e((string)($otViewerReminder['title'] ?? 'Overtime reminder')) ?></strong>
+        <div class="small"><?= e((string)($otViewerReminder['body'] ?? '')) ?></div>
+      </div>
+    <?php endif; ?>
+
+    <div class="field-hint">
+      Open the OT viewer first, then use the actions inside it to submit, approve, or decline overtime requests.
+    </div>
+  </section>
+</div>
+
+<?php if (is_role('agency')): ?>
+  <div
+    id="otRequestModal"
+    class="modal-overlay ot-remarks-modal ot-request-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="otRequestModalTitle"
+  >
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <p class="ot-kicker">Manual Filing</p>
+          <h2 id="otRequestModalTitle">Request OT</h2>
+        </div>
+        <button class="modal-close" type="button" aria-label="Close request OT modal" onclick="closeOtRequestModal()">&times;</button>
       </div>
 
       <form class="ot-request-form" method="post" action="<?= e(Response::url('/attendance/submit-overtime')) ?>">
@@ -691,74 +994,99 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
         <input type="hidden" name="to" value="<?= e($to) ?>">
         <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
 
-        <div class="ot-form-grid">
-          <div>
-            <label>Employee</label>
-            <select class="input" name="employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
-              <option value="">-- select employee --</option>
-              <?php foreach ($employees as $emp): ?>
-                <option value="<?= e((string)$emp['id']) ?>">
-                  <?= e(trim((string)($emp['employee_name'] ?? ''))) ?>
-                  <?php if (!empty($emp['employee_no'])): ?>
-                    - <?= e((string)$emp['employee_no']) ?>
-                  <?php endif; ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-            <?php if (empty($employees)): ?>
-              <div class="small muted" style="margin-top:6px;">
-                No employees available. Select or filter an agency first.
-              </div>
-            <?php endif; ?>
+        <div class="modal-body">
+          <div class="ot-form-grid">
+            <div>
+              <label for="otRequestEmployee">Employee</label>
+              <select class="input" id="otRequestEmployee" name="employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
+                <option value="">-- select employee --</option>
+                <?php foreach ($employees as $emp): ?>
+                  <option value="<?= e((string)$emp['id']) ?>">
+                    <?= e(trim((string)($emp['employee_name'] ?? ''))) ?>
+                    <?php if (!empty($emp['employee_no'])): ?>
+                      - <?= e((string)$emp['employee_no']) ?>
+                    <?php endif; ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+              <?php if (empty($employees)): ?>
+                <div class="small muted" style="margin-top:6px;">
+                  No employees available. Select or filter an agency first.
+                </div>
+              <?php endif; ?>
+            </div>
+
+            <div>
+              <label for="otRequestWorkDate">Work Date</label>
+              <input class="input" id="otRequestWorkDate" type="date" name="work_date" value="<?= e($to) ?>" required>
+            </div>
+          </div>
+
+          <div class="ot-form-grid">
+            <div>
+              <label for="otRequestStartTime">Start Time</label>
+              <input class="input" id="otRequestStartTime" type="time" name="start_time" required>
+            </div>
+
+            <div>
+              <label for="otRequestEndTime">End Time</label>
+              <input class="input" id="otRequestEndTime" type="time" name="end_time" required>
+            </div>
           </div>
 
           <div>
-            <label>Work Date</label>
-            <input class="input" type="date" name="work_date" value="<?= e($to) ?>" required>
+            <label for="otRequestReason">Reason</label>
+            <textarea
+              class="input"
+              id="otRequestReason"
+              name="reason"
+              rows="4"
+              placeholder="Explain why overtime was needed..."
+              required
+            ></textarea>
           </div>
         </div>
 
-        <div class="ot-form-grid">
-          <div>
-            <label>Start Time</label>
-            <input class="input" type="time" name="start_time" required>
-          </div>
-
-          <div>
-            <label>End Time</label>
-            <input class="input" type="time" name="end_time" required>
-          </div>
-        </div>
-
-        <div>
-          <label>Reason</label>
-          <textarea
-            class="input"
-            name="reason"
-            rows="3"
-            placeholder="Explain why overtime was needed..."
-            required
-          ></textarea>
-        </div>
-
-        <div class="ot-actions-row">
+        <div class="modal-actions">
+          <button class="btn" type="button" onclick="closeOtRequestModal()">Cancel</button>
           <button class="btn primary" type="submit" <?= empty($employees) ? 'disabled' : '' ?>>Submit OT Request</button>
         </div>
       </form>
-    </section>
-  <?php endif; ?>
+    </div>
+  </div>
+<?php endif; ?>
 
-  <section id="overtime-table-section">
-    <?= View::capture('attendance/partials/overtime_table', [
-      'rows' => $rows,
-      'from' => $from,
-      'to' => $to,
-      'status' => $statusValue,
-      'agencyId' => $agencyId,
-      'liveStatusText' => $liveStatusText,
-      'standaloneLayout' => true,
-    ]) ?>
-  </section>
+<div
+  id="otViewerModal"
+  class="modal-overlay ot-remarks-modal ot-viewer-modal"
+  role="dialog"
+  aria-modal="true"
+  aria-hidden="true"
+  aria-labelledby="otViewerModalTitle"
+>
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <p class="ot-kicker">Request Viewer</p>
+        <h2 id="otViewerModalTitle">Overtime Requests</h2>
+      </div>
+      <button class="modal-close" type="button" aria-label="Close OT viewer modal" onclick="closeOtViewerModal()">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div id="overtime-table-section">
+        <?= View::capture('attendance/partials/overtime_table', [
+          'rows' => $rows,
+          'from' => $from,
+          'to' => $to,
+          'status' => $statusValue,
+          'agencyId' => $agencyId,
+          'liveStatusText' => $liveStatusText,
+          'standaloneLayout' => true,
+        ]) ?>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div
@@ -811,6 +1139,45 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
 </div>
 
 <script>
+function openOtViewerModal() {
+  var modal = document.getElementById('otViewerModal');
+  if (!modal) return;
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeOtViewerModal() {
+  var modal = document.getElementById('otViewerModal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+function openOtRequestModal() {
+  var modal = document.getElementById('otRequestModal');
+  if (!modal) return;
+
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+
+  window.setTimeout(function () {
+    var firstField = document.getElementById('otRequestEmployee')
+      || document.getElementById('otRequestWorkDate')
+      || modal.querySelector('input, select, textarea, button');
+
+    if (firstField && !firstField.disabled) {
+      firstField.focus();
+    }
+  }, 50);
+}
+
+function closeOtRequestModal() {
+  var modal = document.getElementById('otRequestModal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
 function openOtRemarksModal(action, id) {
   var modal = document.getElementById('otRemarksModal');
   var actionInput = document.getElementById('otRemarksAction');
@@ -853,15 +1220,38 @@ function closeOtRemarksModal() {
 
 document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') {
+    closeOtViewerModal();
+    closeOtRequestModal();
     closeOtRemarksModal();
   }
 });
 
-document.getElementById('otRemarksModal').addEventListener('click', function (event) {
-  if (event.target === this) {
-    closeOtRemarksModal();
-  }
-});
+var otViewerModal = document.getElementById('otViewerModal');
+if (otViewerModal) {
+  otViewerModal.addEventListener('click', function (event) {
+    if (event.target === this) {
+      closeOtViewerModal();
+    }
+  });
+}
+
+var otRequestModal = document.getElementById('otRequestModal');
+if (otRequestModal) {
+  otRequestModal.addEventListener('click', function (event) {
+    if (event.target === this) {
+      closeOtRequestModal();
+    }
+  });
+}
+
+var otRemarksModal = document.getElementById('otRemarksModal');
+if (otRemarksModal) {
+  otRemarksModal.addEventListener('click', function (event) {
+    if (event.target === this) {
+      closeOtRemarksModal();
+    }
+  });
+}
 
 (function(){
   var page = document.getElementById('overtime-page');
@@ -921,7 +1311,7 @@ document.getElementById('otRemarksModal').addEventListener('click', function (ev
   }
 
   function runPoll() {
-    var modal = document.getElementById('otRemarksModal');
+    var modal = document.querySelector('.modal-overlay.is-open');
 
     if (isLoading) {
       schedule(interval);
