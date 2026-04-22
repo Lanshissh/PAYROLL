@@ -184,10 +184,12 @@ final class App {
     $this->router->post('/attendance/review-overtime', fn() => $attendance->reviewOvertime());
 
     $this->router->get('/attendance/dayoff', fn() => $attendance->dayoff());
+    $this->router->post('/attendance/dayoff-live', fn() => $attendance->dayoffLive());
     $this->router->post('/attendance/submit-dayoff', fn() => $attendance->submitDayoff());
     $this->router->post('/attendance/review-dayoff', fn() => $attendance->reviewDayoff());
 
     $this->router->get('/attendance/reliever', fn() => $attendance->reliever());
+    $this->router->post('/attendance/reliever-live', fn() => $attendance->relieverLive());
     $this->router->post('/attendance/submit-reliever', fn() => $attendance->submitReliever());
     $this->router->post('/attendance/review-reliever', fn() => $attendance->reviewReliever());
 

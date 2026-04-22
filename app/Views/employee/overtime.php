@@ -18,7 +18,7 @@ function ot_status_badge_class(string $status): string {
 
 function ot_status_label(string $status): string {
   return match ($status) {
-    'pending_bu_head' => 'pending operator',
+    'pending_bu_head' => 'pending BU Head',
     default => $status,
   };
 }
@@ -114,7 +114,7 @@ function ot_status_label(string $status): string {
     <ul style="margin-top:8px; padding-left:18px;">
       <li>You submit the request with the actual rendered time.</li>
       <li>The request is routed for review.</li>
-      <li>Operator approves or declines it.</li>
+      <li>BU Head approves or declines it.</li>
       <li>Only approved overtime is counted in payroll.</li>
     </ul>
 
@@ -122,7 +122,7 @@ function ot_status_label(string $status): string {
       Status meanings:
     </div>
     <ul style="margin-top:8px; padding-left:18px;">
-      <li><b>pending operator</b> - waiting for Operator review</li>
+      <li><b>pending BU Head</b> - waiting for BU Head review</li>
       <li><b>approved</b> - included in payroll computation</li>
       <li><b>declined</b> - not payable</li>
     </ul>

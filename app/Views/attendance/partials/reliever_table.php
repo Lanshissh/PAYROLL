@@ -1,0 +1,109 @@
+<?php
+use App\Core\Response;
+
+$rows = $rows ?? [];
+$status = $status ?? 'pending';
+$agencyId = $agencyId ?? null;
+$rowCount = count($rows);
+
+$statusBadgeClass = static function (string $value): string {
+  return match ($value) {
+    'approved' => 'success',
+    'declined' => 'danger',
+    default => 'warn',
+  };
+};
+
+$statusLabel = static function (string $value): string {
+  return match ($value) {
+    'pending' => 'Pending BU Head',
+    default => ucwords(str_replace('_', ' ', $value)),
+  };
+};
+?>
+
+<div class="card approval-table-card">
+  <div class="approval-section-title">
+    <div>
+      <p class="approval-kicker">Live Request Queue</p>
+      <h2>Reliever Requests</h2>
+      <p id="reliever-live-status-text"><?= e($liveStatusText ?? 'Reliever request list refreshes every 10 seconds.') ?></p>
+    </div>
+    <span class="approval-badge primary"><?= e((string)$rowCount) ?> Requests</span>
+  </div>
+
+  <div class="approval-table-wrap">
+    <table class="table responsive-table approval-requests-table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Employee No</th>
+          <th>Duty Date</th>
+          <th>Reliever Name</th>
+          <th>Contact</th>
+          <th>Status</th>
+          <th>Reason / Remarks</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php foreach ($rows as $r): ?>
+        <?php
+          $st = strtolower((string)($r['status'] ?? 'pending'));
+          $displayReason = trim((string)($r['reason'] ?? ''));
+          $displayRemarks = trim((string)($r['remarks'] ?? ''));
+          $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
+          $canReview = is_role('admin','bu_head') && $st === 'pending';
+        ?>
+        <tr>
+          <td data-label="Employee">
+            <strong><?= e(trim((string)(($r['last_name'] ?? '') . ', ' . ($r['first_name'] ?? '')))) ?></strong>
+          </td>
+          <td data-label="Employee No"><?= e((string)($r['employee_no'] ?? '-')) ?></td>
+          <td data-label="Duty Date"><?= e((string)($r['duty_date'] ?? '-')) ?></td>
+          <td data-label="Reliever Name"><?= e((string)($r['reliever_name'] ?? '-')) ?></td>
+          <td data-label="Contact"><?= e((string)($r['reliever_contact'] ?? '-')) ?></td>
+          <td data-label="Status">
+            <span class="approval-badge <?= e($statusBadgeClass($st)) ?>"><?= e($statusLabel($st)) ?></span>
+          </td>
+          <td data-label="Reason / Remarks" class="approval-note-cell">
+            <?= e($displayNote) ?>
+            <?php if ($displayRemarks !== '' && $displayRemarks !== $displayReason): ?>
+              <div class="small approval-review-note">
+                <strong>Review Remarks:</strong> <?= e($displayRemarks) ?>
+              </div>
+            <?php endif; ?>
+          </td>
+          <td data-label="Action">
+            <?php if ($canReview): ?>
+              <div class="approval-action-stack">
+                <button class="btn primary" type="button" onclick="openRelieverRemarksModal('approve', '<?= e((string)$r['id']) ?>')">Approve</button>
+                <button class="btn danger" type="button" onclick="openRelieverRemarksModal('decline', '<?= e((string)$r['id']) ?>')">Decline</button>
+              </div>
+            <?php else: ?>
+              <span class="small muted">
+                <?php if ($st === 'pending' && is_role('agency')): ?>
+                  Waiting for BU Head.
+                <?php else: ?>
+                  View only
+                <?php endif; ?>
+              </span>
+            <?php endif; ?>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+
+      <?php if (empty($rows)): ?>
+        <tr>
+          <td colspan="8">
+            <div class="approval-empty">
+              <strong>No reliever requests found.</strong>
+              Open the viewer again later after the agency files a reliever posting request.
+            </div>
+          </td>
+        </tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>

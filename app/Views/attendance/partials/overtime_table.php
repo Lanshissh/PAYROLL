@@ -31,7 +31,7 @@ $statusBadgeClass = static function (string $value): string {
 $statusLabel = static function (string $value): string {
   return match ($value) {
     'pending' => 'Pending Agency',
-    'pending_bu_head' => 'Pending Operator',
+    'pending_bu_head' => 'Pending BU Head',
     default => ucwords(str_replace('_', ' ', $value)),
   };
 };
@@ -70,7 +70,7 @@ $statusLabel = static function (string $value): string {
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
           $canSubmit = is_role('agency','admin') && $st === 'pending';
-          $canApprove = is_role('operator','admin') && $st === 'pending_bu_head';
+          $canApprove = is_role('bu_head','admin') && $st === 'pending_bu_head';
         ?>
         <tr>
           <td data-label="Date"><?= e($r['work_date'] ?? '') ?></td>
@@ -109,7 +109,7 @@ $statusLabel = static function (string $value): string {
                 <input type="hidden" name="to" value="<?= e($to) ?>">
                 <input type="hidden" name="status" value="<?= e((string)$status) ?>">
                 <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
-                <button class="btn primary" type="submit">Submit to Operator</button>
+                <button class="btn primary" type="submit">Submit to BU Head</button>
               </form>
             <?php endif; ?>
 
@@ -136,7 +136,7 @@ $statusLabel = static function (string $value): string {
             <?php if (!$canSubmit && !$canApprove): ?>
               <span class="small muted">
                 <?php if ($st === 'pending_bu_head' && is_role('agency')): ?>
-                  Waiting for Operator.
+                  Waiting for BU Head.
                 <?php else: ?>
                   View only
                 <?php endif; ?>

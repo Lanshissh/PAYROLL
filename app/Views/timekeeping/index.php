@@ -17,6 +17,8 @@ $viewerWorkflowStages = $viewerWorkflowStages ?? [];
 $viewerWorkflowLabels = $viewerWorkflowLabels ?? [];
 $pendingScheduleApprovals = $pendingScheduleApprovals ?? [];
 $autoSelectedPendingApproval = (bool)($autoSelectedPendingApproval ?? false);
+$autoSelectedSchedulePeriod = (bool)($autoSelectedSchedulePeriod ?? false);
+$autoSelectedSchedulePeriodMessage = trim((string)($autoSelectedSchedulePeriodMessage ?? ''));
 $scheduleSummary = $scheduleSummary ?? [
   'total_rows' => 0,
   'total_employees' => 0,
@@ -1584,6 +1586,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     </div>
   <?php endif; ?>
 
+  <?php if ($autoSelectedSchedulePeriod && $autoSelectedSchedulePeriodMessage !== ''): ?>
+    <div class="tk-note">
+      <strong>Loaded automatically:</strong> <?= e($autoSelectedSchedulePeriodMessage) ?>
+    </div>
+  <?php endif; ?>
+
   <div class="card">
     <h2>Scheduling Guide</h2>
     <div class="timekeeping-guide">
@@ -1623,7 +1631,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           </div>
 
           <div class="schedule-browser-meta">
-            <span class="tk-badge"><?= e($displayedSchedulePcPeriodLabel) ?></span>
+            <span class="tk-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
+            <span class="tk-badge"><?= e('PC Period: ' . $displayedSchedulePcPeriodLabel) ?></span>
             <span class="tk-badge"><?= e((string)$displayedScheduleSummary['total_rows']) ?> Schedule Rows</span>
             <span class="tk-badge primary"><?= e((string)$displayedScheduleSummary['total_employees']) ?> Employees</span>
           </div>
