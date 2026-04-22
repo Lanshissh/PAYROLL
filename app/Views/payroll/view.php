@@ -19,16 +19,10 @@ $canSubmit =
   is_role('agency', 'admin') &&
   $status === 'draft';
 
-$canOperatorApprove =
-  is_role('operator', 'admin') &&
-  $status === 'agency_submitted' &&
-  !empty($approval['submitted_at']) &&
-  empty($approval['operator_approved_at']);
-
 $canFinanceApprove =
   is_role('finance', 'admin') &&
-  $status === 'operator_approved' &&
-  !empty($approval['operator_approved_at']) &&
+  in_array($status, ['agency_submitted', 'operator_approved'], true) &&
+  !empty($approval['submitted_at']) &&
   empty($approval['finance_ack_at']);
 
 $canBuHeadApprove =
@@ -46,19 +40,19 @@ $canTreasuryRelease =
 $stageOrder = [
   'draft' => 0,
   'agency_submitted' => 1,
-  'operator_approved' => 2,
-  'finance_approved' => 3,
-  'bu_head_approved' => 4,
-  'treasury_released' => 5,
+  'finance_approved' => 2,
+  'bu_head_approved' => 3,
+  'treasury_released' => 4,
+  'operator_approved' => 1,
 ];
 
 $stagePercentMap = [
-  'draft' => 8,
-  'agency_submitted' => 24,
-  'operator_approved' => 42,
-  'finance_approved' => 60,
+  'draft' => 10,
+  'agency_submitted' => 32,
+  'finance_approved' => 58,
   'bu_head_approved' => 80,
   'treasury_released' => 100,
+  'operator_approved' => 32,
 ];
 
 $currentStageRank = $stageOrder[$workflowStage] ?? 0;
@@ -80,7 +74,6 @@ $totalND = (int)($summary['nd_min'] ?? 0);
 
 $hasWorkflowAction =
   $canSubmit ||
-  $canOperatorApprove ||
   $canFinanceApprove ||
   $canBuHeadApprove ||
   $canTreasuryRelease;
@@ -119,15 +112,15 @@ if (function_exists('is_role')) {
 
   <div style="height:12px"></div>
 
-  <?php if ($isReleased): ?>
+    <?php if ($isReleased): ?>
     <div style="padding:12px; border:1px solid #86efac; background:#ecfdf5; border-radius:10px;">
-      <div style="font-weight:700; margin-bottom:4px;">Treasury Released</div>
-      <div class="small">This payroll voucher has already been released by Treasury. Payslips are now available for the covered employees.</div>
+      <div style="font-weight:700; margin-bottom:4px;">BU Treasury Released</div>
+      <div class="small">This payroll voucher has already been released by BU Treasury. Payslips are now available for the covered employees.</div>
     </div>
   <?php else: ?>
     <div style="padding:12px; border:1px solid #bfdbfe; background:#eff6ff; border-radius:10px;">
       <div style="font-weight:700; margin-bottom:4px;">Voucher In Workflow</div>
-      <div class="small">This payroll voucher is still moving through the approval chain and payslips will only be available after Treasury release.</div>
+      <div class="small">This payroll voucher is still moving through the approval chain and payslips will only be available after BU Treasury release.</div>
     </div>
   <?php endif; ?>
 
@@ -183,26 +176,18 @@ if (function_exists('is_role')) {
 
       <div class="actions">
         <?php if ($canSubmit): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>" data-confirm="Submit payroll voucher to Operator?">
+          <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>" data-confirm="Submit payroll voucher to BU Finance?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-            <button class="btn primary" type="submit">Submit to Operator</button>
-          </form>
-        <?php endif; ?>
-
-        <?php if ($canOperatorApprove): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/operator-approve')) ?>" data-confirm="Approve payroll voucher as Operator?">
-            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-            <button class="btn primary" type="submit">Approve (Operator)</button>
+            <button class="btn primary" type="submit">Submit to BU Finance</button>
           </form>
         <?php endif; ?>
 
         <?php if ($canFinanceApprove): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll voucher in Finance?">
+          <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll voucher in BU Finance?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-            <button class="btn primary" type="submit">Approve (Finance)</button>
+            <button class="btn primary" type="submit">Approve (BU Finance)</button>
           </form>
         <?php endif; ?>
 
@@ -215,10 +200,10 @@ if (function_exists('is_role')) {
         <?php endif; ?>
 
         <?php if ($canTreasuryRelease): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" data-confirm="Release payroll for payment as Treasury?">
+          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" data-confirm="Release payroll for payment as BU Treasury?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-            <button class="btn danger" type="submit">Release Payment (Treasury)</button>
+            <button class="btn danger" type="submit">Release Payment (BU Treasury)</button>
           </form>
         <?php endif; ?>
       </div>
@@ -234,7 +219,7 @@ if (function_exists('is_role')) {
     <div style="height:12px"></div>
 
     <div class="small" style="opacity:.85;">
-      Workflow order: Draft → Agency Submission → Operator Approval → Finance Approval → BU Head Approval → Treasury Release
+      Workflow order: Draft → Agency Submission → BU Finance Approval → BU Head Approval → BU Treasury Release
     </div>
   </div>
 </div>
@@ -377,11 +362,11 @@ if (function_exists('is_role')) {
       <h2 style="margin-bottom:6px;">Payroll Items</h2>
       <?php if (!$isReleased): ?>
         <div class="small" style="opacity:.85">
-          Payslips become available only after Treasury releases this payroll run.
+          Payslips become available only after BU Treasury releases this payroll run.
         </div>
       <?php else: ?>
         <div class="small" style="opacity:.85">
-          Payslips are available because Treasury already released this payroll run.
+          Payslips are available because BU Treasury already released this payroll run.
         </div>
       <?php endif; ?>
     </div>

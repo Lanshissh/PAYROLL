@@ -442,7 +442,7 @@ final class PayrollController extends BaseController {
       $label = $this->attendanceWorkflowLabel($attendanceApproval);
       flash_set(
         'error',
-        'Payroll cannot be created yet. Attendance for this agency and cutoff must be approved by BU Head first. Current attendance stage: ' . $label . '.'
+        'Payroll cannot be created yet. Attendance for this agency and cutoff must be approved by BU Operation first. Current attendance stage: ' . $label . '.'
       );
       $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
       return;
@@ -493,12 +493,12 @@ final class PayrollController extends BaseController {
     $itemSummary = $this->summarizePayrollItems($items);
 
     AuditLog::log((int)Auth::id(), 'Payroll Run Created',
-      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: bu_head_approved\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nPayroll Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
+      "Run ID: {$runId}\nAgency ID: {$agencyId}\nCutoff: {$from} to {$to}\nAttendance Status: approved_by_bu_operation\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nPayroll Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
     );
 
     flash_set(
       'success',
-      'Payroll voucher created in draft status from operator-approved attendance. Employees: '
+      'Payroll voucher created in draft status from BU Operation-approved attendance. Employees: '
       . $itemSummary['employees']
       . ', total amount: '
       . number_format((float)$itemSummary['total_amount'], 2)
@@ -566,7 +566,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
-    flash_set('success','Payroll voucher submitted by Agency to Operator for approval.');
+    flash_set('success','Payroll voucher submitted by Agency to BU Finance for approval.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -574,48 +574,7 @@ final class PayrollController extends BaseController {
     Auth::requireRole('operator','admin');
 
     $id = (int)($_POST['id'] ?? 0);
-    $run = PayrollRun::find($id);
-    if (!$run) {
-      flash_set('error','Not found.');
-      $this->redirect('/payroll');
-      return;
-    }
-
-    $u = Auth::user();
-    if (!$this->canAccessRun($u, $run)) {
-      http_response_code(403);
-      echo "Forbidden";
-      exit;
-    }
-
-    $approval = PayrollApproval::findByRun($id);
-
-    if (($run['status'] ?? '') !== 'agency_submitted' || !PayrollApproval::canOperatorApprove($approval)) {
-      flash_set('error','Operator can approve only submitted payroll vouchers.');
-      $this->redirect('/payroll/show?id='.$id);
-      return;
-    }
-
-    if (!$approval || empty($approval['submitted_at'])) {
-      flash_set('error','Operator cannot approve yet. Agency must submit the payroll first.');
-      $this->redirect('/payroll/show?id='.$id);
-      return;
-    }
-
-    if (!empty($approval['operator_approved_at'])) {
-      flash_set('error','This payroll run was already approved by Operator.');
-      $this->redirect('/payroll/show?id='.$id);
-      return;
-    }
-
-    PayrollApproval::markOperatorApproved($id, (int)Auth::id(), date('Y-m-d H:i:s'));
-    PayrollRun::setStatus($id, 'operator_approved');
-
-    AuditLog::log((int)Auth::id(), 'Payroll Approved by Operator',
-      "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
-    );
-
-    flash_set('success','Operator approved the payroll voucher and forwarded it to Finance.');
+    flash_set('error','Payroll Operator approval is no longer part of the workflow. Submitted vouchers now go directly to BU Finance.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -639,20 +598,22 @@ final class PayrollController extends BaseController {
 
     $approval = PayrollApproval::findByRun($id);
 
-    if (($run['status'] ?? '') !== 'operator_approved' || !PayrollApproval::canFinanceApprove($approval)) {
-      flash_set('error','Finance can approve only after Operator approval.');
+    $stage = PayrollApproval::workflowStage($approval);
+
+    if (!in_array((string)($run['status'] ?? ''), ['agency_submitted', 'operator_approved'], true) || !PayrollApproval::canFinanceApprove($approval)) {
+      flash_set('error','BU Finance can approve only after Agency submission.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
-    if (!$approval || empty($approval['operator_approved_at'])) {
-      flash_set('error','Finance cannot approve yet. Operator must approve the payroll first.');
+    if ($stage !== 'agency_submitted' || !$approval || empty($approval['submitted_at'])) {
+      flash_set('error','BU Finance cannot approve yet. Agency must submit the payroll first.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     if (!empty($approval['finance_ack_at'])) {
-      flash_set('error','This payroll run was already approved by Finance.');
+      flash_set('error','This payroll run was already approved by BU Finance.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -660,11 +621,11 @@ final class PayrollController extends BaseController {
     PayrollApproval::markFinanceAck($id, (int)Auth::id(), date('Y-m-d H:i:s'));
     PayrollRun::setStatus($id, 'finance_approved');
 
-    AuditLog::log((int)Auth::id(), 'Payroll Approved by Finance',
+    AuditLog::log((int)Auth::id(), 'Payroll Approved by BU Finance',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    flash_set('success','Finance approved the payroll voucher and forwarded it to BU Head.');
+    flash_set('success','BU Finance approved the payroll voucher and forwarded it to BU Head.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -689,13 +650,13 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     if (($run['status'] ?? '') !== 'finance_approved' || !PayrollApproval::canBuHeadApprove($approval)) {
-      flash_set('error','BU Head can approve only after Finance approval.');
+      flash_set('error','BU Head can approve only after BU Finance approval.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     if (!$approval || empty($approval['finance_ack_at'])) {
-      flash_set('error','BU Head cannot approve yet. Finance must approve the payroll first.');
+      flash_set('error','BU Head cannot approve yet. BU Finance must approve the payroll first.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -713,7 +674,7 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    flash_set('success','BU Head approved the payroll voucher and forwarded it to Treasury.');
+    flash_set('success','BU Head approved the payroll voucher and forwarded it to BU Treasury.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -738,13 +699,13 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     if (($run['status'] ?? '') === 'treasury_released') {
-      flash_set('error','This payroll run was already released by Treasury.');
+      flash_set('error','This payroll run was already released by BU Treasury.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     if (($run['status'] ?? '') !== 'bu_head_approved' || !PayrollApproval::canTreasuryRelease($approval)) {
-      flash_set('error','Treasury can release payment only after BU Head approval.');
+      flash_set('error','BU Treasury can release payment only after BU Head approval.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -756,7 +717,7 @@ final class PayrollController extends BaseController {
     }
 
     if (!empty($approval['finalized_at'])) {
-      flash_set('error','This payroll run was already released by Treasury.');
+      flash_set('error','This payroll run was already released by BU Treasury.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -764,11 +725,11 @@ final class PayrollController extends BaseController {
     PayrollRun::setStatus($id, 'treasury_released');
     PayrollApproval::markFinalized($id, (int)Auth::id(), date('Y-m-d H:i:s'));
 
-    AuditLog::log((int)Auth::id(), 'Payroll Released by Treasury',
+    AuditLog::log((int)Auth::id(), 'Payroll Released by BU Treasury',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
-    flash_set('success','Payroll released by Treasury and ready for payment.');
+    flash_set('success','Payroll released by BU Treasury and ready for payment.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1321,7 +1282,7 @@ final class PayrollController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval): string {
     return match ($this->attendanceWorkflowStage($approval)) {
       'agency_submitted' => 'Submitted by Agency',
-      'bu_head_approved' => 'Approved by BU Head / Ready for Payroll',
+      'bu_head_approved' => 'Approved by BU Operation / Ready for Payroll',
       default => 'Draft',
     };
   }

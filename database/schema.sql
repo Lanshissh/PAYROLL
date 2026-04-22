@@ -88,6 +88,8 @@ CREATE TABLE `attendance_approvals` (
   `generated_at` datetime DEFAULT NULL,
   `submitted_by` int(11) DEFAULT NULL,
   `submitted_at` datetime DEFAULT NULL,
+  `operator_approved_by` int(11) DEFAULT NULL,
+  `operator_approved_at` datetime DEFAULT NULL,
   `bu_head_approved_by` int(11) DEFAULT NULL,
   `bu_head_approved_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
@@ -98,9 +100,9 @@ CREATE TABLE `attendance_approvals` (
 -- Dumping data for table `attendance_approvals`
 --
 
-INSERT INTO `attendance_approvals` (`id`, `agency_id`, `period_start`, `period_end`, `status`, `generated_by`, `generated_at`, `submitted_by`, `submitted_at`, `bu_head_approved_by`, `bu_head_approved_at`, `created_at`, `updated_at`) VALUES
-(1, 7, '2026-05-01', '2026-05-30', 'agency_submitted', 15, '2026-04-20 16:03:36', 15, '2026-04-20 15:53:24', NULL, NULL, '2026-04-20 15:53:15', '2026-04-20 16:03:36'),
-(3, 7, '2026-04-01', '2026-04-30', 'bu_head_approved', 1, '2026-04-20 16:57:36', 15, '2026-04-20 15:57:13', 13, '2026-04-20 15:57:23', '2026-04-20 15:56:45', '2026-04-20 16:57:36');
+INSERT INTO `attendance_approvals` (`id`, `agency_id`, `period_start`, `period_end`, `status`, `generated_by`, `generated_at`, `submitted_by`, `submitted_at`, `operator_approved_by`, `operator_approved_at`, `bu_head_approved_by`, `bu_head_approved_at`, `created_at`, `updated_at`) VALUES
+(1, 7, '2026-05-01', '2026-05-30', 'agency_submitted', 15, '2026-04-20 16:03:36', 15, '2026-04-20 15:53:24', NULL, NULL, NULL, NULL, '2026-04-20 15:53:15', '2026-04-20 16:03:36'),
+(3, 7, '2026-04-01', '2026-04-30', 'bu_head_approved', 1, '2026-04-20 16:57:36', 15, '2026-04-20 15:57:13', NULL, NULL, 13, '2026-04-20 15:57:23', '2026-04-20 15:56:45', '2026-04-20 16:57:36');
 
 -- --------------------------------------------------------
 
@@ -949,6 +951,7 @@ ALTER TABLE `attendance_approvals`
   ADD KEY `idx_attendance_approvals_status` (`status`),
   ADD KEY `idx_attendance_approvals_generated_by` (`generated_by`),
   ADD KEY `idx_attendance_approvals_submitted_by` (`submitted_by`),
+  ADD KEY `idx_attendance_approvals_operator_approved_by` (`operator_approved_by`),
   ADD KEY `idx_attendance_approvals_bu_head_approved_by` (`bu_head_approved_by`);
 
 --

@@ -14,7 +14,7 @@ $fmtHours = $fmtHours ?? static function (int $minutes): string {
   </div>
   <div class="actions" style="justify-content:flex-end;">
     <?php if (!empty($canSubmitNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to BU Head?">
+      <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to BU Operation?">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
         <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
@@ -25,28 +25,42 @@ $fmtHours = $fmtHours ?? static function (int $minutes): string {
     <?php endif; ?>
 
     <?php if (!empty($canApproveNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/bu-head-approve')) ?>" data-confirm="Approve attendance as BU Head?">
+      <form method="post" action="<?= e(Response::url('/attendance/operator-approve')) ?>" data-confirm="Approve attendance as BU Operation?" style="display:grid; gap:8px; min-width:260px;">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
         <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
         <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
         <input type="hidden" name="return_to" value="attendance">
-        <button class="btn primary" type="submit">Approve as BU Head</button>
+        <textarea class="input" name="remarks" rows="2" placeholder="Add approval remarks, minimum 5 words." required></textarea>
+        <button class="btn primary" type="submit">Approve as BU Operation</button>
+      </form>
+    <?php endif; ?>
+
+    <?php if (!empty($canFinalApproveNow)): ?>
+      <form method="post" action="<?= e(Response::url('/attendance/bu-head-approve')) ?>" data-confirm="Final approve attendance as BU Head?" style="display:grid; gap:8px; min-width:260px;">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
+        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
+        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
+        <input type="hidden" name="return_to" value="attendance">
+        <textarea class="input" name="remarks" rows="2" placeholder="Add approval remarks, minimum 5 words." required></textarea>
+        <button class="btn primary" type="submit">Final Approve as BU Head</button>
       </form>
     <?php endif; ?>
 
     <?php if (!empty($canRejectNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/bu-head-reject')) ?>" data-confirm="Reject attendance and return it to draft for agency correction?">
+      <form method="post" action="<?= e(Response::url('/attendance/bu-head-reject')) ?>" data-confirm="Reject attendance and return it to draft for agency correction?" style="display:grid; gap:8px; min-width:260px;">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
         <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
         <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
         <input type="hidden" name="return_to" value="attendance">
+        <textarea class="input" name="remarks" rows="2" placeholder="Add rejection remarks, minimum 5 words." required></textarea>
         <button class="btn danger" type="submit">Reject / Return to Draft</button>
       </form>
     <?php endif; ?>
 
-    <?php if (empty($canSubmitNow) && empty($canApproveNow) && empty($canRejectNow)): ?>
+    <?php if (empty($canSubmitNow) && empty($canApproveNow) && empty($canFinalApproveNow) && empty($canRejectNow)): ?>
       <span class="small" style="opacity:.85;">No attendance workflow action available for your role at this stage.</span>
     <?php endif; ?>
   </div>
