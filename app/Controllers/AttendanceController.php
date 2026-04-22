@@ -86,10 +86,63 @@ final class AttendanceController extends BaseController {
       ], 403);
     }
 
+    $run = $this->runAttendanceRealtimeSyncForUser(
+      $u,
+      $agencyId > 0 ? $agencyId : null,
+      $preferredDeviceId,
+      (int)Auth::id()
+    );
+    $stats = $run['stats'];
+    $results = $run['results'];
+    $liveStatusText = $this->attendanceRealtimeStatusText($stats);
+    $data = $this->buildAttendanceIndexDataWithFilters(
+      $u,
+      $from,
+      $to,
+      $agencyId > 0 ? $agencyId : null
+    );
+
+    Response::json([
+      'ok' => true,
+      'message' => $liveStatusText,
+      'stats' => $stats,
+      'results' => $results,
+      'sections' => $this->renderAttendanceLiveSections($data, $liveStatusText),
+      'live_status_text' => $liveStatusText,
+      'refreshed_at' => date(DATE_ATOM),
+    ]);
+  }
+
+  public function realtimeHeartbeat(): void {
+    Auth::requireRole('admin','operator');
+
+    $run = $this->runAttendanceRealtimeSyncForUser(
+      Auth::user(),
+      null,
+      0,
+      (int)Auth::id()
+    );
+    $message = $this->attendanceRealtimeStatusText($run['stats']);
+
+    Response::json([
+      'ok' => true,
+      'message' => $message,
+      'stats' => $run['stats'],
+      'results' => $run['results'],
+      'refreshed_at' => date(DATE_ATOM),
+    ]);
+  }
+
+  private function runAttendanceRealtimeSyncForUser(
+    array $u,
+    ?int $agencyId,
+    int $preferredDeviceId,
+    int $userId
+  ): array {
     $devices = $this->attendanceAutoSyncDevices(
       $u,
       $preferredDeviceId,
-      $agencyId > 0 ? $agencyId : null
+      $agencyId
     );
 
     $stats = [
@@ -109,6 +162,9 @@ final class AttendanceController extends BaseController {
       'enrollment_push_failed' => 0,
       'enrollment_push_replicated' => 0,
       'enrollment_push_device_failures' => 0,
+      'timesheet_agencies' => 0,
+      'timesheet_employees' => 0,
+      'timesheets_generated' => 0,
     ];
     $results = [];
     $interval = $this->attendanceRealtimeSyncIntervalSeconds();
@@ -149,7 +205,7 @@ final class AttendanceController extends BaseController {
       try {
         $push = $this->runAttendanceRealtimeEnrollmentPush(
           $device,
-          (int)Auth::id(),
+          $userId,
           $enrollmentPushInterval
         );
 
@@ -168,7 +224,7 @@ final class AttendanceController extends BaseController {
           $deviceId,
           $ip,
           $port,
-          (int)Auth::id(),
+          $userId,
           'Attendance Realtime Sync',
           false,
           false
@@ -181,6 +237,13 @@ final class AttendanceController extends BaseController {
         $stats['unmapped'] += (int)$sync['unmapped'];
         $stats['no_schedule_rejected'] += (int)($sync['no_schedule_rejected'] ?? 0);
         $stats['wrong_building_rejected'] += (int)($sync['wrong_building_rejected'] ?? 0);
+        $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows(
+          is_array($sync['affected_rows'] ?? null) ? $sync['affected_rows'] : [],
+          $userId
+        );
+        $stats['timesheet_agencies'] += (int)($timesheetSync['agencies'] ?? 0);
+        $stats['timesheet_employees'] += (int)($timesheetSync['employees'] ?? 0);
+        $stats['timesheets_generated'] += (int)($timesheetSync['generated'] ?? 0);
 
         $results[] = [
           'device_id' => $deviceId,
@@ -196,6 +259,7 @@ final class AttendanceController extends BaseController {
           'enrollment_push_status' => (string)($push['status'] ?? 'skipped'),
           'enrollment_push_replicated' => (int)($push['replicated_writes'] ?? 0),
           'enrollment_push_device_failures' => (int)($push['device_failures'] ?? 0),
+          'timesheets_generated' => (int)($timesheetSync['generated'] ?? 0),
           'latest_log_time' => $sync['latest_log_time'],
         ];
 
@@ -216,23 +280,10 @@ final class AttendanceController extends BaseController {
       }
     }
 
-    $liveStatusText = $this->attendanceRealtimeStatusText($stats);
-    $data = $this->buildAttendanceIndexDataWithFilters(
-      $u,
-      $from,
-      $to,
-      $agencyId > 0 ? $agencyId : null
-    );
-
-    Response::json([
-      'ok' => true,
-      'message' => $liveStatusText,
+    return [
       'stats' => $stats,
       'results' => $results,
-      'sections' => $this->renderAttendanceLiveSections($data, $liveStatusText),
-      'live_status_text' => $liveStatusText,
-      'refreshed_at' => date(DATE_ATOM),
-    ]);
+    ];
   }
 
   private function buildAttendanceIndexData(array $u): array {
@@ -1416,7 +1467,17 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    flash_set('success', (string)$result['message']);
+    $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows(
+      is_array($result['affected_rows'] ?? null) ? $result['affected_rows'] : [],
+      (int)Auth::id()
+    );
+
+    $message = (string)$result['message'];
+    if ((int)($timesheetSync['generated'] ?? 0) > 0) {
+      $message .= ' Realtime timesheets refreshed: ' . (int)$timesheetSync['generated'] . '.';
+    }
+
+    flash_set('success', $message);
     $this->redirect($redirect);
   }
 
@@ -1489,8 +1550,14 @@ final class AttendanceController extends BaseController {
     $noScheduleRejected = 0;
     $wrongBuildingRejected = 0;
     $accepted = count($rows);
-    $remapped = $accepted > 0 ? AttendanceLog::remapDeviceRecordUids($rows) : 0;
-    $inserted = $accepted > 0 ? AttendanceLog::insertMany($rows) : 0;
+    $remapResult = $accepted > 0 ? AttendanceLog::remapDeviceRecordUidsDetailed($rows) : ['remapped' => 0, 'affected' => []];
+    $insertResult = $accepted > 0 ? AttendanceLog::insertManyDetailed($rows) : ['inserted' => 0, 'affected' => []];
+    $remapped = (int)($remapResult['remapped'] ?? 0);
+    $inserted = (int)($insertResult['inserted'] ?? 0);
+    $affectedRows = $this->mergeAttendanceAffectedRows(
+      is_array($remapResult['affected'] ?? null) ? $remapResult['affected'] : [],
+      is_array($insertResult['affected'] ?? null) ? $insertResult['affected'] : []
+    );
     $duplicates = max(0, $accepted - $inserted);
     $serverTime = date('Y-m-d H:i:s');
     $clockDriftLabel = $clockDriftMinutes === null
@@ -1507,8 +1574,7 @@ final class AttendanceController extends BaseController {
       $message = "Sync completed. Fetched {$fetched} logs, inserted {$inserted} new logs, skipped {$duplicates} duplicate/existing logs."
         . " Remapped existing logs: {$remapped}."
         . " Unmapped UIDs: {$unmapped}."
-        . " Rejected no schedule: {$noScheduleRejected}."
-        . " Rejected wrong building: {$wrongBuildingRejected}."
+        . " Schedule/building validation refreshes affected timesheets in realtime."
         . ' Device time: ' . ($deviceTime ?? 'unknown')
         . '. Server time: ' . $serverTime
         . '. Clock drift (minutes): ' . $clockDriftLabel
@@ -1519,7 +1585,7 @@ final class AttendanceController extends BaseController {
       AuditLog::log(
         $userId,
         $auditAction,
-        "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nRemapped Existing: {$remapped}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nRejected No Schedule: {$noScheduleRejected}\nRejected Wrong Building: {$wrongBuildingRejected}\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
+        "Device: {$ip}:{$port}\nDevice ID: " . ($deviceId > 0 ? $deviceId : 'unregistered') . "\nFetched: {$fetched}\nInserted: {$inserted}\nRemapped Existing: {$remapped}\nDuplicates/Skipped: {$duplicates}\nUnmapped UIDs: {$unmapped}\nValidation: realtime timesheet refresh\nDevice Time: ".($deviceTime ?? 'unknown')."\nServer Time: {$serverTime}\nClock Drift Minutes: {$clockDriftLabel}\nLatest Device Log: ".($latestLogTime ?? 'none')
       );
     }
 
@@ -1534,6 +1600,7 @@ final class AttendanceController extends BaseController {
       'unmapped' => $unmapped,
       'no_schedule_rejected' => $noScheduleRejected,
       'wrong_building_rejected' => $wrongBuildingRejected,
+      'affected_rows' => $affectedRows,
       'device_time' => $deviceTime,
       'server_time' => $serverTime,
       'clock_drift_minutes' => $clockDriftMinutes,
@@ -1541,6 +1608,140 @@ final class AttendanceController extends BaseController {
       'latest_log_time' => $latestLogTime,
       'message' => $message,
     ];
+  }
+
+  private function mergeAttendanceAffectedRows(array ...$groups): array {
+    $merged = [];
+
+    foreach ($groups as $rows) {
+      foreach ($rows as $row) {
+        if (!is_array($row)) {
+          continue;
+        }
+
+        $employeeId = (int)($row['employee_id'] ?? 0);
+        $workDate = trim((string)($row['work_date'] ?? ''));
+        if ($employeeId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate)) {
+          continue;
+        }
+
+        $merged[$employeeId . '|' . $workDate] = [
+          'employee_id' => $employeeId,
+          'work_date' => $workDate,
+        ];
+      }
+    }
+
+    return array_values($merged);
+  }
+
+  private function generateRealtimeTimesheetsForAffectedRows(array $affectedRows, int $userId): array {
+    $employeeDates = [];
+    $employeeIds = [];
+
+    foreach ($affectedRows as $row) {
+      if (!is_array($row)) {
+        continue;
+      }
+
+      $employeeId = (int)($row['employee_id'] ?? 0);
+      $workDate = trim((string)($row['work_date'] ?? ''));
+      if ($employeeId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate)) {
+        continue;
+      }
+
+      $employeeIds[$employeeId] = $employeeId;
+      foreach ($this->attendanceCandidateScheduleDates($workDate) as $candidateDate) {
+        $employeeDates[$employeeId][$candidateDate] = $candidateDate;
+      }
+    }
+
+    if (empty($employeeIds)) {
+      return [
+        'agencies' => 0,
+        'employees' => 0,
+        'generated' => 0,
+      ];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($employeeIds), '?'));
+    $st = DB::pdo()->prepare("SELECT id, agency_id FROM employees WHERE id IN ($placeholders)");
+    $st->execute(array_values($employeeIds));
+
+    $employeeAgencies = [];
+    foreach ($st->fetchAll() as $employee) {
+      $employeeId = (int)($employee['id'] ?? 0);
+      $agencyId = (int)($employee['agency_id'] ?? 0);
+      if ($employeeId > 0 && $agencyId > 0) {
+        $employeeAgencies[$employeeId] = $agencyId;
+      }
+    }
+
+    $ranges = [];
+    $employeesByAgency = [];
+    foreach ($employeeDates as $employeeId => $dates) {
+      $agencyId = (int)($employeeAgencies[$employeeId] ?? 0);
+      if ($agencyId <= 0 || empty($dates)) {
+        continue;
+      }
+
+      $dates = array_values($dates);
+      sort($dates);
+      $from = $dates[0];
+      $to = $dates[count($dates) - 1];
+
+      if (!isset($ranges[$agencyId])) {
+        $ranges[$agencyId] = [
+          'from' => $from,
+          'to' => $to,
+        ];
+      } else {
+        if ($from < $ranges[$agencyId]['from']) {
+          $ranges[$agencyId]['from'] = $from;
+        }
+        if ($to > $ranges[$agencyId]['to']) {
+          $ranges[$agencyId]['to'] = $to;
+        }
+      }
+
+      $employeesByAgency[$agencyId][$employeeId] = true;
+    }
+
+    $summary = [
+      'agencies' => 0,
+      'employees' => 0,
+      'generated' => 0,
+    ];
+    $auditLines = [];
+
+    foreach ($ranges as $agencyId => $range) {
+      $from = (string)($range['from'] ?? '');
+      $to = (string)($range['to'] ?? '');
+      if ($from === '' || $to === '') {
+        continue;
+      }
+
+      $result = TimesheetService::generateForAgency((int)$agencyId, $from, $to);
+      $this->upsertAttendanceApprovalGenerated((int)$agencyId, $from, $to, $userId);
+
+      $generated = (int)($result['generated'] ?? 0);
+      $employees = (int)($result['employees'] ?? count($employeesByAgency[$agencyId] ?? []));
+      $summary['agencies']++;
+      $summary['employees'] += $employees;
+      $summary['generated'] += $generated;
+
+      $auditLines[] = "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nGenerated: {$generated}\nEmployees: {$employees}";
+    }
+
+    if ($auditLines !== [] && $summary['generated'] > 0) {
+      AuditLog::log(
+        $userId,
+        'Attendance Realtime Timesheets Generated',
+        implode("\n\n", $auditLines)
+      );
+    }
+
+    return $summary;
   }
 
   // Keep biometric imports aligned with the schedule source of truth before raw logs are accepted.
@@ -1947,9 +2148,10 @@ final class AttendanceController extends BaseController {
       ];
     }
 
+    $sourceDeviceId = (int)($sourceDevice['id'] ?? 0);
     $gate = $this->beginAttendanceRealtimeBuildingTask(
-      $buildingId,
-      'enrollment_push',
+      $sourceDeviceId > 0 ? $sourceDeviceId : $buildingId,
+      'enrollment_push_source',
       $interval,
       'Enrollment push is already running.',
       'Enrollment push was checked moments ago.'
@@ -1974,7 +2176,7 @@ final class AttendanceController extends BaseController {
         AuditLog::log(
           $userId,
           'Attendance Realtime Enrollment Push',
-          "Building ID: {$buildingId}\nSource Device ID: " . (int)($sourceDevice['id'] ?? 0) . "\nReplicated Writes: {$replicated}\nFailed Writes: {$failed}\nDevice Failures: {$deviceFailures}\nMessage: " . (string)($result['message'] ?? '')
+          "Scope: All active devices\nBuilding ID: {$buildingId}\nSource Device ID: {$sourceDeviceId}\nReplicated Writes: {$replicated}\nFailed Writes: {$failed}\nDevice Failures: {$deviceFailures}\nMessage: " . (string)($result['message'] ?? '')
         );
       }
 
@@ -1995,7 +2197,7 @@ final class AttendanceController extends BaseController {
       AuditLog::log(
         $userId,
         'Attendance Realtime Enrollment Push Failed',
-        "Building ID: {$buildingId}\nSource Device ID: " . (int)($sourceDevice['id'] ?? 0) . "\nError: " . $e->getMessage()
+        "Scope: All active devices\nBuilding ID: {$buildingId}\nSource Device ID: {$sourceDeviceId}\nError: " . $e->getMessage()
       );
 
       return [
@@ -2214,6 +2416,7 @@ final class AttendanceController extends BaseController {
     $checkedAt = date('M d, Y h:i:s A');
     $rejectedSummary = $this->attendanceRealtimeRejectedSummary($stats);
     $pushSummary = $this->attendanceRealtimeEnrollmentPushSummary($stats);
+    $timesheetSummary = $this->attendanceRealtimeTimesheetSummary($stats);
 
     if ((int)$stats['devices'] <= 0) {
       return 'Realtime sync waiting for an active saved biometrics device.';
@@ -2227,6 +2430,9 @@ final class AttendanceController extends BaseController {
       if ($pushSummary !== '') {
         $message .= '. ' . $pushSummary;
       }
+      if ($timesheetSummary !== '') {
+        $message .= '. ' . $timesheetSummary;
+      }
       return $message . ' at ' . $checkedAt . '.';
     }
 
@@ -2238,11 +2444,25 @@ final class AttendanceController extends BaseController {
       if ($pushSummary !== '') {
         $message .= '. ' . $pushSummary;
       }
+      if ($timesheetSummary !== '') {
+        $message .= '. ' . $timesheetSummary;
+      }
       return $message . ' at ' . $checkedAt . '.';
     }
 
     if ($rejectedSummary !== '') {
       $message = 'Realtime rejected ' . $rejectedSummary;
+      if ($pushSummary !== '') {
+        $message .= '. ' . $pushSummary;
+      }
+      if ($timesheetSummary !== '') {
+        $message .= '. ' . $timesheetSummary;
+      }
+      return $message . ' at ' . $checkedAt . '.';
+    }
+
+    if ($timesheetSummary !== '') {
+      $message = $timesheetSummary;
       if ($pushSummary !== '') {
         $message .= '. ' . $pushSummary;
       }
@@ -2296,6 +2516,17 @@ final class AttendanceController extends BaseController {
     return '';
   }
 
+  private function attendanceRealtimeTimesheetSummary(array $stats): string {
+    $generated = (int)($stats['timesheets_generated'] ?? 0);
+    if ($generated <= 0) {
+      return '';
+    }
+
+    $agencies = (int)($stats['timesheet_agencies'] ?? 0);
+    return 'Realtime refreshed ' . $generated . ' timesheet row(s)'
+      . ($agencies > 0 ? ' across ' . $agencies . ' agenc' . ($agencies === 1 ? 'y' : 'ies') : '');
+  }
+
   private function buildAttendanceIndexDataWithFilters(array $u, string $from, string $to, ?int $agencyId): array {
     $oldGet = $_GET;
 
@@ -2338,9 +2569,9 @@ final class AttendanceController extends BaseController {
 
     $this->upsertAttendanceApprovalGenerated($agencyId, $from, $to, (int)Auth::id());
 
-    AuditLog::log((int)Auth::id(), 'Timesheets Generated', "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nGenerated: {$res['generated']}\nEmployees: {$res['employees']}");
+    AuditLog::log((int)Auth::id(), 'Timesheets Refreshed', "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nGenerated: {$res['generated']}\nEmployees: {$res['employees']}");
 
-    flash_set('success', "Timesheets generated: {$res['generated']} (employees: {$res['employees']}). Agency may now submit attendance to BU Operation for approval. Use the Overtime Request page when OT needs to be routed for review.");
+    flash_set('success', "Timesheets refreshed: {$res['generated']} (employees: {$res['employees']}). Agency may now submit attendance to BU Operation for approval. Use the Overtime Request page when OT needs to be routed for review.");
     $this->redirect('/attendance?from='.urlencode($from).'&to='.urlencode($to).'&agency_id='.urlencode((string)$agencyId));
   }
 

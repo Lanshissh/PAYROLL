@@ -423,7 +423,8 @@ final class BuildingsController extends BaseController {
       'Source Device Name: ' . (string)($device['device_name'] ?? ''),
       'IP: ' . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370'),
       'Source Device Time: ' . (string)($pushResult['device_time'] ?? 'unknown'),
-      'Push Work Date: ' . (string)($pushResult['work_date'] ?? date('Y-m-d')),
+      'Push Scope: all active devices',
+      'Push Date: ' . (string)($pushResult['work_date'] ?? date('Y-m-d')),
       'Import Matched: ' . (int)($importResult['matched'] ?? 0),
       'Import Assigned: ' . (int)($importResult['assigned'] ?? 0),
       'Import Updated: ' . (int)($importResult['updated'] ?? 0),
@@ -437,7 +438,7 @@ final class BuildingsController extends BaseController {
       'Skipped Unassigned: ' . (int)($pushResult['skipped_unassigned'] ?? 0),
       'Skipped Conflicts: ' . (int)($pushResult['skipped_conflicts'] ?? 0),
       'Skipped No Templates: ' . (int)($pushResult['skipped_no_templates'] ?? 0),
-      'Skipped No Schedule: ' . (int)($pushResult['skipped_no_schedule'] ?? 0),
+      'Skipped No Targets: ' . (int)($pushResult['skipped_no_targets'] ?? 0),
       'Invalid Source Users: ' . (int)($pushResult['invalid_users'] ?? 0),
     ];
 

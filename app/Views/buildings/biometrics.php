@@ -478,7 +478,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
             <button class="btn primary" type="submit" style="width:100%;">Import Users Now</button>
           </form>
 
-          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Run a manual push from this enrollment device to the active devices for each employee's scheduled building today?">
+          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Run a manual push from this enrollment device to every active biometrics device?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" id="control_push_device_id" value="">
             <button class="btn primary" type="submit" style="width:100%;">Push Devices Now</button>

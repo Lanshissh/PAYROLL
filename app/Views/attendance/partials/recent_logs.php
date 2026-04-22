@@ -241,8 +241,8 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
 
             if ($validationStatus === '' || $validationStatus === 'pending') {
               $validationReason = $hasGeneratedTimesheet
-                ? 'Raw device log captured. Run Generate Timesheets again to refresh schedule, day off, and building validation.'
-                : 'Raw device log captured. Run Generate Timesheets to validate schedule, day off, and building rules.';
+                ? 'Raw device log captured. Realtime validation will refresh schedule, day off, and building rules automatically.'
+                : 'Raw device log captured. Realtime validation is queued for schedule, day off, and building rules.';
             } elseif ($validationReason === '' && $timesheetValidationStatus !== '') {
               $timingNote = $buildTimingNote($log);
               if ($timingNote !== null && $timingNote !== '') {

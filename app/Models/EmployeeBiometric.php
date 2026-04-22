@@ -68,6 +68,35 @@ final class EmployeeBiometric extends BaseModel
         }
     }
 
+    public static function syncEmployeeAllActiveDeviceMappings(int $employeeId): void
+    {
+        $employeeId = (int)$employeeId;
+        if ($employeeId <= 0) {
+            return;
+        }
+
+        self::deleteByEmployee($employeeId);
+
+        $context = self::employeeContext($employeeId);
+        if (!$context) {
+            return;
+        }
+
+        $uid = trim((string)($context['biometrics_uid'] ?? ''));
+        $status = strtolower(trim((string)($context['status'] ?? 'inactive')));
+        if ($uid === '' || $status !== 'active') {
+            return;
+        }
+
+        foreach (BiometricsDevice::all() as $device) {
+            if ((int)($device['is_active'] ?? 0) !== 1) {
+                continue;
+            }
+
+            self::upsert($employeeId, (int)($device['id'] ?? 0), $uid);
+        }
+    }
+
     public static function deleteByEmployee(int $employeeId): void
     {
         $st = self::pdo()->prepare("DELETE FROM employee_biometrics WHERE employee_id = ?");

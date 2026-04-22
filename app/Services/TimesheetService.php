@@ -15,7 +15,7 @@ final class TimesheetService
      * Rules:
      * - Daily schedules in employee_schedules are the source of truth
      * - No schedule means no payable attendance for that date
-     * - Punches from a different building than the scheduled building are blocked
+     * - Punches from a different building than the scheduled building are blocked from payable attendance
      * - OT is captured as raw OT first, then routed through BU Head approval
      */
     public static function generateForAgency(int $agencyId, string $from, string $to): array

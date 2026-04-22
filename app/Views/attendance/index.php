@@ -703,7 +703,7 @@ $attendancePartialData = [
             <div>1. Make sure the device is powered on and connected to the same network.</div>
             <div>2. Select the saved biometrics device for the building you want to monitor.</div>
             <div>3. Keep this page open so realtime sync can keep checking the selected device.</div>
-            <div>4. After logs arrive, go to <b>Generate Timesheets</b> for the selected period.</div>
+            <div>4. New logs are validated into timesheets automatically as soon as they sync.</div>
           </div>
         </div>
 
@@ -727,7 +727,7 @@ $attendancePartialData = [
 
           <div class="attendance-tip-box">
             <div class="small">
-              <b>Reminder:</b> Realtime sync imports raw logs and periodically pushes building enrollments. You still need Generate Timesheets for the selected date range.
+              <b>Realtime:</b> Sync imports logs, pushes enrollments, and refreshes affected timesheets automatically.
             </div>
           </div>
         </div>
@@ -743,8 +743,8 @@ $attendancePartialData = [
       <div class="card">
         <div class="attendance-section-title">
           <div>
-            <h2 style="margin:0 0 6px;">Generate Timesheets</h2>
-            <div class="small">Create attendance records from synced logs for the selected agency and period.</div>
+            <h2 style="margin:0 0 6px;">Refresh Timesheets</h2>
+            <div class="small">Realtime does this automatically; use this only to refresh an older selected period manually.</div>
           </div>
           <span class="attendance-step-chip gray">Step 2 of 4</span>
         </div>
@@ -783,10 +783,10 @@ $attendancePartialData = [
 
           <div style="height:10px"></div>
 
-          <button class="btn primary" type="submit">Generate Timesheets</button>
+          <button class="btn primary" type="submit">Refresh Timesheets</button>
 
           <div class="small" style="margin-top:10px">
-            This creates or refreshes attendance records for the selected period before agency submission.
+            This manually refreshes attendance records for the selected period before agency submission.
           </div>
         </form>
       </div>

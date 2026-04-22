@@ -19,7 +19,17 @@ final class AttendanceLog extends BaseModel {
   }
 
   public static function insertMany(array $rows): int {
-    if (!$rows) return 0;
+    $result = self::insertManyDetailed($rows);
+    return (int)($result['inserted'] ?? 0);
+  }
+
+  public static function insertManyDetailed(array $rows): array {
+    if (!$rows) {
+      return [
+        'inserted' => 0,
+        'affected' => [],
+      ];
+    }
 
     self::ensureValidationColumns();
 
@@ -28,6 +38,7 @@ final class AttendanceLog extends BaseModel {
     $pdo->beginTransaction();
     $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, device_id, device_building_id, employee_id, validation_status, created_at) VALUES (?,?,?,?,?,?,?,NOW())");
     $count = 0;
+    $affected = [];
     foreach ($rows as $r) {
       $deviceId = isset($r['device_id']) ? (int)$r['device_id'] : 0;
       $employeeId = isset($r['employee_id']) ? (int)$r['employee_id'] : 0;
@@ -41,14 +52,31 @@ final class AttendanceLog extends BaseModel {
         $employeeId > 0 ? $employeeId : null,
         $employeeId > 0 ? 'pending' : 'unmapped_uid',
       ]);
-      $count += $st->rowCount();
+      $inserted = $st->rowCount();
+      $count += $inserted;
+      if ($inserted > 0) {
+        self::appendAffectedRow($affected, $employeeId, (string)($r['log_time'] ?? ''));
+      }
     }
     $pdo->commit();
-    return $count;
+    return [
+      'inserted' => $count,
+      'affected' => array_values($affected),
+    ];
   }
 
   public static function remapDeviceRecordUids(array $rows): int {
-    if (!$rows) return 0;
+    $result = self::remapDeviceRecordUidsDetailed($rows);
+    return (int)($result['remapped'] ?? 0);
+  }
+
+  public static function remapDeviceRecordUidsDetailed(array $rows): array {
+    if (!$rows) {
+      return [
+        'remapped' => 0,
+        'affected' => [],
+      ];
+    }
 
     self::ensureValidationColumns();
 
@@ -66,6 +94,7 @@ final class AttendanceLog extends BaseModel {
     ");
 
     $count = 0;
+    $affected = [];
     $pdo->beginTransaction();
     foreach ($rows as $r) {
       $nextUid = trim((string)($r['biometrics_uid'] ?? ''));
@@ -92,12 +121,19 @@ final class AttendanceLog extends BaseModel {
           $logTime,
           $candidateUid,
         ]);
-        $count += $st->rowCount();
+        $remapped = $st->rowCount();
+        $count += $remapped;
+        if ($remapped > 0) {
+          self::appendAffectedRow($affected, $employeeId, $logTime);
+        }
       }
     }
     $pdo->commit();
 
-    return $count;
+    return [
+      'remapped' => $count,
+      'affected' => array_values($affected),
+    ];
   }
 
   public static function range(
@@ -362,5 +398,23 @@ final class AttendanceLog extends BaseModel {
     }
 
     return $map;
+  }
+
+  private static function appendAffectedRow(array &$affected, int $employeeId, string $logTime): void {
+    if ($employeeId <= 0 || trim($logTime) === '') {
+      return;
+    }
+
+    $ts = strtotime($logTime);
+    if ($ts === false) {
+      return;
+    }
+
+    $workDate = date('Y-m-d', $ts);
+    $key = $employeeId . '|' . $workDate;
+    $affected[$key] = [
+      'employee_id' => $employeeId,
+      'work_date' => $workDate,
+    ];
   }
 }

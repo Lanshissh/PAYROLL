@@ -4,7 +4,6 @@ namespace App\Services\ZK;
 use App\Models\BiometricsDevice;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
-use App\Models\EmployeeSchedule;
 
 final class ZKEnrollmentPushService
 {
@@ -28,7 +27,6 @@ final class ZKEnrollmentPushService
             'skipped_unassigned' => 0,
             'skipped_conflicts' => 0,
             'skipped_no_templates' => 0,
-            'skipped_no_schedule' => 0,
             'skipped_no_targets' => 0,
             'invalid_users' => 0,
         ];
@@ -37,10 +35,9 @@ final class ZKEnrollmentPushService
         $workDate = date('Y-m-d');
         $employeesToRefresh = [];
         $employeeUidIndex = self::buildEmployeeUidIndex();
-        $targetDevicesByBuilding = self::buildTargetDevicesByBuilding($sourceDeviceId);
+        $targetDevices = self::buildTargetDevices($sourceDeviceId);
         $targetWrites = [];
         $targetDeviceCatalog = [];
-        $scheduleBuildingCache = [];
 
         $sourceClient = ZKService::connectClient($ip, $port);
 
@@ -93,37 +90,14 @@ final class ZKEnrollmentPushService
                     continue;
                 }
 
-                $employeeTargetDevices = self::targetDevicesForEmployee(
-                    $employee,
-                    $workDate,
-                    $targetDevicesByBuilding,
-                    $scheduleBuildingCache
-                );
-                if ($employeeTargetDevices === []) {
-                    $scheduledBuildingId = self::scheduledBuildingIdForEmployee(
-                        $employee,
-                        $workDate,
-                        $scheduleBuildingCache
-                    );
-                    if ($scheduledBuildingId <= 0) {
-                        $summary['skipped_no_schedule']++;
-                        $details[] = self::formatDetail(
-                            'skipped_no_schedule',
-                            null,
-                            $uid,
-                            self::employeeLabel($employee),
-                            'No building schedule was found for ' . $workDate . '.'
-                        );
-                        continue;
-                    }
-
+                if ($targetDevices === []) {
                     $summary['skipped_no_targets']++;
                     $details[] = self::formatDetail(
                         'skipped_no_targets',
                         null,
                         $uid,
                         self::employeeLabel($employee),
-                        'No active target devices were found for scheduled building #' . $scheduledBuildingId . ' on ' . $workDate . '.'
+                        'No other active target devices were found.'
                     );
                     continue;
                 }
@@ -142,7 +116,7 @@ final class ZKEnrollmentPushService
                     'templates' => $templates,
                 ];
 
-                foreach ($employeeTargetDevices as $targetDevice) {
+                foreach ($targetDevices as $targetDevice) {
                     $targetDeviceId = (int)($targetDevice['id'] ?? 0);
                     if ($targetDeviceId <= 0) {
                         continue;
@@ -162,7 +136,7 @@ final class ZKEnrollmentPushService
         }
 
         foreach (array_keys($employeesToRefresh) as $employeeId) {
-            EmployeeBiometric::syncEmployeeHomeDeviceMappings((int)$employeeId);
+            EmployeeBiometric::syncEmployeeAllActiveDeviceMappings((int)$employeeId);
         }
 
         $summary['work_date'] = $workDate;
@@ -261,14 +235,13 @@ final class ZKEnrollmentPushService
         return $index;
     }
 
-    private static function buildTargetDevicesByBuilding(int $sourceDeviceId): array
+    private static function buildTargetDevices(int $sourceDeviceId): array
     {
-        $devicesByBuilding = [];
+        $devices = [];
 
         foreach (BiometricsDevice::all() as $device) {
             $deviceId = (int)($device['id'] ?? 0);
-            $buildingId = (int)($device['building_id'] ?? 0);
-            if ($deviceId <= 0 || $buildingId <= 0 || $deviceId === $sourceDeviceId) {
+            if ($deviceId <= 0 || $deviceId === $sourceDeviceId) {
                 continue;
             }
 
@@ -276,40 +249,10 @@ final class ZKEnrollmentPushService
                 continue;
             }
 
-            if (!isset($devicesByBuilding[$buildingId])) {
-                $devicesByBuilding[$buildingId] = [];
-            }
-
-            $devicesByBuilding[$buildingId][$deviceId] = $device;
+            $devices[$deviceId] = $device;
         }
 
-        return $devicesByBuilding;
-    }
-
-    private static function targetDevicesForEmployee(array $employee, string $workDate, array $targetDevicesByBuilding, array &$scheduleBuildingCache): array
-    {
-        $scheduledBuildingId = self::scheduledBuildingIdForEmployee($employee, $workDate, $scheduleBuildingCache);
-        if ($scheduledBuildingId <= 0) {
-            return [];
-        }
-
-        return array_values($targetDevicesByBuilding[$scheduledBuildingId] ?? []);
-    }
-
-    private static function scheduledBuildingIdForEmployee(array $employee, string $workDate, array &$scheduleBuildingCache): int
-    {
-        $employeeId = (int)($employee['id'] ?? 0);
-        if ($employeeId <= 0) {
-            return 0;
-        }
-
-        $cacheKey = $employeeId . '|' . $workDate;
-        if (!array_key_exists($cacheKey, $scheduleBuildingCache)) {
-            $schedule = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
-            $scheduleBuildingCache[$cacheKey] = (int)($schedule['building_id'] ?? 0);
-        }
-
-        return (int)$scheduleBuildingCache[$cacheKey];
+        return array_values($devices);
     }
 
     private static function resolvePushWorkDate(?string $deviceTime): string
@@ -401,9 +344,7 @@ final class ZKEnrollmentPushService
         $deviceName = trim((string)($sourceDevice['device_name'] ?? 'Enrollment device'));
 
         return $deviceName . ' enrollment push skipped. '
-            . 'No other active target devices were found for the matched employees on '
-            . (string)($summary['work_date'] ?? date('Y-m-d'))
-            . '. '
+            . 'No other active target devices were found. '
             . 'Eligible employees ready to push: ' . (int)($summary['eligible_users'] ?? 0) . '.';
     }
 
@@ -412,7 +353,8 @@ final class ZKEnrollmentPushService
         $deviceName = trim((string)($sourceDevice['device_name'] ?? 'Enrollment device'));
 
         return $deviceName . ' enrollment push completed. '
-            . 'Work date: ' . (string)($summary['work_date'] ?? date('Y-m-d')) . '. '
+            . 'Scope: all active devices. '
+            . 'Push date: ' . (string)($summary['work_date'] ?? date('Y-m-d')) . '. '
             . 'Target devices: ' . (int)($summary['target_devices'] ?? 0) . '. '
             . 'Eligible employees: ' . (int)($summary['eligible_users'] ?? 0) . '. '
             . 'Replicated writes: ' . (int)($summary['replicated_writes'] ?? 0) . '. '
@@ -421,7 +363,6 @@ final class ZKEnrollmentPushService
             . 'Skipped unassigned: ' . (int)($summary['skipped_unassigned'] ?? 0) . '. '
             . 'Skipped conflicts: ' . (int)($summary['skipped_conflicts'] ?? 0) . '. '
             . 'Skipped no templates: ' . (int)($summary['skipped_no_templates'] ?? 0) . '. '
-            . 'Skipped no schedule: ' . (int)($summary['skipped_no_schedule'] ?? 0) . '. '
             . 'Skipped no targets: ' . (int)($summary['skipped_no_targets'] ?? 0) . '. '
             . 'Invalid users: ' . (int)($summary['invalid_users'] ?? 0) . '.';
     }
