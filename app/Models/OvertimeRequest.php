@@ -95,12 +95,17 @@ final class OvertimeRequest extends BaseModel {
       return 0;
     }
 
+    $pdo = self::pdo();
     $agencyId = null;
-    $stEmp = self::pdo()->prepare("SELECT agency_id FROM employees WHERE id=? LIMIT 1");
+    $stEmp = $pdo->prepare("SELECT agency_id FROM employees WHERE id=? LIMIT 1");
     $stEmp->execute([$employeeId]);
     $emp = $stEmp->fetch();
     if ($emp) {
       $agencyId = isset($emp['agency_id']) ? (int)$emp['agency_id'] : null;
+    }
+
+    if (($agencyId ?? 0) <= 0) {
+      return 0;
     }
 
     $syntheticTimesheetId = self::makeSyntheticScheduleTimesheetId(
@@ -109,7 +114,49 @@ final class OvertimeRequest extends BaseModel {
       $workDate
     );
 
-    $st = self::pdo()->prepare("INSERT INTO overtime_requests
+    $stExisting = $pdo->prepare("
+      SELECT id
+      FROM overtime_requests
+      WHERE timesheet_id = ?
+      LIMIT 1
+    ");
+    $stExisting->execute([$syntheticTimesheetId]);
+    $existing = $stExisting->fetch();
+
+    if ($existing) {
+      $id = (int)($existing['id'] ?? 0);
+
+      $up = $pdo->prepare("UPDATE overtime_requests
+        SET employee_id = ?,
+            agency_id = ?,
+            work_date = ?,
+            minutes_ot = ?,
+            approved_minutes = 0,
+            status = 'pending_bu_head',
+            reviewed_by = NULL,
+            reviewed_at = NULL,
+            remarks = NULL,
+            start_time = ?,
+            end_time = ?,
+            reason = ?,
+            needs_recheck = 0,
+            updated_at = NOW()
+        WHERE id = ?");
+      $up->execute([
+        $employeeId,
+        $agencyId,
+        $workDate,
+        $minutes,
+        $startTime,
+        $endTime,
+        $reason,
+        $id,
+      ]);
+
+      return $id;
+    }
+
+    $st = $pdo->prepare("INSERT INTO overtime_requests
       (
         timesheet_id,
         employee_id,
@@ -141,7 +188,7 @@ final class OvertimeRequest extends BaseModel {
       $reason
     ]);
 
-    return (int)self::pdo()->lastInsertId();
+    return (int)$pdo->lastInsertId();
   }
 
   /**
@@ -422,6 +469,23 @@ final class OvertimeRequest extends BaseModel {
     $st->execute([$id]);
     $r = $st->fetch();
     return $r ?: null;
+  }
+
+  public static function findByEmployeeDate(int $employeeId, string $workDate): ?array {
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM overtime_requests
+      WHERE employee_id = ?
+        AND work_date = ?
+      ORDER BY
+        CASE WHEN timesheet_id > 0 THEN 0 ELSE 1 END ASC,
+        id DESC
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $workDate]);
+    $row = $st->fetch();
+
+    return $row ?: null;
   }
 
   public static function submitToBuHead(int $id, ?string $remarks=null): void {

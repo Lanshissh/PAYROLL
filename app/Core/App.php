@@ -180,6 +180,7 @@ final class App {
     $this->router->get('/attendance/overtime', fn() => $attendance->overtime());
     $this->router->post('/attendance/overtime-live', fn() => $attendance->overtimeLive());
     $this->router->post('/attendance/sync-overtime', fn() => $attendance->syncOvertime());
+    $this->router->post('/attendance/submit-overtime', fn() => $attendance->submitOvertime());
     $this->router->post('/attendance/review-overtime', fn() => $attendance->reviewOvertime());
 
     $this->router->get('/attendance/dayoff', fn() => $attendance->dayoff());
@@ -199,6 +200,7 @@ final class App {
     $this->router->get('/timekeeping/overtime', fn() => $attendance->overtime());
     $this->router->post('/timekeeping/overtime-live', fn() => $attendance->overtimeLive());
     $this->router->post('/timekeeping/sync-overtime', fn() => $attendance->syncOvertime());
+    $this->router->post('/timekeeping/submit-overtime', fn() => $attendance->submitOvertime());
     $this->router->post('/timekeeping/review-overtime', fn() => $attendance->reviewOvertime());
 
     $this->router->get('/scheduling', fn() => $attendance->scheduling());
