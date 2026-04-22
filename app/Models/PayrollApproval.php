@@ -137,10 +137,6 @@ final class PayrollApproval extends BaseModel {
       return 'finance_approved';
     }
 
-    if (!empty($approval['operator_approved_at'])) {
-      return 'operator_approved';
-    }
-
     if (!empty($approval['submitted_at'])) {
       return 'agency_submitted';
     }
@@ -154,10 +150,9 @@ final class PayrollApproval extends BaseModel {
     return match ($stage) {
       'draft' => 'Draft',
       'agency_submitted' => 'Submitted by Agency',
-      'operator_approved' => 'Approved by Operator',
-      'finance_approved' => 'Approved by Finance',
+      'finance_approved' => 'Approved by BU Finance',
       'bu_head_approved' => 'Approved by BU Head',
-      'treasury_released' => 'Released by Treasury / Ready for Payment',
+      'treasury_released' => 'Released by BU Treasury / Ready for Payment',
       default => 'Draft',
     };
   }
@@ -165,8 +160,7 @@ final class PayrollApproval extends BaseModel {
   public static function waitingForRole(?array $approval): string {
     return match (self::workflowStage($approval)) {
       'draft' => 'agency',
-      'agency_submitted' => 'operator',
-      'operator_approved' => 'finance',
+      'agency_submitted' => 'finance',
       'finance_approved' => 'bu_head',
       'bu_head_approved' => 'treasury',
       'treasury_released' => 'completed',
@@ -177,10 +171,9 @@ final class PayrollApproval extends BaseModel {
   public static function nextActionLabel(?array $approval): string {
     return match (self::workflowStage($approval)) {
       'draft' => 'Waiting for Agency submission',
-      'agency_submitted' => 'Waiting for Operator approval',
-      'operator_approved' => 'Waiting for Finance approval',
-      'finance_approved' => 'Waiting for BU Head approval',
-      'bu_head_approved' => 'Waiting for Treasury release',
+      'agency_submitted' => 'Waiting for BU Finance approval',
+      'finance_approved' => 'Waiting for BU Head final approval',
+      'bu_head_approved' => 'Waiting for BU Treasury release',
       'treasury_released' => 'Workflow complete',
       default => 'Waiting for Agency submission',
     };
@@ -191,11 +184,11 @@ final class PayrollApproval extends BaseModel {
   }
 
   public static function canOperatorApprove(?array $approval): bool {
-    return self::workflowStage($approval) === 'agency_submitted';
+    return false;
   }
 
   public static function canFinanceApprove(?array $approval): bool {
-    return self::workflowStage($approval) === 'operator_approved';
+    return self::workflowStage($approval) === 'agency_submitted';
   }
 
   public static function canBuHeadApprove(?array $approval): bool {
@@ -223,14 +216,8 @@ final class PayrollApproval extends BaseModel {
         'done' => !empty($approval['submitted_at']),
       ],
       [
-        'key' => 'operator_approved',
-        'label' => 'Approved by Operator',
-        'time' => $approval['operator_approved_at'] ?? null,
-        'done' => !empty($approval['operator_approved_at']),
-      ],
-      [
         'key' => 'finance_approved',
-        'label' => 'Approved by Finance',
+        'label' => 'Approved by BU Finance',
         'time' => $approval['finance_ack_at'] ?? null,
         'done' => !empty($approval['finance_ack_at']),
       ],
@@ -242,7 +229,7 @@ final class PayrollApproval extends BaseModel {
       ],
       [
         'key' => 'treasury_released',
-        'label' => 'Released by Treasury / Ready for Payment',
+        'label' => 'Released by BU Treasury / Ready for Payment',
         'time' => $approval['finalized_at'] ?? null,
         'done' => !empty($approval['finalized_at']),
       ],

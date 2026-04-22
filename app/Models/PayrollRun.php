@@ -137,8 +137,7 @@ final class PayrollRun extends BaseModel {
   public static function nextStatus(string $status): ?string {
     return match ($status) {
       'draft' => 'agency_submitted',
-      'agency_submitted' => 'operator_approved',
-      'operator_approved' => 'finance_approved',
+      'agency_submitted' => 'finance_approved',
       'finance_approved' => 'bu_head_approved',
       'bu_head_approved' => 'treasury_released',
       default => null,
@@ -169,10 +168,10 @@ final class PayrollRun extends BaseModel {
     return match ($status) {
       'draft' => 'Draft',
       'agency_submitted' => 'Submitted by Agency',
-      'operator_approved' => 'Approved by Operator',
-      'finance_approved' => 'Approved by Finance',
+      'operator_approved' => 'Legacy Operator Review',
+      'finance_approved' => 'Approved by BU Finance',
       'bu_head_approved' => 'Approved by BU Head',
-      'treasury_released' => 'Released by Treasury / Ready for Payment',
+      'treasury_released' => 'Released by BU Treasury / Ready for Payment',
       default => 'Draft',
     };
   }

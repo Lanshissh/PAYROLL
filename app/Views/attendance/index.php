@@ -6,7 +6,8 @@ use App\Core\View;
 $canSyncAttendance = is_role('admin', 'operator');
 $canGenerateAttendance = is_role('admin', 'operator', 'agency');
 $canSubmitAttendance = is_role('agency', 'admin');
-$canBuHeadApproveAttendance = is_role('bu_head', 'admin');
+$canOperatorApproveAttendance = is_role('operator', 'admin');
+$canBuHeadFinalApproveAttendance = is_role('bu_head', 'admin');
 
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
@@ -27,6 +28,7 @@ $attendanceSummary = $attendanceSummary ?? [
   'total_minutes_ot' => 0,
   'total_minutes_nd' => 0,
 ];
+$useTwoStepWorkflow = ((int)($scheduleSummary['total_rows'] ?? 0) > 0);
 
 $canSubmitNow = $canSubmitNow ??
 (
@@ -41,41 +43,81 @@ $canSubmitNow = $canSubmitNow ??
 
 $canApproveNow = $canApproveNow ??
 (
-  $canBuHeadApproveAttendance &&
+  $canOperatorApproveAttendance &&
   !empty($agencyId) &&
   $attendanceWorkflowStage === 'agency_submitted'
+);
+
+$canFinalApproveNow = $canFinalApproveNow ??
+(
+  $useTwoStepWorkflow &&
+  $canBuHeadFinalApproveAttendance &&
+  !empty($agencyId) &&
+  $attendanceWorkflowStage === 'operator_approved'
 );
 
 $canRejectNow = $canRejectNow ??
 (
-  $canBuHeadApproveAttendance &&
   !empty($agencyId) &&
-  $attendanceWorkflowStage === 'agency_submitted'
+  (
+    ($canOperatorApproveAttendance && $attendanceWorkflowStage === 'agency_submitted') ||
+    ($useTwoStepWorkflow && $canBuHeadFinalApproveAttendance && $attendanceWorkflowStage === 'operator_approved')
+  )
 );
 
-$workflowSteps = $workflowSteps ?? [
-  [
-    'key' => 'draft',
-    'label' => 'Draft / Generated',
-    'time' => $attendanceApproval['generated_at'] ?? null,
-  ],
-  [
-    'key' => 'agency_submitted',
-    'label' => 'Submitted by Agency',
-    'time' => $attendanceApproval['submitted_at'] ?? null,
-  ],
-  [
-    'key' => 'bu_head_approved',
-    'label' => 'Approved by BU Head / Ready for Payroll',
-    'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
-  ],
-];
+$workflowSteps = $workflowSteps ?? ($useTwoStepWorkflow
+  ? [
+      [
+        'key' => 'draft',
+        'label' => 'Draft / Generated',
+        'time' => $attendanceApproval['generated_at'] ?? null,
+      ],
+      [
+        'key' => 'agency_submitted',
+        'label' => 'Submitted by Agency',
+        'time' => $attendanceApproval['submitted_at'] ?? null,
+      ],
+      [
+        'key' => 'operator_approved',
+        'label' => 'Approved by BU Operation',
+        'time' => $attendanceApproval['operator_approved_at'] ?? null,
+      ],
+      [
+        'key' => 'bu_head_approved',
+        'label' => 'Approved Schedule Period / Ready for Payroll',
+        'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
+      ],
+    ]
+  : [
+      [
+        'key' => 'draft',
+        'label' => 'Draft / Generated',
+        'time' => $attendanceApproval['generated_at'] ?? null,
+      ],
+      [
+        'key' => 'agency_submitted',
+        'label' => 'Submitted by Agency',
+        'time' => $attendanceApproval['submitted_at'] ?? null,
+      ],
+      [
+        'key' => 'bu_head_approved',
+        'label' => 'Approved by BU Operation / Ready for Payroll',
+        'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
+      ],
+    ]);
 
-$stageOrder = $stageOrder ?? [
-  'draft' => 1,
-  'agency_submitted' => 2,
-  'bu_head_approved' => 3,
-];
+$stageOrder = $stageOrder ?? ($useTwoStepWorkflow
+  ? [
+      'draft' => 1,
+      'agency_submitted' => 2,
+      'operator_approved' => 3,
+      'bu_head_approved' => 4,
+    ]
+  : [
+      'draft' => 1,
+      'agency_submitted' => 2,
+      'bu_head_approved' => 3,
+    ]);
 
 $currentStageRank = $currentStageRank ?? ($stageOrder[$attendanceWorkflowStage] ?? 1);
 
@@ -128,6 +170,7 @@ $attendancePartialData = [
   'attendanceSummary' => $attendanceSummary,
   'attendanceWorkflowLabel' => $attendanceWorkflowLabel,
   'canApproveNow' => $canApproveNow,
+  'canFinalApproveNow' => $canFinalApproveNow,
   'canRejectNow' => $canRejectNow,
   'canSubmitNow' => $canSubmitNow,
   'currentStageRank' => $currentStageRank,
@@ -601,34 +644,28 @@ $attendancePartialData = [
   <div class="attendance-hero">
     <div class="card">
       <div class="attendance-kicker">Attendance Workflow</div>
-      <h2 style="margin-bottom:8px;">Attendance Process</h2>
+      <h2 style="margin-bottom:8px;">Attendance Sheet Workflow</h2>
       <div class="small" style="margin-bottom:12px;">
-        Follow this sequence before payroll preparation to keep manpower attendance records complete, reviewed, and approved.
+        Attendance sheet approval follows this flow before the cutoff becomes ready for payroll preparation.
       </div>
 
       <div class="attendance-process-grid">
         <div class="attendance-process-step">
           <div class="attendance-process-step-num">1</div>
-          <div style="font-weight:800; margin-bottom:6px;">Sync Biometrics</div>
-          <div class="small">Pull raw logs from the ZKTeco device into attendance logs.</div>
+          <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
+          <div class="small">Agency representative submits the attendance sheet for the selected period.</div>
         </div>
 
         <div class="attendance-process-step">
           <div class="attendance-process-step-num">2</div>
-          <div style="font-weight:800; margin-bottom:6px;">Generate Timesheets</div>
-          <div class="small">Build daily attendance records for the selected agency and date range.</div>
-        </div>
-
-        <div class="attendance-process-step">
-          <div class="attendance-process-step-num">3</div>
-          <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
-          <div class="small">Agency reviews manpower attendance and submits it to BU Head.</div>
+          <div style="font-weight:800; margin-bottom:6px;">BU Operation Approval</div>
+          <div class="small">BU Operation reviews and approves the submitted attendance sheet.</div>
         </div>
 
         <div class="attendance-process-step is-final">
-          <div class="attendance-process-step-num">4</div>
-          <div style="font-weight:800; margin-bottom:6px;">BU Head Approval</div>
-        <div class="small">BU Head approved attendance becomes ready for payroll preparation.</div>
+          <div class="attendance-process-step-num">3</div>
+          <div style="font-weight:800; margin-bottom:6px;">Approved Attendance Sheet</div>
+          <div class="small">The approved attendance sheet is finalized and ready for payroll preparation.</div>
         </div>
       </div>
     </div>

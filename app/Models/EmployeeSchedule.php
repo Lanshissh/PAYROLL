@@ -49,6 +49,52 @@ final class EmployeeSchedule extends BaseModel {
     return $st->fetchAll();
   }
 
+  public static function allForAgencies(array $agencyIds, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
+    $agencyIds = array_values(array_unique(array_filter(array_map('intval', $agencyIds), static fn(int $id): bool => $id > 0)));
+    if ($agencyIds === []) {
+      return [];
+    }
+
+    $sql = "
+      SELECT
+        es.*,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      JOIN agencies a ON a.id = es.agency_id
+      LEFT JOIN buildings b ON b.id = es.building_id
+      WHERE es.agency_id IN (" . implode(',', array_fill(0, count($agencyIds), '?')) . ")
+    ";
+
+    $params = $agencyIds;
+
+    if ($from !== null && $from !== '') {
+      $sql .= " AND es.work_date >= ? ";
+      $params[] = $from;
+    }
+
+    if ($to !== null && $to !== '') {
+      $sql .= " AND es.work_date <= ? ";
+      $params[] = $to;
+    }
+
+    if ($employeeId !== null && $employeeId > 0) {
+      $sql .= " AND es.employee_id = ? ";
+      $params[] = $employeeId;
+    }
+
+    $sql .= " ORDER BY a.name ASC, es.work_date DESC, e.last_name ASC, e.first_name ASC, es.id DESC ";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("
       SELECT

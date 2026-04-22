@@ -173,7 +173,7 @@ final class App {
     $this->router->post('/attendance/sync', fn() => $attendance->sync());
     $this->router->post('/attendance/generate-timesheets', fn() => $attendance->generateTimesheets());
     $this->router->post('/attendance/submit', fn() => $attendance->submitAttendance());
-    $this->router->post('/attendance/bu-head-approve', fn() => $attendance->approveAttendance());
+    $this->router->post('/attendance/bu-head-approve', fn() => $attendance->approveAttendanceByBuHead());
     $this->router->post('/attendance/bu-head-reject', fn() => $attendance->rejectAttendance());
     $this->router->post('/attendance/operator-approve', fn() => $attendance->approveAttendance());
 

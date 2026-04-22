@@ -189,7 +189,7 @@ function reliever_admin_badge_class(string $status): string {
                     <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
                   <?php endif; ?>
 
-                  <input class="input" name="remarks" placeholder="Remarks (optional)" style="min-width:160px; flex:1;">
+                  <input class="input" name="remarks" placeholder="Remarks, minimum 5 words" required style="min-width:200px; flex:1;">
 
                   <button class="btn primary" type="submit" name="action" value="approve">
                     Approve

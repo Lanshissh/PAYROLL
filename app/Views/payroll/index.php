@@ -31,22 +31,21 @@ function payroll_stage_rank(string $stage): int {
   return match ($stage) {
     'draft' => 0,
     'agency_submitted' => 1,
-    'operator_approved' => 2,
-    'finance_approved' => 3,
-    'bu_head_approved' => 4,
-    'treasury_released' => 5,
+    'finance_approved' => 2,
+    'bu_head_approved' => 3,
+    'treasury_released' => 4,
+    'operator_approved' => 1,
     default => 0,
   };
 }
 
 function payroll_stage_percent(string $stage): int {
   return match (payroll_stage_rank($stage)) {
-    0 => 8,
-    1 => 24,
-    2 => 42,
-    3 => 60,
-    4 => 80,
-    5 => 100,
+    0 => 10,
+    1 => 32,
+    2 => 58,
+    3 => 80,
+    4 => 100,
     default => 8,
   };
 }
@@ -140,12 +139,12 @@ foreach ($runs as $runItem) {
     <div>
       <h2 style="margin-bottom:8px;">Workflow Guide</h2>
       <div class="small" style="opacity:.9;">
-        Payroll voucher creation depends on attendance that is already approved by Operator.
+        Payroll voucher creation depends on attendance that is already approved by BU Operation.
       </div>
     </div>
 
     <div class="small" style="padding:8px 12px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe;">
-      Attendance Approved → Draft → Agency → Operator → Finance → BU Head → Treasury
+      Attendance Approved → Draft → Agency → BU Finance → BU Head → BU Treasury
     </div>
   </div>
 
@@ -154,7 +153,7 @@ foreach ($runs as $runItem) {
   <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px;">
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
       <div style="font-weight:700; margin-bottom:4px;">1. Attendance Approved</div>
-      <div class="small">Attendance must already be operator-approved before voucher creation.</div>
+      <div class="small">Attendance must already be approved by BU Operation before voucher creation.</div>
     </div>
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
@@ -168,23 +167,18 @@ foreach ($runs as $runItem) {
     </div>
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
-      <div style="font-weight:700; margin-bottom:4px;">4. Operator Review</div>
-      <div class="small">Operator reviews and approves the submitted payroll voucher.</div>
+      <div style="font-weight:700; margin-bottom:4px;">4. BU Finance Review</div>
+      <div class="small">BU Finance checks figures and approves the submitted payroll voucher.</div>
     </div>
 
     <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
-      <div style="font-weight:700; margin-bottom:4px;">5. Finance Review</div>
-      <div class="small">Finance checks figures and confirms the payroll voucher.</div>
-    </div>
-
-    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb;">
-      <div style="font-weight:700; margin-bottom:4px;">6. BU Head Approval</div>
-      <div class="small">BU Head gives final approval before treasury release.</div>
+      <div style="font-weight:700; margin-bottom:4px;">5. BU Head Approval</div>
+      <div class="small">BU Head gives final approval after BU Finance checking.</div>
     </div>
 
     <div style="padding:12px; border:1px solid #86efac; border-radius:12px; background:#ecfdf5;">
-      <div style="font-weight:700; margin-bottom:4px;">7. Treasury Release</div>
-      <div class="small">Voucher is released and payment becomes ready.</div>
+      <div style="font-weight:700; margin-bottom:4px;">6. BU Treasury Release</div>
+      <div class="small">BU Treasury receives the approved voucher, prepares payment, and releases it.</div>
     </div>
   </div>
 </div>
@@ -193,7 +187,7 @@ foreach ($runs as $runItem) {
   <h2 style="margin-bottom:8px;">Creation Rules</h2>
   <div class="small" style="opacity:.9; line-height:1.7;">
     • One payroll voucher per agency and cutoff only.<br>
-    • Attendance for the selected cutoff must already be <b>approved by Operator</b>.<br>
+    • Attendance for the selected cutoff must already be <b>approved by BU Operation</b>.<br>
     • The system uses <b>approved overtime only</b> when building payroll items.<br>
     • Payroll rates must already be saved in the <b>Payroll Rates</b> page before creating a voucher.<br>
     • Empty payroll vouchers are blocked automatically.<br>
@@ -241,10 +235,10 @@ foreach ($runs as $runItem) {
             if ($nextActionLabel === '') {
               $nextActionLabel = match ($workflowStage) {
                 'draft' => 'Submit by Agency',
-                'agency_submitted' => 'Approve by Operator',
-                'operator_approved' => 'Approve by Finance',
+                'agency_submitted' => 'Approve by BU Finance',
                 'finance_approved' => 'Approve by BU Head',
-                'bu_head_approved' => 'Release by Treasury',
+                'bu_head_approved' => 'Release by BU Treasury',
+                'operator_approved' => 'Approve by BU Finance',
                 'treasury_released' => 'Completed',
                 default => '—',
               };
@@ -279,7 +273,7 @@ foreach ($runs as $runItem) {
         <tr>
           <td colspan="7" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No payroll vouchers found.</div>
-            <div class="small" style="opacity:.8;">Create a payroll voucher after attendance has been approved by Operator.</div>
+            <div class="small" style="opacity:.8;">Create a payroll voucher after attendance has been approved by BU Operation.</div>
           </td>
         </tr>
       <?php endif; ?>
@@ -336,7 +330,7 @@ foreach ($runs as $runItem) {
           <div style="font-weight:700; margin-bottom:4px;">Validation before creation</div>
           <div class="small" style="opacity:.9;">
             The system will only create a payroll voucher if attendance for the selected agency and cutoff is already
-            <b>approved by Operator</b>. Duplicate payroll runs for the same agency and cutoff are blocked, empty payroll results are blocked,
+            <b>approved by BU Operation</b>. Duplicate payroll runs for the same agency and cutoff are blocked, empty payroll results are blocked,
             and payroll rates must already be saved for the selected agency.
           </div>
         </div>
@@ -344,7 +338,7 @@ foreach ($runs as $runItem) {
         <div style="margin-top:12px; padding:12px; border:1px solid #dbeafe; background:#eff6ff; border-radius:10px;">
           <div style="font-weight:700; margin-bottom:4px;">Workflow reminder</div>
           <div class="small" style="opacity:.9;">
-            Agency creates draft voucher → Agency submission → Operator approval → Finance approval → BU Head approval → Treasury release
+            Agency creates draft voucher → Agency submission → BU Finance approval → BU Head approval → BU Treasury release
           </div>
         </div>
 

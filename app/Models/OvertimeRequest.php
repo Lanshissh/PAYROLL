@@ -91,6 +91,10 @@ final class OvertimeRequest extends BaseModel {
     $minutes    = (int)($data['minutes'] ?? 0);
     $reason     = trim((string)($data['reason'] ?? ''));
 
+    if ($minutes <= 0 && $startTime !== '' && $endTime !== '') {
+      $minutes = self::calculateMinutesBetweenTimes($startTime, $endTime);
+    }
+
     if ($employeeId <= 0 || $workDate === '' || $startTime === '' || $endTime === '' || $minutes <= 0) {
       return 0;
     }
@@ -108,26 +112,63 @@ final class OvertimeRequest extends BaseModel {
       return 0;
     }
 
-    $syntheticTimesheetId = self::makeSyntheticScheduleTimesheetId(
+    $startKey = self::normalizeTimeForSyntheticKey($startTime);
+    $endKey = self::normalizeTimeForSyntheticKey($endTime);
+    if ($startKey === '' || $endKey === '') {
+      return 0;
+    }
+
+    $syntheticTimesheetId = self::makeSyntheticManualOvertimeTimesheetId(
       $employeeId,
       (int)($agencyId ?? 0),
-      $workDate
+      $workDate,
+      $startKey,
+      $endKey
     );
 
     $stExisting = $pdo->prepare("
-      SELECT id
+      SELECT id, status, minutes_ot, approved_minutes
       FROM overtime_requests
       WHERE timesheet_id = ?
+        OR (
+          employee_id = ?
+          AND agency_id = ?
+          AND work_date = ?
+          AND start_time IS NOT NULL
+          AND end_time IS NOT NULL
+          AND TIME_FORMAT(start_time, '%H:%i') = ?
+          AND TIME_FORMAT(end_time, '%H:%i') = ?
+          AND COALESCE(reason, '') <> 'Imported from scheduling template'
+        )
+      ORDER BY
+        CASE WHEN timesheet_id = ? THEN 0 ELSE 1 END ASC,
+        id DESC
       LIMIT 1
     ");
-    $stExisting->execute([$syntheticTimesheetId]);
+    $stExisting->execute([
+      $syntheticTimesheetId,
+      $employeeId,
+      $agencyId,
+      $workDate,
+      $startKey,
+      $endKey,
+      $syntheticTimesheetId,
+    ]);
     $existing = $stExisting->fetch();
 
     if ($existing) {
       $id = (int)($existing['id'] ?? 0);
+      $status = (string)($existing['status'] ?? '');
+      $existingMinutes = (int)($existing['minutes_ot'] ?? 0);
+      $approvedMinutes = (int)($existing['approved_minutes'] ?? 0);
+
+      if ($status === 'approved' && $existingMinutes === $minutes && $approvedMinutes === $minutes) {
+        return $id;
+      }
 
       $up = $pdo->prepare("UPDATE overtime_requests
-        SET employee_id = ?,
+        SET timesheet_id = ?,
+            employee_id = ?,
             agency_id = ?,
             work_date = ?,
             minutes_ot = ?,
@@ -143,6 +184,7 @@ final class OvertimeRequest extends BaseModel {
             updated_at = NOW()
         WHERE id = ?");
       $up->execute([
+        $syntheticTimesheetId,
         $employeeId,
         $agencyId,
         $workDate,
@@ -193,7 +235,8 @@ final class OvertimeRequest extends BaseModel {
 
   /**
    * Synchronize overtime from scheduling import.
-   * Sets status to 'pending_bu_head' so BU Head can review and approve/reject.
+   * Imported OT follows the schedule-period approval, so every import refresh
+   * returns the OT row to pending until the schedule is approved again.
    */
   public static function syncFromScheduleImport(
     int $employeeId,
@@ -276,69 +319,36 @@ final class OvertimeRequest extends BaseModel {
     }
 
     $id = (int)($existing['id'] ?? 0);
-    $status = (string)($existing['status'] ?? '');
-    $approvedMinutes = (int)($existing['approved_minutes'] ?? 0);
 
-    if ($status === 'approved') {
-      $needsRecheck = $minutes !== $approvedMinutes ? 1 : 0;
-      $nextStatus = $needsRecheck ? 'pending_bu_head' : 'approved';
-
-      $up = $pdo->prepare("
-        UPDATE overtime_requests
-        SET employee_id = ?,
-            agency_id = ?,
-            work_date = ?,
-            minutes_ot = ?,
-            status = ?,
-            needs_recheck = ?,
-            remarks = ?,
-            start_time = ?,
-            end_time = ?,
-            reason = ?,
-            updated_at = NOW()
-        WHERE id = ?
-      ");
-      $up->execute([
-        $employeeId,
-        $agencyId,
-        $workDate,
-        $minutes,
-        $nextStatus,
-        $needsRecheck,
-        'Imported from scheduling template',
-        $startTime,
-        $endTime,
-        $reason,
-        $id
-      ]);
-    } else {
-      $up = $pdo->prepare("
-        UPDATE overtime_requests
-        SET employee_id = ?,
-            agency_id = ?,
-            work_date = ?,
-            minutes_ot = ?,
-            status = 'pending_bu_head',
-            needs_recheck = 0,
-            remarks = ?,
-            start_time = ?,
-            end_time = ?,
-            reason = ?,
-            updated_at = NOW()
-        WHERE id = ?
-      ");
-      $up->execute([
-        $employeeId,
-        $agencyId,
-        $workDate,
-        $minutes,
-        'Imported from scheduling template',
-        $startTime,
-        $endTime,
-        $reason,
-        $id
-      ]);
-    }
+    $up = $pdo->prepare("
+      UPDATE overtime_requests
+      SET employee_id = ?,
+          agency_id = ?,
+          work_date = ?,
+          minutes_ot = ?,
+          approved_minutes = 0,
+          status = 'pending_bu_head',
+          reviewed_by = NULL,
+          reviewed_at = NULL,
+          needs_recheck = 0,
+          remarks = ?,
+          start_time = ?,
+          end_time = ?,
+          reason = ?,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
+    $up->execute([
+      $employeeId,
+      $agencyId,
+      $workDate,
+      $minutes,
+      'Imported from scheduling template',
+      $startTime,
+      $endTime,
+      $reason,
+      $id
+    ]);
 
     return $id;
   }
@@ -488,7 +498,7 @@ final class OvertimeRequest extends BaseModel {
     return $row ?: null;
   }
 
-  public static function submitToBuHead(int $id, ?string $remarks=null): void {
+  public static function submitToOperator(int $id, ?string $remarks=null): void {
     $st = self::pdo()->prepare("UPDATE overtime_requests
       SET status='pending_bu_head',
           remarks=?,
@@ -514,6 +524,35 @@ final class OvertimeRequest extends BaseModel {
     if ($row && (int)($row['timesheet_id'] ?? 0) > 0) {
       Timesheet::syncApprovedOvertime((int)$row['timesheet_id'], (int)($row['minutes_ot'] ?? 0));
     }
+  }
+
+  public static function approveImportedScheduleRange(int $agencyId, string $from, string $to, int $reviewedBy, ?string $remarks = null): int {
+    $agencyId = (int)$agencyId;
+    $from = trim($from);
+    $to = trim($to);
+
+    if ($agencyId <= 0 || $from === '' || $to === '') {
+      return 0;
+    }
+
+    $st = self::pdo()->prepare("
+      UPDATE overtime_requests
+      SET status = 'approved',
+          approved_minutes = minutes_ot,
+          reviewed_by = ?,
+          reviewed_at = NOW(),
+          remarks = ?,
+          needs_recheck = 0,
+          updated_at = NOW()
+      WHERE agency_id = ?
+        AND work_date BETWEEN ? AND ?
+        AND timesheet_id < 0
+        AND minutes_ot > 0
+        AND COALESCE(reason, '') = 'Imported from scheduling template'
+    ");
+    $st->execute([$reviewedBy, $remarks, $agencyId, $from, $to]);
+
+    return $st->rowCount();
   }
 
   public static function decline(int $id, int $reviewedBy, ?string $remarks=null): void {
@@ -559,13 +598,21 @@ final class OvertimeRequest extends BaseModel {
     $st = self::pdo()->prepare("
       DELETE FROM overtime_requests
       WHERE timesheet_id = ?
+        AND COALESCE(reason, '') = 'Imported from scheduling template'
     ");
     $st->execute([$syntheticTimesheetId]);
   }
 
   private static function calculateMinutesBetweenTimes(string $startTime, string $endTime): int {
-    $start = strtotime('1970-01-01 ' . $startTime . ':00');
-    $end = strtotime('1970-01-01 ' . $endTime . ':00');
+    $startKey = self::normalizeTimeForSyntheticKey($startTime);
+    $endKey = self::normalizeTimeForSyntheticKey($endTime);
+
+    if ($startKey === '' || $endKey === '') {
+      return 0;
+    }
+
+    $start = strtotime('1970-01-01 ' . $startKey . ':00');
+    $end = strtotime('1970-01-01 ' . $endKey . ':00');
 
     if ($start === false || $end === false) {
       return 0;
@@ -593,5 +640,42 @@ final class OvertimeRequest extends BaseModel {
     }
 
     return $syntheticId;
+  }
+
+  private static function makeSyntheticManualOvertimeTimesheetId(
+    int $employeeId,
+    int $agencyId,
+    string $workDate,
+    string $startTime,
+    string $endTime
+  ): int {
+    $key = 'manual-ot|' . $agencyId . '|' . $employeeId . '|' . $workDate . '|' . $startTime . '|' . $endTime;
+    $hash = crc32($key);
+
+    if ($hash < 0) {
+      $hash = $hash * -1;
+    }
+
+    $syntheticId = (int)$hash * -1;
+
+    if ($syntheticId === 0) {
+      $syntheticId = -1;
+    }
+
+    return $syntheticId;
+  }
+
+  private static function normalizeTimeForSyntheticKey(string $value): string {
+    $value = trim($value);
+    if ($value === '') {
+      return '';
+    }
+
+    $ts = strtotime('1970-01-01 ' . $value);
+    if ($ts === false) {
+      return '';
+    }
+
+    return date('H:i', $ts);
   }
 }
