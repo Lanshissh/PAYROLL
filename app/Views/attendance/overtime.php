@@ -5,6 +5,7 @@ use App\Core\View;
 
 $rows = $rows ?? [];
 $agencies = $agencies ?? [];
+$employees = $employees ?? [];
 $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $status = $status ?? 'pending_bu_head';
@@ -90,6 +91,75 @@ $liveStatusText = $liveStatusText ?? 'Overtime request list refreshes every 10 s
     <div class="small muted">Keep this page open to refresh the request list. It will not create OT requests automatically.</div>
   </div>
 </div>
+
+<?php if (is_role('agency')): ?>
+  <div style="height:14px"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">New OT Request</h2>
+    <div class="small">File an overtime request for your employees when OT did not come from the synced attendance or scheduling flow.</div>
+
+    <div style="height:10px"></div>
+
+    <form method="post" action="<?= e(Response::url('/attendance/submit-overtime')) ?>">
+      <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+      <input type="hidden" name="from" value="<?= e($from) ?>">
+      <input type="hidden" name="to" value="<?= e($to) ?>">
+      <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
+
+      <div class="grid grid-2">
+        <div>
+          <label>Employee</label>
+          <select class="input" name="employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
+            <option value="">-- select employee --</option>
+            <?php foreach ($employees as $emp): ?>
+              <option value="<?= e((string)$emp['id']) ?>">
+                <?= e(trim((string)($emp['employee_name'] ?? ''))) ?>
+                <?php if (!empty($emp['employee_no'])): ?>
+                  - <?= e((string)$emp['employee_no']) ?>
+                <?php endif; ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+          <?php if (empty($employees)): ?>
+            <div class="small muted" style="margin-top:6px;">
+              No employees available. Select or filter an agency first.
+            </div>
+          <?php endif; ?>
+        </div>
+
+        <div>
+          <label>Work Date</label>
+          <input class="input" type="date" name="work_date" value="<?= e($to) ?>" required>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div>
+          <label>Start Time</label>
+          <input class="input" type="time" name="start_time" required>
+        </div>
+
+        <div>
+          <label>End Time</label>
+          <input class="input" type="time" name="end_time" required>
+        </div>
+      </div>
+
+      <label>Reason</label>
+      <textarea
+        class="input"
+        name="reason"
+        rows="3"
+        placeholder="Explain why overtime was needed..."
+        required
+      ></textarea>
+
+      <div style="height:10px"></div>
+      <button class="btn primary" type="submit" <?= empty($employees) ? 'disabled' : '' ?>>Submit OT Request</button>
+    </form>
+  </div>
+<?php endif; ?>
 
 <div style="height:14px"></div>
 

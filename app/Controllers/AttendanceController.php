@@ -2365,6 +2365,118 @@ final class AttendanceController extends BaseController {
     $this->redirect('/attendance/overtime?from='.urlencode($from).'&to='.urlencode($to).'&status=pending_bu_head&agency_id='.urlencode((string)$agencyId));
   }
 
+  public function submitOvertime(): void {
+    Auth::requireRole('agency');
+
+    $u = Auth::user();
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $workDate = trim((string)($_POST['work_date'] ?? ''));
+    $startTime = trim((string)($_POST['start_time'] ?? ''));
+    $endTime = trim((string)($_POST['end_time'] ?? ''));
+    $reason = trim((string)($_POST['reason'] ?? ''));
+    $from = trim((string)($_POST['from'] ?? date('Y-m-01')));
+    $to = trim((string)($_POST['to'] ?? date('Y-m-d')));
+
+    $agencyId = (int)($u['agency_id'] ?? 0);
+
+    if ($from === '') {
+      $from = date('Y-m-01');
+    }
+
+    if ($to === '') {
+      $to = date('Y-m-d');
+    }
+
+    if ($workDate !== '') {
+      if ($from > $workDate) {
+        $from = $workDate;
+      }
+      if ($to < $workDate) {
+        $to = $workDate;
+      }
+    }
+
+    $redirect = '/attendance/overtime?status=pending_bu_head&from='.urlencode($from).'&to='.urlencode($to);
+    if ($agencyId <= 0) {
+      flash_set('error', 'Select agency.');
+      $this->redirect('/attendance/overtime');
+      return;
+    }
+
+    if (!$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ($employeeId <= 0) {
+      flash_set('error', 'Select employee.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($workDate === '') {
+      flash_set('error', 'Work date is required.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($startTime === '' || $endTime === '') {
+      flash_set('error', 'Start and end time are required.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($startTime === $endTime) {
+      flash_set('error', 'Start and end time cannot be the same.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($reason === '') {
+      flash_set('error', 'Reason is required.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    $employee = $this->findEmployeeForAgency($employeeId, $agencyId);
+    if (!$employee) {
+      flash_set('error', 'Employee not found for this agency.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    $existing = OvertimeRequest::findByEmployeeDate($employeeId, $workDate);
+    if ($existing && (int)($existing['timesheet_id'] ?? 0) > 0) {
+      flash_set('error', 'An OT request already exists for this employee and work date from attendance data.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    $newId = OvertimeRequest::createEmployeeRequest([
+      'employee_id' => $employeeId,
+      'work_date' => $workDate,
+      'start_time' => $startTime,
+      'end_time' => $endTime,
+      'reason' => $reason,
+    ]);
+
+    if ($newId <= 0) {
+      flash_set('error', 'Unable to create OT request. Check the entered time range and try again.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    AuditLog::log((int)Auth::id(), 'Overtime Requested',
+      "OT ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDate: {$workDate}\nStart Time: {$startTime}\nEnd Time: {$endTime}\nReason: {$reason}"
+    );
+
+    flash_set('success', 'OT request saved and routed to BU Head.');
+    $this->redirect($redirect);
+  }
+
   public function reviewOvertime(): void {
     Auth::requireRole('admin','agency','bu_head');
 
@@ -2514,6 +2626,11 @@ final class AttendanceController extends BaseController {
       $opts['building_ids'] = $buildingIds;
     }
 
+    $employees = [];
+    if ($role === 'agency') {
+      $employees = $this->overtimeEmployeesForUser($user, $agencyId);
+    }
+
     return [
       'rows' => OvertimeRequest::list($opts),
       'from' => $from,
@@ -2521,6 +2638,7 @@ final class AttendanceController extends BaseController {
       'status' => $status,
       'agencies' => $this->agenciesForUser($user),
       'agencyId' => $agencyId,
+      'employees' => $employees,
       'liveStatusText' => $liveStatusText,
     ];
   }
@@ -3244,6 +3362,10 @@ final class AttendanceController extends BaseController {
 
     $rows = $st->fetchAll();
     return is_array($rows) ? $rows : [];
+  }
+
+  private function overtimeEmployeesForUser(array $user, ?int $agencyId): array {
+    return $this->relieverEmployeesForUser($user, $agencyId);
   }
 
   private function findEmployeeForAgency(int $employeeId, int $agencyId): ?array {
