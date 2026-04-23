@@ -140,6 +140,110 @@ final class EmployeeSchedule extends BaseModel {
     return $row ?: null;
   }
 
+  public static function applyApprovedOvertime(
+    int $employeeId,
+    int $agencyId,
+    string $workDate,
+    ?string $startTime,
+    ?string $endTime,
+    int $minutes = 0,
+    int $timesheetId = 0
+  ): int {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $workDate = self::normalizeDateOrNull($workDate);
+    $minutes = max(0, (int)$minutes);
+
+    if ($employeeId <= 0 || $workDate === null) {
+      return 0;
+    }
+
+    $existing = self::findByEmployeeDate($employeeId, $workDate);
+    $ctx = self::employeeScheduleContext($employeeId);
+
+    $overtimeIn = self::normalizeTimeOrNull($startTime);
+    $overtimeOut = self::normalizeTimeOrNull($endTime);
+
+    if ($minutes > 0 && ($overtimeIn === null || $overtimeOut === null)) {
+      if ($overtimeIn !== null && $overtimeOut === null) {
+        $overtimeOut = self::addMinutesToTime($overtimeIn, $minutes);
+      } elseif ($overtimeIn === null && $overtimeOut !== null) {
+        $overtimeIn = self::addMinutesToTime($overtimeOut, -$minutes);
+      } else {
+        $derivedStart = self::deriveOvertimeStartFromSchedule($existing);
+        if ($derivedStart !== null) {
+          $overtimeIn = $derivedStart;
+          $overtimeOut = self::addMinutesToTime($derivedStart, $minutes);
+        } else {
+          $derivedEnd = self::timesheetEndTime($timesheetId);
+          if ($derivedEnd !== null) {
+            $overtimeOut = $derivedEnd;
+            $overtimeIn = self::addMinutesToTime($derivedEnd, -$minutes);
+          }
+        }
+      }
+    }
+
+    if ($overtimeIn === null || $overtimeOut === null || $overtimeIn === $overtimeOut) {
+      return 0;
+    }
+
+    $effectiveAgencyId = $agencyId > 0
+      ? $agencyId
+      : (int)($existing['agency_id'] ?? ($ctx['agency_id'] ?? 0));
+
+    if ($effectiveAgencyId <= 0) {
+      return 0;
+    }
+
+    $existingBuildingId = self::nullableInt($existing['building_id'] ?? null);
+    $contextBuildingId = self::nullableInt($ctx['building_id'] ?? null);
+    $buildingId = $existingBuildingId ?? $contextBuildingId;
+
+    $st = self::pdo()->prepare("
+      INSERT INTO employee_schedules (
+        agency_id,
+        building_id,
+        employee_id,
+        pc_from,
+        pc_to,
+        work_date,
+        first_duty_in,
+        first_duty_out,
+        second_duty_in,
+        second_duty_out,
+        overtime_in,
+        overtime_out,
+        created_at,
+        updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, NOW(), NOW()
+      )
+      ON DUPLICATE KEY UPDATE
+        agency_id = VALUES(agency_id),
+        building_id = COALESCE(employee_schedules.building_id, VALUES(building_id)),
+        pc_from = COALESCE(employee_schedules.pc_from, VALUES(pc_from)),
+        pc_to = COALESCE(employee_schedules.pc_to, VALUES(pc_to)),
+        overtime_in = VALUES(overtime_in),
+        overtime_out = VALUES(overtime_out),
+        updated_at = NOW()
+    ");
+
+    $st->execute([
+      $effectiveAgencyId,
+      $buildingId,
+      $employeeId,
+      $workDate,
+      $workDate,
+      $workDate,
+      $overtimeIn,
+      $overtimeOut,
+    ]);
+
+    $row = self::findByEmployeeDate($employeeId, $workDate);
+    return (int)($row['id'] ?? 0);
+  }
+
   public static function create(array $data): int {
     $d = self::normalizePayload($data);
 
@@ -280,6 +384,126 @@ final class EmployeeSchedule extends BaseModel {
     ];
   }
 
+  public static function hasDutySchedule(int $employeeId, string $workDate): bool {
+    $employeeId = (int)$employeeId;
+    $workDate = self::normalizeDateOrNull($workDate);
+
+    if ($employeeId <= 0 || $workDate === null) {
+      return false;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT 1
+      FROM employee_schedules
+      WHERE employee_id = ?
+        AND work_date = ?
+        AND (
+          first_duty_in IS NOT NULL
+          OR first_duty_out IS NOT NULL
+          OR second_duty_in IS NOT NULL
+          OR second_duty_out IS NOT NULL
+        )
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $workDate]);
+
+    return (bool)$st->fetchColumn();
+  }
+
+  public static function applyApprovedDayOff(
+    int $employeeId,
+    int $agencyId,
+    string $workDate,
+    ?string $requestedRestDays = null
+  ): int {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $workDate = self::normalizeDateOrNull($workDate);
+
+    if ($employeeId <= 0 || $workDate === null) {
+      return 0;
+    }
+
+    $existing = self::findByEmployeeDate($employeeId, $workDate);
+    $ctx = self::employeeScheduleContext($employeeId);
+
+    if (!self::requestedRestDaysApplyToDate($requestedRestDays, $workDate)) {
+      return (int)($existing['id'] ?? 0);
+    }
+
+    if ($existing) {
+      $st = self::pdo()->prepare("
+        UPDATE employee_schedules
+        SET
+          first_duty_in = NULL,
+          first_duty_out = NULL,
+          second_duty_in = NULL,
+          second_duty_out = NULL,
+          overtime_in = NULL,
+          overtime_out = NULL,
+          updated_at = NOW()
+        WHERE id = ?
+      ");
+      $st->execute([(int)$existing['id']]);
+
+      return (int)$existing['id'];
+    }
+
+    $effectiveAgencyId = $agencyId > 0
+      ? $agencyId
+      : (int)($ctx['agency_id'] ?? 0);
+
+    if ($effectiveAgencyId <= 0) {
+      return 0;
+    }
+
+    $buildingId = self::nullableInt($ctx['building_id'] ?? null);
+
+    $st = self::pdo()->prepare("
+      INSERT INTO employee_schedules (
+        agency_id,
+        building_id,
+        employee_id,
+        pc_from,
+        pc_to,
+        work_date,
+        first_duty_in,
+        first_duty_out,
+        second_duty_in,
+        second_duty_out,
+        overtime_in,
+        overtime_out,
+        created_at,
+        updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NOW(), NOW()
+      )
+      ON DUPLICATE KEY UPDATE
+        agency_id = VALUES(agency_id),
+        building_id = COALESCE(employee_schedules.building_id, VALUES(building_id)),
+        pc_from = COALESCE(employee_schedules.pc_from, VALUES(pc_from)),
+        pc_to = COALESCE(employee_schedules.pc_to, VALUES(pc_to)),
+        first_duty_in = NULL,
+        first_duty_out = NULL,
+        second_duty_in = NULL,
+        second_duty_out = NULL,
+        overtime_in = NULL,
+        overtime_out = NULL,
+        updated_at = NOW()
+    ");
+    $st->execute([
+      $effectiveAgencyId,
+      $buildingId,
+      $employeeId,
+      $workDate,
+      $workDate,
+      $workDate,
+    ]);
+
+    $row = self::findByEmployeeDate($employeeId, $workDate);
+    return (int)($row['id'] ?? 0);
+  }
+
   private static function normalizePayload(array $data): array {
     return [
       'agency_id' => (int)($data['agency_id'] ?? 0),
@@ -350,5 +574,114 @@ final class EmployeeSchedule extends BaseModel {
 
     $ts = strtotime($value);
     return $ts ? date('H:i', $ts) : null;
+  }
+
+  private static function employeeScheduleContext(int $employeeId): ?array {
+    $st = self::pdo()->prepare("
+      SELECT
+        e.agency_id,
+        a.building_id
+      FROM employees e
+      LEFT JOIN agencies a ON a.id = e.agency_id
+      WHERE e.id = ?
+      LIMIT 1
+    ");
+    $st->execute([$employeeId]);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
+  private static function requestedRestDaysApplyToDate(?string $requestedRestDays, string $workDate): bool {
+    $requestedRestDays = trim((string)($requestedRestDays ?? ''));
+    if ($requestedRestDays === '') {
+      return true;
+    }
+
+    $weekday = (int)date('w', strtotime($workDate));
+    $tokens = preg_split('/[\s,\/|;-]+/', $requestedRestDays) ?: [];
+
+    $map = [
+      '0' => 0,
+      'sun' => 0,
+      'sunday' => 0,
+      '1' => 1,
+      'mon' => 1,
+      'monday' => 1,
+      '2' => 2,
+      'tue' => 2,
+      'tues' => 2,
+      'tuesday' => 2,
+      '3' => 3,
+      'wed' => 3,
+      'wednesday' => 3,
+      '4' => 4,
+      'thu' => 4,
+      'thur' => 4,
+      'thurs' => 4,
+      'thursday' => 4,
+      '5' => 5,
+      'fri' => 5,
+      'friday' => 5,
+      '6' => 6,
+      'sat' => 6,
+      'saturday' => 6,
+    ];
+
+    $matchedDays = [];
+    foreach ($tokens as $token) {
+      $key = strtolower(trim($token));
+      if ($key === '' || !array_key_exists($key, $map)) {
+        continue;
+      }
+
+      $matchedDays[] = $map[$key];
+    }
+
+    if ($matchedDays === []) {
+      return true;
+    }
+
+    return in_array($weekday, $matchedDays, true);
+  }
+
+  private static function deriveOvertimeStartFromSchedule(?array $schedule): ?string {
+    if (!$schedule) {
+      return null;
+    }
+
+    $secondDutyOut = self::normalizeTimeOrNull($schedule['second_duty_out'] ?? null);
+    if ($secondDutyOut !== null) {
+      return $secondDutyOut;
+    }
+
+    return self::normalizeTimeOrNull($schedule['first_duty_out'] ?? null);
+  }
+
+  private static function timesheetEndTime(int $timesheetId): ?string {
+    $timesheetId = (int)$timesheetId;
+    if ($timesheetId <= 0) {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("SELECT time_out FROM timesheets WHERE id = ? LIMIT 1");
+    $st->execute([$timesheetId]);
+    $row = $st->fetch();
+
+    return self::normalizeTimeOrNull($row['time_out'] ?? null);
+  }
+
+  private static function addMinutesToTime(string $time, int $minutes): ?string {
+    $time = self::normalizeTimeOrNull($time);
+    if ($time === null) {
+      return null;
+    }
+
+    $ts = strtotime('1970-01-01 ' . $time . ':00');
+    if ($ts === false) {
+      return null;
+    }
+
+    return date('H:i', $ts + ($minutes * 60));
   }
 }

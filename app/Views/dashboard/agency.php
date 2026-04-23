@@ -17,12 +17,14 @@ $S = function (string $k, $default = 0) use ($stats) {
 
 $employees = (int) $S('employees', 0);
 $attendanceRecords = (int) $S('attendance_records', 0);
-$leaves = (int) $S('leaves', 0);
 $payrollRuns = (int) $S('payroll_runs', 0);
-$pendingAgencyReceive = (int) $S('pending_agency_receive', 0);
-$pendingLeaves = (int) $S('pending_leaves', 0);
+$submittedPayrollRuns = (int) $S('submitted_payroll_runs', 0);
+$pendingOvertimeRequests = (int) $S('pending_overtime_requests', 0);
+$pendingDayoffRequests = (int) $S('pending_dayoff_requests', 0);
+$pendingRelieverRequests = (int) $S('pending_reliever_requests', 0);
 
-$activeItems = $pendingAgencyReceive + $pendingLeaves;
+$pendingRequestQueue = $pendingOvertimeRequests + $pendingDayoffRequests + $pendingRelieverRequests;
+$activeItems = $submittedPayrollRuns + $pendingRequestQueue;
 $workloadLabel = $activeItems >= 15 ? 'High activity' : ($activeItems >= 6 ? 'Moderate activity' : 'Normal activity');
 $attendanceHealth = $attendanceRecords > 0 ? 'Ready for review' : 'No records yet';
 
@@ -236,7 +238,7 @@ function dash_icon(string $name): string {
 
   .stats-grid{
     display:grid;
-    grid-template-columns:repeat(4, minmax(0, 1fr));
+    grid-template-columns:repeat(3, minmax(0, 1fr));
     gap:14px;
   }
 
@@ -530,8 +532,14 @@ function dash_icon(string $name): string {
 
   .mini-strip{
     display:grid;
-    grid-template-columns:repeat(3, minmax(0, 1fr));
+    grid-template-columns:repeat(4, minmax(0, 1fr));
     gap:12px;
+  }
+
+  @media (max-width: 1100px){
+    .mini-strip{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
   }
 
   @media (max-width: 760px){
@@ -685,7 +693,7 @@ function dash_icon(string $name): string {
 
         <p class="agency-sub">
           Manage your agency-side payroll operations from one place. Review manpower, validate attendance,
-          monitor leave movements, and track payroll runs that need agency receiving or coordination.
+          monitor request queues, and track payroll runs that have already been submitted into the approval flow.
         </p>
 
         <div class="hero-pills">
@@ -708,7 +716,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Active agency items</div>
           <div class="hero-card-value"><?= e((string) $activeItems) ?></div>
-          <div class="hero-card-sub">Combined queue of pending receiving and leave actions.</div>
+          <div class="hero-card-sub">Submitted payroll runs and request queues that still need agency attention.</div>
         </div>
 
         <div class="hero-card">
@@ -719,8 +727,8 @@ function dash_icon(string $name): string {
 
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
-          <div class="hero-card-value"><?= e((string) ($employees + $payrollRuns + $leaves)) ?></div>
-          <div class="hero-card-sub">Agency-visible manpower, payroll, and leave records in this view.</div>
+          <div class="hero-card-value"><?= e((string) ($employees + $attendanceRecords + $payrollRuns)) ?></div>
+          <div class="hero-card-sub">Agency-visible manpower, attendance, and payroll records in this view.</div>
         </div>
       </div>
     </div>
@@ -753,19 +761,6 @@ function dash_icon(string $name): string {
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/leaves')) ?>">
-      <div class="stat-top">
-        <div>
-          <div class="stat-label">Leave Requests</div>
-          <div class="stat-value"><?= e((string) $leaves) ?></div>
-        </div>
-        <div class="stat-icon"><?= dash_icon('calendar') ?></div>
-      </div>
-      <div class="stat-desc">
-        Leave records affecting scheduling, daily attendance review, and payroll computations.
-      </div>
-    </a>
-
     <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
@@ -775,7 +770,46 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('money') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs currently visible to the agency for receiving, monitoring, or coordination.
+        Payroll runs currently visible to the agency for submission tracking, monitoring, or coordination.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/attendance/overtime?status=pending_bu_head')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Pending OT Requests</div>
+          <div class="stat-value"><?= e((string) $pendingOvertimeRequests) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('clock') ?></div>
+      </div>
+      <div class="stat-desc">
+        Overtime requests from your agency that are still waiting for BU Head review.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/attendance/dayoff?status=pending')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Pending Day-Off Requests</div>
+          <div class="stat-value"><?= e((string) $pendingDayoffRequests) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('calendar') ?></div>
+      </div>
+      <div class="stat-desc">
+        Change day-off requests from your agency that are still waiting for approval.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/attendance/reliever?status=pending')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Pending Reliever Requests</div>
+          <div class="stat-value"><?= e((string) $pendingRelieverRequests) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('users') ?></div>
+      </div>
+      <div class="stat-desc">
+        Reliever posting requests from your agency that are still under review.
       </div>
     </a>
   </section>
@@ -812,22 +846,12 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/leaves')) ?>">
-            <div class="quick-icon"><?= dash_icon('calendar') ?></div>
-            <div>
-              <h3 class="quick-title">Monitor leave requests</h3>
-              <div class="quick-text">
-                Review leave movements that may affect staffing and payroll output.
-              </div>
-            </div>
-          </a>
-
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
               <h3 class="quick-title">Track payroll runs</h3>
               <div class="quick-text">
-                Follow payroll runs waiting for receiving or next-step action.
+                Follow payroll runs that have already been submitted and are moving through approval stages.
               </div>
             </div>
           </a>
@@ -835,15 +859,21 @@ function dash_icon(string $name): string {
 
         <div class="mini-strip" style="margin-top:14px;">
           <div class="mini-box">
-            <div class="mini-label">For Receiving</div>
-            <div class="mini-value"><?= e((string) $pendingAgencyReceive) ?></div>
-            <div class="mini-text">Payroll runs waiting for agency receiving confirmation.</div>
+            <div class="mini-label">Submitted Payroll</div>
+            <div class="mini-value"><?= e((string) $submittedPayrollRuns) ?></div>
+            <div class="mini-text">Payroll runs already submitted by your agency and still moving through approvals.</div>
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Pending Leaves</div>
-            <div class="mini-value"><?= e((string) $pendingLeaves) ?></div>
-            <div class="mini-text">Leave requests that still need monitoring or action.</div>
+            <div class="mini-label">Request Queue</div>
+            <div class="mini-value"><?= e((string) $pendingRequestQueue) ?></div>
+            <div class="mini-text">Pending OT, day-off, and reliever requests still being tracked.</div>
+          </div>
+
+          <div class="mini-box">
+            <div class="mini-label">Attendance Records</div>
+            <div class="mini-value"><?= e((string) $attendanceRecords) ?></div>
+            <div class="mini-text">Attendance items available for agency-side checking.</div>
           </div>
 
           <div class="mini-box">
@@ -869,21 +899,21 @@ function dash_icon(string $name): string {
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('inbox') ?></div>
             <div>
-              <h3 class="item-title">Payroll runs to receive</h3>
+              <h3 class="item-title">Submitted payroll runs</h3>
               <div class="item-text">
-                Submitted payroll runs waiting for agency receiving:
-                <b><?= e((string) $pendingAgencyReceive) ?></b>
+                Submitted payroll runs currently in the approval workflow:
+                <b><?= e((string) $submittedPayrollRuns) ?></b>
               </div>
             </div>
           </a>
 
-          <a class="list-item" href="<?= e(Response::url('/leaves')) ?>">
-            <div class="list-icon"><?= dash_icon('calendar') ?></div>
+          <a class="list-item" href="<?= e(Response::url('/employees')) ?>">
+            <div class="list-icon"><?= dash_icon('users') ?></div>
             <div>
-              <h3 class="item-title">Pending leave requests</h3>
+              <h3 class="item-title">Agency manpower records</h3>
               <div class="item-text">
-                Leave requests still pending under your agency:
-                <b><?= e((string) $pendingLeaves) ?></b>
+                Employee records currently visible under your agency:
+                <b><?= e((string) $employees) ?></b>
               </div>
             </div>
           </a>
@@ -938,17 +968,17 @@ function dash_icon(string $name): string {
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">3. Monitor leave movements</h3>
+            <h3 class="workflow-title">3. Review request queues</h3>
             <div class="workflow-text">
-              Track leaves that affect shift planning, attendance totals, and payroll output.
+              Track overtime, day-off, and reliever requests that may affect staffing and payroll output.
             </div>
           </div>
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">4. Receive payroll runs</h3>
+            <h3 class="workflow-title">4. Track submitted payroll runs</h3>
             <div class="workflow-text">
-              Watch payroll runs assigned to your agency and complete receiving-related actions when required.
+              Watch submitted payroll runs and follow their progress through finance, BU Head, and treasury handling.
             </div>
           </div>
         </div>
@@ -977,8 +1007,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Review leave requests</strong>
-              <span>Monitor leave activity and staffing impact for manpower under your agency.</span>
+              <strong>Review staffing request changes</strong>
+              <span>Monitor overtime, day-off, and reliever activity that affects manpower under your agency.</span>
             </div>
           </div>
 
@@ -986,7 +1016,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Monitor payroll runs</strong>
-              <span>Keep track of payroll items waiting for review, receiving, or next-step processing.</span>
+              <span>Keep track of payroll items that are already submitted and moving through the next approval steps.</span>
             </div>
           </div>
 

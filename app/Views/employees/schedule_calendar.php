@@ -98,7 +98,7 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       <input type="hidden" name="employee_id" value="<?= e((string)$employeeId) ?>">
       <div style="min-width:260px;">
         <label>Agency</label>
-        <select class="input" name="agency_id" onchange="this.form.submit()">
+        <select class="input" name="agency_id">
           <option value="">— Select agency —</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
@@ -107,6 +107,7 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           <?php endforeach; ?>
         </select>
       </div>
+      <button class="btn primary" type="submit">Apply Filter</button>
     </form>
   </div>
 <?php endif; ?>
@@ -137,7 +138,7 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:end;">
         <div>
           <label for="sched_employee_id">View</label>
-          <select class="input" name="employee_id" id="sched_employee_id" style="min-width:220px;" onchange="this.form.submit()">
+          <select class="input" name="employee_id" id="sched_employee_id" style="min-width:220px;">
             <option value="0">Team — active staff on duty per day</option>
             <?php foreach ($employees as $e): ?>
               <?php
@@ -157,6 +158,7 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         </div>
         <input type="hidden" name="year" value="<?= e((string)$year) ?>">
         <input type="hidden" name="month" value="<?= e((string)$month) ?>">
+        <button class="btn primary" type="submit">Apply Filter</button>
       </div>
     </form>
 

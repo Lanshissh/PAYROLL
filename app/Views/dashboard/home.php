@@ -645,7 +645,7 @@ function dash_icon(string $name): string {
         <h1 class="tr-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
 
         <p class="tr-sub">
-          Track finalized payroll runs, focus on items waiting for treasury release, and maintain visibility
+          Track BU Head-approved payroll runs, focus on items waiting for treasury release, and maintain visibility
           over released payroll activity and release-side workload.
         </p>
 
@@ -758,7 +758,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Review release-ready payroll</h3>
               <div class="quick-text">
-                Open finalized payroll runs waiting for treasury action.
+                Open BU Head-approved payroll runs waiting for treasury action.
               </div>
             </div>
           </a>
@@ -886,7 +886,7 @@ function dash_icon(string $name): string {
         <div class="workflow">
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">1. Review finalized payroll runs</h3>
+            <h3 class="workflow-title">1. Review BU Head-approved payroll runs</h3>
             <div class="workflow-text">
               Start with payroll runs that are fully finalized and already prepared for treasury action.
             </div>
@@ -933,7 +933,7 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Release only finalized payroll runs</strong>
+              <strong>Release only BU Head-approved payroll runs</strong>
               <span>Confirm payroll runs are fully finalized before treasury release is completed.</span>
             </div>
           </div>
@@ -942,7 +942,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Review release-ready queue</strong>
-              <span>Keep watch on finalized payroll runs waiting for treasury action.</span>
+              <span>Keep watch on BU Head-approved payroll runs waiting for treasury action.</span>
             </div>
           </div>
 

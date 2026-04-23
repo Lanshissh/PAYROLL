@@ -6,6 +6,7 @@ use App\Core\View;
 $rows = $rows ?? [];
 $agencies = $agencies ?? [];
 $employees = $employees ?? [];
+$statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
 $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $status = $status ?? 'pending_bu_head';
@@ -13,23 +14,33 @@ $agencyId = $agencyId ?? null;
 $liveStatusText = $liveStatusText ?? 'Overtime request list refreshes every 10 seconds.';
 
 $statusValue = (string)($status ?? '');
-$totalRequests = count($rows);
-$pendingAgencyCount = 0;
-$pendingBuHeadCount = 0;
-$approvedCount = 0;
-$declinedCount = 0;
+$viewerRequestCount = count($rows);
 
-foreach ($rows as $row) {
-  $rowStatus = strtolower((string)($row['status'] ?? 'pending_bu_head'));
+if (array_key_exists('total', $statusCounts)) {
+  $totalRequests = (int)($statusCounts['total'] ?? 0);
+  $pendingAgencyCount = (int)($statusCounts['pending'] ?? 0);
+  $pendingBuHeadCount = (int)($statusCounts['pending_bu_head'] ?? 0);
+  $approvedCount = (int)($statusCounts['approved'] ?? 0);
+  $declinedCount = (int)($statusCounts['declined'] ?? 0);
+} else {
+  $totalRequests = $viewerRequestCount;
+  $pendingAgencyCount = 0;
+  $pendingBuHeadCount = 0;
+  $approvedCount = 0;
+  $declinedCount = 0;
 
-  if ($rowStatus === 'pending') {
-    $pendingAgencyCount++;
-  } elseif ($rowStatus === 'approved') {
-    $approvedCount++;
-  } elseif ($rowStatus === 'declined') {
-    $declinedCount++;
-  } elseif ($rowStatus === 'pending_bu_head') {
-    $pendingBuHeadCount++;
+  foreach ($rows as $row) {
+    $rowStatus = strtolower((string)($row['status'] ?? 'pending_bu_head'));
+
+    if ($rowStatus === 'pending') {
+      $pendingAgencyCount++;
+    } elseif ($rowStatus === 'approved') {
+      $approvedCount++;
+    } elseif ($rowStatus === 'declined') {
+      $declinedCount++;
+    } elseif ($rowStatus === 'pending_bu_head') {
+      $pendingBuHeadCount++;
+    }
   }
 }
 
@@ -50,6 +61,24 @@ $agencyScopeLabel = !empty($agencyId)
   : (is_role('agency') ? 'My agency' : 'All agencies');
 $showFilterCard = is_role('admin');
 $selectedAgencyName = is_role('agency') ? 'My Agency' : $agencyScopeLabel;
+
+$buildOvertimeStatusUrl = static function (string $targetStatus) use ($from, $to, $agencyId): string {
+  $query = ['status' => $targetStatus];
+
+  if (trim((string)$from) !== '') {
+    $query['from'] = (string)$from;
+  }
+
+  if (trim((string)$to) !== '') {
+    $query['to'] = (string)$to;
+  }
+
+  if (!empty($agencyId)) {
+    $query['agency_id'] = (string)$agencyId;
+  }
+
+  return Response::url('/attendance/overtime?' . http_build_query($query));
+};
 
 foreach ($agencies as $agencyRow) {
   if ((int)($agencyRow['id'] ?? 0) !== (int)($agencyId ?? 0)) {
@@ -437,10 +466,21 @@ if ($totalRequests <= 0) {
 }
 
 .ot-browser-dashboard-card {
+  display: block;
   padding: 18px;
   border: 1px solid rgba(15, 23, 42, .08);
   border-radius: 20px;
   background: #fff;
+  color: inherit;
+  text-decoration: none;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+
+.ot-browser-dashboard-card:hover,
+.ot-browser-dashboard-card:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 30px rgba(15, 23, 42, .08);
+  text-decoration: none;
 }
 
 .ot-browser-dashboard-card.is-draft {
@@ -909,7 +949,7 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
         <h2 style="margin:0 0 6px;">Overtime Request Viewer</h2>
         <div class="small">Open one viewer modal to inspect requests, submit them, and review approvals without keeping the list on the dashboard.</div>
       </div>
-      <span class="tk-badge primary"><?= e((string)$totalRequests) ?> Requests</span>
+      <span class="tk-badge primary"><?= e((string)$viewerRequestCount) ?> Shown</span>
     </div>
 
     <div class="ot-browser-surface">
@@ -922,38 +962,38 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
         <div class="ot-browser-meta">
           <span class="tk-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
           <span class="tk-badge"><?= e('Status: ' . $selectedStatusLabel) ?></span>
-          <span class="tk-badge"><?= e((string)$totalRequests) ?> Requests</span>
+          <span class="tk-badge"><?= e((string)$viewerRequestCount . ' of ' . (string)$totalRequests) ?> Shown</span>
           <span class="tk-badge primary"><?= e((string)$pendingBuHeadCount) ?> For Review</span>
         </div>
       </div>
 
-      <button class="btn primary ot-browser-open" type="button" onclick="openOtViewerModal()">Open Overtime Request Viewer</button>
+      <button class="btn primary ot-browser-open" type="button" onclick="openOtViewerModal('', 'Overtime Requests')">Open Overtime Request Viewer</button>
     </div>
 
     <div class="ot-browser-dashboard">
-      <div class="ot-browser-dashboard-card is-draft">
+      <a class="ot-browser-dashboard-card is-draft" href="<?= e($buildOvertimeStatusUrl('pending')) ?>" onclick="return openOtViewerModal('pending', 'New Uploads / Drafts')">
         <div class="small">New Uploads / Drafts</div>
         <div class="ot-browser-dashboard-value"><?= e((string)$pendingAgencyCount) ?></div>
         <div class="small">Requests that still need Agency submission before BU Head can review them.</div>
-      </div>
+      </a>
 
-      <div class="ot-browser-dashboard-card is-review">
+      <a class="ot-browser-dashboard-card is-review" href="<?= e($buildOvertimeStatusUrl('pending_bu_head')) ?>" onclick="return openOtViewerModal('pending_bu_head', 'Waiting for BU Head')">
         <div class="small">Waiting for BU Head</div>
         <div class="ot-browser-dashboard-value"><?= e((string)$pendingBuHeadCount) ?></div>
         <div class="small">Requests already routed and waiting for BU Head approval or decline.</div>
-      </div>
+      </a>
 
-      <div class="ot-browser-dashboard-card is-approved">
+      <a class="ot-browser-dashboard-card is-approved" href="<?= e($buildOvertimeStatusUrl('approved')) ?>" onclick="return openOtViewerModal('approved', 'Approved Requests')">
         <div class="small">Approved Requests</div>
         <div class="ot-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
         <div class="small">Approved overtime that can move forward into payroll processing.</div>
-      </div>
+      </a>
 
-      <div class="ot-browser-dashboard-card is-declined">
+      <a class="ot-browser-dashboard-card is-declined" href="<?= e($buildOvertimeStatusUrl('declined')) ?>" onclick="return openOtViewerModal('declined', 'Declined Requests')">
         <div class="small">Declined Requests</div>
         <div class="ot-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
         <div class="small">Requests that were reviewed and declined, so they stay out of payroll.</div>
-      </div>
+      </a>
     </div>
 
     <?php if ($otViewerReminder !== null): ?>
@@ -1069,6 +1109,7 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
       <div>
         <p class="ot-kicker">Request Viewer</p>
         <h2 id="otViewerModalTitle">Overtime Requests</h2>
+        <div class="small" id="otViewerModalStatusText">Open a status card to inspect a focused overtime request list.</div>
       </div>
       <button class="modal-close" type="button" aria-label="Close OT viewer modal" onclick="closeOtViewerModal()">&times;</button>
     </div>
@@ -1139,11 +1180,86 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
 </div>
 
 <script>
-function openOtViewerModal() {
+function openOtViewerModal(targetStatus, titleText) {
   var modal = document.getElementById('otViewerModal');
+  var modalTitle = document.getElementById('otViewerModalTitle');
+  var modalStatusText = document.getElementById('otViewerModalStatusText');
+  var page = document.getElementById('overtime-page');
+  var liveUrl = page ? (page.getAttribute('data-live-url') || '') : '';
+  var csrfToken = page ? (page.getAttribute('data-csrf') || '') : '';
+  var tableSection = document.getElementById('overtime-table-section');
   if (!modal) return;
+
+  if (modalTitle && titleText) {
+    modalTitle.textContent = titleText;
+  } else if (modalTitle) {
+    modalTitle.textContent = 'Overtime Requests';
+  }
+
+  if (modalStatusText) {
+    modalStatusText.textContent = targetStatus
+      ? 'Loading the selected overtime request list...'
+      : 'Loading the full overtime request list...';
+  }
+
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
+
+  if (liveUrl && csrfToken && tableSection) {
+    var params = new URLSearchParams();
+    params.set('_csrf', csrfToken);
+
+    if (page) {
+      var from = page.getAttribute('data-from') || '';
+      var to = page.getAttribute('data-to') || '';
+      var agencyId = page.getAttribute('data-agency-id') || '';
+
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      if (agencyId) params.set('agency_id', agencyId);
+    }
+
+    params.set('status', targetStatus || '');
+
+    fetch(liveUrl, {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: params
+    })
+      .then(function(response) {
+        if (!response.ok) {
+          throw new Error('Failed to load overtime viewer list.');
+        }
+
+        return response.json();
+      })
+      .then(function(payload) {
+        if (!payload || !payload.sections || typeof payload.sections.table !== 'string') {
+          throw new Error('Invalid overtime viewer payload.');
+        }
+
+        tableSection.innerHTML = payload.sections.table;
+
+        if (modalStatusText) {
+          modalStatusText.textContent = targetStatus
+            ? 'Showing the selected overtime request list.'
+            : 'Showing the full overtime request list.';
+        }
+      })
+      .catch(function() {
+        if (modalStatusText) {
+          modalStatusText.textContent = 'Unable to load this overtime request list right now.';
+        }
+      });
+  }
+
+  return false;
 }
 
 function closeOtViewerModal() {

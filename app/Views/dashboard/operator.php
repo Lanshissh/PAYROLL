@@ -17,18 +17,15 @@ $S = function (string $k, $default = 0) use ($stats) {
 
 $employees = (int) $S('employees', 0);
 $attendanceRecords = (int) $S('attendance_records', 0);
-$leaves = (int) $S('leaves', 0);
 $payrollRuns = (int) $S('payroll_runs', 0);
-$pendingSubmit = (int) $S('pending_submit', 0);
-$pendingAgencyReceive = (int) $S('pending_agency_receive', 0);
-$pendingFinanceAck = (int) $S('pending_finance_ack', 0);
-$pendingFinalize = (int) $S('pending_finalize', 0);
+$submittedToFinance = (int) $S('pending_finance_ack', 0);
+$waitingBuApproval = (int) $S('for_bu_approval', 0);
+$waitingTreasuryRelease = (int) $S('for_treasury_release', 0);
 
-$opsQueue = $pendingSubmit + $pendingAgencyReceive;
-$downstreamQueue = $pendingFinanceAck + $pendingFinalize;
+$opsQueue = $submittedToFinance + $waitingBuApproval + $waitingTreasuryRelease;
 $operatorLoad = $opsQueue >= 12 ? 'Heavy operations load' : ($opsQueue >= 5 ? 'Operations queue active' : 'Operations queue manageable');
 $attendanceSignal = $attendanceRecords > 0 ? 'Records ready for validation' : 'No attendance records yet';
-$visibilityTotal = $employees + $attendanceRecords + $leaves + $payrollRuns;
+$visibilityTotal = $employees + $attendanceRecords + $payrollRuns;
 
 function dash_icon(string $name): string {
     $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -664,8 +661,8 @@ function dash_icon(string $name): string {
         <h1 class="op-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
 
         <p class="op-sub">
-          Handle day-to-day payroll operations from one place. Maintain manpower records, validate attendance inputs,
-          check leave movement, prepare clean payroll runs, and move them through the workflow queue.
+          Support day-to-day payroll operations from one place. Maintain manpower records, validate attendance inputs,
+          and monitor payroll movement across finance, BU Head, and treasury stages.
         </p>
 
         <div class="hero-pills">
@@ -688,19 +685,19 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Operations queue</div>
           <div class="hero-card-value"><?= e((string) $opsQueue) ?></div>
-          <div class="hero-card-sub">Combined draft submissions and agency receiving items needing operator attention.</div>
+          <div class="hero-card-sub">Payroll runs currently moving through downstream review and release stages.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Attendance signal</div>
           <div class="hero-card-value"><?= e($attendanceSignal) ?></div>
-          <div class="hero-card-sub">Use attendance validation before preparing payroll runs and submissions.</div>
+          <div class="hero-card-sub">Use attendance validation to keep payroll records clean before review continues.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
           <div class="hero-card-value"><?= e((string) $visibilityTotal) ?></div>
-          <div class="hero-card-sub">Combined manpower, attendance, leave, and payroll records visible to operators.</div>
+          <div class="hero-card-sub">Combined manpower, attendance, and payroll records visible to operators.</div>
         </div>
       </div>
     </div>
@@ -729,20 +726,7 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('clock') ?></div>
       </div>
       <div class="stat-desc">
-        Attendance entries available for validation before payroll preparation and submission.
-      </div>
-    </a>
-
-    <a class="stat-card" href="<?= e(Response::url('/leaves')) ?>">
-      <div class="stat-top">
-        <div>
-          <div class="stat-label">Leaves</div>
-          <div class="stat-value"><?= e((string) $leaves) ?></div>
-        </div>
-        <div class="stat-icon"><?= dash_icon('calendar') ?></div>
-      </div>
-      <div class="stat-desc">
-        Leave records that may affect schedules, attendance checking, and payroll computation.
+        Attendance entries available for validation before payroll review moves through later stages.
       </div>
     </a>
 
@@ -755,7 +739,7 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('money') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs currently active across draft, submission, review, and completion stages.
+        Payroll runs currently visible across finance review, BU approval, and treasury release stages.
       </div>
     </a>
   </section>
@@ -792,22 +776,12 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/leaves')) ?>">
-            <div class="quick-icon"><?= dash_icon('calendar') ?></div>
-            <div>
-              <h3 class="quick-title">Check leave movement</h3>
-              <div class="quick-text">
-                Make sure leave records and adjustments are reflected before payroll generation.
-              </div>
-            </div>
-          </a>
-
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('send') ?></div>
             <div>
-              <h3 class="quick-title">Move payroll through queue</h3>
+              <h3 class="quick-title">Monitor payroll movement</h3>
               <div class="quick-text">
-                Submit clean payroll drafts and track them as they move to downstream stages.
+                Track payroll runs as they move from agency submission to BU and treasury handling.
               </div>
             </div>
           </a>
@@ -815,21 +789,21 @@ function dash_icon(string $name): string {
 
         <div class="mini-strip" style="margin-top:14px;">
           <div class="mini-box">
-            <div class="mini-label">Pending Submit</div>
-            <div class="mini-value"><?= e((string) $pendingSubmit) ?></div>
-            <div class="mini-text">Draft payroll runs waiting for operator submission.</div>
+            <div class="mini-label">At Finance</div>
+            <div class="mini-value"><?= e((string) $submittedToFinance) ?></div>
+            <div class="mini-text">Agency-submitted payroll runs currently waiting for finance review.</div>
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Agency Receive</div>
-            <div class="mini-value"><?= e((string) $pendingAgencyReceive) ?></div>
-            <div class="mini-text">Submitted runs waiting for agency-side receiving.</div>
+            <div class="mini-label">At BU Head</div>
+            <div class="mini-value"><?= e((string) $waitingBuApproval) ?></div>
+            <div class="mini-text">Finance-approved payroll runs currently waiting for BU Head approval.</div>
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Downstream Queue</div>
-            <div class="mini-value"><?= e((string) $downstreamQueue) ?></div>
-            <div class="mini-text">Combined finance acknowledgement and finalization queue after submission.</div>
+            <div class="mini-label">At Treasury</div>
+            <div class="mini-value"><?= e((string) $waitingTreasuryRelease) ?></div>
+            <div class="mini-text">BU Head-approved payroll runs currently waiting for treasury release.</div>
           </div>
         </div>
       </div>
@@ -849,10 +823,10 @@ function dash_icon(string $name): string {
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('inbox') ?></div>
             <div>
-              <h3 class="item-title">Pending payroll submissions</h3>
+              <h3 class="item-title">Payroll runs at finance</h3>
               <div class="item-text">
-                Payroll runs still in draft and waiting to be submitted:
-                <b><?= e((string) $pendingSubmit) ?></b>
+                Agency-submitted payroll runs currently waiting for finance review:
+                <b><?= e((string) $submittedToFinance) ?></b>
               </div>
             </div>
           </a>
@@ -860,10 +834,10 @@ function dash_icon(string $name): string {
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('file') ?></div>
             <div>
-              <h3 class="item-title">Pending agency receive</h3>
+              <h3 class="item-title">Payroll runs at BU Head</h3>
               <div class="item-text">
-                Submitted payroll runs waiting for agency receiving:
-                <b><?= e((string) $pendingAgencyReceive) ?></b>
+                Finance-approved payroll runs currently waiting for BU Head approval:
+                <b><?= e((string) $waitingBuApproval) ?></b>
               </div>
             </div>
           </a>
@@ -871,20 +845,18 @@ function dash_icon(string $name): string {
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('check') ?></div>
             <div>
-              <h3 class="item-title">Downstream finance queue</h3>
+              <h3 class="item-title">Payroll runs at treasury</h3>
               <div class="item-text">
-                For finance acknowledgement:
-                <b><?= e((string) $pendingFinanceAck) ?></b>
-                • Ready to finalize:
-                <b><?= e((string) $pendingFinalize) ?></b>
+                BU Head-approved payroll runs currently waiting for treasury release:
+                <b><?= e((string) $waitingTreasuryRelease) ?></b>
               </div>
             </div>
           </a>
         </div>
 
         <div class="footer-note" style="margin-top:14px;">
-          This dashboard should stay focused on operator execution work: data preparation, validation,
-          submission, and status tracking. Approval and finance-only actions should remain in their own views.
+          This dashboard should stay focused on operator preparation, validation, and visibility.
+          Submission and approval actions should remain in the role views that actually own them.
         </div>
       </div>
     </div>
@@ -896,7 +868,7 @@ function dash_icon(string $name): string {
         <div>
           <div class="section-eyebrow">Operations flow</div>
           <h2 class="panel-title">Daily payroll workflow</h2>
-          <p class="panel-sub">A simple view of the common operator-side payroll process from preparation to handoff.</p>
+          <p class="panel-sub">A simple view of the operator-side support flow from validation to downstream visibility.</p>
         </div>
       </div>
 
@@ -912,25 +884,25 @@ function dash_icon(string $name): string {
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">2. Validate attendance and leave inputs</h3>
+            <h3 class="workflow-title">2. Validate attendance inputs</h3>
             <div class="workflow-text">
-              Review attendance issues, leave movement, and supporting records before payroll preparation.
+              Review attendance issues and supporting records before payroll review moves forward.
             </div>
           </div>
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">3. Prepare and submit payroll runs</h3>
+            <h3 class="workflow-title">3. Monitor downstream review stages</h3>
             <div class="workflow-text">
-              Move clean payroll drafts into the workflow once records are checked and ready.
+              Track agency-submitted payroll runs as they move through finance and BU Head review.
             </div>
           </div>
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">4. Track downstream progress</h3>
+            <h3 class="workflow-title">4. Watch treasury release progress</h3>
             <div class="workflow-text">
-              Monitor agency receiving, finance acknowledgement, and finalization after submission.
+              Keep visibility on payroll runs that are already approved and waiting for treasury release.
             </div>
           </div>
         </div>
@@ -952,23 +924,23 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Validate attendance before payroll prep</strong>
-              <span>Review missing logs, invalid punches, and import issues before preparing payroll runs.</span>
+              <span>Review missing logs, invalid punches, and import issues before payroll review continues.</span>
             </div>
           </div>
 
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Check leave records and adjustments</strong>
-              <span>Make sure leave movement is reflected correctly before payroll generation.</span>
+              <strong>Keep supporting records aligned</strong>
+              <span>Make sure attendance-related updates are reflected before payroll runs move into deeper review.</span>
             </div>
           </div>
 
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Move payroll runs through the workflow</strong>
-              <span>Submit clean draft payroll runs and monitor their progress across the queue.</span>
+              <strong>Monitor payroll runs through the workflow</strong>
+              <span>Watch payroll runs as they move from finance review to BU Head approval and treasury release.</span>
             </div>
           </div>
 

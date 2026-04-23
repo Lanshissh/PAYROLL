@@ -455,12 +455,8 @@ final class OvertimeRequest extends BaseModel {
       $params[] = $to;
     }
     if ($status) {
-      if ($status === 'pending') {
-        $sql .= " AND otr.status IN ('pending','pending_bu_head')";
-      } else {
-        $sql .= " AND otr.status=?";
-        $params[] = $status;
-      }
+      $sql .= " AND otr.status=?";
+      $params[] = $status;
     }
 
     $sql .= " ORDER BY otr.work_date DESC, otr.id DESC LIMIT 500";
@@ -468,6 +464,67 @@ final class OvertimeRequest extends BaseModel {
     $st = self::pdo()->prepare($sql);
     $st->execute($params);
     return $st->fetchAll();
+  }
+
+  public static function statusCounts(array $opts=[]): array {
+    $agencyId = $opts['agency_id'] ?? null;
+    $buildingIds = $opts['building_ids'] ?? [];
+    $from = $opts['from'] ?? null;
+    $to = $opts['to'] ?? null;
+
+    $sql = "SELECT otr.status, COUNT(*) AS request_count
+      FROM overtime_requests otr
+      JOIN employees e ON e.id = otr.employee_id
+      JOIN agencies a ON a.id = e.agency_id
+      WHERE 1=1";
+    $params = [];
+
+    if ($agencyId) {
+      $sql .= " AND otr.agency_id=?";
+      $params[] = (int)$agencyId;
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (!empty($buildingIds)) {
+      $sql .= " AND " . Agency::buildingExistsCondition('a', count($buildingIds));
+      $params = array_merge($params, $buildingIds);
+    }
+
+    if ($from) {
+      $sql .= " AND otr.work_date>=?";
+      $params[] = $from;
+    }
+
+    if ($to) {
+      $sql .= " AND otr.work_date<=?";
+      $params[] = $to;
+    }
+
+    $sql .= " GROUP BY otr.status";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+
+    $counts = [
+      'total' => 0,
+      'pending' => 0,
+      'pending_bu_head' => 0,
+      'approved' => 0,
+      'declined' => 0,
+    ];
+
+    foreach ($st->fetchAll() as $row) {
+      $status = trim((string)($row['status'] ?? ''));
+      $count = (int)($row['request_count'] ?? 0);
+      if ($status === '') {
+        $status = 'unknown';
+      }
+
+      $counts[$status] = ($counts[$status] ?? 0) + $count;
+      $counts['total'] += $count;
+    }
+
+    return $counts;
   }
 
   public static function find(int $id): ?array {
@@ -521,6 +578,18 @@ final class OvertimeRequest extends BaseModel {
       WHERE id=?");
     $st->execute([$reviewedBy, $remarks, $id]);
 
+    if ($row) {
+      EmployeeSchedule::applyApprovedOvertime(
+        (int)($row['employee_id'] ?? 0),
+        (int)($row['agency_id'] ?? 0),
+        (string)($row['work_date'] ?? ''),
+        $row['start_time'] ?? null,
+        $row['end_time'] ?? null,
+        (int)($row['minutes_ot'] ?? 0),
+        (int)($row['timesheet_id'] ?? 0)
+      );
+    }
+
     if ($row && (int)($row['timesheet_id'] ?? 0) > 0) {
       Timesheet::syncApprovedOvertime((int)$row['timesheet_id'], (int)($row['minutes_ot'] ?? 0));
     }
@@ -552,7 +621,10 @@ final class OvertimeRequest extends BaseModel {
     ");
     $st->execute([$reviewedBy, $remarks, $agencyId, $from, $to]);
 
-    return $st->rowCount();
+    $approvedCount = $st->rowCount();
+    self::syncApprovedImportedScheduleOvertimeToTimekeeping($agencyId, $from, $to);
+
+    return $approvedCount;
   }
 
   public static function decline(int $id, int $reviewedBy, ?string $remarks=null): void {
@@ -601,6 +673,48 @@ final class OvertimeRequest extends BaseModel {
         AND COALESCE(reason, '') = 'Imported from scheduling template'
     ");
     $st->execute([$syntheticTimesheetId]);
+  }
+
+  private static function syncApprovedImportedScheduleOvertimeToTimekeeping(int $agencyId, string $from, string $to): int {
+    $st = self::pdo()->prepare("
+      SELECT
+        employee_id,
+        agency_id,
+        work_date,
+        start_time,
+        end_time,
+        minutes_ot,
+        timesheet_id
+      FROM overtime_requests
+      WHERE agency_id = ?
+        AND work_date BETWEEN ? AND ?
+        AND timesheet_id < 0
+        AND status = 'approved'
+        AND approved_minutes > 0
+        AND start_time IS NOT NULL
+        AND end_time IS NOT NULL
+        AND COALESCE(reason, '') = 'Imported from scheduling template'
+    ");
+    $st->execute([$agencyId, $from, $to]);
+
+    $synced = 0;
+    foreach ($st->fetchAll() as $row) {
+      $scheduleId = EmployeeSchedule::applyApprovedOvertime(
+        (int)($row['employee_id'] ?? 0),
+        (int)($row['agency_id'] ?? 0),
+        (string)($row['work_date'] ?? ''),
+        $row['start_time'] ?? null,
+        $row['end_time'] ?? null,
+        (int)($row['minutes_ot'] ?? 0),
+        (int)($row['timesheet_id'] ?? 0)
+      );
+
+      if ($scheduleId > 0) {
+        $synced++;
+      }
+    }
+
+    return $synced;
   }
 
   private static function calculateMinutesBetweenTimes(string $startTime, string $endTime): int {

@@ -8,8 +8,9 @@ $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
 $employeeId = $employeeId ?? null;
 $selectedEmployeeName = $selectedEmployeeName ?? 'All employees';
-$from = $from ?? date('Y-m-01');
-$to = $to ?? date('Y-m-d');
+$from = trim((string)($from ?? ''));
+$to = trim((string)($to ?? ''));
+$hasScheduleDateRange = (bool)($hasScheduleDateRange ?? ($from !== '' && $to !== ''));
 $employees = $employees ?? [];
 $schedules = $schedules ?? [];
 $viewerSchedules = $viewerSchedules ?? [];
@@ -78,9 +79,17 @@ foreach ($agencies as $a) {
   }
 }
 
-$periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
-  ? date('M d, Y', strtotime($from)) . ' to ' . date('M d, Y', strtotime($to))
-  : 'No period selected';
+$fromTs = strtotime($from);
+$toTs = strtotime($to);
+if ($fromTs !== false && $toTs !== false) {
+  $periodLabel = date('M d, Y', $fromTs) . ' to ' . date('M d, Y', $toTs);
+} elseif ($fromTs !== false) {
+  $periodLabel = 'From ' . date('M d, Y', $fromTs);
+} elseif ($toTs !== false) {
+  $periodLabel = 'Until ' . date('M d, Y', $toTs);
+} else {
+  $periodLabel = 'All dates';
+}
 
 $fmtTime = static function (?string $value): string {
   if (!$value) {
@@ -312,16 +321,20 @@ $canBuHeadFinalApprovalRole = function_exists('is_role')
   : in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin'], true);
 $canSubmitApproval = $canSubmitApprovalRole
   && !empty($agencyId)
+  && $hasScheduleDateRange
   && $attendanceWorkflowStage === 'draft'
   && (((int)($attendanceSummary['rows_count'] ?? 0) > 0) || ((int)($scheduleSummary['total_rows'] ?? 0) > 0));
 $canApproveApproval = $canOperatorApprovalRole
   && !empty($agencyId)
+  && $hasScheduleDateRange
   && $attendanceWorkflowStage === 'agency_submitted';
 $canFinalApproveApproval = $canBuHeadFinalApprovalRole
   && !empty($agencyId)
+  && $hasScheduleDateRange
   && $attendanceWorkflowStage === 'operator_approved';
 $canRejectApproval =
   !empty($agencyId)
+  && $hasScheduleDateRange
   && (
     ($canOperatorApprovalRole && $attendanceWorkflowStage === 'agency_submitted') ||
     ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operator_approved')
@@ -333,7 +346,9 @@ if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && 
     ((int)($attendanceSummary['rows_count'] ?? 0) > 0)
     || ((int)($scheduleSummary['total_rows'] ?? 0) > 0);
 
-  if ($isOperator && !empty($agencyId)) {
+  if (!empty($agencyId) && !$hasScheduleDateRange) {
+    $approvalUnavailableMessage = 'Select a date range first to use scheduling approval actions.';
+  } elseif ($isOperator && !empty($agencyId)) {
     if ($attendanceWorkflowStage === 'draft') {
       $approvalUnavailableMessage = $hasWorkflowRows
         ? 'Waiting for Agency submission before BU Operation can review this schedule period.'
@@ -367,34 +382,42 @@ $scheduleViewerStatusCounts = [
   'approved' => 0,
 ];
 
-foreach ($scheduleAgencyGroups as $agencyGroup) {
-  if ((int)($agencyGroup['summary']['total_rows'] ?? 0) <= 0) {
-    continue;
-  }
+if ($hasScheduleDateRange) {
+  foreach ($scheduleAgencyGroups as $agencyGroup) {
+    if ((int)($agencyGroup['summary']['total_rows'] ?? 0) <= 0) {
+      continue;
+    }
 
-  $workflowStageKey = strtolower(trim((string)($agencyGroup['workflow_stage'] ?? 'draft')));
-  if ($workflowStageKey === 'draft') {
-    $scheduleViewerStatusCounts['draft']++;
-    continue;
-  }
+    $workflowStageKey = strtolower(trim((string)($agencyGroup['workflow_stage'] ?? 'draft')));
+    if ($workflowStageKey === 'draft') {
+      $scheduleViewerStatusCounts['draft']++;
+      continue;
+    }
 
-  if ($workflowStageKey === 'agency_submitted') {
-    $scheduleViewerStatusCounts['submitted']++;
-    continue;
-  }
+    if ($workflowStageKey === 'agency_submitted') {
+      $scheduleViewerStatusCounts['submitted']++;
+      continue;
+    }
 
-  if ($workflowStageKey === 'operator_approved') {
-    $scheduleViewerStatusCounts['operator_approved']++;
-    continue;
-  }
+    if ($workflowStageKey === 'operator_approved') {
+      $scheduleViewerStatusCounts['operator_approved']++;
+      continue;
+    }
 
-  if ($workflowStageKey === 'bu_head_approved') {
-    $scheduleViewerStatusCounts['approved']++;
+    if ($workflowStageKey === 'bu_head_approved') {
+      $scheduleViewerStatusCounts['approved']++;
+    }
   }
 }
 
 $scheduleViewerReminder = null;
-if (!$needsAgencySelection && !empty($agencyId) && (int)($displayedScheduleSummary['total_rows'] ?? 0) > 0) {
+if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (int)($displayedScheduleSummary['total_rows'] ?? 0) > 0) {
+  $scheduleViewerReminder = [
+    'tone' => 'draft',
+    'title' => 'Viewing all schedule dates',
+    'body' => 'Choose a From and To date to review one schedule period and unlock workflow status and approval actions.',
+  ];
+} elseif (!$needsAgencySelection && !empty($agencyId) && (int)($displayedScheduleSummary['total_rows'] ?? 0) > 0) {
   if ($attendanceWorkflowStage === 'draft') {
     $scheduleViewerReminder = [
       'tone' => 'draft',
@@ -1464,7 +1487,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       <div class="modal-header">
         <div>
           <h3 class="modal-title" id="schedulingFilterTitle">Filter Scheduling</h3>
-          <div class="small" style="margin-top:4px; opacity:.8;">Choose the agency, employee, and date range for schedule records.</div>
+          <div class="small" style="margin-top:4px; opacity:.8;">Choose the agency, employee, and optional date range for schedule records.</div>
         </div>
         <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
       </div>
@@ -1533,6 +1556,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               <input class="input" type="date" name="to" value="<?= e((string)$to) ?>">
             </div>
           </div>
+
+          <div class="field-hint">Leave dates blank to view all schedules. Pick both dates when you want workflow status and approval actions for one schedule period.</div>
         </div>
 
         <div class="modal-actions scheduling-filter-actions">
@@ -1597,7 +1622,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     <div class="timekeeping-guide">
       <div style="font-weight:800; margin-bottom:8px;">How to use this page</div>
       <div class="timekeeping-guide-grid small">
-        <div>1. Open <strong>Filter</strong> in the header and choose an agency/date range.</div>
+        <div>1. Open <strong>Filter</strong> in the header and choose an agency. Leave dates blank to browse all schedules, or choose both dates for one schedule period.</div>
         <div>2. Click <strong>Add Schedule</strong>.</div>
         <div>3. Agency and building are automatically linked to that employee.</div>
         <div>4. PC From and PC To are the schedule control dates for the schedule line.</div>
@@ -1726,6 +1751,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               $modalBuildingName = trim((string)($agencyGroup['building_name'] ?? ''));
               $modalSummary = $agencyGroup['summary'] ?? ['total_rows' => 0, 'total_employees' => 0];
               $modalWorkflowLabel = (string)($agencyGroup['workflow_label'] ?? 'No Schedules');
+              $modalWorkflowBadgeClass = $hasScheduleDateRange ? 'success' : 'muted';
               $detailTemplateId = 'scheduleAgencyTemplate-' . $modalAgencyId;
               $isCurrentModalAgency = !empty($agencyId) && $modalAgencyId === (int)$agencyId;
             ?>
@@ -1744,7 +1770,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     <span class="tk-badge"><?= e((string)($agencyGroup['pc_period_label'] ?? 'No PC period yet')) ?></span>
                     <span class="tk-badge"><?= e((string)($modalSummary['total_rows'] ?? 0)) ?> Schedule Rows</span>
                     <span class="tk-badge primary"><?= e((string)($modalSummary['total_employees'] ?? 0)) ?> Employees</span>
-                    <span class="tk-badge success"><?= e($modalWorkflowLabel) ?></span>
+                    <span class="tk-badge <?= e($modalWorkflowBadgeClass) ?>"><?= e($modalWorkflowLabel) ?></span>
                   <?php else: ?>
                     <span class="tk-badge muted">No schedules in period</span>
                   <?php endif; ?>

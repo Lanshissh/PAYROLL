@@ -105,11 +105,12 @@ $canSeeBiometrics = in_array($role, ['admin','operator'], true);
 $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operator','finance'], true);
-$canSeeLeaves = in_array($role, ['admin','agency','finance'], true);
 $canSeeCalendar = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operator','agency','bu_head'], true);
 $canSeeOvertime = in_array($role, ['admin','agency','bu_head'], true);
+$canSeeDayoff = in_array($role, ['admin','agency','bu_head'], true);
+$canSeeReliever = in_array($role, ['admin','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
 $canSeeRates = in_array($role, ['admin','finance'], true);
 $canSeeTaxes = in_array($role, ['admin','finance'], true);
@@ -118,6 +119,16 @@ $payroll_open = str_starts_with($path, '/payroll') && !str_starts_with($path, '/
 $payroll_analytics_open = $path === '/payroll/analytics';
 
 $showAttendanceHeaderNav = ($canSeeAttendance || $canSeeTimekeeping || $canSeeOvertime) && $workforce_open;
+$workforceMenuLabel = match ($role) {
+  'agency' => 'Requests',
+  'admin', 'bu_head' => 'Approvals',
+  default => 'Workforce',
+};
+$workforceMenuAriaLabel = $workforceMenuLabel . ' sections menu';
+$workforcePanelAriaLabel = $workforceMenuLabel . ' sections';
+$overtimeNavLabel = $role === 'agency' ? 'Overtime Request' : 'Overtime Approval';
+$dayoffNavLabel = $role === 'agency' ? 'Change Day-Off Request' : 'Change Day-Off Approval';
+$relieverNavLabel = $role === 'agency' ? 'Reliever Posting Request' : 'Reliever Posting Approval';
 
 $hdrShowAgencyPick = $showAttendanceHeaderNav
   && !$hideHeaderAgencyPicker
@@ -1244,6 +1255,17 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       font-size:13px;
     }
 
+    .att-header-agency .btn{
+      flex:0 0 auto;
+      width:auto;
+      min-height:36px;
+      padding:7px 12px;
+      border-radius:10px;
+      font-size:12px;
+      box-shadow:none;
+      white-space:nowrap;
+    }
+
     @media (max-width: 720px){
       .att-header-agency label{ display:none; }
       .topbar-filter-label{ display:none; }
@@ -1699,7 +1721,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeBiometrics || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeLeaves || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
+        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeBiometrics || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
           <div class="navgrp-title">Management</div>
 
           <?php if ($canManageEmployees): ?>
@@ -1766,14 +1788,6 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             </a>
           <?php endif; ?>
 
-          <?php if ($canSeeLeaves): ?>
-            <a class="navitem <?= nav_active('/leaves', $path) ?>" href="<?= e(Response::url('/leaves')) ?>">
-              <span class="ico"><?= icon_svg('calendar') ?></span>
-              <span class="lbl">Leaves</span>
-              <span class="tip">Leaves</span>
-            </a>
-          <?php endif; ?>
-
           <?php if ($canSeeCalendar): ?>
             <a class="navitem <?= nav_active('/calendar', $path) ?>" href="<?= e(Response::url('/calendar')) ?>">
               <span class="ico"><?= icon_svg('calendar') ?></span>
@@ -1807,7 +1821,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                 <?php elseif ($role === 'finance'): ?>
                   Payroll Review
                 <?php elseif ($role === 'operator'): ?>
-                  Payroll Approval
+                  Payroll Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
                   Final Payroll Approval
                 <?php else: ?>
@@ -1820,7 +1834,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                 <?php elseif ($role === 'finance'): ?>
                   Payroll Review
                 <?php elseif ($role === 'operator'): ?>
-                  Payroll Approval
+                  Payroll Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
                   Final Payroll Approval
                 <?php else: ?>
@@ -1954,7 +1968,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($hdrShowAgencyPick): ?>
             <form method="get" action="<?= e(Response::url($path)) ?>" class="att-header-agency">
               <label for="hdr_agency_id">Agency</label>
-              <select class="input" name="agency_id" id="hdr_agency_id" autocomplete="organization" onchange="this.form.submit()">
+              <select class="input" name="agency_id" id="hdr_agency_id" autocomplete="organization">
                 <option value="">-- select --</option>
                 <?php foreach ($agencies as $a): ?>
                   <option value="<?= e((string)$a['id']) ?>" <?= isset($agencyId) && (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
@@ -1962,6 +1976,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   </option>
                 <?php endforeach; ?>
               </select>
+              <button class="btn primary" type="submit">Apply</button>
               <?php if (isset($from)): ?><input type="hidden" name="from" value="<?= e((string)$from) ?>"><?php endif; ?>
               <?php if (isset($to)): ?><input type="hidden" name="to" value="<?= e((string)$to) ?>"><?php endif; ?>
               <?php if (isset($status)): ?><input type="hidden" name="status" value="<?= e((string)$status) ?>"><?php endif; ?>
@@ -1970,12 +1985,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
           <?php if ($showAttendanceHeaderNav): ?>
             <details class="att-topdrop" id="attTopNavDrop">
-              <summary aria-label="Workforce sections menu">
+              <summary aria-label="<?= e($workforceMenuAriaLabel) ?>">
                 <span style="display:inline-flex;opacity:.85;"><?= icon_svg('clock') ?></span>
-                <span>Workforce</span>
+                <span><?= e($workforceMenuLabel) ?></span>
                 <span style="display:inline-flex;opacity:.65;"><?= icon_svg('chevdown') ?></span>
               </summary>
-              <nav class="att-topdrop-panel" aria-label="Workforce sections">
+              <nav class="att-topdrop-panel" aria-label="<?= e($workforcePanelAriaLabel) ?>">
                 <?php if ($canSeeAttendance): ?>
                   <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
                     <?= icon_svg('clock') ?> Attendance Overview
@@ -1984,16 +1999,18 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
                 <?php if ($canSeeOvertime): ?>
                   <a class="<?= e(nav_active('/attendance/overtime', $path)) ?>" href="<?= e(Response::url('/attendance/overtime')) ?>">
-                    <?= icon_svg('clock') ?> Overtime Approval
+                    <?= icon_svg('clock') ?> <?= e($overtimeNavLabel) ?>
                   </a>
                 <?php endif; ?>
 
-                <?php if ($canSeeAttendance): ?>
+                <?php if ($canSeeDayoff): ?>
                   <a class="<?= e(nav_active('/attendance/dayoff', $path)) ?>" href="<?= e(Response::url('/attendance/dayoff')) ?>">
-                    <?= icon_svg('calendar') ?> Change Day-Off Approval
+                    <?= icon_svg('calendar') ?> <?= e($dayoffNavLabel) ?>
                   </a>
+                <?php endif; ?>
+                <?php if ($canSeeReliever): ?>
                   <a class="<?= e(nav_active('/attendance/reliever', $path)) ?>" href="<?= e(Response::url('/attendance/reliever')) ?>">
-                    <?= icon_svg('users') ?> Reliever Posting Approval
+                    <?= icon_svg('users') ?> <?= e($relieverNavLabel) ?>
                   </a>
                 <?php endif; ?>
               </nav>

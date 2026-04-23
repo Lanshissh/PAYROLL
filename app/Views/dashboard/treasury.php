@@ -657,7 +657,7 @@ function dash_icon(string $name): string {
         <h1 class="tr-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
 
         <p class="tr-sub">
-          Track finalized payroll runs, focus on items waiting for treasury release, and maintain visibility
+          Track BU Head-approved payroll runs, focus on items waiting for treasury release, and maintain visibility
           over released payroll activity and release-side workload.
         </p>
 
@@ -681,7 +681,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Release queue</div>
           <div class="hero-card-value"><?= e((string) $forTreasuryRelease) ?></div>
-          <div class="hero-card-sub">Finalized payroll runs currently waiting for treasury release action.</div>
+          <div class="hero-card-sub">BU Head-approved payroll runs currently waiting for treasury release action.</div>
         </div>
 
         <div class="hero-card">
@@ -722,7 +722,7 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('file') ?></div>
       </div>
       <div class="stat-desc">
-        Finalized payroll runs currently waiting for treasury release action and confirmation.
+        BU Head-approved payroll runs currently waiting for treasury release action and confirmation.
       </div>
     </a>
 
@@ -770,7 +770,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Review release-ready payroll</h3>
               <div class="quick-text">
-                Open finalized payroll runs waiting for treasury action.
+                Open BU Head-approved payroll runs waiting for treasury action.
               </div>
             </div>
           </a>
@@ -810,7 +810,7 @@ function dash_icon(string $name): string {
           <div class="mini-box">
             <div class="mini-label">For Release</div>
             <div class="mini-value"><?= e((string) $forTreasuryRelease) ?></div>
-            <div class="mini-text">Finalized payroll runs waiting for treasury release.</div>
+            <div class="mini-text">BU Head-approved payroll runs waiting for treasury release.</div>
           </div>
 
           <div class="mini-box">
@@ -844,7 +844,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="item-title">Payroll runs for treasury release</h3>
               <div class="item-text">
-                Finalized payroll runs waiting for treasury release:
+                BU Head-approved payroll runs waiting for treasury release:
                 <b><?= e((string) $forTreasuryRelease) ?></b>
               </div>
             </div>
@@ -887,7 +887,7 @@ function dash_icon(string $name): string {
         <div>
           <div class="section-eyebrow">Release flow</div>
           <h2 class="panel-title">Treasury release workflow</h2>
-          <p class="panel-sub">A simple view of the treasury-side steps from finalized payroll to released payroll.</p>
+          <p class="panel-sub">A simple view of the treasury-side steps from BU Head approval to released payroll.</p>
         </div>
       </div>
 
@@ -895,9 +895,9 @@ function dash_icon(string $name): string {
         <div class="workflow">
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">1. Review finalized payroll runs</h3>
+            <h3 class="workflow-title">1. Review BU Head-approved payroll runs</h3>
             <div class="workflow-text">
-              Start with payroll runs that are fully finalized and already prepared for treasury action.
+              Start with payroll runs that are already approved by BU Head and ready for treasury action.
             </div>
           </div>
 
@@ -942,8 +942,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Release only finalized payroll runs</strong>
-              <span>Confirm payroll runs are fully finalized before treasury release is completed.</span>
+              <strong>Release only BU Head-approved payroll runs</strong>
+              <span>Confirm payroll runs are fully approved before treasury release is completed.</span>
             </div>
           </div>
 
@@ -951,7 +951,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Review release-ready queue</strong>
-              <span>Keep watch on finalized payroll runs waiting for treasury action.</span>
+              <span>Keep watch on BU Head-approved payroll runs waiting for treasury action.</span>
             </div>
           </div>
 
