@@ -15,6 +15,7 @@ use App\Models\ChangeDayOffRequest;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
 use App\Models\EmployeeSchedule;
+use App\Models\Notification;
 use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
 use App\Models\OvertimeRequest;
@@ -2614,6 +2615,14 @@ final class AttendanceController extends BaseController {
       "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nTimesheets: {$timesheetCount}\nSchedule Rows: {$scheduleCount}"
     );
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin', 'operator'], [(int)Auth::id()]),
+      'attendance_submitted',
+      'Attendance Submitted',
+      "Attendance for agency #{$agencyId} from {$from} to {$to} was submitted for review.",
+      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+    );
+
     flash_set('success', 'Attendance submitted by agency to BU Operation for approval.');
     $this->redirect($redirect);
   }
@@ -2664,6 +2673,14 @@ final class AttendanceController extends BaseController {
         "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'attendance_operator_approved',
+        'Schedule Period Approved by BU Operation',
+        "Agency #{$agencyId} schedule period {$from} to {$to} was approved by BU Operation and forwarded to BU Head.",
+        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
+
       flash_set('success', 'Schedule period approved by BU Operation and forwarded to BU Head for final approval.');
       $this->redirect($redirect);
       return;
@@ -2673,6 +2690,14 @@ final class AttendanceController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Attendance Approved by BU Operation',
       "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
+    );
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
+      'attendance_approved',
+      'Attendance Approved',
+      "Attendance for agency #{$agencyId} from {$from} to {$to} is approved and ready for payroll preparation.",
+      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
     );
 
     flash_set('success', 'Attendance approved by BU Operation and ready for payroll preparation.');
@@ -2736,6 +2761,14 @@ final class AttendanceController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Schedule Period Final Approved by BU Head',
       "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
+    );
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'finance', 'bu_head'], ['admin'], [(int)Auth::id()]),
+      'attendance_final_approved',
+      'Schedule Period Final Approved',
+      "Agency #{$agencyId} schedule period {$from} to {$to} was fully approved by BU Head.",
+      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
     );
 
     $message = 'Schedule period fully approved by BU Head and ready for payroll preparation.';
@@ -2805,6 +2838,14 @@ final class AttendanceController extends BaseController {
         "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'attendance_rejected',
+        'Schedule Period Rejected',
+        "Agency #{$agencyId} schedule period {$from} to {$to} was rejected by BU Head and returned to draft.",
+        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
+
       flash_set('success', 'Schedule period rejected by BU Head and returned to draft for agency correction.');
       $this->redirect($redirect);
       return;
@@ -2815,6 +2856,14 @@ final class AttendanceController extends BaseController {
         "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency'], ['admin', 'operator'], [(int)Auth::id()]),
+        'attendance_rejected',
+        'Schedule Period Rejected',
+        "Agency #{$agencyId} schedule period {$from} to {$to} was rejected by BU Operation and returned to draft.",
+        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
+
       flash_set('success', 'Schedule period rejected by BU Operation and returned to draft for agency correction.');
       $this->redirect($redirect);
       return;
@@ -2822,6 +2871,14 @@ final class AttendanceController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Attendance Rejected by BU Operation',
       "Agency ID: {$agencyId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
+    );
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency'], ['admin', 'operator'], [(int)Auth::id()]),
+      'attendance_rejected',
+      'Attendance Rejected',
+      "Attendance for agency #{$agencyId} from {$from} to {$to} was rejected and returned to draft.",
+      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
     );
 
     flash_set('success', 'Attendance rejected by BU Operation and returned to draft for agency correction.');
@@ -3017,6 +3074,14 @@ final class AttendanceController extends BaseController {
       "OT ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDate: {$workDate}\nStart Time: {$startTime}\nEnd Time: {$endTime}\nReason: {$reason}"
     );
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+      'overtime_requested',
+      'Overtime Request Submitted',
+      "{$employee['employee_name']} has a new overtime request for {$workDate}.",
+      '/attendance/overtime?status=pending_bu_head&agency_id=' . urlencode((string)$agencyId)
+    );
+
     flash_set('success', 'OT request saved and routed to BU Head.');
     $this->redirect($redirect);
   }
@@ -3097,6 +3162,14 @@ final class AttendanceController extends BaseController {
         "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'overtime_submitted',
+        'Overtime Routed to BU Head',
+        "Overtime request #{$id} for {$row['work_date']} is now waiting for BU Head review.",
+        '/attendance/overtime?status=pending_bu_head&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
+      );
+
       flash_set('success','OT submitted to BU Head.');
       $redir = $buildOvertimeRedirect('pending_bu_head');
     } elseif ($action === 'approve') {
@@ -3118,6 +3191,14 @@ final class AttendanceController extends BaseController {
         "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin', 'finance'], [(int)Auth::id()]),
+        'overtime_approved',
+        'Overtime Approved',
+        "Overtime request #{$id} for {$row['work_date']} was approved and can move into payroll.",
+        '/attendance/overtime?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
+      );
+
       flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.');
       $redir = $buildOvertimeRedirect('approved');
     } else {
@@ -3137,6 +3218,14 @@ final class AttendanceController extends BaseController {
 
       AuditLog::log((int)Auth::id(), 'Overtime Declined',
         "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
+      );
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'overtime_declined',
+        'Overtime Declined',
+        "Overtime request #{$id} for {$row['work_date']} was declined.",
+        '/attendance/overtime?status=declined&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
       flash_set('success','OT declined by BU Head.');
@@ -3482,6 +3571,14 @@ final class AttendanceController extends BaseController {
       "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDuty Date: {$dutyDate}\nReliever Name: {$relieverName}\nReliever Contact: {$relieverContact}\nRemarks: {$remarks}"
     );
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+      'reliever_requested',
+      'Reliever Request Submitted',
+      "{$employee['employee_name']} has a reliever posting request for {$dutyDate}.",
+      '/attendance/reliever?status=pending&agency_id=' . urlencode((string)$agencyId)
+    );
+
     flash_set('success', 'Reliever posting request submitted for approval.');
     $this->redirect($buildRelieverRedirect('pending'));
   }
@@ -3563,6 +3660,14 @@ final class AttendanceController extends BaseController {
         "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nReliever Name: {$row['reliever_name']}\nReliever Contact: {$row['reliever_contact']}\nDuty Date: {$row['duty_date']}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'reliever_approved',
+        'Reliever Request Approved',
+        "Reliever request #{$id} for {$row['duty_date']} was approved.",
+        '/attendance/reliever?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
+      );
+
       flash_set('success', 'Reliever posting request approved.');
     } else {
       if (method_exists(RelieverPostingRequest::class, 'decline')) {
@@ -3571,6 +3676,14 @@ final class AttendanceController extends BaseController {
 
       AuditLog::log((int)Auth::id(), 'Reliever Posting Declined',
         "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nReliever Name: {$row['reliever_name']}\nReliever Contact: {$row['reliever_contact']}\nDuty Date: {$row['duty_date']}\nRemarks: {$remarks}"
+      );
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'reliever_declined',
+        'Reliever Request Declined',
+        "Reliever request #{$id} for {$row['duty_date']} was declined.",
+        '/attendance/reliever?status=declined&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
       flash_set('success', 'Reliever posting request declined.');
@@ -3801,6 +3914,14 @@ final class AttendanceController extends BaseController {
       "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nCurrent Rest Days: {$currentRestDays}\nRequested Rest Days: {$requestedRestDays}\nEffective Date: {$effectiveDate}\nRemarks: {$remarks}"
     );
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+      'dayoff_requested',
+      'Change Day-off Submitted',
+      "{$employee['employee_name']} has a day-off change request effective {$effectiveDate}.",
+      '/attendance/dayoff?status=pending&agency_id=' . urlencode((string)$agencyId)
+    );
+
     flash_set('success', 'Change day-off request submitted for approval.');
     $this->redirect($buildDayoffRedirect('pending'));
   }
@@ -3881,6 +4002,14 @@ final class AttendanceController extends BaseController {
         "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nFrom: {$row['current_rest_days']}\nTo: {$row['requested_rest_days']}\nEffective Date: {$row['effective_date']}\nRemarks: {$remarks}"
       );
 
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'dayoff_approved',
+        'Change Day-off Approved',
+        "Day-off change request #{$id} effective {$row['effective_date']} was approved.",
+        '/attendance/dayoff?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
+      );
+
       flash_set('success', 'Change day-off request approved and employee schedule updated.');
     } else {
       if (method_exists(ChangeDayOffRequest::class, 'decline')) {
@@ -3889,6 +4018,14 @@ final class AttendanceController extends BaseController {
 
       AuditLog::log((int)Auth::id(), 'Change Day-Off Declined',
         "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nFrom: {$row['current_rest_days']}\nTo: {$row['requested_rest_days']}\nEffective Date: {$row['effective_date']}\nRemarks: {$remarks}"
+      );
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+        'dayoff_declined',
+        'Change Day-off Declined',
+        "Day-off change request #{$id} effective {$row['effective_date']} was declined.",
+        '/attendance/dayoff?status=declined&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
       flash_set('success', 'Change day-off request declined.');
@@ -5053,5 +5190,24 @@ final class AttendanceController extends BaseController {
     }
 
     return date('H:i', $ts);
+  }
+
+  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = []): array {
+    return Notification::recipientIds(
+      $agencyRoles,
+      $agencyId !== null ? (int)$agencyId : null,
+      $globalRoles,
+      $extraUserIds
+    );
+  }
+
+  private function pushWorkflowNotification(array $recipientIds, string $type, string $title, string $message, string $linkUrl = ''): void {
+    Notification::notifyUsers($recipientIds, [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
   }
 }

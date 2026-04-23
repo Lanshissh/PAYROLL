@@ -809,6 +809,76 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
   data-status="<?= e($statusValue) ?>"
   data-agency-id="<?= e((string)($agencyId ?? '')) ?>"
 >
+  <div
+    id="overtimeFilterModal"
+    class="modal-overlay ot-remarks-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="overtimeFilterModalTitle"
+    data-modal-static="false"
+  >
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <p class="ot-kicker">Request Scope</p>
+          <h2 id="overtimeFilterModalTitle">Filter Overtime Requests</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close overtime filters">&times;</button>
+      </div>
+
+      <form class="ot-filter-form" method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
+        <div class="modal-body">
+          <div class="ot-status-strip" aria-label="Current filter summary">
+            <span class="tk-badge primary"><?= e($selectedStatusLabel) ?></span>
+            <span class="tk-badge muted"><?= e($periodLabel) ?></span>
+            <span class="tk-badge muted"><?= e($selectedAgencyName) ?></span>
+          </div>
+
+          <?php if (is_role('agency')): ?>
+            <div class="ot-filter-note">
+              This board is locked to your agency. Use the date and status fields below to narrow the overtime request list.
+            </div>
+          <?php else: ?>
+            <div class="ot-filter-note">
+              Use the top-bar <strong>Agency</strong> control to switch agency scope, then apply the overtime filters below.
+            </div>
+            <?php if (!empty($agencyId)): ?>
+              <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <?php endif; ?>
+          <?php endif; ?>
+
+          <div class="ot-form-grid">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e($from) ?>">
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e($to) ?>">
+            </div>
+          </div>
+
+          <div>
+            <label>Status</label>
+            <select class="input" name="status">
+              <option value="pending" <?= ($statusValue === 'pending') ? 'selected' : '' ?>>Pending agency submission</option>
+              <option value="pending_bu_head" <?= ($statusValue === 'pending_bu_head') ? 'selected' : '' ?>>Pending BU Head</option>
+              <option value="approved" <?= ($statusValue === 'approved') ? 'selected' : '' ?>>Approved</option>
+              <option value="declined" <?= ($statusValue === 'declined') ? 'selected' : '' ?>>Declined</option>
+              <option value="" <?= ($statusValue === '') ? 'selected' : '' ?>>All statuses</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Clear</a>
+          <button class="btn primary" type="submit">Apply Filter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <section class="ot-hero<?= $showFilterCard ? '' : ' ot-hero--single' ?>" aria-labelledby="ot-page-title">
     <div class="card ot-hero-card">
       <div class="ot-hero-content">
