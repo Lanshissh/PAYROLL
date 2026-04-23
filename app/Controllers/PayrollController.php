@@ -5,6 +5,7 @@ use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Building;
+use App\Models\Notification;
 use App\Models\PayrollApproval;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
@@ -566,6 +567,14 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
+      'payroll_submitted',
+      'Payroll Submitted',
+      "Payroll run #{$id} was submitted for BU Finance review.",
+      '/payroll/show?id=' . $id
+    );
+
     flash_set('success','Payroll voucher submitted by Agency to BU Finance for approval.');
     $this->redirect('/payroll/show?id='.$id);
   }
@@ -625,6 +634,14 @@ final class PayrollController extends BaseController {
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head'], ['admin'], [(int)Auth::id()]),
+      'payroll_finance_approved',
+      'Payroll Approved by BU Finance',
+      "Payroll run #{$id} was approved by BU Finance and forwarded to BU Head.",
+      '/payroll/show?id=' . $id
+    );
+
     flash_set('success','BU Finance approved the payroll voucher and forwarded it to BU Head.');
     $this->redirect('/payroll/show?id='.$id);
   }
@@ -672,6 +689,14 @@ final class PayrollController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Payroll Approved by BU Head',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
+    );
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head', 'treasury'], ['admin'], [(int)Auth::id()]),
+      'payroll_bu_head_approved',
+      'Payroll Approved by BU Head',
+      "Payroll run #{$id} was approved by BU Head and forwarded to Treasury.",
+      '/payroll/show?id=' . $id
     );
 
     flash_set('success','BU Head approved the payroll voucher and forwarded it to BU Treasury.');
@@ -727,6 +752,14 @@ final class PayrollController extends BaseController {
 
     AuditLog::log((int)Auth::id(), 'Payroll Released by BU Treasury',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
+    );
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head', 'treasury'], ['admin'], [(int)Auth::id()]),
+      'payroll_released',
+      'Payroll Released by Treasury',
+      "Payroll run #{$id} was released by Treasury and is ready for payment.",
+      '/payroll/show?id=' . $id
     );
 
     flash_set('success','Payroll released by BU Treasury and ready for payment.');
@@ -3312,5 +3345,24 @@ final class PayrollController extends BaseController {
     }
 
     return ucwords(str_replace(['_', '-'], ' ', $status));
+  }
+
+  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = []): array {
+    return Notification::recipientIds(
+      $agencyRoles,
+      $agencyId !== null ? (int)$agencyId : null,
+      $globalRoles,
+      $extraUserIds
+    );
+  }
+
+  private function pushWorkflowNotification(array $recipientIds, string $type, string $title, string $message, string $linkUrl = ''): void {
+    Notification::notifyUsers($recipientIds, [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
   }
 }

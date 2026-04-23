@@ -14,6 +14,7 @@ use App\Controllers\PayrollController;
 use App\Controllers\AuditLogsController;
 use App\Controllers\PositionController;
 use App\Controllers\CalendarController;
+use App\Controllers\InboxController;
 use App\Controllers\TaxesController;
 use App\Models\User;
 
@@ -78,6 +79,7 @@ final class App {
     $dash = new DashboardController();
     $users = new UsersController();
     $auditLogs = new AuditLogsController();
+    $inbox = new InboxController();
     $buildings = new BuildingsController();
     $companies = new CompaniesController();
     $agencies = new AgenciesController();
@@ -156,6 +158,13 @@ final class App {
     $this->router->post('/manpower/proposals/reject', fn() => $employees->rejectScheduleProposal());
 
     $this->router->get('/calendar', fn() => $calendar->index());
+    $this->router->get('/inbox', fn() => $inbox->index());
+    $this->router->get('/inbox/live', fn() => $inbox->live());
+    $this->router->post('/inbox/read', fn() => $inbox->markRead());
+    $this->router->post('/inbox/read-all', fn() => $inbox->markAllRead());
+    $this->router->post('/inbox/archive', fn() => $inbox->archive());
+    $this->router->post('/inbox/restore', fn() => $inbox->restore());
+    $this->router->post('/inbox/delete', fn() => $inbox->delete());
 
     $this->router->get('/holidays', fn() => $holidays->index());
     $this->router->post('/holidays/store', fn() => $holidays->store());

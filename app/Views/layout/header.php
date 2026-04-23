@@ -2,6 +2,7 @@
 use App\Core\Auth;
 use App\Core\CSRF;
 use App\Core\Response;
+use App\Models\Notification;
 
 $u = Auth::user();
 
@@ -28,6 +29,7 @@ if (!function_exists('icon_svg')) {
       case 'users': return "<svg $common><path d='M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>";
       case 'building': return "<svg $common><path d='M3 21h18'/><path d='M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16'/><path d='M10 7h4'/><path d='M10 11h4'/><path d='M10 15h4'/></svg>";
       case 'briefcase': return "<svg $common><path d='M10 6V5a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v1'/><path d='M3 8h18v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z'/><path d='M3 13h18'/></svg>";
+      case 'inbox': return "<svg $common><path d='M4 5h16v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Z'/><path d='M4 13h4l2 3h4l2-3h4'/></svg>";
       case 'calendar': return "<svg $common><path d='M8 2v4'/><path d='M16 2v4'/><path d='M3 9h18'/><path d='M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'/></svg>";
       case 'clock': return "<svg $common><circle cx='12' cy='12' r='10'/><path d='M12 6v6l4 2'/></svg>";
       case 'money': return "<svg $common><path d='M3 7h18v10H3V7Z'/><path d='M7 7V5h10v2'/><circle cx='12' cy='12' r='2'/></svg>";
@@ -93,6 +95,7 @@ if ($headerFilterActive && $headerFilterCount < 1) {
 $headerFilterAriaLabel = $headerFilterLabel . ($headerFilterActive ? ' (' . $headerFilterCount . ' active)' : '');
 $showHeaderFilter = $headerFilterModal !== '';
 $hideHeaderAgencyPicker = !empty($hideHeaderAgencyPicker);
+$inboxUnreadCount = $u ? Notification::unreadCountForUser((int)($u['id'] ?? 0)) : 0;
 
 $att_open = str_starts_with($path, '/attendance');
 $timekeeping_open = str_starts_with($path, '/timekeeping') || str_starts_with($path, '/scheduling');
@@ -659,6 +662,27 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       opacity:1;
       transform:none;
       pointer-events:auto;
+    }
+
+    .navitem-badge{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-width:22px;
+      height:22px;
+      padding:0 7px;
+      border-radius:999px;
+      background:rgba(255,255,255,.18);
+      color:#fff;
+      font-size:11px;
+      font-weight:800;
+      line-height:1;
+      flex:0 0 auto;
+    }
+
+    .navitem.active .navitem-badge{
+      background:rgba(255,255,255,.22);
+      color:var(--sb-active-text);
     }
 
     .tip{ display:none !important; }
@@ -1721,6 +1745,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
+        <a class="navitem <?= nav_active('/inbox', $path) ?>" href="<?= e(Response::url('/inbox')) ?>" data-inbox-link>
+          <span class="ico"><?= icon_svg('inbox') ?></span>
+          <span class="lbl">Inbox</span>
+          <span class="navitem-badge" data-inbox-badge <?= $inboxUnreadCount > 0 ? '' : 'hidden' ?>><?= e((string)$inboxUnreadCount) ?></span>
+          <span class="tip">Inbox</span>
+        </a>
+
         <?php if ($canManageEmployees || $canSeeBuildings || $canSeeBiometrics || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
           <div class="navgrp-title">Management</div>
 
@@ -2279,5 +2310,54 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       }
     });
   });
+})();
+
+(function(){
+  const badge = document.querySelector('[data-inbox-badge]');
+  if (!badge || !window.fetch) return;
+
+  let timerId = 0;
+  let isLoading = false;
+  const liveUrl = <?= json_encode(Response::url('/inbox/live')) ?>;
+
+  function schedule(delay){
+    window.clearTimeout(timerId);
+    timerId = window.setTimeout(runPoll, delay);
+  }
+
+  function runPoll(){
+    if (isLoading || document.hidden) {
+      schedule(10000);
+      return;
+    }
+
+    isLoading = true;
+
+    fetch(liveUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest'
+      }
+    })
+      .then(function(response){
+        if (!response.ok) throw new Error('Inbox poll failed');
+        return response.json();
+      })
+      .then(function(payload){
+        const unread = Number((payload && payload.counts && payload.counts.unread) || 0);
+        badge.textContent = String(unread);
+        badge.hidden = unread <= 0;
+      })
+      .catch(function(){})
+      .finally(function(){
+        isLoading = false;
+        schedule(10000);
+      });
+  }
+
+  schedule(10000);
 })();
 </script>

@@ -9,6 +9,7 @@ use App\Models\EmployeeBiometric;
 use App\Models\AuditLog;
 use App\Models\ManpowerScheduleProposal;
 use App\Models\ManpowerPostingRequest;
+use App\Models\Notification;
 use App\Services\TimesheetService;
 
 final class EmployeesController extends BaseController {
@@ -346,6 +347,14 @@ final class EmployeesController extends BaseController {
         "Biometrics UID: " . ($bioUid ?? 'NULL'),
     ]);
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'operator'], ['admin'], [(int)Auth::id()]),
+      'manpower_posting_requested',
+      'Manpower Posting Submitted',
+      "{$first} {$last} was submitted as a manpower posting request and is now waiting for Operator approval.",
+      '/employees'
+    );
+
     flash_set('success', 'Manpower posting submitted and is now pending Operator approval.');
     $this->redirect('/employees');
   }
@@ -608,6 +617,14 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}",
     ]);
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency'], ['admin'], [(int)Auth::id()]),
+      'schedule_proposal_draft',
+      'Manpower Schedule Draft Created',
+      "A manpower schedule proposal draft was created for {$employee['first_name']} {$employee['last_name']}.",
+      '/employees'
+    );
+
     flash_set('success', 'Manpower schedule proposal created in draft status.');
     $this->redirect('/employees');
   }
@@ -652,6 +669,14 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}",
     ]);
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'operator', 'bu_head'], ['admin'], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      'schedule_proposal_submitted',
+      'Manpower Schedule Proposal Submitted',
+      "Schedule proposal #{$id} was submitted for review.",
+      '/employees'
+    );
+
     flash_set('success', 'Manpower schedule proposal submitted for review.');
     $this->redirect('/employees');
   }
@@ -694,6 +719,14 @@ final class EmployeesController extends BaseController {
         "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: " . (int)($proposal['agency_id'] ?? 0),
     ]);
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operator', 'bu_head'], ['admin'], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      'schedule_proposal_approved',
+      'Manpower Schedule Proposal Approved',
+      "Schedule proposal #{$id} was approved and applied to the employee record.",
+      '/employees'
+    );
 
     flash_set('success', 'Manpower schedule proposal approved and applied to employee record.');
     $this->redirect('/employees');
@@ -738,6 +771,14 @@ final class EmployeesController extends BaseController {
         "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
         "Remarks: " . ($remarks ?? ''),
     ]);
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operator', 'bu_head'], ['admin'], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      'schedule_proposal_rejected',
+      'Manpower Schedule Proposal Rejected',
+      "Schedule proposal #{$id} was rejected" . ($remarks ? " with remarks: {$remarks}" : '.') ,
+      '/employees'
+    );
 
     flash_set('success', 'Manpower schedule proposal rejected.');
     $this->redirect('/employees');
@@ -820,6 +861,14 @@ final class EmployeesController extends BaseController {
         "Request ID: {$id}\n" .
         "Agency ID: " . (int)($request['agency_id'] ?? 0),
     ]);
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($request['agency_id'] ?? 0), ['agency', 'operator', 'bu_head'], ['admin'], [(int)($request['submitted_by'] ?? 0), (int)Auth::id()]),
+      'manpower_posting_operator_approved',
+      'Manpower Posting Approved by Operator',
+      "Posting request #{$id} was approved by Operator and forwarded to BU Head.",
+      '/employees'
+    );
 
     flash_set('success', 'Manpower posting approved by Operator and forwarded to BU Head.');
     $this->redirect('/employees');
@@ -911,6 +960,14 @@ final class EmployeesController extends BaseController {
         "System User: not created",
     ]);
 
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'operator', 'bu_head'], ['admin'], [(int)($request['submitted_by'] ?? 0), (int)Auth::id()]),
+      'manpower_posting_approved',
+      'Manpower Posting Final Approved',
+      "Posting request #{$id} was fully approved and employee #{$employeeNo} was created.",
+      '/employees'
+    );
+
     flash_set('success', 'Manpower posting fully approved. Employee created successfully with no system user.');
     $this->redirect('/employees');
   }
@@ -958,6 +1015,14 @@ final class EmployeesController extends BaseController {
         "Agency ID: " . (int)($request['agency_id'] ?? 0) . "\n" .
         "Remarks: " . ($remarks ?? ''),
     ]);
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($request['agency_id'] ?? 0), ['agency', 'operator', 'bu_head'], ['admin'], [(int)($request['submitted_by'] ?? 0), (int)Auth::id()]),
+      'manpower_posting_rejected',
+      'Manpower Posting Rejected',
+      "Posting request #{$id} was rejected" . ($remarks ? " with remarks: {$remarks}" : '.'),
+      '/employees'
+    );
 
     flash_set('success', 'Manpower posting request rejected.');
     $this->redirect('/employees');
@@ -1348,5 +1413,24 @@ final class EmployeesController extends BaseController {
       $days = 6;
     }
     return (string)$days;
+  }
+
+  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = []): array {
+    return Notification::recipientIds(
+      $agencyRoles,
+      $agencyId !== null ? (int)$agencyId : null,
+      $globalRoles,
+      $extraUserIds
+    );
+  }
+
+  private function pushWorkflowNotification(array $recipientIds, string $type, string $title, string $message, string $linkUrl = ''): void {
+    Notification::notifyUsers($recipientIds, [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
   }
 }
