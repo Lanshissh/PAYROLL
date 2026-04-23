@@ -9,7 +9,6 @@ use App\Controllers\CompaniesController;
 use App\Controllers\AgenciesController;
 use App\Controllers\EmployeesController;
 use App\Controllers\HolidaysController;
-use App\Controllers\LeavesController;
 use App\Controllers\AttendanceController;
 use App\Controllers\PayrollController;
 use App\Controllers\AuditLogsController;
@@ -84,7 +83,6 @@ final class App {
     $agencies = new AgenciesController();
     $employees = new EmployeesController();
     $holidays = new HolidaysController();
-    $leaves = new LeavesController();
     $attendance = new AttendanceController();
     $payroll = new PayrollController();
     $position = new PositionController();
@@ -163,9 +161,6 @@ final class App {
     $this->router->post('/holidays/store', fn() => $holidays->store());
     $this->router->post('/holidays/update', fn() => $holidays->update());
     $this->router->post('/holidays/delete', fn() => $holidays->delete());
-
-    $this->router->get('/leaves', fn() => $leaves->index());
-    $this->router->post('/leaves/store', fn() => $leaves->store());
 
     $this->router->get('/attendance', fn() => $attendance->index());
     $this->router->get('/attendance/live', fn() => $attendance->live());

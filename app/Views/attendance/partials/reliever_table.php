@@ -2,9 +2,16 @@
 use App\Core\Response;
 
 $rows = $rows ?? [];
-$status = $status ?? 'pending';
+$status = $status ?? '';
+$from = trim((string)($from ?? ''));
+$to = trim((string)($to ?? ''));
 $agencyId = $agencyId ?? null;
 $rowCount = count($rows);
+$statusValue = trim((string)$status);
+$hasDateFilter = $from !== '' || $to !== '';
+$emptyCopy = $statusValue !== ''
+  ? 'No reliever requests match this status filter. Switch Status to All statuses or widen the date or agency scope.'
+  : ($hasDateFilter ? 'No reliever requests match this date or agency scope yet.' : 'No reliever requests match this agency scope yet.');
 
 $statusBadgeClass = static function (string $value): string {
   return match ($value) {
@@ -98,7 +105,7 @@ $statusLabel = static function (string $value): string {
           <td colspan="8">
             <div class="approval-empty">
               <strong>No reliever requests found.</strong>
-              Open the viewer again later after the agency files a reliever posting request.
+              <?= e($emptyCopy) ?>
             </div>
           </td>
         </tr>

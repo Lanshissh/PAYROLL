@@ -5,7 +5,6 @@ use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Holiday;
-use App\Models\Leave;
 
 final class CalendarController extends BaseController
 {
@@ -91,15 +90,14 @@ final class CalendarController extends BaseController
       ($employeeId !== null ? 1 : 0);
 
     $holidayEvents = $this->holidayEvents($monthStart, $monthEnd);
-    $leaveEvents = $this->leaveEvents($agencyId, $employeeId, $monthStart, $monthEnd);
     $scheduleEvents = $this->scheduleEvents($agencyId, $employeeId, $monthStart, $monthEnd);
 
-    $calendarBarEvents = array_merge($holidayEvents, $leaveEvents);
+    $calendarBarEvents = $holidayEvents;
     if ($employeeId !== null) {
       $calendarBarEvents = array_merge($calendarBarEvents, $scheduleEvents);
     }
 
-    $allEventsForDatePanel = array_merge($holidayEvents, $leaveEvents, $scheduleEvents);
+    $allEventsForDatePanel = array_merge($holidayEvents, $scheduleEvents);
 
     $weeks = [];
     $cursor = $calendarStart;
@@ -174,51 +172,6 @@ final class CalendarController extends BaseController
         'start' => $date,
         'end' => $date,
         'meta' => ucfirst($type) . ' Holiday',
-      ];
-    }
-
-    return $events;
-  }
-
-  private function leaveEvents(?int $agencyId, ?int $employeeId, string $from, string $to): array
-  {
-    $rows = Leave::all($agencyId);
-    $events = [];
-
-    foreach ($rows as $row) {
-      $start = (string)($row['start_date'] ?? '');
-      $end = (string)($row['end_date'] ?? '');
-      $status = strtolower((string)($row['status'] ?? 'pending'));
-      $rowEmployeeId = (int)($row['employee_id'] ?? 0);
-
-      if ($employeeId !== null && $rowEmployeeId !== $employeeId) {
-        continue;
-      }
-
-      if ($start === '' || $end === '') {
-        continue;
-      }
-
-      if ($end < $from || $start > $to) {
-        continue;
-      }
-
-      $employeeName = trim((string)($row['first_name'] ?? '') . ' ' . (string)($row['last_name'] ?? ''));
-      $leaveType = $this->humanizeLeaveType((string)($row['leave_type'] ?? 'Leave'));
-
-      $variant = match ($status) {
-        'approved' => 'leave-approved',
-        'rejected' => 'leave-rejected',
-        default => 'leave-pending',
-      };
-
-      $events[] = [
-        'type' => 'leave',
-        'variant' => $variant,
-        'title' => trim($employeeName . ' - ' . $leaveType),
-        'start' => max($start, $from),
-        'end' => min($end, $to),
-        'meta' => ucfirst($status),
       ];
     }
 
@@ -469,17 +422,6 @@ final class CalendarController extends BaseController
     $fromDate = new \DateTimeImmutable($from);
     $toDate = new \DateTimeImmutable($to);
     return (int)$fromDate->diff($toDate)->format('%a');
-  }
-
-  private function humanizeLeaveType(string $value): string
-  {
-    $value = trim($value);
-    if ($value === '') {
-      return 'Leave';
-    }
-
-    $value = str_replace(['_', '-'], ' ', $value);
-    return ucwords(strtolower($value));
   }
 
   private function hasTimeValue($value): bool

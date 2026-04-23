@@ -519,27 +519,6 @@ INSERT INTO `holidays` (`id`, `holiday_code`, `holiday_date`, `name`, `type`, `c
 -- --------------------------------------------------------
 
 --
--- Table structure for table `leaves`
---
-
-CREATE TABLE `leaves` (
-  `id` int(11) NOT NULL,
-  `leave_code` varchar(20) DEFAULT NULL,
-  `employee_id` int(11) NOT NULL,
-  `start_date` date NOT NULL,
-  `end_date` date NOT NULL,
-  `leave_type` varchar(40) NOT NULL,
-  `reason` varchar(255) DEFAULT NULL,
-  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-  `acted_by` int(11) DEFAULT NULL,
-  `acted_at` datetime DEFAULT NULL,
-  `created_at` datetime NOT NULL,
-  `updated_at` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `manpower_posting_requests`
 --
 
@@ -1036,16 +1015,6 @@ ALTER TABLE `holidays`
   ADD UNIQUE KEY `holiday_date` (`holiday_date`),
   ADD UNIQUE KEY `uniq_holiday_code` (`holiday_code`);
 
---
--- Indexes for table `leaves`
---
-ALTER TABLE `leaves`
-  ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uniq_leave_code` (`leave_code`),
-  ADD KEY `idx_leave_emp` (`employee_id`),
-  ADD KEY `fk_leave_user` (`acted_by`);
-
---
 -- Indexes for table `manpower_posting_requests`
 --
 ALTER TABLE `manpower_posting_requests`
@@ -1253,13 +1222,6 @@ ALTER TABLE `employee_schedules`
 ALTER TABLE `holidays`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
---
--- AUTO_INCREMENT for table `leaves`
---
-ALTER TABLE `leaves`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
-
---
 -- AUTO_INCREMENT for table `manpower_posting_requests`
 --
 ALTER TABLE `manpower_posting_requests`
@@ -1391,14 +1353,6 @@ ALTER TABLE `employee_schedules`
   ADD CONSTRAINT `fk_employee_schedules_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_employee_schedules_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE;
 
---
--- Constraints for table `leaves`
---
-ALTER TABLE `leaves`
-  ADD CONSTRAINT `fk_leave_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_leave_user` FOREIGN KEY (`acted_by`) REFERENCES `users` (`id`) ON DELETE SET NULL;
-
---
 -- Constraints for table `manpower_posting_requests`
 --
 ALTER TABLE `manpower_posting_requests`

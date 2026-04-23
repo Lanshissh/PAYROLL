@@ -550,8 +550,9 @@ final class AttendanceController extends BaseController {
     if ($employeeId <= 0) {
       $employeeId = null;
     }
-    $from = $_GET['from'] ?? date('Y-m-01');
-    $to = $_GET['to'] ?? date('Y-m-d');
+    $from = trim((string)($_GET['from'] ?? ''));
+    $to = trim((string)($_GET['to'] ?? ''));
+    $hasSelectedScheduleRange = $from !== '' && $to !== '';
     $pendingScheduleApprovals = $isScheduleReviewer ? $this->pendingSchedulingApprovalsForUser($u) : [];
     $autoSelectedPendingApproval = false;
     $autoSelectedAgency = false;
@@ -579,27 +580,6 @@ final class AttendanceController extends BaseController {
       }
     }
 
-    if ($isScheduleReviewer && !$hasExplicitSchedulingFilter && !empty($pendingScheduleApprovals)) {
-      $defaultApproval = $pendingScheduleApprovals[0];
-      $agencyId = (int)($defaultApproval['agency_id'] ?? 0) ?: null;
-      $from = (string)($defaultApproval['period_start'] ?? $from);
-      $to = (string)($defaultApproval['period_end'] ?? $to);
-      $autoSelectedPendingApproval = true;
-    }
-
-    if (!$autoSelectedPendingApproval && !$hasExplicitDateFilter && $agencyId !== null && $agencyId > 0) {
-      $defaultSchedulePeriod = $this->latestSchedulingPeriodForAgency($agencyId);
-      if ($defaultSchedulePeriod !== null) {
-        $from = (string)($defaultSchedulePeriod['from'] ?? $from);
-        $to = (string)($defaultSchedulePeriod['to'] ?? $to);
-        $autoSelectedSchedulePeriod = true;
-        $autoSelectedSchedulePeriodMessage = $this->schedulingAutoSelectionMessage($defaultSchedulePeriod);
-        if ($autoSelectedAgency && $autoSelectedAgencyName !== '') {
-          $autoSelectedSchedulePeriodMessage = 'Your only available agency, ' . $autoSelectedAgencyName . ', was selected automatically. ' . $autoSelectedSchedulePeriodMessage;
-        }
-      }
-    }
-
     if ($agencyId !== null && $agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
       http_response_code(403);
       echo "Forbidden";
@@ -616,9 +596,14 @@ final class AttendanceController extends BaseController {
     $viewerWorkflowLabels = [];
     $viewerWorkflowStages = [];
     foreach ($viewerAgencyIds as $viewerAgencyId) {
-      $viewerApproval = $this->findAttendanceApproval($viewerAgencyId, $from, $to);
-      $viewerWorkflowStages[$viewerAgencyId] = $this->attendanceWorkflowStage($viewerApproval, true);
-      $viewerWorkflowLabels[$viewerAgencyId] = $this->attendanceWorkflowLabel($viewerApproval, true);
+      if ($hasSelectedScheduleRange) {
+        $viewerApproval = $this->findAttendanceApproval($viewerAgencyId, $from, $to);
+        $viewerWorkflowStages[$viewerAgencyId] = $this->attendanceWorkflowStage($viewerApproval, true);
+        $viewerWorkflowLabels[$viewerAgencyId] = $this->attendanceWorkflowLabel($viewerApproval, true);
+      } else {
+        $viewerWorkflowStages[$viewerAgencyId] = 'all_dates';
+        $viewerWorkflowLabels[$viewerAgencyId] = 'Select dates for workflow';
+      }
     }
     $employees = [];
     $schedules = [];
@@ -660,8 +645,10 @@ final class AttendanceController extends BaseController {
 
       $schedules = EmployeeSchedule::all($agencyId, $from, $to, $employeeId);
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to);
-      $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
-      $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
+      if ($hasSelectedScheduleRange) {
+        $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
+        $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
+      }
     } else {
       $employeeId = null;
     }
@@ -686,12 +673,17 @@ final class AttendanceController extends BaseController {
       'selectedEmployeeName' => $selectedEmployeeName,
       'from' => $from,
       'to' => $to,
+      'hasScheduleDateRange' => $hasSelectedScheduleRange,
       'employees' => $employees,
       'schedules' => $schedules,
       'scheduleSummary' => $scheduleSummary,
       'attendanceApproval' => $attendanceApproval,
-      'attendanceWorkflowStage' => $this->attendanceWorkflowStage($attendanceApproval, true),
-      'attendanceWorkflowLabel' => $this->attendanceWorkflowLabel($attendanceApproval, true),
+      'attendanceWorkflowStage' => $hasSelectedScheduleRange
+        ? $this->attendanceWorkflowStage($attendanceApproval, true)
+        : 'all_dates',
+      'attendanceWorkflowLabel' => $hasSelectedScheduleRange
+        ? $this->attendanceWorkflowLabel($attendanceApproval, true)
+        : 'Select dates for workflow',
       'attendanceSummary' => $attendanceSummary,
       'pendingScheduleApprovals' => $pendingScheduleApprovals,
       'autoSelectedPendingApproval' => $autoSelectedPendingApproval,
@@ -2839,7 +2831,16 @@ final class AttendanceController extends BaseController {
   public function overtime(): void {
     Auth::requireRole('admin','agency','bu_head');
 
-    $this->view('attendance/overtime', $this->buildOvertimeData(Auth::user(), $_GET));
+    $data = $this->buildOvertimeData(Auth::user(), $_GET);
+    $data['headerFilter'] = [
+      'modal' => 'overtimeFilterModal',
+      'label' => 'Filter',
+      'active' => $this->requestFilterCount($data, true) > 0,
+      'count' => $this->requestFilterCount($data, true),
+    ];
+    $data['hideHeaderAgencyPicker'] = true;
+
+    $this->view('attendance/overtime', $data);
   }
 
   public function overtimeLive(): void {
@@ -2860,7 +2861,7 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $to = $_POST['to'] ?? date('Y-m-t');
 
     if ($agencyId <= 0) {
       flash_set('error','Select agency.');
@@ -2890,6 +2891,10 @@ final class AttendanceController extends BaseController {
       return false;
     }
 
+    if (trim($from) === '' || trim($to) === '') {
+      return false;
+    }
+
     if ($agencyId !== null && $agencyId > 0) {
       OvertimeRequest::syncAgencyRange($agencyId, $from, $to);
       return true;
@@ -2914,29 +2919,30 @@ final class AttendanceController extends BaseController {
     $startTime = trim((string)($_POST['start_time'] ?? ''));
     $endTime = trim((string)($_POST['end_time'] ?? ''));
     $reason = trim((string)($_POST['reason'] ?? ''));
-    $from = trim((string)($_POST['from'] ?? date('Y-m-01')));
-    $to = trim((string)($_POST['to'] ?? date('Y-m-d')));
+    $from = trim((string)($_POST['from'] ?? ''));
+    $to = trim((string)($_POST['to'] ?? ''));
 
     $agencyId = (int)($u['agency_id'] ?? 0);
 
-    if ($from === '') {
-      $from = date('Y-m-01');
-    }
-
-    if ($to === '') {
-      $to = date('Y-m-d');
-    }
-
-    if ($workDate !== '') {
+    if ($workDate !== '' && $from !== '') {
       if ($from > $workDate) {
         $from = $workDate;
       }
+    }
+
+    if ($workDate !== '' && $to !== '') {
       if ($to < $workDate) {
         $to = $workDate;
       }
     }
 
-    $redirect = '/attendance/overtime?status=pending_bu_head&from='.urlencode($from).'&to='.urlencode($to);
+    $redirect = '/attendance/overtime?status=pending_bu_head';
+    if ($from !== '') {
+      $redirect .= '&from='.urlencode($from);
+    }
+    if ($to !== '') {
+      $redirect .= '&to='.urlencode($to);
+    }
     if ($agencyId <= 0) {
       flash_set('error', 'Select agency.');
       $this->redirect('/attendance/overtime');
@@ -3024,14 +3030,26 @@ final class AttendanceController extends BaseController {
     $action = trim($_POST['action'] ?? '');
     $remarks = $this->normalizeDecisionRemarks((string)($_POST['remarks'] ?? ''));
 
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
-    $status = $_POST['status'] ?? 'pending_bu_head';
+    $from = trim((string)($_POST['from'] ?? ''));
+    $to = trim((string)($_POST['to'] ?? ''));
+    $status = $_POST['status'] ?? '';
     $agencyIdParam = $_POST['agency_id'] ?? '';
-    $redir = '/attendance/overtime?status='.urlencode($status).'&from='.urlencode($from).'&to='.urlencode($to);
-    if ($u['role'] !== 'agency' && $agencyIdParam !== '') {
-      $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
-    }
+    $buildOvertimeRedirect = function (?string $targetStatus = null) use ($status, $from, $to, $agencyIdParam, $u): string {
+      $redirectStatus = $targetStatus ?? (string)$status;
+      $url = '/attendance/overtime?status='.urlencode($redirectStatus);
+      if ($from !== '') {
+        $url .= '&from='.urlencode($from);
+      }
+      if ($to !== '') {
+        $url .= '&to='.urlencode($to);
+      }
+      if ($u['role'] !== 'agency' && $agencyIdParam !== '') {
+        $url .= '&agency_id='.urlencode((string)$agencyIdParam);
+      }
+
+      return $url;
+    };
+    $redir = $buildOvertimeRedirect();
 
     if ($id <= 0 || !in_array($action, ['submit','approve','decline'], true)) {
       flash_set('error','Invalid action.');
@@ -3080,6 +3098,7 @@ final class AttendanceController extends BaseController {
       );
 
       flash_set('success','OT submitted to BU Head.');
+      $redir = $buildOvertimeRedirect('pending_bu_head');
     } elseif ($action === 'approve') {
       if (!in_array($u['role'], ['bu_head','admin'], true)) {
         flash_set('error','Only BU Head or admin can approve OT.');
@@ -3099,7 +3118,8 @@ final class AttendanceController extends BaseController {
         "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
       );
 
-      flash_set('success','OT approved by BU Head for payroll.');
+      flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.');
+      $redir = $buildOvertimeRedirect('approved');
     } else {
       if (!in_array($u['role'], ['bu_head','admin'], true)) {
         flash_set('error','Only BU Head or admin can decline OT.');
@@ -3120,26 +3140,19 @@ final class AttendanceController extends BaseController {
       );
 
       flash_set('success','OT declined by BU Head.');
+      $redir = $buildOvertimeRedirect('declined');
     }
 
     $this->redirect($redir);
   }
 
   private function buildOvertimeData(array $user, array $input = [], bool $runRealtimeSync = false): array {
-    $from = trim((string)($input['from'] ?? date('Y-m-01')));
-    $to = trim((string)($input['to'] ?? date('Y-m-d')));
-
-    if ($from === '') {
-      $from = date('Y-m-01');
-    }
-
-    if ($to === '') {
-      $to = date('Y-m-d');
-    }
+    $from = trim((string)($input['from'] ?? ''));
+    $to = trim((string)($input['to'] ?? ''));
 
     $status = array_key_exists('status', $input)
       ? trim((string)$input['status'])
-      : 'pending_bu_head';
+      : '';
 
     $requestedAgencyId = (int)($input['agency_id'] ?? 0);
     $agencyId = null;
@@ -3172,16 +3185,25 @@ final class AttendanceController extends BaseController {
         : 'Overtime request list refreshes every 10 seconds.';
     }
 
-    $opts = [
-      'from' => $from,
-      'to' => $to,
-      'status' => $status !== '' ? $status : null,
-    ];
+    $scopeOpts = [];
+
+    if ($from !== '') {
+      $scopeOpts['from'] = $from;
+    }
+
+    if ($to !== '') {
+      $scopeOpts['to'] = $to;
+    }
 
     if ($agencyId !== null && $agencyId > 0) {
-      $opts['agency_id'] = $agencyId;
+      $scopeOpts['agency_id'] = $agencyId;
     } elseif ($buildingIds !== []) {
-      $opts['building_ids'] = $buildingIds;
+      $scopeOpts['building_ids'] = $buildingIds;
+    }
+
+    $listOpts = $scopeOpts;
+    if ($status !== '') {
+      $listOpts['status'] = $status;
     }
 
     $employees = [];
@@ -3190,8 +3212,9 @@ final class AttendanceController extends BaseController {
     }
 
     return [
-      'title' => 'Overtime Approval',
-      'rows' => OvertimeRequest::list($opts),
+      'title' => $role === 'agency' ? 'Overtime Request' : 'Overtime Approval',
+      'rows' => OvertimeRequest::list($listOpts),
+      'statusCounts' => OvertimeRequest::statusCounts($scopeOpts),
       'from' => $from,
       'to' => $to,
       'status' => $status,
@@ -3210,10 +3233,44 @@ final class AttendanceController extends BaseController {
     ];
   }
 
+  private function requestFilterCount(array $data, bool $includeDateRange): int {
+    $count = 0;
+    $role = (string)(Auth::user()['role'] ?? '');
+
+    if (trim((string)($data['status'] ?? '')) !== '') {
+      $count++;
+    }
+
+    if ($role !== 'agency' && (int)($data['agencyId'] ?? 0) > 0) {
+      $count++;
+    }
+
+    if ($includeDateRange) {
+      if (trim((string)($data['from'] ?? '')) !== '') {
+        $count++;
+      }
+
+      if (trim((string)($data['to'] ?? '')) !== '') {
+        $count++;
+      }
+    }
+
+    return $count;
+  }
+
   public function reliever(): void {
     Auth::requireRole('admin','agency','bu_head');
 
-    $this->view('attendance/reliever', $this->buildRelieverData(Auth::user(), $_GET));
+    $data = $this->buildRelieverData(Auth::user(), $_GET);
+    $data['headerFilter'] = [
+      'modal' => 'relieverFilterModal',
+      'label' => 'Filter',
+      'active' => $this->requestFilterCount($data, true) > 0,
+      'count' => $this->requestFilterCount($data, true),
+    ];
+    $data['hideHeaderAgencyPicker'] = true;
+
+    $this->view('attendance/reliever', $data);
   }
 
   public function relieverLive(): void {
@@ -3230,9 +3287,12 @@ final class AttendanceController extends BaseController {
   }
 
   private function buildRelieverData(array $user, array $input = [], bool $runRealtimeSync = false): array {
+    $from = trim((string)($input['from'] ?? ''));
+    $to = trim((string)($input['to'] ?? ''));
+
     $status = array_key_exists('status', $input)
       ? trim((string)$input['status'])
-      : 'pending';
+      : '';
 
     $requestedAgencyId = (int)($input['agency_id'] ?? 0);
     $agencyId = null;
@@ -3253,19 +3313,30 @@ final class AttendanceController extends BaseController {
       $buildingIds = $this->userBuildingIds($user);
     }
 
-    $opts = [
-      'status' => $status !== '' ? $status : null,
-    ];
+    $scopeOpts = [];
+
+    if ($from !== '') {
+      $scopeOpts['from'] = $from;
+    }
+
+    if ($to !== '') {
+      $scopeOpts['to'] = $to;
+    }
 
     if ($agencyId !== null && $agencyId > 0) {
-      $opts['agency_id'] = $agencyId;
+      $scopeOpts['agency_id'] = $agencyId;
     } elseif ($buildingIds !== []) {
-      $opts['building_ids'] = $buildingIds;
+      $scopeOpts['building_ids'] = $buildingIds;
+    }
+
+    $listOpts = $scopeOpts;
+    if ($status !== '') {
+      $listOpts['status'] = $status;
     }
 
     $rows = [];
     if (class_exists(RelieverPostingRequest::class) && method_exists(RelieverPostingRequest::class, 'list')) {
-      $rows = RelieverPostingRequest::list($opts);
+      $rows = RelieverPostingRequest::list($listOpts);
       if (!is_array($rows)) {
         $rows = [];
       }
@@ -3277,8 +3348,11 @@ final class AttendanceController extends BaseController {
     }
 
     return [
-      'title' => 'Reliever Approval',
+      'title' => $role === 'agency' ? 'Reliever Posting Request' : 'Reliever Approval',
       'rows' => $rows,
+      'statusCounts' => RelieverPostingRequest::statusCounts($scopeOpts),
+      'from' => $from,
+      'to' => $to,
       'status' => $status,
       'agencies' => $this->agenciesForUser($user),
       'agencyId' => $agencyId,
@@ -3309,10 +3383,40 @@ final class AttendanceController extends BaseController {
     $relieverContact = trim((string)($_POST['reliever_contact'] ?? ''));
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     $status = $_POST['status'] ?? 'pending';
+    $from = trim((string)($_POST['from'] ?? ''));
+    $to = trim((string)($_POST['to'] ?? ''));
 
     if ($u['role'] === 'agency') {
       $agencyId = (int)($u['agency_id'] ?? 0);
     }
+
+    if ($dutyDate !== '' && $from !== '' && $from > $dutyDate) {
+      $from = $dutyDate;
+    }
+
+    if ($dutyDate !== '' && $to !== '' && $to < $dutyDate) {
+      $to = $dutyDate;
+    }
+
+    $buildRelieverRedirect = function (?string $targetStatus = null) use ($status, $agencyId, $from, $to): string {
+      $query = [
+        'status' => $targetStatus ?? (string)$status,
+      ];
+
+      if ($from !== '') {
+        $query['from'] = $from;
+      }
+
+      if ($to !== '') {
+        $query['to'] = $to;
+      }
+
+      if ($agencyId > 0) {
+        $query['agency_id'] = (string)$agencyId;
+      }
+
+      return '/attendance/reliever?' . http_build_query($query);
+    };
 
     if ($agencyId <= 0) {
       flash_set('error', 'Select agency.');
@@ -3328,32 +3432,38 @@ final class AttendanceController extends BaseController {
 
     if ($employeeId <= 0) {
       flash_set('error', 'Select employee.');
-      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildRelieverRedirect());
       return;
     }
 
     if ($dutyDate === '') {
       flash_set('error', 'Duty date is required.');
-      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildRelieverRedirect());
       return;
     }
 
     if ($relieverName === '') {
       flash_set('error', 'Reliever name is required.');
-      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildRelieverRedirect());
       return;
     }
 
     if ($relieverContact === '') {
       flash_set('error', 'Reliever contact is required.');
-      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildRelieverRedirect());
       return;
     }
 
     $employee = $this->findEmployeeForAgency($employeeId, $agencyId);
     if (!$employee) {
       flash_set('error', 'Employee not found for this agency.');
-      $this->redirect('/attendance/reliever?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildRelieverRedirect());
+      return;
+    }
+
+    if (!EmployeeSchedule::hasDutySchedule($employeeId, $dutyDate)) {
+      flash_set('error', 'This employee has no scheduled duty on the selected date. Create or import the schedule first before filing a reliever request.');
+      $this->redirect($buildRelieverRedirect());
       return;
     }
 
@@ -3373,7 +3483,7 @@ final class AttendanceController extends BaseController {
     );
 
     flash_set('success', 'Reliever posting request submitted for approval.');
-    $this->redirect('/attendance/reliever?status=pending&agency_id='.urlencode((string)$agencyId));
+    $this->redirect($buildRelieverRedirect('pending'));
   }
 
   public function reviewReliever(): void {
@@ -3386,7 +3496,15 @@ final class AttendanceController extends BaseController {
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     $status = $_POST['status'] ?? 'pending';
     $agencyIdParam = $_POST['agency_id'] ?? '';
+    $from = trim((string)($_POST['from'] ?? ''));
+    $to = trim((string)($_POST['to'] ?? ''));
     $redir = '/attendance/reliever?status='.urlencode($status);
+    if ($from !== '') {
+      $redir .= '&from='.urlencode($from);
+    }
+    if ($to !== '') {
+      $redir .= '&to='.urlencode($to);
+    }
     if ($agencyIdParam !== '') {
       $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
     }
@@ -3431,6 +3549,12 @@ final class AttendanceController extends BaseController {
     }
 
     if ($action === 'approve') {
+      if (!EmployeeSchedule::hasDutySchedule((int)$row['employee_id'], (string)($row['duty_date'] ?? ''))) {
+        flash_set('error', 'The employee no longer has a scheduled duty on this date. Update scheduling first before approving this reliever request.');
+        $this->redirect($redir);
+        return;
+      }
+
       if (method_exists(RelieverPostingRequest::class, 'approve')) {
         RelieverPostingRequest::approve($id, (int)Auth::id(), $remarks);
       }
@@ -3458,7 +3582,16 @@ final class AttendanceController extends BaseController {
   public function dayoff(): void {
     Auth::requireRole('admin','agency','bu_head');
 
-    $this->view('attendance/dayoff', $this->buildDayoffData(Auth::user(), $_GET));
+    $data = $this->buildDayoffData(Auth::user(), $_GET);
+    $data['headerFilter'] = [
+      'modal' => 'dayoffFilterModal',
+      'label' => 'Filter',
+      'active' => $this->requestFilterCount($data, true) > 0,
+      'count' => $this->requestFilterCount($data, true),
+    ];
+    $data['hideHeaderAgencyPicker'] = true;
+
+    $this->view('attendance/dayoff', $data);
   }
 
   public function dayoffLive(): void {
@@ -3475,9 +3608,12 @@ final class AttendanceController extends BaseController {
   }
 
   private function buildDayoffData(array $user, array $input = [], bool $runRealtimeSync = false): array {
+    $from = trim((string)($input['from'] ?? ''));
+    $to = trim((string)($input['to'] ?? ''));
+
     $status = array_key_exists('status', $input)
       ? trim((string)$input['status'])
-      : 'pending';
+      : '';
 
     $requestedAgencyId = (int)($input['agency_id'] ?? 0);
     $agencyId = null;
@@ -3498,19 +3634,30 @@ final class AttendanceController extends BaseController {
       $buildingIds = $this->userBuildingIds($user);
     }
 
-    $opts = [
-      'status' => $status !== '' ? $status : null,
-    ];
+    $scopeOpts = [];
+
+    if ($from !== '') {
+      $scopeOpts['from'] = $from;
+    }
+
+    if ($to !== '') {
+      $scopeOpts['to'] = $to;
+    }
 
     if ($agencyId !== null && $agencyId > 0) {
-      $opts['agency_id'] = $agencyId;
+      $scopeOpts['agency_id'] = $agencyId;
     } elseif ($buildingIds !== []) {
-      $opts['building_ids'] = $buildingIds;
+      $scopeOpts['building_ids'] = $buildingIds;
+    }
+
+    $listOpts = $scopeOpts;
+    if ($status !== '') {
+      $listOpts['status'] = $status;
     }
 
     $rows = [];
     if (class_exists(ChangeDayOffRequest::class) && method_exists(ChangeDayOffRequest::class, 'list')) {
-      $rows = ChangeDayOffRequest::list($opts);
+      $rows = ChangeDayOffRequest::list($listOpts);
       if (!is_array($rows)) {
         $rows = [];
       }
@@ -3522,8 +3669,11 @@ final class AttendanceController extends BaseController {
     }
 
     return [
-      'title' => 'Change Day-off Approval',
+      'title' => $role === 'agency' ? 'Change Day-off Request' : 'Change Day-off Approval',
       'rows' => $rows,
+      'statusCounts' => ChangeDayOffRequest::statusCounts($scopeOpts),
+      'from' => $from,
+      'to' => $to,
       'status' => $status,
       'agencies' => $this->agenciesForUser($user),
       'agencyId' => $agencyId,
@@ -3554,10 +3704,40 @@ final class AttendanceController extends BaseController {
     $effectiveDate = trim((string)($_POST['effective_date'] ?? ''));
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     $status = $_POST['status'] ?? 'pending';
+    $from = trim((string)($_POST['from'] ?? ''));
+    $to = trim((string)($_POST['to'] ?? ''));
 
     if ($u['role'] === 'agency') {
       $agencyId = (int)($u['agency_id'] ?? 0);
     }
+
+    if ($effectiveDate !== '' && $from !== '' && $from > $effectiveDate) {
+      $from = $effectiveDate;
+    }
+
+    if ($effectiveDate !== '' && $to !== '' && $to < $effectiveDate) {
+      $to = $effectiveDate;
+    }
+
+    $buildDayoffRedirect = function (?string $targetStatus = null) use ($status, $agencyId, $from, $to): string {
+      $query = [
+        'status' => $targetStatus ?? (string)$status,
+      ];
+
+      if ($from !== '') {
+        $query['from'] = $from;
+      }
+
+      if ($to !== '') {
+        $query['to'] = $to;
+      }
+
+      if ($agencyId > 0) {
+        $query['agency_id'] = (string)$agencyId;
+      }
+
+      return '/attendance/dayoff?' . http_build_query($query);
+    };
 
     if ($agencyId <= 0) {
       flash_set('error', 'Select agency.');
@@ -3573,26 +3753,26 @@ final class AttendanceController extends BaseController {
 
     if ($employeeId <= 0) {
       flash_set('error', 'Select employee.');
-      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildDayoffRedirect());
       return;
     }
 
     if ($requestedRestDays === '') {
       flash_set('error', 'Requested rest day-off is required.');
-      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildDayoffRedirect());
       return;
     }
 
     if ($effectiveDate === '') {
       flash_set('error', 'Effective date is required.');
-      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildDayoffRedirect());
       return;
     }
 
     $employee = $this->findEmployeeScheduleForAgency($employeeId, $agencyId);
     if (!$employee) {
       flash_set('error', 'Employee not found for this agency.');
-      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildDayoffRedirect());
       return;
     }
 
@@ -3602,7 +3782,7 @@ final class AttendanceController extends BaseController {
 
     if ($currentRestDays === '' && $this->employeeRestDaysColumnAvailable()) {
       flash_set('error', 'Current rest day-off is required.');
-      $this->redirect('/attendance/dayoff?status='.urlencode($status).'&agency_id='.urlencode((string)$agencyId));
+      $this->redirect($buildDayoffRedirect());
       return;
     }
 
@@ -3622,7 +3802,7 @@ final class AttendanceController extends BaseController {
     );
 
     flash_set('success', 'Change day-off request submitted for approval.');
-    $this->redirect('/attendance/dayoff?status=pending&agency_id='.urlencode((string)$agencyId));
+    $this->redirect($buildDayoffRedirect('pending'));
   }
 
   public function reviewDayoff(): void {
@@ -3635,7 +3815,15 @@ final class AttendanceController extends BaseController {
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     $status = $_POST['status'] ?? 'pending';
     $agencyIdParam = $_POST['agency_id'] ?? '';
+    $from = trim((string)($_POST['from'] ?? ''));
+    $to = trim((string)($_POST['to'] ?? ''));
     $redir = '/attendance/dayoff?status='.urlencode($status);
+    if ($from !== '') {
+      $redir .= '&from='.urlencode($from);
+    }
+    if ($to !== '') {
+      $redir .= '&to='.urlencode($to);
+    }
     if ($agencyIdParam !== '') {
       $redir .= '&agency_id='.urlencode((string)$agencyIdParam);
     }
@@ -3680,12 +3868,6 @@ final class AttendanceController extends BaseController {
     }
 
     if ($action === 'approve') {
-      if (!class_exists(Employee::class) || !method_exists(Employee::class, 'updateRestDays')) {
-        flash_set('error', 'Employee rest-day update support is missing.');
-        $this->redirect('/attendance/dayoff');
-        return;
-      }
-
       Employee::updateRestDays(
         (int)$row['employee_id'],
         (string)$row['requested_rest_days']

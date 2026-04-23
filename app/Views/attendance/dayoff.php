@@ -4,27 +4,40 @@ use App\Core\Response;
 use App\Core\View;
 
 $rows = $rows ?? [];
-$status = $status ?? 'pending';
+$status = $status ?? '';
+$from = trim((string)($from ?? ''));
+$to = trim((string)($to ?? ''));
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
 $employees = $employees ?? [];
 $liveStatusText = $liveStatusText ?? 'Day-off request list refreshes every 10 seconds.';
 
 $statusValue = (string)$status;
-$totalRequests = count($rows);
-$pendingCount = 0;
-$approvedCount = 0;
-$declinedCount = 0;
+$isAgencyRequestMode = is_role('agency');
+$viewerRequestCount = count($rows);
+$statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
 
-foreach ($rows as $row) {
-  $rowStatus = strtolower((string)($row['status'] ?? 'pending'));
+if (array_key_exists('total', $statusCounts)) {
+  $totalRequests = (int)($statusCounts['total'] ?? 0);
+  $pendingCount = (int)($statusCounts['pending'] ?? 0);
+  $approvedCount = (int)($statusCounts['approved'] ?? 0);
+  $declinedCount = (int)($statusCounts['declined'] ?? 0);
+} else {
+  $totalRequests = $viewerRequestCount;
+  $pendingCount = 0;
+  $approvedCount = 0;
+  $declinedCount = 0;
 
-  if ($rowStatus === 'approved') {
-    $approvedCount++;
-  } elseif ($rowStatus === 'declined') {
-    $declinedCount++;
-  } else {
-    $pendingCount++;
+  foreach ($rows as $row) {
+    $rowStatus = strtolower((string)($row['status'] ?? 'pending'));
+
+    if ($rowStatus === 'approved') {
+      $approvedCount++;
+    } elseif ($rowStatus === 'declined') {
+      $declinedCount++;
+    } else {
+      $pendingCount++;
+    }
   }
 }
 
@@ -34,6 +47,18 @@ $selectedStatusLabel = match ($statusValue) {
   'pending' => 'Pending BU Head',
   default => 'All statuses',
 };
+
+$fromTime = strtotime((string)$from);
+$toTime = strtotime((string)$to);
+if ($fromTime !== false && $toTime !== false) {
+  $periodLabel = date('M d, Y', $fromTime) . ' to ' . date('M d, Y', $toTime);
+} elseif ($fromTime !== false) {
+  $periodLabel = 'From ' . date('M d, Y', $fromTime);
+} elseif ($toTime !== false) {
+  $periodLabel = 'Until ' . date('M d, Y', $toTime);
+} else {
+  $periodLabel = 'All dates';
+}
 
 $selectedAgencyName = is_role('agency') ? 'My Agency' : 'All accessible agencies';
 foreach ($agencies as $agencyRow) {
@@ -48,8 +73,30 @@ foreach ($agencies as $agencyRow) {
   break;
 }
 
-$showFilterCard = is_role('admin');
+$showFilterCard = false;
 $employeeCount = count($employees);
+$buildDayoffStatusUrl = static function (string $targetStatus) use ($from, $to, $agencyId): string {
+  $query = [];
+
+  if ($targetStatus !== '') {
+    $query['status'] = $targetStatus;
+  }
+
+  if (trim((string)$from) !== '') {
+    $query['from'] = (string)$from;
+  }
+
+  if (trim((string)$to) !== '') {
+    $query['to'] = (string)$to;
+  }
+
+  if (!empty($agencyId)) {
+    $query['agency_id'] = (string)$agencyId;
+  }
+
+  return Response::url('/attendance/dayoff' . (!empty($query) ? '?' . http_build_query($query) : ''));
+};
+
 $viewerReminder = null;
 if ($totalRequests <= 0) {
   $viewerReminder = [
@@ -82,18 +129,86 @@ if ($totalRequests <= 0) {
 
 <div
   id="dayoff-page"
-  class="approval-page"
+  class="approval-page <?= $isAgencyRequestMode ? 'approval-page--request' : 'approval-page--approval' ?>"
   data-live-url="<?= e(Response::url('/attendance/dayoff-live')) ?>"
   data-live-interval="10000"
   data-csrf="<?= e(CSRF::token()) ?>"
+  data-from="<?= e($from) ?>"
+  data-to="<?= e($to) ?>"
   data-status="<?= e($statusValue) ?>"
   data-agency-id="<?= e((string)($agencyId ?? '')) ?>"
 >
+  <div id="dayoffFilterModal" class="modal-overlay approval-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="dayoffFilterModalTitle" data-modal-static="false">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <p class="approval-kicker">Request Scope</p>
+          <h2 id="dayoffFilterModalTitle">Filter Requests</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+      </div>
+
+      <form class="approval-filter-form" method="get" action="<?= e(Response::url('/attendance/dayoff')) ?>">
+        <div class="modal-body">
+          <div class="approval-status-strip" aria-label="Current filter summary">
+            <span class="approval-badge primary"><?= e($selectedStatusLabel) ?></span>
+            <span class="approval-badge muted"><?= e($periodLabel) ?></span>
+            <span class="approval-badge muted"><?= e($selectedAgencyName) ?></span>
+          </div>
+
+          <?php if (is_role('agency')): ?>
+            <div class="approval-filter-note">
+              This board is locked to your agency. Leave dates blank to view all day-off requests; the status field only filters the viewer list.
+            </div>
+          <?php else: ?>
+            <div>
+              <label>Agency</label>
+              <select class="input" name="agency_id">
+                <option value="">All accessible agencies</option>
+                <?php foreach ($agencies as $agencyRow): ?>
+                  <option value="<?= e((string)($agencyRow['id'] ?? '')) ?>" <?= ((string)($agencyId ?? '') === (string)($agencyRow['id'] ?? '')) ? 'selected' : '' ?>>
+                    <?= e((string)($agencyRow['name'] ?? '')) ?><?= !empty($agencyRow['building_name']) ? ' (' . e((string)$agencyRow['building_name']) . ')' : '' ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          <?php endif; ?>
+
+          <div class="approval-form-grid">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e($from) ?>">
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e($to) ?>">
+            </div>
+          </div>
+
+          <div>
+            <label>Status</label>
+            <select class="input" name="status">
+              <option value="" <?= $statusValue === '' ? 'selected' : '' ?>>All statuses</option>
+              <option value="pending" <?= $statusValue === 'pending' ? 'selected' : '' ?>>Pending BU Head</option>
+              <option value="approved" <?= $statusValue === 'approved' ? 'selected' : '' ?>>Approved</option>
+              <option value="declined" <?= $statusValue === 'declined' ? 'selected' : '' ?>>Declined</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <a class="btn" href="<?= e(Response::url('/attendance/dayoff')) ?>">Clear</a>
+          <button class="btn primary" type="submit">Apply Filter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <section class="approval-hero<?= $showFilterCard ? '' : ' approval-hero--single' ?>" aria-labelledby="dayoff-page-title">
     <div class="card approval-hero-card">
       <div class="approval-hero-content">
         <p class="approval-kicker">Timekeeping Workflow</p>
-        <h1 id="dayoff-page-title">Day-off Approvals</h1>
+        <h1 id="dayoff-page-title"><?= $isAgencyRequestMode ? 'Day-off Requests' : 'Day-off Approvals' ?></h1>
         <p class="approval-hero-lead">
           Review, approve, and track day-off change requests with the same clean approval flow used in Overtime.
           Approved requests update the employee's approved rest-day arrangement.
@@ -138,45 +253,6 @@ if ($totalRequests <= 0) {
       </div>
     </div>
 
-    <?php if ($showFilterCard): ?>
-      <aside class="card approval-filter-card">
-        <p class="approval-kicker">Request Scope</p>
-        <h2>Filter Requests</h2>
-
-        <div class="approval-status-strip" aria-label="Current filter summary">
-          <span class="approval-badge primary"><?= e($selectedStatusLabel) ?></span>
-          <span class="approval-badge muted"><?= e($selectedAgencyName) ?></span>
-        </div>
-
-        <form class="approval-filter-form" method="get" action="<?= e(Response::url('/attendance/dayoff')) ?>">
-          <?php if (is_role('admin','bu_head')): ?>
-            <div class="approval-filter-note">
-              Use the <strong>Agency</strong> control in the top bar to focus this board on one agency.
-            </div>
-          <?php endif; ?>
-
-          <?php if (!empty($agencyId)): ?>
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <?php endif; ?>
-
-          <div>
-            <label>Status</label>
-            <select class="input" name="status">
-              <option value="pending" <?= $statusValue === 'pending' ? 'selected' : '' ?>>Pending BU Head</option>
-              <option value="approved" <?= $statusValue === 'approved' ? 'selected' : '' ?>>Approved</option>
-              <option value="declined" <?= $statusValue === 'declined' ? 'selected' : '' ?>>Declined</option>
-              <option value="" <?= $statusValue === '' ? 'selected' : '' ?>>All</option>
-            </select>
-          </div>
-
-          <div class="approval-actions-row">
-            <button class="btn primary" type="submit">Apply Filter</button>
-            <a class="btn" href="<?= e(Response::url('/attendance/dayoff')) ?>">Clear</a>
-            <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Back</a>
-          </div>
-        </form>
-      </aside>
-    <?php endif; ?>
   </section>
 
   <?php if (is_role('admin','agency')): ?>
@@ -196,7 +272,7 @@ if ($totalRequests <= 0) {
       <div class="approval-note">
         Use the <strong>Request Day-off</strong> button to open the day-off filing form in a modal.
         <?php if (empty($employees)): ?>
-          Use the <strong>Agency</strong> control in the top bar first so the employee list can load.
+          Open <strong>Filter</strong> in the header, choose an agency, then click <strong>Apply Filter</strong> so the employee list can load.
         <?php endif; ?>
       </div>
     </section>
@@ -208,7 +284,7 @@ if ($totalRequests <= 0) {
         <h2 style="margin:0 0 6px;">Day-off Request Viewer</h2>
         <div class="small">Open one viewer modal to inspect day-off requests and review decisions without keeping the list on the dashboard.</div>
       </div>
-      <span class="approval-badge primary"><?= e((string)$totalRequests) ?> Requests</span>
+      <span class="approval-badge primary"><?= e((string)$viewerRequestCount) ?> Shown</span>
     </div>
 
     <div class="approval-browser-surface">
@@ -219,40 +295,41 @@ if ($totalRequests <= 0) {
         </div>
 
         <div class="approval-browser-meta">
-          <span class="approval-badge"><?= e('Status: ' . $selectedStatusLabel) ?></span>
-          <span class="approval-badge"><?= e((string)$totalRequests) ?> Requests</span>
+          <span class="approval-badge"><?= e('Viewer Status: ' . $selectedStatusLabel) ?></span>
+          <span class="approval-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
+          <span class="approval-badge"><?= e((string)$viewerRequestCount . ' of ' . (string)$totalRequests . ' shown') ?></span>
           <span class="approval-badge primary"><?= e((string)$pendingCount) ?> Pending Review</span>
           <span class="approval-badge muted"><?= e((string)$employeeCount) ?> Employees Loaded</span>
         </div>
       </div>
 
-      <button class="btn primary approval-browser-open" type="button" onclick="openDayoffViewerModal()">Open Day-off Request Viewer</button>
+      <button class="btn primary approval-browser-open" type="button" onclick="openDayoffViewerModal('', 'Day-off Requests')">Open Day-off Request Viewer</button>
     </div>
 
     <div class="approval-browser-dashboard">
-      <div class="approval-browser-dashboard-card is-pending">
+      <a class="approval-browser-dashboard-card is-pending" href="<?= e($buildDayoffStatusUrl('pending')) ?>" onclick="return openDayoffViewerModal('pending', 'Pending Requests')">
         <div class="small">Pending Requests</div>
         <div class="approval-browser-dashboard-value"><?= e((string)$pendingCount) ?></div>
         <div class="small">Requests already filed and waiting for BU Head review.</div>
-      </div>
+      </a>
 
-      <div class="approval-browser-dashboard-card is-approved">
+      <a class="approval-browser-dashboard-card is-approved" href="<?= e($buildDayoffStatusUrl('approved')) ?>" onclick="return openDayoffViewerModal('approved', 'Approved Requests')">
         <div class="small">Approved Requests</div>
         <div class="approval-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
         <div class="small">Approved requests that already updated the employee rest-day schedule.</div>
-      </div>
+      </a>
 
-      <div class="approval-browser-dashboard-card is-declined">
+      <a class="approval-browser-dashboard-card is-declined" href="<?= e($buildDayoffStatusUrl('declined')) ?>" onclick="return openDayoffViewerModal('declined', 'Declined Requests')">
         <div class="small">Declined Requests</div>
         <div class="approval-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
         <div class="small">Declined requests that keep the current rest-day schedule unchanged.</div>
-      </div>
+      </a>
 
-      <div class="approval-browser-dashboard-card is-total">
+      <a class="approval-browser-dashboard-card is-total" href="<?= e($buildDayoffStatusUrl('')) ?>" onclick="return openDayoffViewerModal('', 'All Day-off Requests')">
         <div class="small">Total Requests</div>
         <div class="approval-browser-dashboard-value"><?= e((string)$totalRequests) ?></div>
         <div class="small">All day-off requests currently visible inside this viewer scope.</div>
-      </div>
+      </a>
     </div>
 
     <?php if ($viewerReminder !== null): ?>
@@ -283,6 +360,8 @@ if ($totalRequests <= 0) {
       <form class="approval-request-form" method="post" action="<?= e(Response::url('/attendance/submit-dayoff')) ?>">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="status" value="<?= e($statusValue !== '' ? $statusValue : 'pending') ?>">
+        <input type="hidden" name="from" value="<?= e($from) ?>">
+        <input type="hidden" name="to" value="<?= e($to) ?>">
 
         <div class="modal-body">
           <?php if (is_role('admin')): ?>
@@ -362,6 +441,7 @@ if ($totalRequests <= 0) {
       <div>
         <p class="approval-kicker">Request Viewer</p>
         <h2 id="dayoffViewerModalTitle">Day-off Requests</h2>
+        <div class="small" id="dayoffViewerModalStatusText">Open a status card to inspect a focused day-off request list.</div>
       </div>
       <button class="modal-close" type="button" aria-label="Close day-off viewer modal" onclick="closeDayoffViewerModal()">&times;</button>
     </div>
@@ -371,6 +451,8 @@ if ($totalRequests <= 0) {
         <?= View::capture('attendance/partials/dayoff_table', [
           'rows' => $rows,
           'status' => $statusValue,
+          'from' => $from,
+          'to' => $to,
           'agencyId' => $agencyId,
           'liveStatusText' => $liveStatusText,
           'standaloneLayout' => true,
@@ -395,6 +477,8 @@ if ($totalRequests <= 0) {
       <input type="hidden" name="id" id="dayoffRemarksId" value="">
       <input type="hidden" name="action" id="dayoffRemarksAction" value="">
       <input type="hidden" name="status" value="<?= e($statusValue !== '' ? $statusValue : 'pending') ?>">
+      <input type="hidden" name="from" value="<?= e($from) ?>">
+      <input type="hidden" name="to" value="<?= e($to) ?>">
       <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
 
       <div class="modal-body">
@@ -424,11 +508,84 @@ function syncDayoffCurrentRestDays() {
   currentRestDaysInput.value = option ? (option.getAttribute('data-rest-days') || '') : '';
 }
 
-function openDayoffViewerModal() {
+function openDayoffViewerModal(targetStatus, titleText) {
   var modal = document.getElementById('dayoffViewerModal');
-  if (!modal) return;
+  var page = document.getElementById('dayoff-page');
+  var modalTitle = document.getElementById('dayoffViewerModalTitle');
+  var modalStatusText = document.getElementById('dayoffViewerModalStatusText');
+  var tableSection = document.getElementById('dayoff-table-section');
+  if (!modal || !page || !tableSection) return false;
+
+  var liveUrl = page.getAttribute('data-live-url') || '';
+  var csrfToken = page.getAttribute('data-csrf') || '';
+  var from = page.getAttribute('data-from') || '';
+  var to = page.getAttribute('data-to') || '';
+  var agencyId = page.getAttribute('data-agency-id') || '';
+  var statusToUse = typeof targetStatus === 'string' ? targetStatus : '';
+  var viewerTitle = titleText || 'Day-off Requests';
+
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
+  page.setAttribute('data-status', statusToUse);
+
+  if (modalTitle) {
+    modalTitle.textContent = viewerTitle;
+  }
+
+  if (modalStatusText) {
+    modalStatusText.textContent = statusToUse
+      ? 'Loading the selected day-off request list.'
+      : 'Loading all day-off requests in the current scope.';
+  }
+
+  if (!liveUrl || !csrfToken || !window.fetch || !window.URLSearchParams) {
+    return false;
+  }
+
+  var params = new URLSearchParams();
+  params.set('_csrf', csrfToken);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  params.set('status', statusToUse);
+  if (agencyId) params.set('agency_id', agencyId);
+
+  fetch(liveUrl, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      'X-Requested-With': 'XMLHttpRequest'
+    },
+    body: params
+  })
+    .then(function (response) {
+      if (!response.ok) {
+        throw new Error('Day-off viewer refresh failed with status ' + response.status);
+      }
+      return response.json();
+    })
+    .then(function (payload) {
+      if (!payload || typeof payload !== 'object' || !payload.sections || typeof payload.sections.table !== 'string') {
+        throw new Error('Invalid day-off viewer payload.');
+      }
+
+      tableSection.innerHTML = payload.sections.table;
+
+      if (modalStatusText) {
+        modalStatusText.textContent = payload.live_status_text
+          ? String(payload.live_status_text)
+          : 'Showing the selected day-off request list.';
+      }
+    })
+    .catch(function () {
+      if (modalStatusText) {
+        modalStatusText.textContent = 'Day-off request list unavailable. Please try again.';
+      }
+    });
+
+  return false;
 }
 
 function closeDayoffViewerModal() {
@@ -564,10 +721,14 @@ if (dayoffEmployeeSelect) {
 
   function buildBody() {
     var params = new URLSearchParams();
+    var from = page.getAttribute('data-from') || '';
+    var to = page.getAttribute('data-to') || '';
     var status = page.getAttribute('data-status') || '';
     var agencyId = page.getAttribute('data-agency-id') || '';
 
     params.set('_csrf', csrfToken);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
     params.set('status', status);
     if (agencyId) params.set('agency_id', agencyId);
 

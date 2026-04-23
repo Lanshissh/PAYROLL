@@ -3,11 +3,15 @@ use App\Core\CSRF;
 use App\Core\Response;
 
 $rows = $rows ?? [];
-$from = $from ?? date('Y-m-01');
-$to = $to ?? date('Y-m-d');
-$status = $status ?? 'pending_bu_head';
+$from = $from ?? '';
+$to = $to ?? '';
+$status = $status ?? '';
 $agencyId = $agencyId ?? null;
 $rowCount = count($rows);
+$statusValue = trim((string)$status);
+$emptyCopy = $statusValue !== ''
+  ? 'No overtime requests match this status filter. Switch Status to All statuses or widen the date/agency scope.'
+  : 'No overtime requests match this date range or agency scope yet.';
 
 $fmtTime = static function (?string $value): string {
   $value = trim((string)$value);
@@ -151,7 +155,7 @@ $statusLabel = static function (string $value): string {
           <td colspan="8">
             <div class="timekeeping-empty">
               <strong>No overtime requests found.</strong>
-              Adjust the date range, status, or agency filter to widen the queue.
+              <?= e($emptyCopy) ?>
             </div>
           </td>
         </tr>

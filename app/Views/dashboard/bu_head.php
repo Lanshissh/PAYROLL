@@ -19,10 +19,14 @@ $employees = (int) $S('employees', 0);
 $attendanceRecords = (int) $S('attendance_records', 0);
 $forBuApproval = (int) $S('for_bu_approval', 0);
 $payrollRuns = (int) $S('payroll_runs', 0);
+$pendingOvertimeApprovals = (int) $S('pending_overtime_requests', 0);
+$pendingDayoffApprovals = (int) $S('pending_dayoff_requests', 0);
+$pendingRelieverApprovals = (int) $S('pending_reliever_requests', 0);
 
-$priorityQueue = $forBuApproval;
+$pendingRequestApprovals = $pendingOvertimeApprovals + $pendingDayoffApprovals + $pendingRelieverApprovals;
+$priorityQueue = $forBuApproval + $pendingRequestApprovals;
 $visibilityTotal = $employees + $attendanceRecords + $payrollRuns;
-$approvalMode = $forBuApproval >= 10 ? 'Heavy approval load' : ($forBuApproval >= 4 ? 'Approval queue active' : 'Approval queue manageable');
+$approvalMode = $priorityQueue >= 10 ? 'Heavy approval load' : ($priorityQueue >= 4 ? 'Approval queue active' : 'Approval queue manageable');
 $reviewSignal = $attendanceRecords > 0 ? 'Records ready for oversight' : 'No attendance records yet';
 
 function dash_icon(string $name): string {
@@ -233,13 +237,26 @@ function dash_icon(string $name): string {
 
   .stats-grid{
     display:grid;
-    grid-template-columns:repeat(4, minmax(0, 1fr));
+    grid-template-columns:repeat(12, minmax(0, 1fr));
     gap:14px;
+  }
+
+  .stats-grid > .stat-card{
+    grid-column:span 3;
+  }
+
+  .stats-grid > .stat-card:nth-child(n+5){
+    grid-column:span 4;
   }
 
   @media (max-width: 1200px){
     .stats-grid{
       grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+
+    .stats-grid > .stat-card,
+    .stats-grid > .stat-card:nth-child(n+5){
+      grid-column:span 1;
     }
   }
 
@@ -694,7 +711,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Approval queue</div>
           <div class="hero-card-value"><?= e((string) $priorityQueue) ?></div>
-          <div class="hero-card-sub">Payroll runs currently waiting for BU Head review and approval.</div>
+          <div class="hero-card-sub">Payroll runs plus overtime, day-off, and reliever requests waiting for BU Head review.</div>
         </div>
 
         <div class="hero-card">
@@ -762,6 +779,45 @@ function dash_icon(string $name): string {
       </div>
       <div class="stat-desc">
         Overall payroll activity currently visible to BU Head users in the workflow.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/attendance/overtime?status=pending_bu_head')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Pending OT Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingOvertimeApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('clock') ?></div>
+      </div>
+      <div class="stat-desc">
+        Overtime requests currently queued for BU Head approval.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/attendance/dayoff?status=pending')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Pending Day-Off Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingDayoffApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('calendar') ?></div>
+      </div>
+      <div class="stat-desc">
+        Change day-off requests currently waiting for BU Head review.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/attendance/reliever?status=pending')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Pending Reliever Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingRelieverApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('users') ?></div>
+      </div>
+      <div class="stat-desc">
+        Reliever posting requests currently waiting for approval.
       </div>
     </a>
   </section>

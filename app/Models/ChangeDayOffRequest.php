@@ -61,6 +61,8 @@ final class ChangeDayOffRequest extends BaseModel {
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $status = $opts['status'] ?? null;
+    $from = trim((string)($opts['from'] ?? ''));
+    $to = trim((string)($opts['to'] ?? ''));
 
     $sql = "SELECT cdr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
@@ -84,6 +86,16 @@ final class ChangeDayOffRequest extends BaseModel {
       $params = array_merge($params, $buildingIds);
     }
 
+    if ($from !== '') {
+      $sql .= " AND cdr.effective_date >= ?";
+      $params[] = $from;
+    }
+
+    if ($to !== '') {
+      $sql .= " AND cdr.effective_date <= ?";
+      $params[] = $to;
+    }
+
     if ($status) {
       $sql .= " AND cdr.status = ?";
       $params[] = $status;
@@ -94,6 +106,65 @@ final class ChangeDayOffRequest extends BaseModel {
     $st = self::pdo()->prepare($sql);
     $st->execute($params);
     return $st->fetchAll();
+  }
+
+  public static function statusCounts(array $opts = []): array {
+    $agencyId = $opts['agency_id'] ?? null;
+    $buildingIds = $opts['building_ids'] ?? [];
+    $from = trim((string)($opts['from'] ?? ''));
+    $to = trim((string)($opts['to'] ?? ''));
+
+    $sql = "SELECT cdr.status, COUNT(*) AS request_count
+      FROM change_dayoff_requests cdr
+      JOIN agencies a ON a.id = cdr.agency_id
+      WHERE 1=1";
+    $params = [];
+
+    if ($agencyId) {
+      $sql .= " AND cdr.agency_id = ?";
+      $params[] = (int)$agencyId;
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (!empty($buildingIds)) {
+      $sql .= " AND " . Agency::buildingExistsCondition('a', count($buildingIds));
+      $params = array_merge($params, $buildingIds);
+    }
+
+    if ($from !== '') {
+      $sql .= " AND cdr.effective_date >= ?";
+      $params[] = $from;
+    }
+
+    if ($to !== '') {
+      $sql .= " AND cdr.effective_date <= ?";
+      $params[] = $to;
+    }
+
+    $sql .= " GROUP BY cdr.status";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+
+    $counts = [
+      'total' => 0,
+      'pending' => 0,
+      'approved' => 0,
+      'declined' => 0,
+    ];
+
+    foreach ($st->fetchAll() as $row) {
+      $status = trim((string)($row['status'] ?? ''));
+      $count = (int)($row['request_count'] ?? 0);
+      if ($status === '') {
+        $status = 'unknown';
+      }
+
+      $counts[$status] = ($counts[$status] ?? 0) + $count;
+      $counts['total'] += $count;
+    }
+
+    return $counts;
   }
 
   public static function find(int $id): ?array {
@@ -113,6 +184,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function approve(int $id, int $reviewedBy, ?string $remarks = null): void {
+    $row = self::find($id);
+
     $st = self::pdo()->prepare("UPDATE change_dayoff_requests
       SET status = 'approved',
           reviewed_by = ?,
@@ -121,6 +194,15 @@ final class ChangeDayOffRequest extends BaseModel {
           updated_at = NOW()
       WHERE id = ?");
     $st->execute([$reviewedBy, $remarks, $id]);
+
+    if ($row) {
+      EmployeeSchedule::applyApprovedDayOff(
+        (int)($row['employee_id'] ?? 0),
+        (int)($row['agency_id'] ?? 0),
+        (string)($row['effective_date'] ?? ''),
+        (string)($row['requested_rest_days'] ?? '')
+      );
+    }
   }
 
   public static function decline(int $id, int $reviewedBy, ?string $remarks = null): void {

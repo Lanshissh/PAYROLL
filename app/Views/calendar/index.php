@@ -233,9 +233,6 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   }
   .event-holiday-regular{ background:#15803d; }
   .event-holiday-special{ background:#f59e0b; }
-  .event-leave-approved{ background:#4b74a3; }
-  .event-leave-pending{ background:#9333ea; }
-  .event-leave-rejected{ background:#cc2b1d; }
   .event-duty{ background:#2f6fe4; }
   .event-dayoff{ background:#64748b; }
 
@@ -267,9 +264,6 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   }
   .day-event-item.event-holiday-regular{ border-left-color:#15803d; }
   .day-event-item.event-holiday-special{ border-left-color:#f59e0b; }
-  .day-event-item.event-leave-approved{ border-left-color:#4b74a3; }
-  .day-event-item.event-leave-pending{ border-left-color:#9333ea; }
-  .day-event-item.event-leave-rejected{ border-left-color:#cc2b1d; }
   .day-event-item.event-duty{ border-left-color:#2f6fe4; }
   .day-event-item.event-dayoff{ border-left-color:#64748b; }
 
@@ -498,9 +492,9 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
         <h1 class="calendar-title"><?= e($monthLabel) ?></h1>
         <div class="calendar-subtitle">
           <?php if ($selectedEmployeeId && $selectedEmployee): ?>
-            Showing duties, day off, leaves, and holidays for <?= e(trim(($selectedEmployee['first_name'] ?? '') . ' ' . ($selectedEmployee['last_name'] ?? ''))) ?>
+            Showing duties, day off, and holidays for <?= e(trim(($selectedEmployee['first_name'] ?? '') . ' ' . ($selectedEmployee['last_name'] ?? ''))) ?>
           <?php else: ?>
-            Showing leaves and holidays. Click a date to view duty/day off details.
+            Showing holidays only. Select an employee to view duty and day-off details.
           <?php endif; ?>
         </div>
       </div>
@@ -569,9 +563,6 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
   <?php endif; ?>
 
   <div class="calendar-legend">
-    <span class="legend-chip"><span class="legend-dot" style="background:#4b74a3;"></span> Approved Leave</span>
-    <span class="legend-chip"><span class="legend-dot" style="background:#9333ea;"></span> Pending Leave</span>
-    <span class="legend-chip"><span class="legend-dot" style="background:#cc2b1d;"></span> Rejected Leave</span>
     <span class="legend-chip"><span class="legend-dot" style="background:#2f6fe4;"></span> Duty</span>
     <span class="legend-chip"><span class="legend-dot" style="background:#64748b;"></span> Day Off</span>
     <span class="legend-chip"><span class="legend-dot" style="background:#15803d;"></span> Regular Holiday</span>
@@ -743,7 +734,7 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
       : 'No events found on this date.';
 
     if (items.length === 0) {
-      listEl.innerHTML = '<div class="calendar-modal-empty">No leaves, holidays, duty, or day off records for this date.</div>';
+      listEl.innerHTML = '<div class="calendar-modal-empty">No holidays, duty, or day-off records for this date.</div>';
       openModal();
       return;
     }

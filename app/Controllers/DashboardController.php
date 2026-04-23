@@ -48,8 +48,8 @@ final class DashboardController extends BaseController
       'finance'   => $this->getFinanceStats(),
       'bu_head'   => $this->getBuHeadStats(),
       'treasury'  => $this->getTreasuryStats(),
-      'admin',
-      'operator'  => $this->getAdminOperatorStats(),
+      'admin'     => $this->getAdminStats(),
+      'operator'  => $this->getOperatorStats(),
       default     => $this->getDefaultStats(),
     };
   }
@@ -59,14 +59,14 @@ final class DashboardController extends BaseController
     return [
       'employees' => 0,
       'attendance_records' => 0,
-      'leaves' => 0,
       'payroll_runs' => 0,
 
       'pending_submit' => 0,
-      'pending_agency_receive' => 0,
       'pending_finance_ack' => 0,
-      'pending_finalize' => 0,
-      'pending_leaves' => 0,
+      'submitted_payroll_runs' => 0,
+      'pending_overtime_requests' => 0,
+      'pending_dayoff_requests' => 0,
+      'pending_reliever_requests' => 0,
 
       // extra role-specific counters
       'for_bu_approval' => 0,
@@ -82,6 +82,19 @@ final class DashboardController extends BaseController
     $st->execute($params);
     $val = $st->fetchColumn();
     return (int)($val ?? 0);
+  }
+
+  private function countPayrollRunsByStatus(string $status, ?int $agencyId = null): int
+  {
+    $sql = "SELECT COUNT(*) FROM payroll_runs WHERE status = ?";
+    $params = [$status];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $sql .= " AND agency_id = ?";
+      $params[] = $agencyId;
+    }
+
+    return $this->count($sql, $params);
   }
 
   private function getDefaultStats(): array
@@ -102,22 +115,6 @@ final class DashboardController extends BaseController
       [$agencyId]
     );
 
-    $stats['leaves'] = $this->count(
-      "SELECT COUNT(*)
-       FROM leaves l
-       JOIN employees e ON e.id = l.employee_id
-       WHERE e.agency_id=?",
-      [$agencyId]
-    );
-
-    $stats['pending_leaves'] = $this->count(
-      "SELECT COUNT(*)
-       FROM leaves l
-       JOIN employees e ON e.id = l.employee_id
-       WHERE e.agency_id=? AND l.status='pending'",
-      [$agencyId]
-    );
-
     $stats['attendance_records'] = $this->count(
       "SELECT COUNT(*)
        FROM timesheets t
@@ -131,57 +128,80 @@ final class DashboardController extends BaseController
       [$agencyId]
     );
 
-    $stats['pending_agency_receive'] = $this->count(
+    $stats['submitted_payroll_runs'] = $this->countPayrollRunsByStatus('agency_submitted', (int)$agencyId);
+
+    $stats['pending_overtime_requests'] = $this->count(
       "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.agency_id=?
-         AND pr.status='submitted'
-         AND pa.agency_received_at IS NULL",
+       FROM overtime_requests
+       WHERE agency_id = ?
+         AND status IN ('pending', 'pending_bu_head')",
+      [$agencyId]
+    );
+
+    $stats['pending_dayoff_requests'] = $this->count(
+      "SELECT COUNT(*)
+       FROM change_dayoff_requests
+       WHERE agency_id = ?
+         AND status = 'pending'",
+      [$agencyId]
+    );
+
+    $stats['pending_reliever_requests'] = $this->count(
+      "SELECT COUNT(*)
+       FROM reliever_posting_requests
+       WHERE agency_id = ?
+         AND status = 'pending'",
       [$agencyId]
     );
 
     return $stats;
   }
 
-  private function getAdminOperatorStats(): array
+  private function getAdminStats(): array
   {
     $stats = $this->baseStats();
 
     $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
-    $stats['leaves'] = $this->count("SELECT COUNT(*) FROM leaves");
     $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
     $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
 
-    $stats['pending_submit'] = $this->count(
-      "SELECT COUNT(*) FROM payroll_runs WHERE status='draft'"
+    $stats['pending_submit'] = $this->countPayrollRunsByStatus('draft');
+    $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted');
+    $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved');
+    $stats['for_treasury_release'] = $this->countPayrollRunsByStatus('bu_head_approved');
+    $stats['released_payrolls'] = $this->countPayrollRunsByStatus('treasury_released');
+
+    $stats['pending_overtime_requests'] = $this->count(
+      "SELECT COUNT(*)
+       FROM overtime_requests
+       WHERE status = 'pending_bu_head'"
     );
 
-    $stats['pending_agency_receive'] = $this->count(
+    $stats['pending_dayoff_requests'] = $this->count(
       "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.agency_received_at IS NULL"
+       FROM change_dayoff_requests
+       WHERE status = 'pending'"
     );
 
-    $stats['pending_finance_ack'] = $this->count(
+    $stats['pending_reliever_requests'] = $this->count(
       "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.agency_received_at IS NOT NULL
-         AND pa.finance_ack_at IS NULL"
+       FROM reliever_posting_requests
+       WHERE status = 'pending'"
     );
 
-    $stats['pending_finalize'] = $this->count(
-      "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.finance_ack_at IS NOT NULL
-         AND pa.finalized_at IS NULL"
-    );
+    return $stats;
+  }
+
+  private function getOperatorStats(): array
+  {
+    $stats = $this->baseStats();
+
+    $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
+    $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
+    $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
+    $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted');
+    $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved');
+    $stats['for_treasury_release'] = $this->countPayrollRunsByStatus('bu_head_approved');
 
     return $stats;
   }
@@ -193,24 +213,8 @@ final class DashboardController extends BaseController
     $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
     $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
     $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
-
-    $stats['pending_finance_ack'] = $this->count(
-      "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.agency_received_at IS NOT NULL
-         AND pa.finance_ack_at IS NULL"
-    );
-
-    $stats['pending_finalize'] = $this->count(
-      "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.finance_ack_at IS NOT NULL
-         AND pa.finalized_at IS NULL"
-    );
+    $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted');
+    $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved');
 
     return $stats;
   }
@@ -222,15 +226,24 @@ final class DashboardController extends BaseController
     $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
     $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
     $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
+    $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved');
 
-    // Adjust this query later if your BU Head approval uses a different table/column.
-    $stats['for_bu_approval'] = $this->count(
+    $stats['pending_overtime_requests'] = $this->count(
       "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.finance_ack_at IS NOT NULL
-         AND pa.finalized_at IS NULL"
+       FROM overtime_requests
+       WHERE status = 'pending_bu_head'"
+    );
+
+    $stats['pending_dayoff_requests'] = $this->count(
+      "SELECT COUNT(*)
+       FROM change_dayoff_requests
+       WHERE status = 'pending'"
+    );
+
+    $stats['pending_reliever_requests'] = $this->count(
+      "SELECT COUNT(*)
+       FROM reliever_posting_requests
+       WHERE status = 'pending'"
     );
 
     return $stats;
@@ -241,21 +254,8 @@ final class DashboardController extends BaseController
     $stats = $this->baseStats();
 
     $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
-
-    // Adjust this query later if treasury uses a different release marker.
-    $stats['for_treasury_release'] = $this->count(
-      "SELECT COUNT(*)
-       FROM payroll_runs pr
-       LEFT JOIN payroll_approvals pa ON pa.payroll_run_id = pr.id
-       WHERE pr.status='submitted'
-         AND pa.finalized_at IS NOT NULL"
-    );
-
-    $stats['released_payrolls'] = $this->count(
-      "SELECT COUNT(*)
-       FROM payroll_runs
-       WHERE status='released'"
-    );
+    $stats['for_treasury_release'] = $this->countPayrollRunsByStatus('bu_head_approved');
+    $stats['released_payrolls'] = $this->countPayrollRunsByStatus('treasury_released');
 
     return $stats;
   }

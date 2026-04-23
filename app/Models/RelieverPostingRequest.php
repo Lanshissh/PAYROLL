@@ -106,6 +106,8 @@ final class RelieverPostingRequest extends BaseModel {
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $status = $opts['status'] ?? null;
+    $from = trim((string)($opts['from'] ?? ''));
+    $to = trim((string)($opts['to'] ?? ''));
 
     $sql = "SELECT rpr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
@@ -129,6 +131,16 @@ final class RelieverPostingRequest extends BaseModel {
       $params = array_merge($params, $buildingIds);
     }
 
+    if ($from !== '') {
+      $sql .= " AND rpr.duty_date >= ?";
+      $params[] = $from;
+    }
+
+    if ($to !== '') {
+      $sql .= " AND rpr.duty_date <= ?";
+      $params[] = $to;
+    }
+
     if ($status) {
       $sql .= " AND rpr.status = ?";
       $params[] = $status;
@@ -139,6 +151,65 @@ final class RelieverPostingRequest extends BaseModel {
     $st = self::pdo()->prepare($sql);
     $st->execute($params);
     return $st->fetchAll();
+  }
+
+  public static function statusCounts(array $opts = []): array {
+    $agencyId = $opts['agency_id'] ?? null;
+    $buildingIds = $opts['building_ids'] ?? [];
+    $from = trim((string)($opts['from'] ?? ''));
+    $to = trim((string)($opts['to'] ?? ''));
+
+    $sql = "SELECT rpr.status, COUNT(*) AS request_count
+      FROM reliever_posting_requests rpr
+      JOIN agencies a ON a.id = rpr.agency_id
+      WHERE 1=1";
+    $params = [];
+
+    if ($agencyId) {
+      $sql .= " AND rpr.agency_id = ?";
+      $params[] = (int)$agencyId;
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (!empty($buildingIds)) {
+      $sql .= " AND " . Agency::buildingExistsCondition('a', count($buildingIds));
+      $params = array_merge($params, $buildingIds);
+    }
+
+    if ($from !== '') {
+      $sql .= " AND rpr.duty_date >= ?";
+      $params[] = $from;
+    }
+
+    if ($to !== '') {
+      $sql .= " AND rpr.duty_date <= ?";
+      $params[] = $to;
+    }
+
+    $sql .= " GROUP BY rpr.status";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+
+    $counts = [
+      'total' => 0,
+      'pending' => 0,
+      'approved' => 0,
+      'declined' => 0,
+    ];
+
+    foreach ($st->fetchAll() as $row) {
+      $status = trim((string)($row['status'] ?? ''));
+      $count = (int)($row['request_count'] ?? 0);
+      if ($status === '') {
+        $status = 'unknown';
+      }
+
+      $counts[$status] = ($counts[$status] ?? 0) + $count;
+      $counts['total'] += $count;
+    }
+
+    return $counts;
   }
 
   public static function find(int $id): ?array {

@@ -18,12 +18,12 @@ $S = function (string $k, $default = 0) use ($stats) {
 $employees = (int) $S('employees', 0);
 $attendanceRecords = (int) $S('attendance_records', 0);
 $pendingFinanceAck = (int) $S('pending_finance_ack', 0);
-$pendingFinalize = (int) $S('pending_finalize', 0);
+$forwardedToBuHead = (int) $S('for_bu_approval', 0);
 $payrollRuns = (int) $S('payroll_runs', 0);
 
-$financeQueue = $pendingFinanceAck + $pendingFinalize;
+$financeQueue = $pendingFinanceAck + $forwardedToBuHead;
 $financeMode = $financeQueue >= 12 ? 'Heavy finance load' : ($financeQueue >= 5 ? 'Finance queue active' : 'Finance queue manageable');
-$releaseSignal = $pendingFinalize > 0 ? 'Runs ready for completion' : 'Awaiting verified finalizations';
+$releaseSignal = $forwardedToBuHead > 0 ? 'Runs forwarded to BU Head' : 'Awaiting finance-reviewed handoff';
 $visibilityTotal = $employees + $attendanceRecords + $payrollRuns;
 
 function dash_icon(string $name): string {
@@ -652,7 +652,7 @@ function dash_icon(string $name): string {
 
         <p class="fin-sub">
           Review payroll runs submitted for finance acknowledgement, validate supporting payroll records,
-          and finalize verified runs that are ready to move to completion.
+          and forward verified runs to BU Head once finance review is complete.
         </p>
 
         <div class="hero-pills">
@@ -675,7 +675,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Finance queue</div>
           <div class="hero-card-value"><?= e((string) $financeQueue) ?></div>
-          <div class="hero-card-sub">Combined finance acknowledgement and finalization workload.</div>
+          <div class="hero-card-sub">Combined finance review workload plus runs already forwarded to BU Head.</div>
         </div>
 
         <div class="hero-card">
@@ -716,7 +716,7 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('clock') ?></div>
       </div>
       <div class="stat-desc">
-        Attendance entries available for validation before acknowledgement and release steps.
+        Attendance entries available for validation before finance review and BU Head handoff.
       </div>
     </a>
 
@@ -729,20 +729,20 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('file') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs already received and waiting for finance review and acknowledgement.
+        Payroll runs currently waiting for finance review and acknowledgement.
       </div>
     </a>
 
     <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
-          <div class="stat-label">Ready to Finalize</div>
-          <div class="stat-value"><?= e((string) $pendingFinalize) ?></div>
+          <div class="stat-label">Forwarded to BU Head</div>
+          <div class="stat-value"><?= e((string) $forwardedToBuHead) ?></div>
         </div>
         <div class="stat-icon"><?= dash_icon('check') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs that have passed finance acknowledgement and are ready for completion.
+        Payroll runs that have passed finance review and are now waiting for BU Head approval.
       </div>
     </a>
   </section>
@@ -774,7 +774,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Finalize verified runs</h3>
               <div class="quick-text">
-                Move only fully checked payroll items into final completion.
+                Review payroll items already handled by finance and now waiting for BU Head approval.
               </div>
             </div>
           </a>
@@ -784,7 +784,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Validate attendance support</h3>
               <div class="quick-text">
-                Check attendance, overtime, and payroll-related supporting records before finance action.
+                Check attendance and payroll-related supporting records before finance action.
               </div>
             </div>
           </a>
@@ -808,9 +808,9 @@ function dash_icon(string $name): string {
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Ready to Finalize</div>
-            <div class="mini-value"><?= e((string) $pendingFinalize) ?></div>
-            <div class="mini-text">Runs that can move to final finance completion.</div>
+            <div class="mini-label">To BU Head</div>
+            <div class="mini-value"><?= e((string) $forwardedToBuHead) ?></div>
+            <div class="mini-text">Runs that finance has already approved and forwarded onward.</div>
           </div>
 
           <div class="mini-box">
@@ -848,11 +848,11 @@ function dash_icon(string $name): string {
           <div class="list-item">
             <div class="list-icon"><?= dash_icon('check') ?></div>
             <div>
-              <h3 class="item-title">Runs ready to finalize</h3>
+              <h3 class="item-title">Runs forwarded to BU Head</h3>
               <div class="item-text">
-                Payroll runs ready for final completion:
-                <b><?= e((string) $pendingFinalize) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Finalize Payroll</a>
+                Payroll runs already approved by finance and waiting for BU Head approval:
+                <b><?= e((string) $forwardedToBuHead) ?></b>
+                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
               </div>
             </div>
           </div>
@@ -871,7 +871,7 @@ function dash_icon(string $name): string {
         </div>
 
         <div class="footer-note" style="margin-top:14px;">
-          This dashboard should stay focused on finance review, acknowledgement, and verified finalization.
+          This dashboard should stay focused on finance review, acknowledgement, and clean handoff to BU Head.
           Role-specific approval or operational execution should remain in their own dashboards.
         </div>
       </div>
@@ -916,9 +916,9 @@ function dash_icon(string $name): string {
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">4. Finalize approved runs</h3>
+            <h3 class="workflow-title">4. Forward approved runs to BU Head</h3>
             <div class="workflow-text">
-              Complete only verified payroll runs that are ready for finance-side completion.
+              Move only verified payroll runs onward once finance review is complete.
             </div>
           </div>
         </div>
@@ -930,7 +930,7 @@ function dash_icon(string $name): string {
         <div>
           <div class="section-eyebrow">Checklist</div>
           <h2 class="panel-title">Finance reminders</h2>
-          <p class="panel-sub">Checks that help keep payroll accurate before acknowledgement and finalization.</p>
+          <p class="panel-sub">Checks that help keep payroll accurate before acknowledgement and BU Head handoff.</p>
         </div>
       </div>
 
@@ -940,7 +940,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Validate attendance before release</strong>
-              <span>Ensure attendance, adjustments, and overtime records are clean before finance action.</span>
+              <span>Ensure attendance and payroll-supporting records are clean before finance action.</span>
             </div>
           </div>
 
@@ -948,7 +948,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Review submitted payroll runs carefully</strong>
-              <span>Confirm receiving status, payroll figures, and approval readiness before acknowledgement.</span>
+              <span>Confirm payroll figures, workflow status, and approval readiness before acknowledgement.</span>
             </div>
           </div>
 
@@ -956,7 +956,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Finalize only verified runs</strong>
-              <span>Finalize payroll runs only after reviewing computation accuracy and supporting records.</span>
+              <span>Forward payroll runs only after reviewing computation accuracy and supporting records.</span>
             </div>
           </div>
 

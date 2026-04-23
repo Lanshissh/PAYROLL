@@ -21,14 +21,6 @@ final class EmployeePortalController extends BaseController {
     $this->portalDisabled();
   }
 
-  public function leaves(): void {
-    $this->portalDisabled();
-  }
-
-  public function storeLeave(): void {
-    $this->portalDisabled();
-  }
-
   public function overtime(): void {
     $this->portalDisabled();
   }
