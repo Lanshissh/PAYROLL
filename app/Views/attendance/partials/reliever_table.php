@@ -34,7 +34,7 @@ $statusLabel = static function (string $value): string {
     <div>
       <p class="approval-kicker">Live Request Queue</p>
       <h2>Reliever Requests</h2>
-      <p id="reliever-live-status-text"><?= e($liveStatusText ?? 'Reliever request list refreshes every 10 seconds.') ?></p>
+      <p id="reliever-live-status-text"><?= e($liveStatusText ?? 'Reliever request list updates live when requests change.') ?></p>
     </div>
     <span class="approval-badge primary"><?= e((string)$rowCount) ?> Requests</span>
   </div>

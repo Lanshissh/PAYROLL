@@ -394,11 +394,32 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       color:#b91c1c;
     }
 
+    .app-flash-info{
+      background:#eff6ff;
+      border-color:#bfdbfe;
+      color:#1d4ed8;
+    }
+
     .app-flash-title{
       font-weight:700;
       font-size:13px;
       margin-bottom:3px;
       letter-spacing:.01em;
+    }
+
+    .live-notice-stack{
+      position:fixed;
+      top:calc(var(--top-h) + 18px);
+      right:24px;
+      z-index:1200;
+      display:grid;
+      gap:10px;
+      width:min(380px, calc(100vw - 32px));
+      pointer-events:none;
+    }
+
+    .live-notice-stack .app-flash{
+      pointer-events:auto;
     }
 
     .app-flash-close{
@@ -414,6 +435,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     .app-flash-close:hover{ opacity:1; }
+
+    @media (max-width: 768px){
+      .live-notice-stack{
+        top:calc(var(--top-h) + 12px);
+        right:16px;
+        width:calc(100vw - 32px);
+      }
+    }
 
     .sb-head{
       position:relative;
@@ -2313,51 +2342,250 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 })();
 
 (function(){
-  const badge = document.querySelector('[data-inbox-badge]');
-  if (!badge || !window.fetch) return;
+  function initInboxLive(){
+    const badge = document.querySelector('[data-inbox-badge]');
+    const inboxPage = document.getElementById('inbox-page');
+    if (!badge && !inboxPage) return;
 
-  let timerId = 0;
-  let isLoading = false;
-  const liveUrl = <?= json_encode(Response::url('/inbox/live')) ?>;
+    const requestPath = <?= json_encode(Response::requestPath()) ?>;
+    const currentView = inboxPage ? (inboxPage.getAttribute('data-current-view') || 'active') : 'active';
+    const includeList = inboxPage ? '1' : '0';
+    const liveUrl = <?= json_encode(Response::url('/inbox/live')) ?>;
+    const streamUrl = <?= json_encode(Response::url('/inbox/stream')) ?>;
 
-  function schedule(delay){
-    window.clearTimeout(timerId);
-    timerId = window.setTimeout(runPoll, delay);
-  }
+    let lastPayload = null;
+    let hasFirstPayload = false;
+    let lastLatestActiveId = 0;
+    let pollTimerId = 0;
+    let pollLoading = false;
+    let fallbackTimerId = 0;
 
-  function runPoll(){
-    if (isLoading || document.hidden) {
-      schedule(10000);
-      return;
+    function setBadge(unread){
+      if (!badge) return;
+      badge.textContent = String(unread);
+      badge.hidden = unread <= 0;
     }
 
-    isLoading = true;
-
-    fetch(liveUrl, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: {
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest'
+    function noticeStack(){
+      let stack = document.getElementById('liveNoticeStack');
+      if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'liveNoticeStack';
+        stack.className = 'live-notice-stack';
+        document.body.appendChild(stack);
       }
-    })
-      .then(function(response){
-        if (!response.ok) throw new Error('Inbox poll failed');
-        return response.json();
-      })
-      .then(function(payload){
-        const unread = Number((payload && payload.counts && payload.counts.unread) || 0);
-        badge.textContent = String(unread);
-        badge.hidden = unread <= 0;
-      })
-      .catch(function(){})
-      .finally(function(){
-        isLoading = false;
-        schedule(10000);
+
+      return stack;
+    }
+
+    function showLiveNotice(notification){
+      if (!notification || requestPath === '/inbox') return;
+
+      const stack = noticeStack();
+      const card = document.createElement('div');
+      card.className = 'app-flash app-flash-info';
+      card.setAttribute('data-live-notice', '1');
+
+      const body = document.createElement('div');
+      const kicker = document.createElement('div');
+      kicker.className = 'app-flash-title';
+      kicker.textContent = 'New Notification';
+
+      const title = document.createElement('div');
+      title.textContent = notification.title || 'You have a new inbox update.';
+      body.appendChild(kicker);
+      body.appendChild(title);
+
+      if (notification.message) {
+        const message = document.createElement('div');
+        message.style.marginTop = '4px';
+        message.style.fontSize = '13px';
+        message.style.lineHeight = '1.45';
+        message.textContent = notification.message;
+        body.appendChild(message);
+      }
+
+      if (notification.link_url) {
+        const link = document.createElement('a');
+        link.href = notification.link_url;
+        link.textContent = 'Open';
+        link.style.display = 'inline-flex';
+        link.style.marginTop = '10px';
+        link.style.fontWeight = '700';
+        link.style.color = 'inherit';
+        body.appendChild(link);
+      }
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'app-flash-close';
+      close.setAttribute('aria-label', 'Close');
+      close.innerHTML = '&times;';
+      close.addEventListener('click', function(){
+        card.remove();
       });
+
+      card.appendChild(body);
+      card.appendChild(close);
+      stack.appendChild(card);
+
+      window.setTimeout(function(){
+        if (card.isConnected) {
+          card.remove();
+        }
+      }, 7000);
+    }
+
+    function maybeAnnounce(payload){
+      const meta = payload && payload.meta ? payload.meta : {};
+      const latest = meta.latest_active || null;
+      const latestId = Number(meta.latest_active_id || (latest && latest.id) || 0);
+
+      if (!hasFirstPayload) {
+        hasFirstPayload = true;
+        lastLatestActiveId = latestId;
+        return;
+      }
+
+      if (latestId <= 0) {
+        return;
+      }
+
+      if (latestId > lastLatestActiveId) {
+        lastLatestActiveId = latestId;
+        showLiveNotice(latest);
+        return;
+      }
+
+      if (latestId < lastLatestActiveId) {
+        lastLatestActiveId = latestId;
+      }
+    }
+
+    function applyPayload(payload){
+      if (!payload || typeof payload !== 'object') return;
+
+      lastPayload = payload;
+
+      const unread = Number((payload.counts && payload.counts.unread) || 0);
+      setBadge(unread);
+      maybeAnnounce(payload);
+
+      window.dispatchEvent(new CustomEvent('jdn:inbox-live', {
+        detail: payload
+      }));
+    }
+
+    function buildQuery(){
+      return '?view=' + encodeURIComponent(currentView) + '&include_list=' + encodeURIComponent(includeList);
+    }
+
+    function schedulePoll(delay){
+      window.clearTimeout(pollTimerId);
+      pollTimerId = window.setTimeout(runPoll, delay);
+    }
+
+    function runPoll(){
+      if (!window.fetch) return;
+
+      if (pollLoading || document.hidden) {
+        schedulePoll(5000);
+        return;
+      }
+
+      pollLoading = true;
+
+      fetch(liveUrl + buildQuery(), {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: {
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      })
+        .then(function(response){
+          if (!response.ok) {
+            throw new Error('Inbox poll failed');
+          }
+
+          return response.json();
+        })
+        .then(function(payload){
+          applyPayload(payload);
+        })
+        .catch(function(){})
+        .finally(function(){
+          pollLoading = false;
+          schedulePoll(5000);
+        });
+    }
+
+    function startPolling(immediate){
+      window.clearTimeout(fallbackTimerId);
+      schedulePoll(immediate ? 0 : 5000);
+    }
+
+    function connectStream(){
+      if (!('EventSource' in window)) {
+        startPolling(true);
+        return;
+      }
+
+      let source;
+      try {
+        source = new EventSource(streamUrl + buildQuery());
+      } catch (error) {
+        startPolling(true);
+        return;
+      }
+
+      fallbackTimerId = window.setTimeout(function(){
+        if (!hasFirstPayload) {
+          source.close();
+          startPolling(true);
+        }
+      }, 8000);
+
+      source.addEventListener('inbox', function(event){
+        window.clearTimeout(fallbackTimerId);
+
+        try {
+          applyPayload(JSON.parse(event.data));
+        } catch (error) {}
+      });
+
+      source.onerror = function(){
+        if (!hasFirstPayload) {
+          return;
+        }
+      };
+
+      window.addEventListener('beforeunload', function(){
+        source.close();
+      });
+    }
+
+    document.addEventListener('visibilitychange', function(){
+      if (!document.hidden && pollTimerId) {
+        schedulePoll(0);
+      }
+    });
+
+    window.JDNInboxLive = {
+      getLastPayload: function(){
+        return lastPayload;
+      }
+    };
+
+    connectStream();
   }
 
-  schedule(10000);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initInboxLive, { once: true });
+    return;
+  }
+
+  initInboxLive();
 })();
 </script>

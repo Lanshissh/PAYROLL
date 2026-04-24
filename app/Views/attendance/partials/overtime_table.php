@@ -46,7 +46,7 @@ $statusLabel = static function (string $value): string {
     <div>
       <p class="ot-kicker">Live Request Queue</p>
       <h2>Overtime Requests</h2>
-      <p id="overtime-live-status-text"><?= e($liveStatusText ?? 'Overtime request list refreshes every 10 seconds.') ?></p>
+      <p id="overtime-live-status-text"><?= e($liveStatusText ?? 'Overtime request list updates live when requests change.') ?></p>
     </div>
     <span class="tk-badge primary"><?= e((string)$rowCount) ?> Requests</span>
   </div>

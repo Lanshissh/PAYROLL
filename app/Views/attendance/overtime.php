@@ -11,7 +11,7 @@ $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $status = $status ?? 'pending_bu_head';
 $agencyId = $agencyId ?? null;
-$liveStatusText = $liveStatusText ?? 'Overtime request list refreshes every 10 seconds.';
+$liveStatusText = $liveStatusText ?? 'Overtime request list updates live when requests change.';
 
 $statusValue = (string)($status ?? '');
 $viewerRequestCount = count($rows);
@@ -802,10 +802,12 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
   id="overtime-page"
   class="ot-approvals-page"
   data-live-url="<?= e(Response::url('/attendance/overtime-live')) ?>"
+  data-live-stream-url="<?= e(Response::url('/attendance/overtime-stream')) ?>"
   data-live-interval="10000"
   data-csrf="<?= e(CSRF::token()) ?>"
   data-from="<?= e($from) ?>"
   data-to="<?= e($to) ?>"
+  data-default-status="<?= e($statusValue) ?>"
   data-status="<?= e($statusValue) ?>"
   data-agency-id="<?= e((string)($agencyId ?? '')) ?>"
 >
@@ -907,23 +909,12 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
           </div>
         </div>
 
-        <div class="ot-summary-grid">
-          <div class="ot-mini-stat">
-            <b><?= e((string)$totalRequests) ?></b>
-            <span>Total</span>
-          </div>
-          <div class="ot-mini-stat">
-            <b><?= e((string)$pendingBuHeadCount) ?></b>
-            <span>For Review</span>
-          </div>
-          <div class="ot-mini-stat">
-            <b><?= e((string)$approvedCount) ?></b>
-            <span>Approved</span>
-          </div>
-          <div class="ot-mini-stat">
-            <b><?= e((string)$declinedCount) ?></b>
-            <span>Declined</span>
-          </div>
+        <div id="overtime-summary-section">
+          <?= View::capture('attendance/partials/overtime_summary', [
+            'rows' => $rows,
+            'statusCounts' => $statusCounts,
+            'standaloneLayout' => true,
+          ]) ?>
         </div>
       </div>
     </div>
@@ -1013,71 +1004,22 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
     </section>
   <?php endif; ?>
 
-  <section class="card ot-browser-card">
-    <div class="timekeeping-section-title">
-      <div>
-        <h2 style="margin:0 0 6px;">Overtime Request Viewer</h2>
-        <div class="small">Open one viewer modal to inspect requests, submit them, and review approvals without keeping the list on the dashboard.</div>
-      </div>
-      <span class="tk-badge primary"><?= e((string)$viewerRequestCount) ?> Shown</span>
-    </div>
+  <div id="overtime-browser-section">
+    <?= View::capture('attendance/partials/overtime_browser', [
+      'rows' => $rows,
+      'agencies' => $agencies,
+      'statusCounts' => $statusCounts,
+      'from' => $from,
+      'to' => $to,
+      'status' => $statusValue,
+      'agencyId' => $agencyId,
+      'standaloneLayout' => true,
+    ]) ?>
+  </div>
 
-    <div class="ot-browser-surface">
-      <div class="ot-browser-copy">
-        <div>
-          <div class="small">Current OT Context</div>
-          <strong style="font-size:20px; line-height:1.2;"><?= e($selectedAgencyName) ?></strong>
-        </div>
-
-        <div class="ot-browser-meta">
-          <span class="tk-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
-          <span class="tk-badge"><?= e('Status: ' . $selectedStatusLabel) ?></span>
-          <span class="tk-badge"><?= e((string)$viewerRequestCount . ' of ' . (string)$totalRequests) ?> Shown</span>
-          <span class="tk-badge primary"><?= e((string)$pendingBuHeadCount) ?> For Review</span>
-        </div>
-      </div>
-
-      <button class="btn primary ot-browser-open" type="button" onclick="openOtViewerModal('', 'Overtime Requests')">Open Overtime Request Viewer</button>
-    </div>
-
-    <div class="ot-browser-dashboard">
-      <a class="ot-browser-dashboard-card is-draft" href="<?= e($buildOvertimeStatusUrl('pending')) ?>" onclick="return openOtViewerModal('pending', 'New Uploads / Drafts')">
-        <div class="small">New Uploads / Drafts</div>
-        <div class="ot-browser-dashboard-value"><?= e((string)$pendingAgencyCount) ?></div>
-        <div class="small">Requests that still need Agency submission before BU Head can review them.</div>
-      </a>
-
-      <a class="ot-browser-dashboard-card is-review" href="<?= e($buildOvertimeStatusUrl('pending_bu_head')) ?>" onclick="return openOtViewerModal('pending_bu_head', 'Waiting for BU Head')">
-        <div class="small">Waiting for BU Head</div>
-        <div class="ot-browser-dashboard-value"><?= e((string)$pendingBuHeadCount) ?></div>
-        <div class="small">Requests already routed and waiting for BU Head approval or decline.</div>
-      </a>
-
-      <a class="ot-browser-dashboard-card is-approved" href="<?= e($buildOvertimeStatusUrl('approved')) ?>" onclick="return openOtViewerModal('approved', 'Approved Requests')">
-        <div class="small">Approved Requests</div>
-        <div class="ot-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
-        <div class="small">Approved overtime that can move forward into payroll processing.</div>
-      </a>
-
-      <a class="ot-browser-dashboard-card is-declined" href="<?= e($buildOvertimeStatusUrl('declined')) ?>" onclick="return openOtViewerModal('declined', 'Declined Requests')">
-        <div class="small">Declined Requests</div>
-        <div class="ot-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
-        <div class="small">Requests that were reviewed and declined, so they stay out of payroll.</div>
-      </a>
-    </div>
-
-    <?php if ($otViewerReminder !== null): ?>
-      <div class="ot-browser-reminder is-<?= e((string)($otViewerReminder['tone'] ?? 'empty')) ?>">
-        <div class="small">Reminder Dashboard</div>
-        <strong><?= e((string)($otViewerReminder['title'] ?? 'Overtime reminder')) ?></strong>
-        <div class="small"><?= e((string)($otViewerReminder['body'] ?? '')) ?></div>
-      </div>
-    <?php endif; ?>
-
-    <div class="field-hint">
-      Open the OT viewer first, then use the actions inside it to submit, approve, or decline overtime requests.
-    </div>
-  </section>
+  <div class="field-hint">
+    Open the OT viewer first, then use the actions inside it to submit, approve, or decline overtime requests.
+  </div>
 </div>
 
 <?php if (is_role('agency')): ?>
@@ -1274,6 +1216,12 @@ function openOtViewerModal(targetStatus, titleText) {
 
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
+  if (page) {
+    page.setAttribute('data-status', typeof targetStatus === 'string' ? targetStatus : '');
+    if (window.JDNOvertimeLive && typeof window.JDNOvertimeLive.restart === 'function') {
+      window.JDNOvertimeLive.restart();
+    }
+  }
 
   if (liveUrl && csrfToken && tableSection) {
     var params = new URLSearchParams();
@@ -1334,9 +1282,16 @@ function openOtViewerModal(targetStatus, titleText) {
 
 function closeOtViewerModal() {
   var modal = document.getElementById('otViewerModal');
+  var page = document.getElementById('overtime-page');
   if (!modal) return;
   modal.classList.remove('is-open');
   modal.setAttribute('aria-hidden', 'true');
+  if (page) {
+    page.setAttribute('data-status', page.getAttribute('data-default-status') || '');
+    if (window.JDNOvertimeLive && typeof window.JDNOvertimeLive.restart === 'function') {
+      window.JDNOvertimeLive.restart();
+    }
+  }
 }
 
 function openOtRequestModal() {
@@ -1444,8 +1399,11 @@ if (otRemarksModal) {
   if (!page || !window.fetch || !window.URLSearchParams) return;
 
   var liveUrl = page.getAttribute('data-live-url') || '';
+  var streamUrl = page.getAttribute('data-live-stream-url') || '';
   var csrfToken = page.getAttribute('data-csrf') || '';
   var tableSection = document.getElementById('overtime-table-section');
+  var browserSection = document.getElementById('overtime-browser-section');
+  var summarySection = document.getElementById('overtime-summary-section');
   if (!liveUrl || !csrfToken || !tableSection) return;
 
   var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
@@ -1453,8 +1411,11 @@ if (otRemarksModal) {
     interval = 10000;
   }
 
-  var timerId = 0;
+  var pollTimerId = 0;
+  var fallbackTimerId = 0;
+  var streamSource = null;
   var isLoading = false;
+  var hasFirstPayload = false;
 
   function setLiveStatus(text) {
     var status = document.getElementById('overtime-live-status-text');
@@ -1463,9 +1424,25 @@ if (otRemarksModal) {
     }
   }
 
-  function schedule(delay) {
-    window.clearTimeout(timerId);
-    timerId = window.setTimeout(runPoll, delay);
+  function schedulePoll(delay) {
+    window.clearTimeout(pollTimerId);
+    pollTimerId = window.setTimeout(runPoll, delay);
+  }
+
+  function buildQuery() {
+    var params = new URLSearchParams();
+    var from = page.getAttribute('data-from') || '';
+    var to = page.getAttribute('data-to') || '';
+    var status = page.getAttribute('data-status') || '';
+    var agencyId = page.getAttribute('data-agency-id') || '';
+
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    params.set('status', status);
+    if (agencyId) params.set('agency_id', agencyId);
+    params.set('_ts', String(Date.now()));
+
+    return (streamUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
   }
 
   function buildBody() {
@@ -1489,33 +1466,36 @@ if (otRemarksModal) {
       throw new Error('Invalid OT live refresh payload.');
     }
 
+    if (summarySection && typeof payload.sections.summary === 'string') {
+      summarySection.innerHTML = payload.sections.summary;
+    }
+
+    if (browserSection && typeof payload.sections.browser === 'string') {
+      browserSection.innerHTML = payload.sections.browser;
+    }
+
     tableSection.innerHTML = payload.sections.table;
 
     if (payload.live_status_text) {
       setLiveStatus(String(payload.live_status_text));
     }
+
+    hasFirstPayload = true;
   }
 
   function runPoll() {
-    var modal = document.querySelector('.modal-overlay.is-open');
-
     if (isLoading) {
-      schedule(interval);
+      schedulePoll(interval);
       return;
     }
 
     if (document.hidden) {
-      schedule(interval);
-      return;
-    }
-
-    if (modal && modal.classList.contains('is-open')) {
-      schedule(interval);
+      schedulePoll(interval);
       return;
     }
 
     isLoading = true;
-    setLiveStatus('Refreshing OT request list...');
+    setLiveStatus('Checking for OT updates...');
 
     fetch(liveUrl, {
       method: 'POST',
@@ -1538,24 +1518,93 @@ if (otRemarksModal) {
         applyPayload(payload);
       })
       .catch(function() {
-        setLiveStatus('OT request list unavailable. Retrying...');
+        setLiveStatus('Live OT updates unavailable. Retrying...');
       })
       .finally(function() {
         isLoading = false;
-        schedule(interval);
+        schedulePoll(interval);
       });
   }
 
+  function startPolling(immediate) {
+    if (streamSource) {
+      streamSource.close();
+      streamSource = null;
+    }
+    window.clearTimeout(fallbackTimerId);
+    schedulePoll(immediate ? 0 : interval);
+  }
+
+  function connectStream() {
+    if (!streamUrl || !('EventSource' in window)) {
+      startPolling(true);
+      return;
+    }
+
+    var source;
+    try {
+      source = new EventSource(streamUrl + buildQuery());
+    } catch (error) {
+      startPolling(true);
+      return;
+    }
+
+    streamSource = source;
+
+    fallbackTimerId = window.setTimeout(function() {
+      if (!hasFirstPayload) {
+        source.close();
+        startPolling(true);
+      }
+    }, 8000);
+
+    source.addEventListener('overtime', function(event) {
+      window.clearTimeout(fallbackTimerId);
+
+      try {
+        applyPayload(JSON.parse(event.data));
+      } catch (error) {}
+    });
+
+    source.onerror = function() {
+      if (!hasFirstPayload) {
+        return;
+      }
+    };
+  }
+
+  function restartLiveTransport() {
+    window.clearTimeout(pollTimerId);
+    window.clearTimeout(fallbackTimerId);
+    hasFirstPayload = false;
+
+    if (streamSource) {
+      streamSource.close();
+      streamSource = null;
+    }
+
+    connectStream();
+  }
+
   document.addEventListener('visibilitychange', function() {
-    if (!document.hidden) {
-      schedule(1000);
+    if (!document.hidden && pollTimerId) {
+      schedulePoll(0);
     }
   });
 
   window.addEventListener('beforeunload', function() {
-    window.clearTimeout(timerId);
+    if (streamSource) {
+      streamSource.close();
+      streamSource = null;
+    }
+    window.clearTimeout(pollTimerId);
+    window.clearTimeout(fallbackTimerId);
   });
 
-  schedule(1000);
+  window.JDNOvertimeLive = {
+    restart: restartLiveTransport
+  };
+
+  connectStream();
 })();
 </script>
