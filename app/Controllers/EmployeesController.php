@@ -1415,12 +1415,15 @@ final class EmployeesController extends BaseController {
     return (string)$days;
   }
 
-  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = []): array {
+  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = [], array $excludeUserIds = []): array {
+    $excludeUserIds[] = (int)Auth::id();
+
     return Notification::recipientIds(
       $agencyRoles,
       $agencyId !== null ? (int)$agencyId : null,
       $globalRoles,
-      $extraUserIds
+      $extraUserIds,
+      $excludeUserIds
     );
   }
 

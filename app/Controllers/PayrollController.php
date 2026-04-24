@@ -3347,12 +3347,15 @@ final class PayrollController extends BaseController {
     return ucwords(str_replace(['_', '-'], ' ', $status));
   }
 
-  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = []): array {
+  private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = [], array $excludeUserIds = []): array {
+    $excludeUserIds[] = (int)Auth::id();
+
     return Notification::recipientIds(
       $agencyRoles,
       $agencyId !== null ? (int)$agencyId : null,
       $globalRoles,
-      $extraUserIds
+      $extraUserIds,
+      $excludeUserIds
     );
   }
 

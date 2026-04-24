@@ -10,7 +10,7 @@ $to = trim((string)($to ?? ''));
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
 $employees = $employees ?? [];
-$liveStatusText = $liveStatusText ?? 'Reliever request list refreshes every 10 seconds.';
+$liveStatusText = $liveStatusText ?? 'Reliever request list updates live when requests change.';
 
 $statusValue = (string)$status;
 $isAgencyRequestMode = is_role('agency');
@@ -131,10 +131,12 @@ if ($totalRequests <= 0) {
   id="reliever-page"
   class="approval-page <?= $isAgencyRequestMode ? 'approval-page--request' : 'approval-page--approval' ?>"
   data-live-url="<?= e(Response::url('/attendance/reliever-live')) ?>"
+  data-live-stream-url="<?= e(Response::url('/attendance/reliever-stream')) ?>"
   data-live-interval="10000"
   data-csrf="<?= e(CSRF::token()) ?>"
   data-from="<?= e($from) ?>"
   data-to="<?= e($to) ?>"
+  data-default-status="<?= e($statusValue) ?>"
   data-status="<?= e($statusValue) ?>"
   data-agency-id="<?= e((string)($agencyId ?? '')) ?>"
 >
@@ -232,23 +234,12 @@ if ($totalRequests <= 0) {
           </div>
         </div>
 
-        <div class="approval-summary-grid">
-          <div class="approval-mini-stat">
-            <b><?= e((string)$totalRequests) ?></b>
-            <span>Total</span>
-          </div>
-          <div class="approval-mini-stat">
-            <b><?= e((string)$pendingCount) ?></b>
-            <span>For Review</span>
-          </div>
-          <div class="approval-mini-stat">
-            <b><?= e((string)$approvedCount) ?></b>
-            <span>Approved</span>
-          </div>
-          <div class="approval-mini-stat">
-            <b><?= e((string)$declinedCount) ?></b>
-            <span>Declined</span>
-          </div>
+        <div id="reliever-summary-section">
+          <?= View::capture('attendance/partials/reliever_summary', [
+            'rows' => $rows,
+            'statusCounts' => $statusCounts,
+            'standaloneLayout' => true,
+          ]) ?>
         </div>
       </div>
     </div>
@@ -278,72 +269,23 @@ if ($totalRequests <= 0) {
     </section>
   <?php endif; ?>
 
-  <section class="card approval-browser-card">
-    <div class="approval-section-title">
-      <div>
-        <h2 style="margin:0 0 6px;">Reliever Request Viewer</h2>
-        <div class="small">Open one viewer modal to inspect reliever requests and review decisions without keeping the list on the dashboard.</div>
-      </div>
-      <span class="approval-badge primary"><?= e((string)$viewerRequestCount) ?> Shown</span>
-    </div>
+  <div id="reliever-browser-section">
+    <?= View::capture('attendance/partials/reliever_browser', [
+      'rows' => $rows,
+      'status' => $statusValue,
+      'from' => $from,
+      'to' => $to,
+      'agencies' => $agencies,
+      'agencyId' => $agencyId,
+      'employees' => $employees,
+      'statusCounts' => $statusCounts,
+      'standaloneLayout' => true,
+    ]) ?>
+  </div>
 
-    <div class="approval-browser-surface">
-      <div class="approval-browser-copy">
-        <div>
-          <div class="small">Current Request Context</div>
-          <strong style="font-size:20px; line-height:1.2;"><?= e($selectedAgencyName) ?></strong>
-        </div>
-
-        <div class="approval-browser-meta">
-          <span class="approval-badge"><?= e('Viewer Status: ' . $selectedStatusLabel) ?></span>
-          <span class="approval-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
-          <span class="approval-badge"><?= e((string)$viewerRequestCount . ' of ' . (string)$totalRequests . ' shown') ?></span>
-          <span class="approval-badge primary"><?= e((string)$pendingCount) ?> Pending Review</span>
-          <span class="approval-badge muted"><?= e((string)$employeeCount) ?> Employees Loaded</span>
-        </div>
-      </div>
-
-      <button class="btn primary approval-browser-open" type="button" onclick="openRelieverViewerModal('', 'Reliever Requests')">Open Reliever Request Viewer</button>
-    </div>
-
-    <div class="approval-browser-dashboard">
-      <a class="approval-browser-dashboard-card is-pending" href="<?= e($buildRelieverStatusUrl('pending')) ?>" onclick="return openRelieverViewerModal('pending', 'Pending Requests')">
-        <div class="small">Pending Requests</div>
-        <div class="approval-browser-dashboard-value"><?= e((string)$pendingCount) ?></div>
-        <div class="small">Requests already filed and waiting for BU Head review.</div>
-      </a>
-
-      <a class="approval-browser-dashboard-card is-approved" href="<?= e($buildRelieverStatusUrl('approved')) ?>" onclick="return openRelieverViewerModal('approved', 'Approved Requests')">
-        <div class="small">Approved Requests</div>
-        <div class="approval-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
-        <div class="small">Approved requests that already confirm reliever duty coverage.</div>
-      </a>
-
-      <a class="approval-browser-dashboard-card is-declined" href="<?= e($buildRelieverStatusUrl('declined')) ?>" onclick="return openRelieverViewerModal('declined', 'Declined Requests')">
-        <div class="small">Declined Requests</div>
-        <div class="approval-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
-        <div class="small">Declined requests that need a new reliever arrangement from the agency.</div>
-      </a>
-
-      <a class="approval-browser-dashboard-card is-total" href="<?= e($buildRelieverStatusUrl('')) ?>" onclick="return openRelieverViewerModal('', 'All Reliever Requests')">
-        <div class="small">Total Requests</div>
-        <div class="approval-browser-dashboard-value"><?= e((string)$totalRequests) ?></div>
-        <div class="small">All reliever posting requests currently visible inside this viewer scope.</div>
-      </a>
-    </div>
-
-    <?php if ($viewerReminder !== null): ?>
-      <div class="approval-browser-reminder is-<?= e((string)($viewerReminder['tone'] ?? 'empty')) ?>">
-        <div class="small">Reminder Dashboard</div>
-        <strong><?= e((string)($viewerReminder['title'] ?? 'Reliever reminder')) ?></strong>
-        <div class="small"><?= e((string)($viewerReminder['body'] ?? '')) ?></div>
-      </div>
-    <?php endif; ?>
-
-    <div class="field-hint">
-      Open the reliever viewer first, then use the actions inside it to approve or decline reliever posting requests.
-    </div>
-  </section>
+  <div class="field-hint">
+    Open the reliever viewer first, then use the actions inside it to approve or decline reliever posting requests.
+  </div>
 </div>
 
 <?php if (is_role('admin','agency')): ?>
@@ -515,6 +457,9 @@ function openRelieverViewerModal(targetStatus, titleText) {
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
   page.setAttribute('data-status', statusToUse);
+  if (window.JDNRelieverLive && typeof window.JDNRelieverLive.restart === 'function') {
+    window.JDNRelieverLive.restart();
+  }
 
   if (modalTitle) {
     modalTitle.textContent = viewerTitle;
@@ -578,9 +523,16 @@ function openRelieverViewerModal(targetStatus, titleText) {
 
 function closeRelieverViewerModal() {
   var modal = document.getElementById('relieverViewerModal');
+  var page = document.getElementById('reliever-page');
   if (!modal) return;
   modal.classList.remove('is-open');
   modal.setAttribute('aria-hidden', 'true');
+  if (page) {
+    page.setAttribute('data-status', page.getAttribute('data-default-status') || '');
+    if (window.JDNRelieverLive && typeof window.JDNRelieverLive.restart === 'function') {
+      window.JDNRelieverLive.restart();
+    }
+  }
 }
 
 function openRelieverRequestModal() {
@@ -676,8 +628,11 @@ document.addEventListener('keydown', function (event) {
   if (!page || !window.fetch || !window.URLSearchParams) return;
 
   var liveUrl = page.getAttribute('data-live-url') || '';
+  var streamUrl = page.getAttribute('data-live-stream-url') || '';
   var csrfToken = page.getAttribute('data-csrf') || '';
   var tableSection = document.getElementById('reliever-table-section');
+  var browserSection = document.getElementById('reliever-browser-section');
+  var summarySection = document.getElementById('reliever-summary-section');
   if (!liveUrl || !csrfToken || !tableSection) return;
 
   var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
@@ -685,8 +640,11 @@ document.addEventListener('keydown', function (event) {
     interval = 10000;
   }
 
-  var timerId = 0;
+  var pollTimerId = 0;
+  var fallbackTimerId = 0;
+  var streamSource = null;
   var isLoading = false;
+  var hasFirstPayload = false;
 
   function setLiveStatus(text) {
     var statusText = document.getElementById('reliever-live-status-text');
@@ -695,9 +653,25 @@ document.addEventListener('keydown', function (event) {
     }
   }
 
-  function schedule(delay) {
-    window.clearTimeout(timerId);
-    timerId = window.setTimeout(runPoll, delay);
+  function schedulePoll(delay) {
+    window.clearTimeout(pollTimerId);
+    pollTimerId = window.setTimeout(runPoll, delay);
+  }
+
+  function buildQuery() {
+    var params = new URLSearchParams();
+    var from = page.getAttribute('data-from') || '';
+    var to = page.getAttribute('data-to') || '';
+    var status = page.getAttribute('data-status') || '';
+    var agencyId = page.getAttribute('data-agency-id') || '';
+
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    params.set('status', status);
+    if (agencyId) params.set('agency_id', agencyId);
+    params.set('_ts', String(Date.now()));
+
+    return (streamUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
   }
 
   function buildBody() {
@@ -721,34 +695,36 @@ document.addEventListener('keydown', function (event) {
       throw new Error('Invalid reliever live refresh payload.');
     }
 
+    if (summarySection && typeof payload.sections.summary === 'string') {
+      summarySection.innerHTML = payload.sections.summary;
+    }
+
+    if (browserSection && typeof payload.sections.browser === 'string') {
+      browserSection.innerHTML = payload.sections.browser;
+    }
+
     tableSection.innerHTML = payload.sections.table;
 
     if (payload.live_status_text) {
       setLiveStatus(String(payload.live_status_text));
     }
-  }
 
-  function hasBlockingModal() {
-    var requestModal = document.getElementById('relieverRequestModal');
-    var remarksModal = document.getElementById('relieverRemarksModal');
-
-    return (requestModal && requestModal.classList.contains('is-open'))
-      || (remarksModal && remarksModal.classList.contains('is-open'));
+    hasFirstPayload = true;
   }
 
   function runPoll() {
     if (isLoading) {
-      schedule(interval);
+      schedulePoll(interval);
       return;
     }
 
-    if (document.hidden || hasBlockingModal()) {
-      schedule(interval);
+    if (document.hidden) {
+      schedulePoll(interval);
       return;
     }
 
     isLoading = true;
-    setLiveStatus('Refreshing reliever request list...');
+    setLiveStatus('Checking for reliever updates...');
 
     fetch(liveUrl, {
       method: 'POST',
@@ -771,24 +747,93 @@ document.addEventListener('keydown', function (event) {
         applyPayload(payload);
       })
       .catch(function () {
-        setLiveStatus('Reliever request list unavailable. Retrying...');
+        setLiveStatus('Live reliever updates unavailable. Retrying...');
       })
       .finally(function () {
         isLoading = false;
-        schedule(interval);
+        schedulePoll(interval);
       });
   }
 
+  function startPolling(immediate) {
+    if (streamSource) {
+      streamSource.close();
+      streamSource = null;
+    }
+    window.clearTimeout(fallbackTimerId);
+    schedulePoll(immediate ? 0 : interval);
+  }
+
+  function connectStream() {
+    if (!streamUrl || !('EventSource' in window)) {
+      startPolling(true);
+      return;
+    }
+
+    var source;
+    try {
+      source = new EventSource(streamUrl + buildQuery());
+    } catch (error) {
+      startPolling(true);
+      return;
+    }
+
+    streamSource = source;
+
+    fallbackTimerId = window.setTimeout(function () {
+      if (!hasFirstPayload) {
+        source.close();
+        startPolling(true);
+      }
+    }, 8000);
+
+    source.addEventListener('reliever', function (event) {
+      window.clearTimeout(fallbackTimerId);
+
+      try {
+        applyPayload(JSON.parse(event.data));
+      } catch (error) {}
+    });
+
+    source.onerror = function () {
+      if (!hasFirstPayload) {
+        return;
+      }
+    };
+  }
+
+  function restartLiveTransport() {
+    window.clearTimeout(pollTimerId);
+    window.clearTimeout(fallbackTimerId);
+    hasFirstPayload = false;
+
+    if (streamSource) {
+      streamSource.close();
+      streamSource = null;
+    }
+
+    connectStream();
+  }
+
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) {
-      schedule(1000);
+    if (!document.hidden && pollTimerId) {
+      schedulePoll(0);
     }
   });
 
   window.addEventListener('beforeunload', function () {
-    window.clearTimeout(timerId);
+    if (streamSource) {
+      streamSource.close();
+      streamSource = null;
+    }
+    window.clearTimeout(pollTimerId);
+    window.clearTimeout(fallbackTimerId);
   });
 
-  schedule(1000);
+  window.JDNRelieverLive = {
+    restart: restartLiveTransport
+  };
+
+  connectStream();
 })();
 </script>

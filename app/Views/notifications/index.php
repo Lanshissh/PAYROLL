@@ -113,12 +113,11 @@ $unreadCount = (int)($counts['unread'] ?? 0);
 <script>
 (function () {
   var page = document.getElementById('inbox-page');
-  if (!page || !window.fetch) return;
+  if (!page) return;
 
-  var liveUrl = page.getAttribute('data-live-url') || '';
   var currentView = page.getAttribute('data-current-view') || 'active';
   var listSection = document.getElementById('inboxListSection');
-  if (!liveUrl || !listSection) return;
+  if (!listSection) return;
 
   var unreadCountEl = document.getElementById('inboxUnreadCount');
   var activeCountEl = document.getElementById('inboxActiveCount');
@@ -126,19 +125,6 @@ $unreadCount = (int)($counts['unread'] ?? 0);
   var activeTabCountEl = document.getElementById('inboxActiveTabCount');
   var archivedTabCountEl = document.getElementById('inboxArchivedTabCount');
   var actionsEl = document.getElementById('inboxActions');
-
-  var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
-  if (!Number.isFinite(interval) || interval < 5000) {
-    interval = 10000;
-  }
-
-  var timerId = 0;
-  var isLoading = false;
-
-  function schedule(delay) {
-    window.clearTimeout(timerId);
-    timerId = window.setTimeout(runPoll, delay);
-  }
 
   function applyCounts(counts) {
     if (!counts || typeof counts !== 'object') return;
@@ -165,47 +151,26 @@ $unreadCount = (int)($counts['unread'] ?? 0);
     }
   }
 
-  function runPoll() {
-    if (isLoading || document.hidden) {
-      schedule(interval);
+  function applyPayload(payload) {
+    if (!payload || typeof payload !== 'object') return;
+
+    if (payload.meta && payload.meta.view && payload.meta.view !== currentView) {
       return;
     }
 
-    isLoading = true;
+    if (payload.sections && typeof payload.sections.list === 'string') {
+      listSection.innerHTML = payload.sections.list;
+    }
 
-    fetch(liveUrl + '?view=' + encodeURIComponent(currentView), {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: {
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest'
-      }
-    })
-      .then(function (response) {
-        if (!response.ok) {
-          throw new Error('Inbox live refresh failed with status ' + response.status);
-        }
-        return response.json();
-      })
-      .then(function (payload) {
-        if (!payload || typeof payload !== 'object') {
-          throw new Error('Invalid inbox live payload.');
-        }
-
-        if (payload.sections && typeof payload.sections.list === 'string') {
-          listSection.innerHTML = payload.sections.list;
-        }
-
-        applyCounts(payload.counts || {});
-      })
-      .catch(function () {})
-      .finally(function () {
-        isLoading = false;
-        schedule(interval);
-      });
+    applyCounts(payload.counts || {});
   }
 
-  schedule(interval);
+  window.addEventListener('jdn:inbox-live', function (event) {
+    applyPayload(event.detail || {});
+  });
+
+  if (window.JDNInboxLive && typeof window.JDNInboxLive.getLastPayload === 'function') {
+    applyPayload(window.JDNInboxLive.getLastPayload());
+  }
 })();
 </script>

@@ -527,6 +527,95 @@ final class OvertimeRequest extends BaseModel {
     return $counts;
   }
 
+  public static function liveState(array $opts = [], ?string $status = null): array {
+    $scope = self::aggregateLiveState($opts);
+    $visibleOpts = $opts;
+    $status = trim((string)$status);
+
+    if ($status !== '') {
+      $visibleOpts['status'] = $status;
+    } else {
+      unset($visibleOpts['status']);
+    }
+
+    $visible = self::aggregateLiveState($visibleOpts);
+
+    return [
+      'total' => (int)($scope['total'] ?? 0),
+      'pending' => (int)($scope['pending'] ?? 0),
+      'pending_bu_head' => (int)($scope['pending_bu_head'] ?? 0),
+      'approved' => (int)($scope['approved'] ?? 0),
+      'declined' => (int)($scope['declined'] ?? 0),
+      'scope_updated_ts' => (int)($scope['updated_ts'] ?? 0),
+      'scope_latest_id' => (int)($scope['latest_id'] ?? 0),
+      'visible_count' => (int)($visible['total'] ?? 0),
+      'visible_updated_ts' => (int)($visible['updated_ts'] ?? 0),
+      'visible_latest_id' => (int)($visible['latest_id'] ?? 0),
+      'status' => $status,
+    ];
+  }
+
+  private static function aggregateLiveState(array $opts = []): array {
+    $agencyId = $opts['agency_id'] ?? null;
+    $buildingIds = $opts['building_ids'] ?? [];
+    $from = $opts['from'] ?? null;
+    $to = $opts['to'] ?? null;
+    $status = $opts['status'] ?? null;
+
+    $sql = "SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN otr.status = 'pending' THEN 1 ELSE 0 END) AS pending,
+        SUM(CASE WHEN otr.status = 'pending_bu_head' THEN 1 ELSE 0 END) AS pending_bu_head,
+        SUM(CASE WHEN otr.status = 'approved' THEN 1 ELSE 0 END) AS approved,
+        SUM(CASE WHEN otr.status = 'declined' THEN 1 ELSE 0 END) AS declined,
+        COALESCE(MAX(UNIX_TIMESTAMP(COALESCE(otr.updated_at, otr.created_at))), 0) AS updated_ts,
+        COALESCE(MAX(otr.id), 0) AS latest_id
+      FROM overtime_requests otr
+      JOIN employees e ON e.id = otr.employee_id
+      JOIN agencies a ON a.id = e.agency_id
+      WHERE 1=1";
+    $params = [];
+
+    if ($agencyId) {
+      $sql .= " AND otr.agency_id = ?";
+      $params[] = (int)$agencyId;
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+    if (!empty($buildingIds)) {
+      $sql .= " AND " . Agency::buildingExistsCondition('a', count($buildingIds));
+      $params = array_merge($params, $buildingIds);
+    }
+
+    if ($from) {
+      $sql .= " AND otr.work_date >= ?";
+      $params[] = $from;
+    }
+
+    if ($to) {
+      $sql .= " AND otr.work_date <= ?";
+      $params[] = $to;
+    }
+
+    if ($status) {
+      $sql .= " AND otr.status = ?";
+      $params[] = $status;
+    }
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+
+    return $st->fetch() ?: [
+      'total' => 0,
+      'pending' => 0,
+      'pending_bu_head' => 0,
+      'approved' => 0,
+      'declined' => 0,
+      'updated_ts' => 0,
+      'latest_id' => 0,
+    ];
+  }
+
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("SELECT otr.*,
         e.employee_no, e.first_name, e.last_name, e.position
@@ -550,6 +639,32 @@ final class OvertimeRequest extends BaseModel {
       LIMIT 1
     ");
     $st->execute([$employeeId, $workDate]);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
+  public static function findImportedScheduleRequest(int $employeeId, int $agencyId, string $workDate): ?array {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $workDate = trim($workDate);
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $workDate === '') {
+      return null;
+    }
+
+    $syntheticTimesheetId = self::makeSyntheticScheduleTimesheetId($employeeId, $agencyId, $workDate);
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM overtime_requests
+      WHERE timesheet_id = ?
+        AND employee_id = ?
+        AND agency_id = ?
+        AND work_date = ?
+        AND COALESCE(reason, '') = 'Imported from scheduling template'
+      LIMIT 1
+    ");
+    $st->execute([$syntheticTimesheetId, $employeeId, $agencyId, $workDate]);
     $row = $st->fetch();
 
     return $row ?: null;

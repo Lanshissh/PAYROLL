@@ -65,10 +65,49 @@ final class Notification extends BaseModel {
     return $st->fetchAll() ?: [];
   }
 
+  public static function latestForUser(int $userId, bool $archived = false): ?array {
+    $notifications = self::inboxForUser($userId, $archived, 1);
+    return $notifications[0] ?? null;
+  }
+
+  public static function liveStateForUser(int $userId, bool $archived = false): array {
+    self::ensureTable();
+
+    $archivedFlag = $archived ? 1 : 0;
+    $st = self::pdo()->prepare("
+      SELECT
+        COALESCE(SUM(CASE WHEN is_archived = 0 THEN 1 ELSE 0 END), 0) AS active_count,
+        COALESCE(SUM(CASE WHEN is_archived = 1 THEN 1 ELSE 0 END), 0) AS archived_count,
+        COALESCE(SUM(CASE WHEN is_archived = 0 AND is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_count,
+        COALESCE(MAX(CASE WHEN is_archived = ? THEN id ELSE NULL END), 0) AS latest_visible_id,
+        COALESCE(MAX(CASE WHEN is_archived = ? THEN UNIX_TIMESTAMP(COALESCE(updated_at, created_at)) ELSE NULL END), 0) AS latest_visible_ts
+      FROM notifications
+      WHERE user_id = ?
+    ");
+    $st->execute([$archivedFlag, $archivedFlag, (int)$userId]);
+    $row = $st->fetch() ?: [];
+
+    return [
+      'active' => (int)($row['active_count'] ?? 0),
+      'archived' => (int)($row['archived_count'] ?? 0),
+      'unread' => (int)($row['unread_count'] ?? 0),
+      'latest_visible_id' => (int)($row['latest_visible_id'] ?? 0),
+      'latest_visible_ts' => (int)($row['latest_visible_ts'] ?? 0),
+    ];
+  }
+
   public static function notifyUsers(array $userIds, array $data): int {
     self::ensureTable();
 
     $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn(int $id): bool => $id > 0)));
+    $actorUserId = !empty($data['actor_user_id']) ? (int)$data['actor_user_id'] : null;
+    if ($actorUserId !== null && $actorUserId > 0) {
+      $userIds = array_values(array_filter(
+        $userIds,
+        static fn(int $id): bool => $id !== $actorUserId
+      ));
+    }
+
     if ($userIds === []) {
       return 0;
     }
@@ -77,7 +116,6 @@ final class Notification extends BaseModel {
     $message = trim((string)($data['message'] ?? ''));
     $type = trim((string)($data['type'] ?? 'general'));
     $linkUrl = trim((string)($data['link_url'] ?? ''));
-    $actorUserId = !empty($data['actor_user_id']) ? (int)$data['actor_user_id'] : null;
 
     $sql = "
       INSERT INTO notifications (
@@ -211,6 +249,42 @@ final class Notification extends BaseModel {
       return [];
     }
 
+    if ($agencyId !== null && $agencyId > 0) {
+      $agency = Agency::find($agencyId);
+      if (!$agency) {
+        return [];
+      }
+
+      $sql = "
+        SELECT
+          u.id,
+          u.role,
+          u.agency_id,
+          u.building_id,
+          GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv
+        FROM users u
+        LEFT JOIN user_buildings ub ON ub.user_id = u.id
+        WHERE (" . implode(' OR ', array_fill(0, count($roles), 'u.role = ?')) . ")
+          AND (u.is_active = 1 OR u.is_active IS NULL)
+        GROUP BY u.id, u.role, u.agency_id, u.building_id
+        ORDER BY u.id ASC
+      ";
+
+      $st = self::pdo()->prepare($sql);
+      $st->execute($roles);
+
+      $agencyBuildingIds = Agency::assignedBuildingIds($agency);
+      $recipientIds = [];
+
+      foreach ($st->fetchAll() ?: [] as $row) {
+        if (self::userMatchesAgencyScope($row, $agencyId, $agencyBuildingIds)) {
+          $recipientIds[] = (int)($row['id'] ?? 0);
+        }
+      }
+
+      return array_values(array_unique(array_filter(array_map('intval', $recipientIds), static fn(int $id): bool => $id > 0)));
+    }
+
     $sql = "
       SELECT id
       FROM users
@@ -230,6 +304,62 @@ final class Notification extends BaseModel {
     $st->execute($params);
 
     return array_values(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN) ?: []));
+  }
+
+  private static function userMatchesAgencyScope(array $user, int $agencyId, array $agencyBuildingIds): bool {
+    $role = trim((string)($user['role'] ?? ''));
+
+    if ($role === 'admin') {
+      return true;
+    }
+
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === $agencyId;
+    }
+
+    if (!in_array($role, ['operator', 'finance', 'bu_head', 'treasury'], true)) {
+      return (int)($user['agency_id'] ?? 0) === $agencyId;
+    }
+
+    return self::buildingsOverlap($agencyBuildingIds, self::userBuildingIds($user));
+  }
+
+  private static function userBuildingIds(array $user): array {
+    $ids = [];
+
+    $single = (int)($user['building_id'] ?? 0);
+    if ($single > 0) {
+      $ids[] = $single;
+    }
+
+    $csv = trim((string)($user['building_ids_csv'] ?? ''));
+    if ($csv !== '') {
+      foreach (explode(',', $csv) as $value) {
+        $id = (int)trim($value);
+        if ($id > 0) {
+          $ids[] = $id;
+        }
+      }
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    sort($ids);
+
+    return $ids;
+  }
+
+  private static function buildingsOverlap(array $left, array $right): bool {
+    if ($left === [] || $right === []) {
+      return false;
+    }
+
+    foreach ($left as $buildingId) {
+      if (in_array((int)$buildingId, $right, true)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private static function ensureTable(): void {
