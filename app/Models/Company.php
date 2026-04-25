@@ -4,12 +4,17 @@ namespace App\Models;
 use PDO;
 
 final class Company extends BaseModel {
+  private static bool $deleteRestrictionReady = false;
 
   public static function all(): array {
+    self::ensureDeleteRestriction();
+
     return self::pdo()->query("SELECT * FROM companies ORDER BY id DESC")->fetchAll();
   }
 
   public static function find(int $id): ?array {
+    self::ensureDeleteRestriction();
+
     $st = self::pdo()->prepare("SELECT * FROM companies WHERE id = ?");
     $st->execute([$id]);
     $row = $st->fetch();
@@ -17,6 +22,8 @@ final class Company extends BaseModel {
   }
 
   public static function create(array $data): int {
+    self::ensureDeleteRestriction();
+
     $st = self::pdo()->prepare("
       INSERT INTO companies (company_code, name, created_at)
       VALUES (?, ?, NOW())
@@ -30,6 +37,8 @@ final class Company extends BaseModel {
   }
 
   public static function update(int $id, array $data): void {
+    self::ensureDeleteRestriction();
+
     $st = self::pdo()->prepare("
       UPDATE companies
       SET company_code = ?, name = ?
@@ -43,16 +52,15 @@ final class Company extends BaseModel {
   }
 
   public static function delete(int $id): void {
-    $pdo = self::pdo();
+    self::ensureDeleteRestriction();
 
-    $st = $pdo->prepare("DELETE FROM company_buildings WHERE company_id = ?");
-    $st->execute([$id]);
-
-    $st = $pdo->prepare("DELETE FROM companies WHERE id = ?");
+    $st = self::pdo()->prepare("DELETE FROM companies WHERE id = ?");
     $st->execute([$id]);
   }
 
   public static function getBuildingIds(int $companyId): array {
+    self::ensureDeleteRestriction();
+
     $st = self::pdo()->prepare("
       SELECT building_id
       FROM company_buildings
@@ -64,7 +72,27 @@ final class Company extends BaseModel {
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
   }
 
+  public static function hasBuildings(int $companyId): bool {
+    self::ensureDeleteRestriction();
+
+    if ($companyId <= 0) {
+      return false;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT 1
+      FROM company_buildings
+      WHERE company_id = ?
+      LIMIT 1
+    ");
+    $st->execute([$companyId]);
+
+    return (bool) $st->fetchColumn();
+  }
+
   public static function isBuildingAssignedToAnotherCompany(int $buildingId, ?int $excludeCompanyId = null): bool {
+    self::ensureDeleteRestriction();
+
     $sql = "
       SELECT COUNT(*)
       FROM company_buildings
@@ -85,6 +113,8 @@ final class Company extends BaseModel {
   }
 
   public static function syncBuildings(int $companyId, array $buildingIds): void {
+    self::ensureDeleteRestriction();
+
     $pdo = self::pdo();
 
     $normalized = [];
@@ -122,6 +152,8 @@ final class Company extends BaseModel {
   }
 
   public static function nextCompanyCode(): string {
+    self::ensureDeleteRestriction();
+
     $rows = self::pdo()->query("
       SELECT company_code
       FROM companies
@@ -142,5 +174,67 @@ final class Company extends BaseModel {
     }
 
     return sprintf('COMP-%03d', $nextNumber);
+  }
+
+  private static function ensureDeleteRestriction(): void {
+    if (self::$deleteRestrictionReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (PDO $pdo): void {
+      $existsSt = $pdo->prepare("SHOW TABLES LIKE 'company_buildings'");
+      $existsSt->execute();
+
+      if (!$existsSt->fetch()) {
+        return;
+      }
+
+      $constraintSt = $pdo->prepare("
+        SELECT rc.CONSTRAINT_NAME, rc.DELETE_RULE
+        FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+        JOIN information_schema.KEY_COLUMN_USAGE kcu
+          ON kcu.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA
+         AND kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
+         AND kcu.TABLE_NAME = rc.TABLE_NAME
+        WHERE rc.CONSTRAINT_SCHEMA = DATABASE()
+          AND rc.TABLE_NAME = 'company_buildings'
+          AND kcu.COLUMN_NAME = 'company_id'
+          AND kcu.REFERENCED_TABLE_NAME = 'companies'
+      ");
+      $constraintSt->execute();
+
+      $constraints = $constraintSt->fetchAll();
+      $hasRestrict = false;
+
+      foreach ($constraints as $constraint) {
+        $name = (string)($constraint['CONSTRAINT_NAME'] ?? '');
+        $deleteRule = strtoupper((string)($constraint['DELETE_RULE'] ?? ''));
+
+        if ($deleteRule === 'RESTRICT') {
+          $hasRestrict = true;
+          continue;
+        }
+
+        if ($name === '') {
+          continue;
+        }
+
+        $safeName = str_replace('`', '``', $name);
+        $pdo->exec("ALTER TABLE company_buildings DROP FOREIGN KEY `{$safeName}`");
+      }
+
+      if ($hasRestrict) {
+        return;
+      }
+
+      $pdo->exec("
+        ALTER TABLE company_buildings
+        ADD CONSTRAINT fk_cb_company
+        FOREIGN KEY (company_id) REFERENCES companies (id)
+        ON DELETE RESTRICT
+      ");
+    });
+
+    self::$deleteRestrictionReady = true;
   }
 }
