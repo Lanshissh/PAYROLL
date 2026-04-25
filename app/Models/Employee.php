@@ -3,12 +3,42 @@ namespace App\Models;
 
 final class Employee extends BaseModel
 {
+    private static bool $photoColumnReady = false;
+
+    private static function ensurePhotoColumn(): void
+    {
+        if (self::$photoColumnReady) {
+            return;
+        }
+
+        $pdo = self::pdo();
+
+        try {
+            $pdo->exec("ALTER TABLE employees ADD COLUMN IF NOT EXISTS photo_path varchar(255) DEFAULT NULL AFTER hourly_rate");
+        } catch (\Throwable $e) {
+            $st = $pdo->query("SHOW COLUMNS FROM employees LIKE 'photo_path'");
+            $exists = $st ? $st->fetch() : false;
+            if (!$exists) {
+                $pdo->exec("ALTER TABLE employees ADD COLUMN photo_path varchar(255) DEFAULT NULL AFTER hourly_rate");
+            }
+        }
+
+        self::$photoColumnReady = true;
+    }
+
+    public static function ensurePhotoSchema(): void
+    {
+        self::ensurePhotoColumn();
+    }
+
     /**
      * Returns ALL employees (including inactive).
      * Used by admin/operator/agency listing pages.
      */
     public static function all(?int $agencyId = null): array
     {
+        self::ensurePhotoColumn();
+
         if ($agencyId) {
             $st = self::pdo()->prepare("
                 SELECT e.*, a.name AS agency_name, b.name AS building_name
@@ -36,6 +66,8 @@ final class Employee extends BaseModel
      */
     public static function active(?int $agencyId = null): array
     {
+        self::ensurePhotoColumn();
+
         if ($agencyId) {
             $st = self::pdo()->prepare("
                 SELECT e.*, a.name AS agency_name, b.name AS building_name
@@ -63,6 +95,8 @@ final class Employee extends BaseModel
 
     public static function activeByBuilding(int $buildingId): array
     {
+        self::ensurePhotoColumn();
+
         if ($buildingId <= 0) {
             return [];
         }
@@ -87,6 +121,8 @@ final class Employee extends BaseModel
 
     public static function find(int $id): ?array
     {
+        self::ensurePhotoColumn();
+
         $st = self::pdo()->prepare("
             SELECT e.*, a.name AS agency_name, b.name AS building_name
             FROM employees e
@@ -102,6 +138,8 @@ final class Employee extends BaseModel
 
     public static function findActiveByAgencyAndBiometricsUid(int $agencyId, string $uid): ?array
     {
+        self::ensurePhotoColumn();
+
         $uid = trim($uid);
         if ($agencyId <= 0 || $uid === '') {
             return null;
@@ -127,6 +165,8 @@ final class Employee extends BaseModel
         ?int $excludeEmployeeId = null
     ): ?array
     {
+        self::ensurePhotoColumn();
+
         $uid = trim($uid);
         if ($buildingId <= 0 || $uid === '') {
             return null;
@@ -159,6 +199,8 @@ final class Employee extends BaseModel
 
     public static function findActiveByBiometricsUid(string $uid, ?int $excludeEmployeeId = null): ?array
     {
+        self::ensurePhotoColumn();
+
         $uid = trim($uid);
         if ($uid === '') {
             return null;
@@ -194,6 +236,8 @@ final class Employee extends BaseModel
      */
     public static function nextEmployeeNo(int $agencyId): string
     {
+        self::ensurePhotoColumn();
+
         $st = self::pdo()->prepare("
             SELECT MAX(CAST(SUBSTRING(employee_no, 5) AS UNSIGNED)) AS max_no
             FROM employees
@@ -208,12 +252,14 @@ final class Employee extends BaseModel
 
     public static function create(array $d): int
     {
+        self::ensurePhotoColumn();
+
         $normalized = self::normalizePayload($d);
 
         $st = self::pdo()->prepare("
             INSERT INTO employees
-            (agency_id, employee_no, first_name, last_name, position, daily_rate, hourly_rate, biometrics_uid, status, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,NOW())
+            (agency_id, employee_no, first_name, last_name, position, daily_rate, hourly_rate, photo_path, biometrics_uid, status, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,NOW())
         ");
         $st->execute([
             $normalized['agency_id'],
@@ -223,6 +269,7 @@ final class Employee extends BaseModel
             $normalized['position'],
             $normalized['daily_rate'],
             $normalized['hourly_rate'],
+            $normalized['photo_path'],
             $normalized['biometrics_uid'],
             $normalized['status'],
         ]);
@@ -232,6 +279,8 @@ final class Employee extends BaseModel
 
     public static function update(int $id, array $d): void
     {
+        self::ensurePhotoColumn();
+
         $normalized = self::normalizePayload($d);
 
         $st = self::pdo()->prepare("
@@ -243,6 +292,7 @@ final class Employee extends BaseModel
                 position = ?,
                 daily_rate = ?,
                 hourly_rate = ?,
+                photo_path = ?,
                 biometrics_uid = ?,
                 status = ?,
                 updated_at = NOW()
@@ -256,10 +306,24 @@ final class Employee extends BaseModel
             $normalized['position'],
             $normalized['daily_rate'],
             $normalized['hourly_rate'],
+            $normalized['photo_path'],
             $normalized['biometrics_uid'],
             $normalized['status'],
             $id
         ]);
+    }
+
+    public static function updatePhotoPath(int $id, ?string $photoPath): void
+    {
+        self::ensurePhotoColumn();
+
+        $photoPath = self::normalizePhotoPath($photoPath);
+        $st = self::pdo()->prepare("
+            UPDATE employees
+            SET photo_path = ?, updated_at = NOW()
+            WHERE id = ?
+        ");
+        $st->execute([$photoPath, $id]);
     }
 
     /**
@@ -325,6 +389,8 @@ final class Employee extends BaseModel
      */
     public static function deactivate(int $id): void
     {
+        self::ensurePhotoColumn();
+
         $st = self::pdo()->prepare("
             UPDATE employees
             SET status = 'inactive', biometrics_uid = NULL, updated_at = NOW()
@@ -335,6 +401,8 @@ final class Employee extends BaseModel
 
     public static function updateBiometricsUid(int $id, ?string $uid): void
     {
+        self::ensurePhotoColumn();
+
         $uid = is_string($uid) ? trim($uid) : null;
         if ($uid === '') {
             $uid = null;
@@ -376,9 +444,20 @@ final class Employee extends BaseModel
             'position'      => $position,
             'daily_rate'    => max(0, (float)($d['daily_rate'] ?? 0)),
             'hourly_rate'   => max(0, (float)($d['hourly_rate'] ?? 0)),
+            'photo_path'    => self::normalizePhotoPath($d['photo_path'] ?? null),
             'biometrics_uid'=> $bio,
             'status'        => $status,
         ];
+    }
+
+    private static function normalizePhotoPath($value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+        return $value === '' ? null : $value;
     }
 
     private static function normalizeTimeOrNull($value): ?string

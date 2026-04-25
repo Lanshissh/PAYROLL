@@ -361,6 +361,7 @@ CREATE TABLE `employees` (
   `position` varchar(120) DEFAULT NULL,
   `daily_rate` decimal(18,13) NOT NULL,
   `hourly_rate` decimal(18,13) NOT NULL,
+  `photo_path` varchar(255) DEFAULT NULL,
   `biometrics_uid` varchar(30) DEFAULT NULL,
   `status` enum('active','inactive') NOT NULL DEFAULT 'active',
   `created_at` datetime NOT NULL,
