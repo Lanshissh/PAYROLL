@@ -117,9 +117,23 @@ final class CompaniesController extends BaseController {
 
     $id = (int)($_POST['id'] ?? 0);
 
-    if ($id) {
-      Company::delete($id);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid company.');
+      $this->redirect('/companies');
     }
+
+    $company = Company::find($id);
+    if (!$company) {
+      flash_set('error', 'Company not found.');
+      $this->redirect('/companies');
+    }
+
+    if (Company::hasBuildings($id)) {
+      flash_set('error', 'Cannot delete a company that still has assigned buildings. Remove the building assignments first.');
+      $this->redirect('/companies');
+    }
+
+    Company::delete($id);
 
     flash_set('success', 'Deleted.');
     $this->redirect('/companies');

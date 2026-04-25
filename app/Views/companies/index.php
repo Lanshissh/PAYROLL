@@ -284,10 +284,15 @@ if (!empty($companies) && is_array($companies)) {
                 data-building-ids="<?= e(json_encode($assignedBuildingIds)) ?>"
               >Edit</button>
 
-              <form method="post" action="<?= e(Response::url('/companies/delete')) ?>" data-confirm="Delete this company?">
+              <?php
+                $deleteCompanyMessage = !empty($assignedBuildingIds)
+                  ? 'This company still has assigned buildings. Remove the building assignments first before deleting it.'
+                  : 'Delete this company?';
+              ?>
+              <form method="post" action="<?= e(Response::url('/companies/delete')) ?>" data-confirm="<?= e($deleteCompanyMessage) ?>">
                 <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                 <input type="hidden" name="id" value="<?= e((string)$c['id']) ?>">
-                <button class="btn danger tour-delete-btn" type="submit">Delete</button>
+                <button class="btn danger tour-delete-btn" type="submit" title="<?= e($deleteCompanyMessage) ?>">Delete</button>
               </form>
             </div>
           </td>
@@ -583,7 +588,7 @@ if (!empty($companies) && is_array($companies)) {
       },
       {
         title: "Step 4: Delete a company",
-        text: "Click Delete to remove a company. Make sure it is not being used by other records before deleting.",
+        text: "Click Delete to remove a company. Companies with assigned buildings must have those building assignments removed first.",
         getTarget: function(){ return findFirst('.tour-delete-btn'); }
       },
       {
