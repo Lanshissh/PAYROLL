@@ -212,9 +212,17 @@ final class EmployeesController extends BaseController {
     $first = $this->cleanText($_POST['first_name'] ?? '');
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
+    $photoUploadError = null;
+    $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
 
     if ($first === '' || $last === '' || $position === '') {
       flash_set('error', 'First name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($photoUploadError !== null) {
+      flash_set('error', $photoUploadError);
       $this->redirect('/employees');
       return;
     }
@@ -266,6 +274,21 @@ final class EmployeesController extends BaseController {
     ]);
     EmployeeBiometric::syncEmployeeHomeDeviceMappings($newEmpId);
 
+    $photoUploadSaved = false;
+    if ($photoUpload !== null) {
+      try {
+        $storedPhotoPath = $this->storeEmployeePhotoUpload($newEmpId, $photoUpload);
+        Employee::updatePhotoPath($newEmpId, $storedPhotoPath);
+        $photoUploadSaved = true;
+      } catch (\Throwable $e) {
+        $photoUploadSaved = false;
+      }
+    }
+
+    $photoAuditStatus = $photoUpload === null
+      ? 'Not provided'
+      : ($photoUploadSaved ? 'Uploaded' : 'Upload failed');
+
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'create',
@@ -278,11 +301,19 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}\n" .
         "Daily Rate: {$dailyRate}\n" .
         "Hourly Rate: {$hourlyRate}\n" .
+        "Photo: {$photoAuditStatus}\n" .
         "Biometrics UID: " . ($bioUid ?? 'NULL') . "\n" .
         "System User: not created",
     ]);
 
-    flash_set('success', 'Manpower added successfully. No system user was created for this employee.');
+    $successMessage = 'Manpower added successfully. No system user was created for this employee.';
+    if ($photoUpload !== null) {
+      $successMessage .= $photoUploadSaved
+        ? ' Employee photo uploaded successfully.'
+        : ' Employee photo could not be saved, so a fallback avatar will still be used.';
+    }
+
+    flash_set('success', $successMessage);
     $this->redirect('/employees');
   }
 
@@ -396,9 +427,17 @@ final class EmployeesController extends BaseController {
     $first = $this->cleanText($_POST['first_name'] ?? '');
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
+    $photoUploadError = null;
+    $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
 
     if ($first === '' || $last === '' || $position === '') {
       flash_set('error', 'First name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($photoUploadError !== null) {
+      flash_set('error', $photoUploadError);
       $this->redirect('/employees');
       return;
     }
@@ -455,10 +494,22 @@ final class EmployeesController extends BaseController {
       'position' => $position,
       'daily_rate' => $dailyRate,
       'hourly_rate' => $hourlyRate,
+      'photo_path' => $emp['photo_path'] ?? null,
       'biometrics_uid' => $bioUid,
       'status' => $status,
     ]);
     EmployeeBiometric::syncEmployeeHomeDeviceMappings($id);
+
+    $photoUploadSaved = false;
+    if ($photoUpload !== null) {
+      try {
+        $storedPhotoPath = $this->storeEmployeePhotoUpload($id, $photoUpload, (string)($emp['photo_path'] ?? ''));
+        Employee::updatePhotoPath($id, $storedPhotoPath);
+        $photoUploadSaved = true;
+      } catch (\Throwable $e) {
+        $photoUploadSaved = false;
+      }
+    }
 
     $changes = [];
 
@@ -480,6 +531,9 @@ final class EmployeesController extends BaseController {
     if ((float)$oldHourlyRate !== (float)$hourlyRate) {
       $changes[] = "Hourly Rate: {$oldHourlyRate} -> {$hourlyRate}";
     }
+    if ($photoUploadSaved) {
+      $changes[] = "Photo: updated";
+    }
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
@@ -493,7 +547,14 @@ final class EmployeesController extends BaseController {
         (!empty($changes) ? implode("\n", $changes) : "No material field changes captured"),
     ]);
 
-    flash_set('success', 'Manpower updated successfully.');
+    $successMessage = 'Manpower updated successfully.';
+    if ($photoUpload !== null) {
+      $successMessage .= $photoUploadSaved
+        ? ' Employee photo updated successfully.'
+        : ' Employee photo could not be saved, so the previous image was kept.';
+    }
+
+    flash_set('success', $successMessage);
     $this->redirect('/employees');
   }
 
@@ -539,6 +600,7 @@ final class EmployeesController extends BaseController {
       'position' => (string)($emp['position'] ?? ''),
       'daily_rate' => $dailyRate,
       'hourly_rate' => $hourlyRate,
+      'photo_path' => $emp['photo_path'] ?? null,
       'biometrics_uid' => $emp['biometrics_uid'] ?? null,
       'status' => (string)($emp['status'] ?? 'active'),
     ]);
@@ -1348,6 +1410,155 @@ final class EmployeesController extends BaseController {
     }
 
     return $existing;
+  }
+
+  private function validatedEmployeePhotoUpload($file, ?string &$error = null): ?array {
+    $error = null;
+
+    if (!is_array($file)) {
+      return null;
+    }
+
+    $uploadError = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($uploadError === UPLOAD_ERR_NO_FILE) {
+      return null;
+    }
+
+    if ($uploadError !== UPLOAD_ERR_OK) {
+      $error = 'Employee photo upload failed. Please try again.';
+      return null;
+    }
+
+    $tmpName = trim((string)($file['tmp_name'] ?? ''));
+    $originalName = trim((string)($file['name'] ?? 'employee_photo'));
+    $size = (int)($file['size'] ?? 0);
+
+    if ($tmpName === '' || (!is_uploaded_file($tmpName) && !is_file($tmpName))) {
+      $error = 'Employee photo upload failed because the temporary file is missing.';
+      return null;
+    }
+
+    if ($size <= 0) {
+      $error = 'Employee photo upload is empty.';
+      return null;
+    }
+
+    if ($size > (5 * 1024 * 1024)) {
+      $error = 'Employee photo must be 5 MB or smaller.';
+      return null;
+    }
+
+    $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+    $allowedExtensions = [
+      'jpg' => 'jpg',
+      'jpeg' => 'jpg',
+      'png' => 'png',
+      'gif' => 'gif',
+      'webp' => 'webp',
+    ];
+
+    if (!isset($allowedExtensions[$ext])) {
+      $error = 'Supported employee photo formats are JPG, PNG, GIF, and WEBP.';
+      return null;
+    }
+
+    $mime = '';
+    if (function_exists('finfo_open')) {
+      $finfo = finfo_open(FILEINFO_MIME_TYPE);
+      if ($finfo) {
+        $mime = (string)finfo_file($finfo, $tmpName);
+        finfo_close($finfo);
+      }
+    }
+
+    $allowedMimes = [
+      'image/jpeg',
+      'image/pjpeg',
+      'image/png',
+      'image/gif',
+      'image/webp',
+    ];
+
+    if ($mime !== '' && !in_array(strtolower($mime), $allowedMimes, true)) {
+      $error = 'The uploaded employee photo is not a supported image file.';
+      return null;
+    }
+
+    return [
+      'tmp_name' => $tmpName,
+      'extension' => $allowedExtensions[$ext],
+    ];
+  }
+
+  private function storeEmployeePhotoUpload(int $employeeId, array $upload, ?string $existingPhotoPath = null): string {
+    $employeeId = (int)$employeeId;
+    if ($employeeId <= 0) {
+      throw new \RuntimeException('Employee photo cannot be saved without a valid employee ID.');
+    }
+
+    $tmpName = trim((string)($upload['tmp_name'] ?? ''));
+    $extension = trim((string)($upload['extension'] ?? ''));
+    if ($tmpName === '' || $extension === '') {
+      throw new \RuntimeException('Employee photo upload data is incomplete.');
+    }
+
+    $dir = $this->employeePhotoUploadDir();
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+      throw new \RuntimeException('Employee photo directory could not be created.');
+    }
+
+    $filename = 'employee_' . $employeeId . '_' . str_replace('.', '', uniqid('', true)) . '.' . $extension;
+    $destination = $dir . DIRECTORY_SEPARATOR . $filename;
+    $moved = is_uploaded_file($tmpName)
+      ? @move_uploaded_file($tmpName, $destination)
+      : @rename($tmpName, $destination);
+
+    if (!$moved) {
+      throw new \RuntimeException('Employee photo could not be moved to storage.');
+    }
+
+    $photoPath = '/assets/uploads/employees/' . $filename;
+
+    if ($existingPhotoPath !== null && trim($existingPhotoPath) !== '' && trim($existingPhotoPath) !== $photoPath) {
+      $this->deleteEmployeePhotoFile($existingPhotoPath);
+    }
+
+    return $photoPath;
+  }
+
+  private function employeePhotoUploadDir(): string {
+    return dirname(__DIR__, 2)
+      . DIRECTORY_SEPARATOR . 'public'
+      . DIRECTORY_SEPARATOR . 'assets'
+      . DIRECTORY_SEPARATOR . 'uploads'
+      . DIRECTORY_SEPARATOR . 'employees';
+  }
+
+  private function deleteEmployeePhotoFile(?string $photoPath): void {
+    $path = $this->employeePhotoFilePath($photoPath);
+    if ($path !== null && is_file($path)) {
+      @unlink($path);
+    }
+  }
+
+  private function employeePhotoFilePath(?string $photoPath): ?string {
+    $photoPath = trim((string)$photoPath);
+    if ($photoPath === '') {
+      return null;
+    }
+
+    $normalized = str_replace('\\', '/', $photoPath);
+    $prefix = '/assets/uploads/employees/';
+    if (!str_starts_with($normalized, $prefix)) {
+      return null;
+    }
+
+    $fileName = basename($normalized);
+    if ($fileName === '' || $fileName === '.' || $fileName === '..') {
+      return null;
+    }
+
+    return $this->employeePhotoUploadDir() . DIRECTORY_SEPARATOR . $fileName;
   }
 
   private function cleanText(string $value): string {

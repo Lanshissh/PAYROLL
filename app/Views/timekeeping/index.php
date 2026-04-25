@@ -126,6 +126,63 @@ $fmtPcPeriod = static function (?string $pcFrom, ?string $pcTo) use ($fmtDate): 
   return $fmtDate($pcFrom !== '' ? $pcFrom : $pcTo);
 };
 
+$employeeInitials = static function (?string $label): string {
+  $label = trim((string)$label);
+  if ($label === '') {
+    return 'NA';
+  }
+
+  $parts = preg_split('/[\s,]+/', $label) ?: [];
+  $initials = '';
+
+  foreach ($parts as $part) {
+    $part = trim((string)$part);
+    if ($part === '') {
+      continue;
+    }
+
+    $initials .= strtoupper(substr($part, 0, 1));
+    if (strlen($initials) >= 2) {
+      break;
+    }
+  }
+
+  return $initials !== '' ? $initials : 'NA';
+};
+
+$employeeAvatarDataUri = static function (?string $label, ?string $seed = null) use ($employeeInitials): string {
+  $seedValue = trim((string)$seed) !== '' ? (string)$seed : (string)$label;
+  $palette = [
+    ['#0f766e', '#14b8a6'],
+    ['#1d4ed8', '#60a5fa'],
+    ['#b45309', '#f59e0b'],
+    ['#be123c', '#fb7185'],
+    ['#4338ca', '#818cf8'],
+    ['#15803d', '#4ade80'],
+  ];
+
+  $colorPair = $palette[abs((int)crc32($seedValue)) % count($palette)];
+  $initials = $employeeInitials($label);
+  $svg = sprintf(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="%1$s"><defs><linearGradient id="g" x1="0%%" y1="0%%" x2="100%%" y2="100%%"><stop offset="0%%" stop-color="%2$s"/><stop offset="100%%" stop-color="%3$s"/></linearGradient></defs><rect width="96" height="96" rx="28" fill="url(#g)"/><circle cx="48" cy="36" r="18" fill="rgba(255,255,255,.2)"/><path d="M22 80c6-12 16-18 26-18s20 6 26 18" fill="rgba(255,255,255,.16)"/><text x="48" y="56" text-anchor="middle" font-size="28" font-family="Arial, sans-serif" font-weight="700" fill="#fff">%4$s</text></svg>',
+    htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8'),
+    $colorPair[0],
+    $colorPair[1],
+    htmlspecialchars($initials, ENT_QUOTES, 'UTF-8')
+  );
+
+  return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($svg);
+};
+
+$employeePhotoUrl = static function (?string $photoPath, ?string $label, ?string $seed = null) use ($employeeAvatarDataUri): string {
+  $photoPath = trim((string)$photoPath);
+  if ($photoPath !== '') {
+    return Response::url($photoPath);
+  }
+
+  return $employeeAvatarDataUri($label, $seed);
+};
+
 $schedulePcFromValues = [];
 $schedulePcToValues = [];
 $displayedScheduleEmployeeIds = [];
@@ -223,6 +280,8 @@ foreach ($viewerSchedules as $scheduleRow) {
       'employee_id' => $groupEmployeeId,
       'employee_name' => $groupEmployeeName,
       'employee_no' => (string)($scheduleRow['employee_no'] ?? ''),
+      'position' => (string)($scheduleRow['position'] ?? ''),
+      'photo_path' => (string)($scheduleRow['photo_path'] ?? ''),
       'building_name' => (string)($scheduleRow['building_name'] ?? ''),
       'date_from' => $groupWorkDate,
       'date_to' => $groupWorkDate,
@@ -797,6 +856,75 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     gap:10px;
   }
 
+  .employee-avatar{
+    width:52px;
+    height:52px;
+    flex:0 0 auto;
+    border-radius:16px;
+    border:1px solid #dbe5f2;
+    object-fit:cover;
+    background:#e2e8f0;
+    box-shadow:0 12px 24px rgba(15, 23, 42, 0.08);
+  }
+
+  .employee-avatar.lg{
+    width:60px;
+    height:60px;
+    border-radius:18px;
+  }
+
+  .employee-detail-head{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    flex-wrap:wrap;
+  }
+
+  .employee-detail-copy{
+    display:grid;
+    gap:4px;
+    min-width:0;
+  }
+
+  .employee-detail-name{
+    font-size:16px;
+    font-weight:800;
+    color:#0f172a;
+    line-height:1.3;
+  }
+
+  .employee-detail-copy .small{
+    line-height:1.5;
+  }
+
+  .employee-preview-card{
+    display:none;
+    align-items:center;
+    gap:14px;
+    flex-wrap:wrap;
+    margin-top:12px;
+    padding:12px 14px;
+    border:1px solid #dbe5f2;
+    border-radius:16px;
+    background:linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+  }
+
+  .employee-preview-card.is-visible{
+    display:flex;
+  }
+
+  .employee-preview-copy{
+    display:grid;
+    gap:4px;
+    min-width:0;
+  }
+
+  .employee-preview-copy strong{
+    font-size:15px;
+    line-height:1.3;
+    color:#0f172a;
+  }
+
   .schedule-detail-header-actions{
     display:flex;
     align-items:center;
@@ -1321,8 +1449,20 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   html[data-theme="dark"] .timekeeping-mini-stat-value,
   html[data-theme="dark"] .timekeeping-metric-card strong,
   html[data-theme="dark"] .schedule-browser-dashboard-value,
-  html[data-theme="dark"] .modal-title{
+  html[data-theme="dark"] .modal-title,
+  html[data-theme="dark"] .employee-detail-name,
+  html[data-theme="dark"] .employee-preview-copy strong{
     color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .employee-avatar{
+    border-color:#334155 !important;
+    box-shadow:none !important;
+  }
+
+  html[data-theme="dark"] .employee-preview-card{
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+    border-color:#334155 !important;
   }
 
   html[data-theme="dark"] .timekeeping-page .small,
@@ -1456,6 +1596,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     .schedule-browser-item{
       padding:16px;
+    }
+
+    .employee-detail-head,
+    .employee-preview-card{
+      align-items:flex-start;
     }
 
     .scheduling-filter-dates{
@@ -2004,6 +2149,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <?php foreach (($agencyGroup['employee_groups'] ?? []) as $group): ?>
             <?php
               $detailPcPeriodLabel = (string)($group['pc_period_label'] ?? 'No PC period yet');
+              $groupAvatarSrc = $employeePhotoUrl(
+                (string)($group['photo_path'] ?? ''),
+                (string)($group['employee_name'] ?? ''),
+                (string)($group['employee_id'] ?? '')
+              );
+              $groupPosition = trim((string)($group['position'] ?? ''));
               $groupFilterText = trim(strtolower(
                 (string)($group['employee_name'] ?? '') . ' ' .
                 (string)($group['employee_no'] ?? '') . ' ' .
@@ -2016,14 +2167,24 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               data-filter-block="<?= e($groupFilterText) ?>"
               data-employee-name="<?= e((string)($group['employee_name'] ?? '')) ?>"
             >
-              <div>
-                <div style="font-size:16px; font-weight:800;"><?= e((string)($group['employee_name'] ?? 'Unknown employee')) ?></div>
-                <div class="small">
-                  Employee No: <?= e((string)($group['employee_no'] ?? '-')) ?>
-                  <?php if (!empty($group['building_name'])): ?>
-                    | Building: <?= e((string)$group['building_name']) ?>
-                  <?php endif; ?>
-                  | PC Period: <?= e($detailPcPeriodLabel) ?>
+              <div class="employee-detail-head">
+                <img
+                  class="employee-avatar lg"
+                  src="<?= e($groupAvatarSrc) ?>"
+                  alt="<?= e((string)($group['employee_name'] ?? 'Employee')) ?> photo"
+                >
+                <div class="employee-detail-copy">
+                  <div class="employee-detail-name"><?= e((string)($group['employee_name'] ?? 'Unknown employee')) ?></div>
+                  <div class="small">
+                    Employee No: <?= e((string)($group['employee_no'] ?? '-')) ?>
+                    <?php if ($groupPosition !== ''): ?>
+                      | Position: <?= e($groupPosition) ?>
+                    <?php endif; ?>
+                    <?php if (!empty($group['building_name'])): ?>
+                      | Building: <?= e((string)$group['building_name']) ?>
+                    <?php endif; ?>
+                    | PC Period: <?= e($detailPcPeriodLabel) ?>
+                  </div>
                 </div>
               </div>
 
@@ -2221,6 +2382,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   $empName = trim((string)($emp['last_name'] ?? '') . ', ' . (string)($emp['first_name'] ?? ''));
                   $agencyName = (string)($emp['agency_name'] ?? '');
                   $buildingName = (string)($emp['building_name'] ?? '');
+                  $avatarSrc = $employeePhotoUrl((string)($emp['photo_path'] ?? ''), $empName, (string)($emp['id'] ?? ''));
                 ?>
                 <option
                   value="<?= e((string)($emp['id'] ?? '')) ?>"
@@ -2229,12 +2391,22 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   data-building-id="<?= e((string)($emp['building_id'] ?? '')) ?>"
                   data-building-name="<?= e($buildingName) ?>"
                   data-employee-no="<?= e((string)($emp['employee_no'] ?? '')) ?>"
+                  data-display-name="<?= e($empName) ?>"
                   data-position="<?= e((string)($emp['position'] ?? '')) ?>"
+                  data-avatar-src="<?= e($avatarSrc) ?>"
                 >
                   <?= e($empName) ?><?= ($emp['employee_no'] ?? '') !== '' ? ' - ' . e((string)$emp['employee_no']) : '' ?>
                 </option>
               <?php endforeach; ?>
             </select>
+
+            <div class="employee-preview-card" id="tk_employee_preview" hidden>
+              <img class="employee-avatar lg" id="tk_employee_avatar" alt="">
+              <div class="employee-preview-copy">
+                <strong id="tk_employee_display_name"></strong>
+                <div class="small" id="tk_employee_meta"></div>
+              </div>
+            </div>
           </div>
 
           <div>
@@ -2328,16 +2500,31 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             <select class="input" name="employee_id" id="edit_schedule_employee_id" required>
               <option value="">-- select employee --</option>
               <?php foreach ($employees as $emp): ?>
-                <?php $empName = trim((string)($emp['last_name'] ?? '') . ', ' . (string)($emp['first_name'] ?? '')); ?>
+                <?php
+                  $empName = trim((string)($emp['last_name'] ?? '') . ', ' . (string)($emp['first_name'] ?? ''));
+                  $avatarSrc = $employeePhotoUrl((string)($emp['photo_path'] ?? ''), $empName, (string)($emp['id'] ?? ''));
+                ?>
                 <option
                   value="<?= e((string)($emp['id'] ?? '')) ?>"
                   data-agency-name="<?= e((string)($emp['agency_name'] ?? '')) ?>"
                   data-building-name="<?= e((string)($emp['building_name'] ?? '')) ?>"
+                  data-employee-no="<?= e((string)($emp['employee_no'] ?? '')) ?>"
+                  data-display-name="<?= e($empName) ?>"
+                  data-position="<?= e((string)($emp['position'] ?? '')) ?>"
+                  data-avatar-src="<?= e($avatarSrc) ?>"
                 >
                   <?= e($empName) ?><?= ($emp['employee_no'] ?? '') !== '' ? ' - ' . e((string)$emp['employee_no']) : '' ?>
                 </option>
               <?php endforeach; ?>
             </select>
+
+            <div class="employee-preview-card" id="edit_schedule_employee_preview" hidden>
+              <img class="employee-avatar lg" id="edit_schedule_employee_avatar" alt="">
+              <div class="employee-preview-copy">
+                <strong id="edit_schedule_employee_display_name"></strong>
+                <div class="small" id="edit_schedule_employee_meta"></div>
+              </div>
+            </div>
           </div>
 
           <div>
@@ -2427,19 +2614,67 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     overlay.setAttribute('aria-hidden', 'true');
   }
 
-  function syncEmployeeContext(selectEl, agencyTargetId, buildingTargetId){
+  function syncEmployeePreview(prefix, opt){
+    if(!prefix) return;
+
+    var card = document.getElementById(prefix + '_preview');
+    var avatar = document.getElementById(prefix + '_avatar');
+    var name = document.getElementById(prefix + '_display_name');
+    var meta = document.getElementById(prefix + '_meta');
+
+    if(!card || !avatar || !name || !meta) return;
+
+    if(!opt || (opt.value || '') === ''){
+      card.hidden = true;
+      card.classList.remove('is-visible');
+      avatar.removeAttribute('src');
+      avatar.alt = '';
+      name.textContent = '';
+      meta.textContent = '';
+      return;
+    }
+
+    var displayName = opt.getAttribute('data-display-name') || opt.textContent || 'Selected employee';
+    var employeeNo = opt.getAttribute('data-employee-no') || '';
+    var position = opt.getAttribute('data-position') || '';
+    var agencyName = opt.getAttribute('data-agency-name') || '';
+    var buildingName = opt.getAttribute('data-building-name') || '';
+    var metaParts = [];
+
+    if(employeeNo !== '') metaParts.push('Employee No: ' + employeeNo);
+    if(position !== '') metaParts.push('Position: ' + position);
+    if(agencyName !== '') metaParts.push('Agency: ' + agencyName);
+    if(buildingName !== '') metaParts.push('Building: ' + buildingName);
+
+    avatar.src = opt.getAttribute('data-avatar-src') || '';
+    avatar.alt = displayName + ' photo';
+    name.textContent = displayName;
+    meta.textContent = metaParts.length > 0 ? metaParts.join(' | ') : 'Employee details will appear here.';
+
+    card.hidden = false;
+    card.classList.add('is-visible');
+  }
+
+  function syncEmployeeContext(selectEl, agencyTargetId, buildingTargetId, previewPrefix){
     if(!selectEl) return;
+
+    var agencyTarget = document.getElementById(agencyTargetId);
+    var buildingTarget = document.getElementById(buildingTargetId);
     var opt = selectEl.options[selectEl.selectedIndex];
-    if(!opt) return;
+
+    if(!opt || (opt.value || '') === ''){
+      if(agencyTarget) agencyTarget.value = '';
+      if(buildingTarget) buildingTarget.value = '';
+      syncEmployeePreview(previewPrefix, null);
+      return;
+    }
 
     var agencyName = opt.getAttribute('data-agency-name') || '';
     var buildingName = opt.getAttribute('data-building-name') || '';
 
-    var agencyTarget = document.getElementById(agencyTargetId);
-    var buildingTarget = document.getElementById(buildingTargetId);
-
     if(agencyTarget) agencyTarget.value = agencyName;
     if(buildingTarget) buildingTarget.value = buildingName;
+    syncEmployeePreview(previewPrefix, opt);
   }
 
   function resetAddScheduleModal(){
@@ -2454,6 +2689,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     if(agency) agency.value = '';
     if(building) building.value = '';
+
+    var select = document.getElementById('tk_employee_id');
+    if(select){
+      syncEmployeeContext(select, 'tk_agency_name', 'tk_building_name', 'tk_employee');
+    }
   }
 
   function resetBulkImportScheduleModal(){
@@ -2626,14 +2866,14 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   var createEmployeeSelect = document.getElementById('tk_employee_id');
   if(createEmployeeSelect){
     createEmployeeSelect.addEventListener('change', function(){
-      syncEmployeeContext(createEmployeeSelect, 'tk_agency_name', 'tk_building_name');
+      syncEmployeeContext(createEmployeeSelect, 'tk_agency_name', 'tk_building_name', 'tk_employee');
     });
   }
 
   var editEmployeeSelect = document.getElementById('edit_schedule_employee_id');
   if(editEmployeeSelect){
     editEmployeeSelect.addEventListener('change', function(){
-      syncEmployeeContext(editEmployeeSelect, 'edit_schedule_agency_name', 'edit_schedule_building_name');
+      syncEmployeeContext(editEmployeeSelect, 'edit_schedule_agency_name', 'edit_schedule_building_name', 'edit_schedule_employee');
     });
   }
 
@@ -2727,6 +2967,10 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         setVal('edit_schedule_overtime_out', openBtn.getAttribute('data-overtime_out'));
         setVal('edit_schedule_agency_name', openBtn.getAttribute('data-agency_name'));
         setVal('edit_schedule_building_name', openBtn.getAttribute('data-building_name'));
+
+        if(editEmployeeSelect){
+          syncEmployeeContext(editEmployeeSelect, 'edit_schedule_agency_name', 'edit_schedule_building_name', 'edit_schedule_employee');
+        }
       }
 
       if(currentOverlay && currentOverlay.id !== modalId && !keepParentOpen){

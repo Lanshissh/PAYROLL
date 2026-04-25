@@ -4,6 +4,8 @@ namespace App\Models;
 final class EmployeeSchedule extends BaseModel {
 
   public static function all(?int $agencyId = null, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
+    Employee::ensurePhotoSchema();
+
     $sql = "
       SELECT
         es.*,
@@ -11,6 +13,7 @@ final class EmployeeSchedule extends BaseModel {
         e.first_name,
         e.last_name,
         e.position,
+        e.photo_path,
         a.name AS agency_name,
         b.name AS building_name
       FROM employee_schedules es
@@ -50,6 +53,8 @@ final class EmployeeSchedule extends BaseModel {
   }
 
   public static function allForAgencies(array $agencyIds, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
+    Employee::ensurePhotoSchema();
+
     $agencyIds = array_values(array_unique(array_filter(array_map('intval', $agencyIds), static fn(int $id): bool => $id > 0)));
     if ($agencyIds === []) {
       return [];
@@ -62,6 +67,7 @@ final class EmployeeSchedule extends BaseModel {
         e.first_name,
         e.last_name,
         e.position,
+        e.photo_path,
         a.name AS agency_name,
         b.name AS building_name
       FROM employee_schedules es
@@ -96,6 +102,8 @@ final class EmployeeSchedule extends BaseModel {
   }
 
   public static function find(int $id): ?array {
+    Employee::ensurePhotoSchema();
+
     $st = self::pdo()->prepare("
       SELECT
         es.*,
@@ -103,6 +111,7 @@ final class EmployeeSchedule extends BaseModel {
         e.first_name,
         e.last_name,
         e.position,
+        e.photo_path,
         a.name AS agency_name,
         b.name AS building_name
       FROM employee_schedules es
@@ -118,6 +127,8 @@ final class EmployeeSchedule extends BaseModel {
   }
 
   public static function findByEmployeeDate(int $employeeId, string $workDate): ?array {
+    Employee::ensurePhotoSchema();
+
     $st = self::pdo()->prepare("
       SELECT
         es.*,
@@ -125,6 +136,7 @@ final class EmployeeSchedule extends BaseModel {
         e.first_name,
         e.last_name,
         e.position,
+        e.photo_path,
         a.name AS agency_name,
         b.name AS building_name
       FROM employee_schedules es
@@ -331,6 +343,8 @@ final class EmployeeSchedule extends BaseModel {
   }
 
   public static function employeesForAgency(int $agencyId): array {
+    Employee::ensurePhotoSchema();
+
     $st = self::pdo()->prepare("
       SELECT
         e.id,
@@ -338,6 +352,7 @@ final class EmployeeSchedule extends BaseModel {
         e.first_name,
         e.last_name,
         e.position,
+        e.photo_path,
         e.agency_id,
         a.name AS agency_name,
         a.building_id,

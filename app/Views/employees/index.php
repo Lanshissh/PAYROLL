@@ -45,6 +45,63 @@ foreach ($positionProfiles as $profile) {
   ];
 }
 
+$employeeInitials = static function (?string $label): string {
+  $label = trim((string)$label);
+  if ($label === '') {
+    return 'NA';
+  }
+
+  $parts = preg_split('/[\s,]+/', $label) ?: [];
+  $initials = '';
+  foreach ($parts as $part) {
+    $part = trim((string)$part);
+    if ($part === '') {
+      continue;
+    }
+
+    $initials .= strtoupper(substr($part, 0, 1));
+    if (strlen($initials) >= 2) {
+      break;
+    }
+  }
+
+  return $initials !== '' ? $initials : 'NA';
+};
+
+$employeeAvatarDataUri = static function (?string $label, ?string $seed = null) use ($employeeInitials): string {
+  $seedValue = trim((string)$seed) !== '' ? (string)$seed : (string)$label;
+  $palette = [
+    ['#0f766e', '#14b8a6'],
+    ['#1d4ed8', '#60a5fa'],
+    ['#b45309', '#f59e0b'],
+    ['#be123c', '#fb7185'],
+    ['#4338ca', '#818cf8'],
+    ['#15803d', '#4ade80'],
+  ];
+
+  $colorPair = $palette[abs((int)crc32($seedValue)) % count($palette)];
+  $svg = sprintf(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="%1$s"><defs><linearGradient id="g" x1="0%%" y1="0%%" x2="100%%" y2="100%%"><stop offset="0%%" stop-color="%2$s"/><stop offset="100%%" stop-color="%3$s"/></linearGradient></defs><rect width="96" height="96" rx="28" fill="url(#g)"/><circle cx="48" cy="36" r="18" fill="rgba(255,255,255,.2)"/><path d="M22 80c6-12 16-18 26-18s20 6 26 18" fill="rgba(255,255,255,.16)"/><text x="48" y="56" text-anchor="middle" font-size="28" font-family="Arial, sans-serif" font-weight="700" fill="#fff">%4$s</text></svg>',
+    htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8'),
+    $colorPair[0],
+    $colorPair[1],
+    htmlspecialchars($employeeInitials($label), ENT_QUOTES, 'UTF-8')
+  );
+
+  return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($svg);
+};
+
+$employeePhotoUrl = static function (array $employee) use ($employeeAvatarDataUri): string {
+  $displayName = trim((string)($employee['first_name'] ?? '') . ' ' . (string)($employee['last_name'] ?? ''));
+  $photoPath = trim((string)($employee['photo_path'] ?? ''));
+
+  if ($photoPath !== '') {
+    return Response::url($photoPath);
+  }
+
+  return $employeeAvatarDataUri($displayName !== '' ? $displayName : 'Employee', (string)($employee['id'] ?? ''));
+};
+
 // role checks
 $isAdmin = false;
 if (function_exists('is_role')) {
@@ -136,6 +193,40 @@ function employee_status_badge_class(string $status): string {
 }
 ?>
 <style>
+  .employee-identity{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .employee-photo{
+    width:40px;
+    height:40px;
+    flex:0 0 auto;
+    border-radius:14px;
+    border:1px solid #dbe5f2;
+    object-fit:cover;
+    background:#e2e8f0;
+    box-shadow:0 10px 24px rgba(15, 23, 42, 0.08);
+  }
+  .employee-photo.preview{
+    width:68px;
+    height:68px;
+    border-radius:18px;
+  }
+  .employee-photo-preview-card{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    margin-top:12px;
+    padding:12px 14px;
+    border:1px solid #dbe5f2;
+    border-radius:16px;
+    background:linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+  }
+  .employee-photo-preview-copy{
+    display:grid;
+    gap:4px;
+  }
   .uid-badge{
     display:inline-flex;
     align-items:center;
@@ -252,6 +343,14 @@ function employee_status_badge_class(string $status): string {
     border-color:rgba(74,222,128,.34) !important;
     background:rgba(74,222,128,.14) !important;
     color:#86efac !important;
+  }
+  html[data-theme="dark"] .employee-photo{
+    border-color:#334155 !important;
+    box-shadow:none !important;
+  }
+  html[data-theme="dark"] .employee-photo-preview-card{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
   }
   html[data-theme="dark"] .employee-filter-modal .modal{
     border-color:#2b3546 !important;
@@ -421,9 +520,16 @@ if ($selectedAgencyId) {
         <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
         <?php $matchedProfile = $positionProfileMap[(string)($e['position'] ?? '')] ?? null; ?>
         <?php $latestPayslipRunId = (int)($e['latest_payslip_run_id'] ?? 0); ?>
+        <?php $displayName = trim((string)($e['first_name'] ?? '') . ' ' . (string)($e['last_name'] ?? '')); ?>
+        <?php $photoUrl = $employeePhotoUrl($e); ?>
         <tr>
           <td data-label="Employee No"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
-          <td data-label="Name"><?= e(trim(($e['first_name'] ?? '').' '.($e['last_name'] ?? ''))) ?></td>
+          <td data-label="Name">
+            <div class="employee-identity">
+              <img class="employee-photo" src="<?= e($photoUrl) ?>" alt="<?= e($displayName !== '' ? $displayName : 'Employee') ?> photo">
+              <div><?= e($displayName) ?></div>
+            </div>
+          </td>
           <td data-label="Agency"><?= e($e['agency_name'] ?? ($e['agency'] ?? '')) ?></td>
           <td data-label="Position"><?= e($e['position'] ?? '') ?></td>
 
@@ -463,6 +569,7 @@ if ($selectedAgencyId) {
                 data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
                 data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
                 data-status="<?= e($e['status'] ?? 'active') ?>"
+                data-photo-url="<?= e($photoUrl) ?>"
               >Edit Manpower</button>
 
               <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
@@ -635,7 +742,7 @@ if ($selectedAgencyId) {
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/employees/store')) ?>">
+    <form method="post" action="<?= e(Response::url('/employees/store')) ?>" enctype="multipart/form-data">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
@@ -708,6 +815,26 @@ if ($selectedAgencyId) {
           <div></div>
         </div>
 
+        <?php if ($isAdmin): ?>
+          <div>
+            <label>Employee Photo</label>
+            <input class="input" type="file" name="photo" id="emp_create_photo" accept="image/jpeg,image/png,image/gif,image/webp">
+            <div class="employee-photo-preview-card">
+              <img
+                class="employee-photo preview"
+                id="emp_create_photo_preview"
+                src="<?= e($employeeAvatarDataUri('New Employee', 'new-employee')) ?>"
+                data-default-src="<?= e($employeeAvatarDataUri('New Employee', 'new-employee')) ?>"
+                alt="New employee photo preview"
+              >
+              <div class="employee-photo-preview-copy">
+                <strong>Photo Preview</strong>
+                <div class="small">Upload a JPG, PNG, GIF, or WEBP image up to 5 MB.</div>
+              </div>
+            </div>
+          </div>
+        <?php endif; ?>
+
         <label>Status</label>
         <select class="input" name="status">
           <option value="active" selected>active</option>
@@ -731,7 +858,7 @@ if ($selectedAgencyId) {
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/employees/update')) ?>">
+    <form method="post" action="<?= e(Response::url('/employees/update')) ?>" enctype="multipart/form-data">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" id="emp_edit_id" value="">
@@ -801,6 +928,24 @@ if ($selectedAgencyId) {
             <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" id="emp_edit_hourly_rate" required>
           </div>
           <div></div>
+        </div>
+
+        <div>
+          <label>Employee Photo</label>
+          <input class="input" type="file" name="photo" id="emp_edit_photo" accept="image/jpeg,image/png,image/gif,image/webp">
+          <div class="employee-photo-preview-card">
+            <img
+              class="employee-photo preview"
+              id="emp_edit_photo_preview"
+              src="<?= e($employeeAvatarDataUri('Employee', 'edit-employee')) ?>"
+              data-default-src="<?= e($employeeAvatarDataUri('Employee', 'edit-employee')) ?>"
+              alt="Employee photo preview"
+            >
+            <div class="employee-photo-preview-copy">
+              <strong>Current Photo</strong>
+              <div class="small">Choose a new image to replace the current employee photo.</div>
+            </div>
+          </div>
         </div>
 
         <label>Status</label>
@@ -885,6 +1030,34 @@ if ($selectedAgencyId) {
     if(hourlyEl && hourlyRate !== null) hourlyEl.value = hourlyRate || '0';
   }
 
+  function resetPhotoPreview(imageId){
+    var image = document.getElementById(imageId);
+    if(!image) return;
+
+    image.src = image.getAttribute('data-default-src') || '';
+  }
+
+  function previewSelectedPhoto(inputEl, imageId){
+    var image = document.getElementById(imageId);
+    if(!image) return;
+
+    var file = inputEl && inputEl.files && inputEl.files[0] ? inputEl.files[0] : null;
+    if(!file){
+      resetPhotoPreview(imageId);
+      return;
+    }
+
+    if(typeof FileReader === 'undefined'){
+      return;
+    }
+
+    var reader = new FileReader();
+    reader.onload = function(event){
+      image.src = (event.target && event.target.result) ? String(event.target.result) : (image.getAttribute('data-default-src') || '');
+    };
+    reader.readAsDataURL(file);
+  }
+
   function resetCreateEmployeeModal(){
     var form = document.querySelector('#empCreateModal form');
     if(!form) return;
@@ -897,11 +1070,23 @@ if ($selectedAgencyId) {
     if(monthlyEl) monthlyEl.value = '0';
     if(dailyEl) dailyEl.value = '0';
     if(hourlyEl) hourlyEl.value = '0';
+
+    resetPhotoPreview('emp_create_photo_preview');
   }
 
   document.addEventListener('change', function(e){
     if(e.target.matches('.js-position-select')){
       applyPositionProfile(e.target);
+      return;
+    }
+
+    if(e.target.matches('#emp_create_photo')){
+      previewSelectedPhoto(e.target, 'emp_create_photo_preview');
+      return;
+    }
+
+    if(e.target.matches('#emp_edit_photo')){
+      previewSelectedPhoto(e.target, 'emp_edit_photo_preview');
     }
   });
 
@@ -938,6 +1123,16 @@ if ($selectedAgencyId) {
         document.getElementById('emp_edit_hourly_rate').value = openBtn.getAttribute('data-hourly_rate') || '0';
         document.getElementById('emp_edit_biometrics_uid').value = openBtn.getAttribute('data-biometrics_uid') || '';
         document.getElementById('emp_edit_status').value = openBtn.getAttribute('data-status') || 'active';
+
+        var editPhotoInput = document.getElementById('emp_edit_photo');
+        if(editPhotoInput) editPhotoInput.value = '';
+
+        var editPhotoPreview = document.getElementById('emp_edit_photo_preview');
+        if(editPhotoPreview){
+          var photoUrl = openBtn.getAttribute('data-photo-url') || editPhotoPreview.getAttribute('data-default-src') || '';
+          editPhotoPreview.setAttribute('data-default-src', photoUrl);
+          editPhotoPreview.src = photoUrl;
+        }
 
         var agencyId = openBtn.getAttribute('data-agency_id') || '';
         var sel = document.getElementById('emp_edit_agency');
