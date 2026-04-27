@@ -53,7 +53,10 @@ final class AttendanceController extends BaseController {
     $this->ensureAttendanceApprovalColumns();
     Auth::requireRole('admin','operator','agency','bu_head');
 
-    $data = $this->buildAttendanceIndexData(Auth::user());
+    $user = Auth::user();
+    $this->releaseSessionLock();
+
+    $data = $this->buildAttendanceIndexData($user);
     $liveStatusText = 'Last updated ' . date('M d, Y h:i:s A');
 
     Response::json([
@@ -67,6 +70,7 @@ final class AttendanceController extends BaseController {
     Auth::requireRole('admin','operator');
 
     $u = Auth::user();
+    $actorUserId = (int)(Auth::id() ?? 0);
     $from = trim((string)($_POST['from'] ?? date('Y-m-01')));
     $to = trim((string)($_POST['to'] ?? date('Y-m-d')));
     $agencyId = (int)($_POST['agency_id'] ?? 0);
@@ -87,11 +91,13 @@ final class AttendanceController extends BaseController {
       ], 403);
     }
 
+    $this->releaseSessionLock();
+
     $run = $this->runAttendanceRealtimeSyncForUser(
       $u,
       $agencyId > 0 ? $agencyId : null,
       $preferredDeviceId,
-      (int)Auth::id()
+      $actorUserId
     );
     $stats = $run['stats'];
     $results = $run['results'];
@@ -117,11 +123,15 @@ final class AttendanceController extends BaseController {
   public function realtimeHeartbeat(): void {
     Auth::requireRole('admin','operator');
 
+    $user = Auth::user();
+    $actorUserId = (int)(Auth::id() ?? 0);
+    $this->releaseSessionLock();
+
     $run = $this->runAttendanceRealtimeSyncForUser(
-      Auth::user(),
+      $user,
       null,
       0,
-      (int)Auth::id()
+      $actorUserId
     );
     $message = $this->attendanceRealtimeStatusText($run['stats']);
 
