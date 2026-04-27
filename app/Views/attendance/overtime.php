@@ -56,11 +56,9 @@ $periodLabel = trim((string)$from) !== '' && trim((string)$to) !== ''
   ? date('M d, Y', strtotime((string)$from)) . ' to ' . date('M d, Y', strtotime((string)$to))
   : 'No period selected';
 
-$agencyScopeLabel = !empty($agencyId)
-  ? 'Agency #' . (string)$agencyId
-  : (is_role('agency') ? 'My agency' : 'All agencies');
-$showFilterCard = is_role('admin');
-$selectedAgencyName = is_role('agency') ? 'My Agency' : $agencyScopeLabel;
+$selectedAgencyName = is_role('agency')
+  ? 'My Agency'
+  : (!empty($agencyId) ? 'Agency #' . (string)$agencyId : 'All agencies');
 
 $buildOvertimeStatusUrl = static function (string $targetStatus) use ($from, $to, $agencyId): string {
   $query = ['status' => $targetStatus];
@@ -149,7 +147,6 @@ if ($totalRequests <= 0) {
 }
 
 .ot-hero-card,
-.ot-filter-card,
 .ot-request-card,
 .ot-table-card,
 .ot-browser-card {
@@ -281,14 +278,6 @@ if ($totalRequests <= 0) {
   text-transform: uppercase;
 }
 
-.ot-filter-card {
-  padding: 22px;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,.96), rgba(248,250,252,.98)),
-    radial-gradient(circle at top left, rgba(14, 165, 233, .16), transparent 35%);
-}
-
-.ot-filter-card h2,
 .ot-request-card h2,
 .ot-table-card h2,
 .ot-browser-card h2 {
@@ -701,7 +690,6 @@ html[data-theme="dark"] .ot-hero-card {
 html[data-theme="dark"] .ot-hero h1,
 html[data-theme="dark"] .ot-process-step strong,
 html[data-theme="dark"] .ot-mini-stat b,
-html[data-theme="dark"] .ot-filter-card h2,
 html[data-theme="dark"] .ot-request-card h2,
 html[data-theme="dark"] .ot-table-card h2,
 html[data-theme="dark"] .ot-browser-card h2,
@@ -725,7 +713,6 @@ html[data-theme="dark"] .timekeeping-empty {
   color: #cbd5e1;
 }
 
-html[data-theme="dark"] .ot-filter-card,
 html[data-theme="dark"] .ot-request-card,
 html[data-theme="dark"] .ot-table-card,
 html[data-theme="dark"] .ot-browser-card,
@@ -778,7 +765,6 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
 
 @media (max-width: 760px) {
   .ot-hero-card,
-  .ot-filter-card,
   .ot-request-card,
   .ot-table-card,
   .ot-browser-card {
@@ -881,7 +867,7 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
     </div>
   </div>
 
-  <section class="ot-hero<?= $showFilterCard ? '' : ' ot-hero--single' ?>" aria-labelledby="ot-page-title">
+  <section class="ot-hero ot-hero--single" aria-labelledby="ot-page-title">
     <div class="card ot-hero-card">
       <div class="ot-hero-content">
         <p class="ot-kicker">Timekeeping Workflow</p>
@@ -919,57 +905,6 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
       </div>
     </div>
 
-    <?php if ($showFilterCard): ?>
-      <aside class="card ot-filter-card">
-        <p class="ot-kicker">Request Scope</p>
-        <h2>Filter Requests</h2>
-
-        <div class="ot-status-strip" aria-label="Current filter summary">
-          <span class="tk-badge primary"><?= e($selectedStatusLabel) ?></span>
-          <span class="tk-badge muted"><?= e($periodLabel) ?></span>
-          <span class="tk-badge muted"><?= e($agencyScopeLabel) ?></span>
-        </div>
-
-        <form class="ot-filter-form" method="get" action="<?= e(Response::url('/attendance/overtime')) ?>">
-          <?php if (!is_role('agency') && !empty($agencyId)): ?>
-            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-          <?php endif; ?>
-
-          <?php if (is_role('admin','bu_head')): ?>
-            <div class="ot-filter-note">
-              Use the <strong>Agency</strong> control in the top bar to focus this board on one agency.
-            </div>
-          <?php endif; ?>
-
-          <div class="ot-form-grid">
-            <div>
-              <label>From</label>
-              <input class="input" type="date" name="from" value="<?= e($from) ?>">
-            </div>
-            <div>
-              <label>To</label>
-              <input class="input" type="date" name="to" value="<?= e($to) ?>">
-            </div>
-          </div>
-
-          <div>
-            <label>Status</label>
-            <select class="input" name="status">
-              <option value="pending_bu_head" <?= ($statusValue === 'pending_bu_head') ? 'selected' : '' ?>>Pending BU Head</option>
-              <option value="approved" <?= ($statusValue === 'approved') ? 'selected' : '' ?>>Approved</option>
-              <option value="declined" <?= ($statusValue === 'declined') ? 'selected' : '' ?>>Declined</option>
-              <option value="" <?= ($statusValue === '') ? 'selected' : '' ?>>All</option>
-            </select>
-          </div>
-
-          <div class="ot-actions-row">
-            <button class="btn primary" type="submit">Apply Filter</button>
-            <a class="btn" href="<?= e(Response::url('/attendance/overtime')) ?>">Clear</a>
-            <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Back</a>
-          </div>
-        </form>
-      </aside>
-    <?php endif; ?>
   </section>
 
   <?php if (is_role('agency')): ?>

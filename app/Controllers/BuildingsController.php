@@ -66,13 +66,18 @@ final class BuildingsController extends BaseController {
   public function biometricsLive(): void {
     Auth::requireRole('admin','operator');
 
+    $this->releaseSessionLock();
+
     Response::json($this->buildBiometricsLivePayload());
   }
 
   public function biometricsAutoSync(): void {
     Auth::requireRole('admin','operator');
 
-    $result = $this->runRealtimeBiometricsSync();
+    $actorUserId = (int)(Auth::id() ?? 0);
+    $this->releaseSessionLock();
+
+    $result = $this->runRealtimeBiometricsSync($actorUserId);
     $payload = $this->buildBiometricsLivePayload((string)($result['live_status_text'] ?? ''));
     $payload['auto_sync'] = [
       'summary' => $result['summary'] ?? [],
@@ -85,7 +90,10 @@ final class BuildingsController extends BaseController {
   public function biometricsRealtimeHeartbeat(): void {
     Auth::requireRole('admin','operator');
 
-    Response::json($this->runRealtimeBiometricsSync());
+    $actorUserId = (int)(Auth::id() ?? 0);
+    $this->releaseSessionLock();
+
+    Response::json($this->runRealtimeBiometricsSync($actorUserId));
   }
 
   // MODAL-BASED UX: no separate create page anymore
@@ -868,7 +876,7 @@ final class BuildingsController extends BaseController {
     ];
   }
 
-  private function runRealtimeBiometricsSync(): array {
+  private function runRealtimeBiometricsSync(?int $actorUserId = null): array {
     $summary = [
       'checked_devices' => 0,
       'finalized_profiles' => 0,
@@ -935,7 +943,7 @@ final class BuildingsController extends BaseController {
           $notes[] = trim((string)($device['device_name'] ?? 'Enrollment device')) . ': ' . $e->getMessage();
 
           AuditLog::log(
-            Auth::id(),
+            $actorUserId,
             'Biometrics Realtime Enrollment Sync Failed',
             "Device ID: " . (int)($device['id'] ?? 0)
               . "\nDevice Name: " . (string)($device['device_name'] ?? '')
@@ -949,7 +957,7 @@ final class BuildingsController extends BaseController {
       $notes[] = 'Realtime enrollment sync failed: ' . $e->getMessage();
 
       AuditLog::log(
-        Auth::id(),
+        $actorUserId,
         'Biometrics Realtime Enrollment Sync Failed',
         "Error: " . $e->getMessage()
       );

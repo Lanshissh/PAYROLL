@@ -12,4 +12,10 @@ abstract class BaseController {
   protected function redirect(string $path): void {
     Response::redirect($path);
   }
+
+  protected function releaseSessionLock(): void {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+      session_write_close();
+    }
+  }
 }
