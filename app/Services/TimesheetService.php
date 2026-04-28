@@ -21,7 +21,11 @@ final class TimesheetService
     public static function generateForAgency(int $agencyId, string $from, string $to): array
     {
         $pdo = DB::pdo();
-        $scheduleMap = self::loadScheduleMap($agencyId, $from, $to);
+        $scheduleMap = self::loadScheduleMap(
+            $agencyId,
+            self::dateOffset($from, -1),
+            self::dateOffset($to, 1)
+        );
 
         $empSt = $pdo->prepare("
             SELECT *
@@ -112,6 +116,32 @@ final class TimesheetService
                 [$outsideEligibleLogs, $outsideWrongBuildingLogs] = self::partitionLogsByBuilding($outsideWindowLogs, $scheduledBuildingId);
                 $holiday = Holiday::findByDate($date);
                 $holidayType = $holiday['type'] ?? null;
+
+                if (!$hasApprovedSchedule) {
+                    $logs = self::filterLogsClaimedByOtherSchedules(
+                        $logs,
+                        $scheduleMap,
+                        $employeeId,
+                        $date,
+                        $inWindowBeforeMinutes,
+                        $outWindowAfterMinutes
+                    );
+                    $outsideWindowLogs = self::filterLogsClaimedByOtherSchedules(
+                        $outsideWindowLogs,
+                        $scheduleMap,
+                        $employeeId,
+                        $date,
+                        $inWindowBeforeMinutes,
+                        $outWindowAfterMinutes
+                    );
+                    [$eligibleLogs, $wrongBuildingLogs] = self::partitionLogsByBuilding($logs, $scheduledBuildingId);
+                    [$outsideEligibleLogs, $outsideWrongBuildingLogs] = self::partitionLogsByBuilding($outsideWindowLogs, $scheduledBuildingId);
+
+                    if (!$logs && !$outsideWindowLogs) {
+                        self::deleteStaleNoScheduleTimesheet($employeeId, $date);
+                        continue;
+                    }
+                }
 
                 if (!empty($wrongBuildingLogs)) {
                     AttendanceLog::markIds(
@@ -390,6 +420,114 @@ final class TimesheetService
         return $employeeId . '|' . $workDate;
     }
 
+    private static function deleteStaleNoScheduleTimesheet(int $employeeId, string $workDate): void
+    {
+        if ($employeeId <= 0 || $workDate === '') {
+            return;
+        }
+
+        $st = DB::pdo()->prepare("
+            DELETE FROM timesheets
+            WHERE employee_id = ?
+              AND work_date = ?
+              AND validation_status = 'no_schedule'
+        ");
+        $st->execute([$employeeId, $workDate]);
+    }
+
+    private static function dateOffset(string $date, int $days): string
+    {
+        try {
+            $dt = new \DateTimeImmutable($date);
+        } catch (\Throwable $e) {
+            return $date;
+        }
+
+        if ($days === 0) {
+            return $dt->format('Y-m-d');
+        }
+
+        $modifier = ($days > 0 ? '+' : '') . $days . ' days';
+        return $dt->modify($modifier)->format('Y-m-d');
+    }
+
+    private static function filterLogsClaimedByOtherSchedules(
+        array $logs,
+        array $scheduleMap,
+        int $employeeId,
+        string $currentDate,
+        int $beforeMinutes,
+        int $afterMinutes
+    ): array {
+        if (empty($logs)) {
+            return [];
+        }
+
+        $candidateDates = [
+            self::dateOffset($currentDate, -1),
+            self::dateOffset($currentDate, 1),
+        ];
+
+        return array_values(array_filter($logs, static function (array $log) use (
+            $scheduleMap,
+            $employeeId,
+            $candidateDates,
+            $beforeMinutes,
+            $afterMinutes
+        ): bool {
+            $logTs = strtotime((string)($log['log_time'] ?? ''));
+            if ($logTs === false) {
+                return true;
+            }
+
+            foreach ($candidateDates as $candidateDate) {
+                $schedule = $scheduleMap[self::scheduleMapKey($employeeId, $candidateDate)] ?? null;
+                if ($schedule === null) {
+                    continue;
+                }
+
+                if (self::timestampFallsInScheduleWindow(
+                    $logTs,
+                    $candidateDate,
+                    $schedule,
+                    $beforeMinutes,
+                    $afterMinutes
+                )) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+    }
+
+    private static function timestampFallsInScheduleWindow(
+        int $timestamp,
+        string $date,
+        ?array $schedule,
+        int $beforeMinutes,
+        int $afterMinutes
+    ): bool {
+        $regularSegments = self::buildRegularSegments($date, $schedule);
+        $overtimeSegments = self::buildOvertimeSegments($date, $schedule);
+        $segments = array_merge($regularSegments, $overtimeSegments);
+
+        if (empty($segments)) {
+            return false;
+        }
+
+        [$windowStart, $windowEnd] = self::buildLogWindow(
+            $date,
+            $regularSegments,
+            $overtimeSegments,
+            $beforeMinutes,
+            $afterMinutes
+        );
+
+        return $timestamp >= $windowStart->getTimestamp()
+            && $timestamp <= $windowEnd->getTimestamp();
+    }
+
     private static function buildRegularSegments(string $date, ?array $schedule): array
     {
         if ($schedule === null) {
@@ -397,11 +535,20 @@ final class TimesheetService
         }
 
         $segments = [];
+        $firstIn = trim((string)($schedule['first_duty_in'] ?? ''));
+        $firstOut = trim((string)($schedule['first_duty_out'] ?? ''));
+        $secondIn = trim((string)($schedule['second_duty_in'] ?? ''));
+        $secondOut = trim((string)($schedule['second_duty_out'] ?? ''));
+
+        if ($firstIn !== '' && $firstOut === '' && $secondIn === '' && $secondOut !== '') {
+            $combinedDuty = self::buildSegment($date, $firstIn, $secondOut);
+            return $combinedDuty !== null ? [$combinedDuty] : [];
+        }
 
         $firstDuty = self::buildSegment(
             $date,
-            (string)($schedule['first_duty_in'] ?? ''),
-            (string)($schedule['first_duty_out'] ?? '')
+            $firstIn,
+            $firstOut
         );
         if ($firstDuty !== null) {
             $segments[] = $firstDuty;
@@ -409,8 +556,8 @@ final class TimesheetService
 
         $secondDuty = self::buildSegment(
             $date,
-            (string)($schedule['second_duty_in'] ?? ''),
-            (string)($schedule['second_duty_out'] ?? '')
+            $secondIn,
+            $secondOut
         );
         if ($secondDuty !== null) {
             $segments[] = $secondDuty;
@@ -555,46 +702,28 @@ final class TimesheetService
         }));
         usort($segments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
 
-        $intervals = [];
         $beforeSeconds = max(0, $beforeMinutes) * 60;
         $afterSeconds = max(0, $afterMinutes) * 60;
+        $windowStart = (int)($segments[0]['start'] ?? 0) - $beforeSeconds;
+        $windowEnd = (int)($segments[count($segments) - 1]['end'] ?? 0) + $afterSeconds;
 
-        foreach ($segments as $index => $segment) {
-            $segmentStart = (int)($segment['start'] ?? 0);
-            $segmentEnd = (int)($segment['end'] ?? 0);
-            if ($segmentStart <= 0 || $segmentEnd <= $segmentStart) {
-                continue;
-            }
-
-            $windowStart = $segmentStart - $beforeSeconds;
-            $windowEnd = $segmentEnd + $afterSeconds;
-            $previousEnd = $index > 0 ? (int)($segments[$index - 1]['end'] ?? 0) : 0;
-            $nextStart = isset($segments[$index + 1]) ? (int)($segments[$index + 1]['start'] ?? 0) : 0;
-
-            if ($previousEnd > 0 && $windowStart <= $previousEnd) {
-                $windowStart = $previousEnd + 1;
-            }
-
-            if ($nextStart > 0 && $windowEnd >= $nextStart) {
-                $windowEnd = $nextStart - 1;
-            }
-
-            $candidates = array_values(array_filter(
-                $timestamps,
-                static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
-            ));
-
-            if (empty($candidates)) {
-                continue;
-            }
-
-            $intervals[] = [
-                'start' => min($candidates),
-                'end' => max($candidates),
-            ];
+        if ($windowStart <= 0 || $windowEnd <= $windowStart) {
+            return [];
         }
 
-        return $intervals;
+        $candidates = array_values(array_filter(
+            $timestamps,
+            static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
+        ));
+
+        if (empty($candidates)) {
+            return [];
+        }
+
+        return [[
+            'start' => min($candidates),
+            'end' => max($candidates),
+        ]];
     }
 
     private static function computeRegularMetrics(array $presenceIntervals, array $regularSegments): array

@@ -85,6 +85,7 @@ final class UsersController extends BaseController {
 
     $name = trim($_POST['name'] ?? '');
     $username = trim($_POST['username'] ?? '');
+    $email = trim((string)($_POST['email'] ?? ''));
     $password = $_POST['password'] ?? '';
     $role = $_POST['role'] ?? 'operator';
 
@@ -104,8 +105,20 @@ final class UsersController extends BaseController {
       return;
     }
 
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+      flash_set('error', 'Enter a valid email address.');
+      $this->redirect('/users');
+      return;
+    }
+
     if (User::findByUsername($username)) {
       flash_set('error', 'Username already exists.');
+      $this->redirect('/users');
+      return;
+    }
+
+    if ($email !== '' && User::findByEmail($email)) {
+      flash_set('error', 'Email already exists.');
       $this->redirect('/users');
       return;
     }
@@ -145,6 +158,7 @@ final class UsersController extends BaseController {
       'user_code' => User::nextUserCode(),
       'name' => $name,
       'username' => $username,
+      'email' => $email,
       'password_hash' => password_hash($password, PASSWORD_DEFAULT),
       'must_change_password' => 1,
       'role' => $role,
@@ -158,6 +172,7 @@ final class UsersController extends BaseController {
     AuditLog::log((int)Auth::id(), 'create',
       "User created\n".
       "User ID: {$newId}\n".
+      "Email: ".($email !== '' ? $email : 'NULL')."\n".
       "Username: {$username}\n".
       "Role: {$role}\n".
       "Agency ID: ".($agencyId ?? 'NULL')."\n".
@@ -187,6 +202,7 @@ final class UsersController extends BaseController {
 
     $name = trim($_POST['name'] ?? '');
     $username = trim($_POST['username'] ?? '');
+    $email = trim((string)($_POST['email'] ?? ''));
     $role = $_POST['role'] ?? ($user['role'] ?? 'operator');
 
     $agencyId = ($_POST['agency_id'] ?? '') !== '' ? (int)$_POST['agency_id'] : null;
@@ -205,8 +221,21 @@ final class UsersController extends BaseController {
       return;
     }
 
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+      flash_set('error', 'Enter a valid email address.');
+      $this->redirect('/users');
+      return;
+    }
+
     if ($username !== ($user['username'] ?? '') && User::findByUsername($username)) {
       flash_set('error', 'Username already exists.');
+      $this->redirect('/users');
+      return;
+    }
+
+    $currentEmail = trim((string)($user['email'] ?? ''));
+    if ($email !== '' && strcasecmp($email, $currentEmail) !== 0 && User::findByEmail($email)) {
+      flash_set('error', 'Email already exists.');
       $this->redirect('/users');
       return;
     }
@@ -246,6 +275,7 @@ final class UsersController extends BaseController {
       'user_code' => (string)(($user['user_code'] ?? '') !== '' ? $user['user_code'] : User::nextUserCode()),
       'name' => $name,
       'username' => $username,
+      'email' => $email,
       'role' => $role,
       'agency_id' => $agencyId,
       'building_id' => $buildingId,
@@ -262,6 +292,7 @@ final class UsersController extends BaseController {
     AuditLog::log((int)Auth::id(), 'update',
       "User updated\n".
       "User ID: {$id}\n".
+      "Email: ".($email !== '' ? $email : 'NULL')."\n".
       "Username: {$username}\n".
       "Role: {$role}\n".
       "Agency ID: ".($agencyId ?? 'NULL')."\n".
@@ -380,6 +411,7 @@ final class UsersController extends BaseController {
         (string)($user['user_code'] ?? ''),
         (string)($user['name'] ?? ''),
         (string)($user['username'] ?? ''),
+        (string)($user['email'] ?? ''),
         (string)($user['role'] ?? ''),
         (string)($user['agency_name'] ?? ''),
         (string)($user['building_names'] ?? ''),

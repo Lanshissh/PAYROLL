@@ -43,9 +43,9 @@ $statusLabel = static function (string $value): string {
         <tr>
           <th>Employee</th>
           <th>Employee No</th>
-          <th>Current Rest Days</th>
-          <th>Requested Rest Days</th>
-          <th>Effective Date</th>
+          <th>Rest Day To Move</th>
+          <th>New Day-off</th>
+          <th>New Day-off Date</th>
           <th>Status</th>
           <th>Reason / Remarks</th>
           <th>Action</th>
@@ -59,15 +59,18 @@ $statusLabel = static function (string $value): string {
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
           $canReview = is_role('admin','bu_head') && $st === 'pending';
+          $effectiveDate = trim((string)($r['effective_date'] ?? ''));
+          $effectiveDateTs = $effectiveDate !== '' ? strtotime($effectiveDate) : false;
+          $effectiveDateLabel = $effectiveDateTs !== false ? date('M d, Y', $effectiveDateTs) : ($effectiveDate !== '' ? $effectiveDate : '-');
         ?>
         <tr>
           <td data-label="Employee">
             <strong><?= e(trim((string)(($r['last_name'] ?? '') . ', ' . ($r['first_name'] ?? '')))) ?></strong>
           </td>
           <td data-label="Employee No"><?= e((string)($r['employee_no'] ?? '-')) ?></td>
-          <td data-label="Current Rest Days"><?= e((string)($r['current_rest_days'] ?? '-')) ?></td>
-          <td data-label="Requested Rest Days"><?= e((string)($r['requested_rest_days'] ?? '-')) ?></td>
-          <td data-label="Effective Date"><?= e((string)($r['effective_date'] ?? '-')) ?></td>
+          <td data-label="Rest Day To Move"><?= e((string)($r['current_rest_days'] ?? '-')) ?></td>
+          <td data-label="New Day-off"><?= e((string)($r['requested_rest_days'] ?? '-')) ?></td>
+          <td data-label="New Day-off Date"><?= e($effectiveDateLabel) ?></td>
           <td data-label="Status">
             <span class="approval-badge <?= e($statusBadgeClass($st)) ?>"><?= e($statusLabel($st)) ?></span>
           </td>

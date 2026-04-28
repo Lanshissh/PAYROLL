@@ -349,6 +349,18 @@ final class AttendanceController extends BaseController {
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to);
       $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
       $timesheets = Timesheet::rangeForAgencyWithEmployee($agencyId, $from, $to);
+
+      if ((int)($scheduleSummary['total_rows'] ?? 0) > 0 && (int)($attendanceSummary['rows_count'] ?? 0) === 0) {
+        $generatedResult = TimesheetService::generateForAgency($agencyId, $from, $to);
+        if ((int)($generatedResult['generated'] ?? 0) > 0) {
+          $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to);
+          $timesheets = Timesheet::rangeForAgencyWithEmployee($agencyId, $from, $to);
+          if ($attendanceApproval === null) {
+            $this->upsertAttendanceApprovalGenerated($agencyId, $from, $to, (int)Auth::id(), false);
+            $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to);
+          }
+        }
+      }
     }
 
     $data = [
@@ -595,6 +607,29 @@ final class AttendanceController extends BaseController {
       http_response_code(403);
       echo "Forbidden";
       exit;
+    }
+
+    if ($isScheduleReviewer && $agencyId !== null && $agencyId > 0 && !empty($pendingScheduleApprovals)) {
+      $matchingPendingApproval = $this->matchingPendingScheduleApprovalForSelection(
+        $pendingScheduleApprovals,
+        $agencyId,
+        $from,
+        $to
+      );
+
+      if ($matchingPendingApproval) {
+        $pendingFrom = trim((string)($matchingPendingApproval['period_start'] ?? ''));
+        $pendingTo = trim((string)($matchingPendingApproval['period_end'] ?? ''));
+
+        if ($pendingFrom !== '' && $pendingTo !== '' && ($from !== $pendingFrom || $to !== $pendingTo)) {
+          $from = $pendingFrom;
+          $to = $pendingTo;
+          $hasSelectedScheduleRange = true;
+          $autoSelectedPendingApproval = true;
+          $autoSelectedSchedulePeriod = true;
+          $autoSelectedSchedulePeriodMessage = "A submitted schedule period is waiting for review, so {$pendingFrom} to {$pendingTo} was loaded.";
+        }
+      }
     }
 
     $viewerAgencyIds = array_values(array_unique(array_filter(
@@ -850,44 +885,13 @@ final class AttendanceController extends BaseController {
           return;
       }
 
-      if (
-          !isset($_FILES['schedule_import_file']) ||
-          !is_array($_FILES['schedule_import_file']) ||
-          (int)($_FILES['schedule_import_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
-      ) {
+      $uploads = $this->normalizeScheduleImportUploads($_FILES['schedule_import_file'] ?? null);
+
+      if (empty($uploads)) {
           flash_set('error', 'Please upload a valid import file.');
           $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
           return;
       }
-
-      $upload = $_FILES['schedule_import_file'];
-      $tmpName = (string)($upload['tmp_name'] ?? '');
-      $originalName = (string)($upload['name'] ?? 'schedule_import');
-      $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
-
-      if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
-          flash_set('error', 'Supported import formats are CSV, XLSX, and XLS.');
-          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-          return;
-      }
-
-      try {
-          $rows = $this->readSchedulingImportRows($tmpName, $ext);
-      } catch (\Throwable $e) {
-          flash_set('error', 'Unable to read import file. ' . $e->getMessage());
-          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-          return;
-      }
-
-      if (count($rows) <= 1) {
-          flash_set('error', 'The import file is empty or has no data rows.');
-          $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
-          return;
-      }
-
-      // Map column indexes from header row
-      $header = $rows[0];
-      $colMap = $this->buildColumnMap($header);
 
       $created = 0;
       $updated = 0;
@@ -903,6 +907,38 @@ final class AttendanceController extends BaseController {
       $importedOtAgencyId = 0;
       $otProcessedDetails = [];
       $resetApprovalCount = 0;
+      $importedFileNames = [];
+
+      foreach ($uploads as $upload) {
+          $tmpName = (string)($upload['tmp_name'] ?? '');
+          $originalName = (string)($upload['name'] ?? 'schedule_import');
+          $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+
+          if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
+              $errors[] = "File {$originalName}: Supported import formats are CSV, XLSX, and XLS.";
+              $skipped++;
+              continue;
+          }
+
+          try {
+              $rows = $this->readSchedulingImportRows($tmpName, $ext);
+          } catch (\Throwable $e) {
+              $errors[] = "File {$originalName}: Unable to read import file. " . $e->getMessage();
+              $skipped++;
+              continue;
+          }
+
+          if (count($rows) <= 1) {
+              $errors[] = "File {$originalName}: The import file is empty or has no data rows.";
+              $skipped++;
+              continue;
+          }
+
+          $importedFileNames[] = $originalName;
+
+          // Map column indexes from header row
+          $header = $rows[0];
+          $colMap = $this->buildColumnMap($header);
 
       for ($index = 1; $index < count($rows); $index++) {
           $row = $rows[$index];
@@ -1033,6 +1069,10 @@ final class AttendanceController extends BaseController {
 
           $overtimeIn = $this->normalizeImportTimeValue($overtimeInCell);
           $overtimeOut = $this->normalizeImportTimeValue($overtimeOutCell);
+          $firstDutyIn = $this->normalizeImportTimeValue($firstDutyInCell);
+          $firstDutyOut = $this->normalizeImportTimeValue($firstDutyOutCell);
+          $secondDutyIn = $this->normalizeImportTimeValue($secondDutyInCell);
+          $secondDutyOut = $this->normalizeImportTimeValue($secondDutyOutCell);
 
           $payload = [
               'agency_id' => $agencyId,
@@ -1041,10 +1081,10 @@ final class AttendanceController extends BaseController {
               'pc_from' => $pcFrom,
               'pc_to' => $pcTo,
               'work_date' => $workDate,
-              'first_duty_in' => $this->normalizeImportTimeValue($firstDutyInCell),
-              'first_duty_out' => $this->normalizeImportTimeValue($firstDutyOutCell),
-              'second_duty_in' => $this->normalizeImportTimeValue($secondDutyInCell),
-              'second_duty_out' => $this->normalizeImportTimeValue($secondDutyOutCell),
+              'first_duty_in' => $firstDutyIn,
+              'first_duty_out' => $firstDutyOut,
+              'second_duty_in' => $secondDutyIn,
+              'second_duty_out' => $secondDutyOut,
               'overtime_in' => $overtimeIn,
               'overtime_out' => $overtimeOut,
           ];
@@ -1052,6 +1092,23 @@ final class AttendanceController extends BaseController {
           $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
 
           if ($existing) {
+              $isOvertimeOnlyImportRow =
+                  $firstDutyIn === null &&
+                  $firstDutyOut === null &&
+                  $secondDutyIn === null &&
+                  $secondDutyOut === null &&
+                  $overtimeIn !== null &&
+                  $overtimeOut !== null;
+
+              if ($isOvertimeOnlyImportRow) {
+                  $payload['first_duty_in'] = $existing['first_duty_in'] ?? null;
+                  $payload['first_duty_out'] = $existing['first_duty_out'] ?? null;
+                  $payload['second_duty_in'] = $existing['second_duty_in'] ?? null;
+                  $payload['second_duty_out'] = $existing['second_duty_out'] ?? null;
+                  $payload['pc_from'] = $payload['pc_from'] ?? ($existing['pc_from'] ?? null);
+                  $payload['pc_to'] = $payload['pc_to'] ?? ($existing['pc_to'] ?? null);
+              }
+
               EmployeeSchedule::update((int)$existing['id'], $payload);
               $updated++;
           } else {
@@ -1092,9 +1149,11 @@ final class AttendanceController extends BaseController {
               $lastWorkDate = $workDate;
           }
       }
+      }
 
       // Build detailed audit description with skipped reasons for debugging
-      $auditDesc = "File: {$originalName}\nCreated: {$created}\nUpdated: {$updated}\nSkipped: {$skipped}\nImported OT Rows Synced: {$overtimeApprovalCount}\nAgency Filter: " . ($agencyIdFilter ?: 'ALL') . "\nFrom Date: " . ($firstWorkDate ?? '-') . "\nTo Date: " . ($lastWorkDate ?? '-');
+      $auditFileLabel = empty($importedFileNames) ? '-' : implode(', ', $importedFileNames);
+      $auditDesc = "Files: {$auditFileLabel}\nCreated: {$created}\nUpdated: {$updated}\nSkipped: {$skipped}\nImported OT Rows Synced: {$overtimeApprovalCount}\nAgency Filter: " . ($agencyIdFilter ?: 'ALL') . "\nFrom Date: " . ($firstWorkDate ?? '-') . "\nTo Date: " . ($lastWorkDate ?? '-');
       if (!empty($skippedReasons)) {
           $auditDesc .= "\n--- Skipped Rows Detail ---\n" . implode("\n", $skippedReasons);
       }
@@ -1170,6 +1229,45 @@ final class AttendanceController extends BaseController {
       }
 
       $this->redirect($redirect);
+  }
+
+  private function normalizeScheduleImportUploads($fileInput): array {
+      if (!is_array($fileInput)) {
+          return [];
+      }
+
+      $names = $fileInput['name'] ?? null;
+      $tmpNames = $fileInput['tmp_name'] ?? null;
+      $errors = $fileInput['error'] ?? null;
+      $sizes = $fileInput['size'] ?? null;
+
+      if (is_array($names)) {
+          $uploads = [];
+          foreach ($names as $index => $name) {
+              $error = (int)($errors[$index] ?? UPLOAD_ERR_NO_FILE);
+              if ($error === UPLOAD_ERR_NO_FILE) {
+                  continue;
+              }
+
+              $uploads[] = [
+                  'name' => (string)$name,
+                  'tmp_name' => (string)($tmpNames[$index] ?? ''),
+                  'error' => $error,
+                  'size' => (int)($sizes[$index] ?? 0),
+              ];
+          }
+
+          return array_values(array_filter($uploads, static function (array $upload): bool {
+              return (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK
+                  && (string)($upload['tmp_name'] ?? '') !== '';
+          }));
+      }
+
+      if ((int)($fileInput['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+          return [];
+      }
+
+      return [(array)$fileInput];
   }
 
   private function notifyScheduleOvertimePendingReview(int $agencyId, int $requestCount, ?string $from, ?string $to): void {
@@ -3672,16 +3770,20 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $newId = $this->createRelieverPostingRequest([
+    $newId = RelieverPostingRequest::createEmployeeRequest([
       'agency_id' => $agencyId,
       'employee_id' => $employeeId,
       'duty_date' => $dutyDate,
       'reliever_name' => $relieverName,
       'reliever_contact' => $relieverContact,
-      'remarks' => $remarks,
-      'status' => 'pending',
-      'requested_by' => (int)Auth::id(),
+      'reason' => $remarks,
     ]);
+
+    if ($newId <= 0) {
+      flash_set('error', 'Unable to submit the reliever request.');
+      $this->redirect($buildRelieverRedirect());
+      return;
+    }
 
     AuditLog::log((int)Auth::id(), 'Reliever Posting Requested',
       "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDuty Date: {$dutyDate}\nReliever Name: {$relieverName}\nReliever Contact: {$relieverContact}\nRemarks: {$remarks}"
@@ -3784,7 +3886,7 @@ final class AttendanceController extends BaseController {
         '/attendance/reliever?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
-      flash_set('success', 'Reliever posting request approved.');
+      flash_set('success', 'Reliever posting request approved and timekeeping was updated.');
     } else {
       if (method_exists(RelieverPostingRequest::class, 'decline')) {
         RelieverPostingRequest::decline($id, (int)Auth::id(), $remarks);
@@ -4085,7 +4187,7 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $employeeId = (int)($_POST['employee_id'] ?? 0);
-    $currentRestDays = trim((string)($_POST['current_rest_days'] ?? ''));
+    $currentRestDate = trim((string)($_POST['current_rest_date'] ?? ''));
     $requestedRestDays = trim((string)($_POST['requested_rest_days'] ?? ''));
     $effectiveDate = trim((string)($_POST['effective_date'] ?? ''));
     $remarks = trim((string)($_POST['remarks'] ?? ''));
@@ -4143,14 +4245,20 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if ($requestedRestDays === '') {
-      flash_set('error', 'Requested rest day-off is required.');
+    if ($currentRestDate === '') {
+      flash_set('error', 'Choose which current rest day should move to duty.');
       $this->redirect($buildDayoffRedirect());
       return;
     }
 
     if ($effectiveDate === '') {
-      flash_set('error', 'Effective date is required.');
+      flash_set('error', 'New day-off date is required.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    if ($currentRestDate === $effectiveDate) {
+      flash_set('error', 'The current rest day and the new day-off date must be different.');
       $this->redirect($buildDayoffRedirect());
       return;
     }
@@ -4162,40 +4270,83 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if ($currentRestDays === '') {
-      $currentRestDays = trim((string)($employee['rest_days'] ?? ''));
-    }
+    $restDayData = $this->resolveEmployeeCurrentRestDateData(
+      $employeeId,
+      $agencyId,
+      (string)($employee['rest_days'] ?? '')
+    );
+    $availableRestDates = is_array($restDayData['dates'] ?? null) ? array_values($restDayData['dates']) : [];
 
-    if ($currentRestDays === '' && $this->employeeRestDaysColumnAvailable()) {
-      flash_set('error', 'Current rest day-off is required.');
+    if (empty($availableRestDates)) {
+      flash_set('error', 'No current rest day is available in the employee timekeeping schedule yet.');
       $this->redirect($buildDayoffRedirect());
       return;
     }
 
-    $newId = $this->createDayOffRequest([
+    if (!in_array($currentRestDate, $availableRestDates, true)) {
+      flash_set('error', 'The selected current rest day is no longer available in the employee schedule.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    if (in_array($effectiveDate, $availableRestDates, true)) {
+      flash_set('error', 'The selected new day-off date is already a rest day in timekeeping.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    if (!EmployeeSchedule::hasDutySchedule($employeeId, $effectiveDate)) {
+      flash_set('error', 'The selected new day-off date has no duty schedule to swap yet.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    $currentRestDays = $this->formatEmployeeRestDateLabel($currentRestDate);
+    if ($currentRestDays === '') {
+      flash_set('error', 'The selected current rest day is invalid.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    if ($requestedRestDays === '') {
+      $requestedRestDays = $this->formatEmployeeRestDateLabel($effectiveDate);
+    }
+
+    if ($requestedRestDays === '') {
+      flash_set('error', 'The selected new day-off date is invalid.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    $newId = ChangeDayOffRequest::createEmployeeRequest([
       'agency_id' => $agencyId,
       'employee_id' => $employeeId,
       'current_rest_days' => $currentRestDays,
+      'current_rest_date' => $currentRestDate,
       'requested_rest_days' => $requestedRestDays,
       'effective_date' => $effectiveDate,
-      'remarks' => $remarks,
-      'status' => 'pending',
-      'requested_by' => (int)Auth::id(),
+      'reason' => $remarks,
     ]);
 
+    if ($newId <= 0) {
+      flash_set('error', 'Unable to submit the day-off change request.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
     AuditLog::log((int)Auth::id(), 'Change Day-Off Requested',
-      "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nCurrent Rest Days: {$currentRestDays}\nRequested Rest Days: {$requestedRestDays}\nEffective Date: {$effectiveDate}\nRemarks: {$remarks}"
+      "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nRest Day To Move: {$currentRestDays}\nNew Day-Off: {$requestedRestDays}\nNew Day-Off Date: {$effectiveDate}\nReason: {$remarks}"
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
       'dayoff_requested',
       'Change Day-off Submitted',
-      "{$employee['employee_name']} has a day-off change request effective {$effectiveDate}.",
+      "{$employee['employee_name']} requested a day-off swap from {$currentRestDays} to {$requestedRestDays}.",
       '/attendance/dayoff?status=pending&agency_id=' . urlencode((string)$agencyId)
     );
 
-    flash_set('success', 'Change day-off request submitted for approval.');
+    flash_set('success', 'Day-off swap request submitted for approval.');
     $this->redirect($buildDayoffRedirect('pending'));
   }
 
@@ -4262,42 +4413,37 @@ final class AttendanceController extends BaseController {
     }
 
     if ($action === 'approve') {
-      Employee::updateRestDays(
-        (int)$row['employee_id'],
-        (string)$row['requested_rest_days']
-      );
-
       if (method_exists(ChangeDayOffRequest::class, 'approve')) {
         ChangeDayOffRequest::approve($id, (int)Auth::id(), $remarks);
       }
 
       AuditLog::log((int)Auth::id(), 'Change Day-Off Approved',
-        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nFrom: {$row['current_rest_days']}\nTo: {$row['requested_rest_days']}\nEffective Date: {$row['effective_date']}\nRemarks: {$remarks}"
+        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nRest Day To Move: {$row['current_rest_days']}\nNew Day-Off: {$row['requested_rest_days']}\nNew Day-Off Date: {$row['effective_date']}\nReview Remarks: {$remarks}"
       );
 
       $this->pushWorkflowNotification(
         $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
         'dayoff_approved',
         'Change Day-off Approved',
-        "Day-off change request #{$id} effective {$row['effective_date']} was approved.",
+        "Day-off swap request #{$id} was approved for {$row['requested_rest_days']}.",
         '/attendance/dayoff?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
-      flash_set('success', 'Change day-off request approved and employee schedule updated.');
+      flash_set('success', 'Day-off swap request approved and the employee schedule was updated.');
     } else {
       if (method_exists(ChangeDayOffRequest::class, 'decline')) {
         ChangeDayOffRequest::decline($id, (int)Auth::id(), $remarks);
       }
 
       AuditLog::log((int)Auth::id(), 'Change Day-Off Declined',
-        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nFrom: {$row['current_rest_days']}\nTo: {$row['requested_rest_days']}\nEffective Date: {$row['effective_date']}\nRemarks: {$remarks}"
+        "Request ID: {$id}\nEmployee ID: {$row['employee_id']}\nRest Day To Move: {$row['current_rest_days']}\nNew Day-Off: {$row['requested_rest_days']}\nNew Day-Off Date: {$row['effective_date']}\nReview Remarks: {$remarks}"
       );
 
       $this->pushWorkflowNotification(
         $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
         'dayoff_declined',
         'Change Day-off Declined',
-        "Day-off change request #{$id} effective {$row['effective_date']} was declined.",
+        "Day-off change request #{$id} for {$row['effective_date']} was declined.",
         '/attendance/dayoff?status=declined&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
@@ -4443,6 +4589,45 @@ final class AttendanceController extends BaseController {
     }
 
     return array_values($uniqueApprovals);
+  }
+
+  private function matchingPendingScheduleApprovalForSelection(array $approvals, int $agencyId, string $from, string $to): ?array {
+    $agencyId = (int)$agencyId;
+    if ($agencyId <= 0) {
+      return null;
+    }
+
+    $from = trim($from);
+    $to = trim($to);
+    if ($from !== '' && $to !== '' && $from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    foreach ($approvals as $approval) {
+      if ((int)($approval['agency_id'] ?? 0) !== $agencyId) {
+        continue;
+      }
+
+      $periodStart = trim((string)($approval['period_start'] ?? ''));
+      $periodEnd = trim((string)($approval['period_end'] ?? ''));
+      if ($periodStart === '' || $periodEnd === '') {
+        continue;
+      }
+
+      if ($periodStart > $periodEnd) {
+        [$periodStart, $periodEnd] = [$periodEnd, $periodStart];
+      }
+
+      if ($from === '' || $to === '') {
+        return $approval;
+      }
+
+      if ($periodStart <= $to && $periodEnd >= $from) {
+        return $approval;
+      }
+    }
+
+    return null;
   }
 
   private function latestSchedulingPeriodForAgency(int $agencyId): ?array {
@@ -4683,7 +4868,7 @@ final class AttendanceController extends BaseController {
       SELECT
         e.id,
         e.employee_no,
-        " . $this->employeeRestDaysSelectSql('e') . ",
+        " . $this->effectiveEmployeeRestDaysSelectSql('e') . ",
         CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
       FROM employees e
       WHERE e.agency_id = ?
@@ -4693,6 +4878,23 @@ final class AttendanceController extends BaseController {
     $st->execute([$agencyId]);
 
     $rows = $st->fetchAll();
+    if (!is_array($rows)) {
+      return [];
+    }
+
+    foreach ($rows as &$row) {
+      $restDayData = $this->resolveEmployeeCurrentRestDateData(
+        (int)($row['id'] ?? 0),
+        $agencyId,
+        (string)($row['rest_days'] ?? '')
+      );
+      $row['rest_days'] = (string)($restDayData['summary'] ?? '');
+      $row['rest_date_options'] = $this->buildEmployeeRestDateOptions(
+        is_array($restDayData['dates'] ?? null) ? $restDayData['dates'] : []
+      );
+    }
+    unset($row);
+
     return is_array($rows) ? $rows : [];
   }
 
@@ -4715,6 +4917,18 @@ final class AttendanceController extends BaseController {
     $st->execute([$employeeId, $agencyId]);
     $row = $st->fetch();
 
+    if ($row) {
+      $restDayData = $this->resolveEmployeeCurrentRestDateData(
+        (int)($row['id'] ?? 0),
+        $agencyId,
+        (string)($row['rest_days'] ?? '')
+      );
+      $row['rest_days'] = (string)($restDayData['summary'] ?? '');
+      $row['rest_date_options'] = $this->buildEmployeeRestDateOptions(
+        is_array($restDayData['dates'] ?? null) ? $restDayData['dates'] : []
+      );
+    }
+
     return $row ?: null;
   }
 
@@ -4724,7 +4938,7 @@ final class AttendanceController extends BaseController {
         e.id,
         e.agency_id,
         e.employee_no,
-        " . $this->employeeRestDaysSelectSql('e') . ",
+        " . $this->effectiveEmployeeRestDaysSelectSql('e') . ",
         CONCAT(TRIM(COALESCE(e.first_name, '')), ' ', TRIM(COALESCE(e.last_name, ''))) AS employee_name
       FROM employees e
       WHERE e.id = ?
@@ -4733,6 +4947,18 @@ final class AttendanceController extends BaseController {
     ");
     $st->execute([$employeeId, $agencyId]);
     $row = $st->fetch();
+
+    if ($row) {
+      $restDayData = $this->resolveEmployeeCurrentRestDateData(
+        (int)($row['id'] ?? 0),
+        $agencyId,
+        (string)($row['rest_days'] ?? '')
+      );
+      $row['rest_days'] = (string)($restDayData['summary'] ?? '');
+      $row['rest_date_options'] = $this->buildEmployeeRestDateOptions(
+        is_array($restDayData['dates'] ?? null) ? $restDayData['dates'] : []
+      );
+    }
 
     return $row ?: null;
   }
@@ -4759,52 +4985,6 @@ final class AttendanceController extends BaseController {
     $row = $st->fetch();
 
     return $row ?: null;
-  }
-
-  private function createRelieverPostingRequest(array $data): int {
-    $pdo = DB::pdo();
-
-    $st = $pdo->prepare("
-      INSERT INTO reliever_posting_requests
-        (agency_id, employee_id, duty_date, reliever_name, reliever_contact, remarks, status, requested_by, created_at, updated_at)
-      VALUES
-        (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
-    ");
-    $st->execute([
-      (int)$data['agency_id'],
-      (int)$data['employee_id'],
-      (string)$data['duty_date'],
-      (string)$data['reliever_name'],
-      (string)$data['reliever_contact'],
-      (string)($data['remarks'] ?? ''),
-      (string)($data['status'] ?? 'pending'),
-      (int)$data['requested_by'],
-    ]);
-
-    return (int)$pdo->lastInsertId();
-  }
-
-  private function createDayOffRequest(array $data): int {
-    $pdo = DB::pdo();
-
-    $st = $pdo->prepare("
-      INSERT INTO change_day_off_requests
-        (agency_id, employee_id, current_rest_days, requested_rest_days, effective_date, remarks, status, requested_by, created_at, updated_at)
-      VALUES
-        (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
-    ");
-    $st->execute([
-      (int)$data['agency_id'],
-      (int)$data['employee_id'],
-      (string)$data['current_rest_days'],
-      (string)$data['requested_rest_days'],
-      (string)$data['effective_date'],
-      (string)($data['remarks'] ?? ''),
-      (string)($data['status'] ?? 'pending'),
-      (int)$data['requested_by'],
-    ]);
-
-    return (int)$pdo->lastInsertId();
   }
 
   private function findAttendanceApproval(int $agencyId, string $from, string $to): ?array {
@@ -4847,9 +5027,280 @@ final class AttendanceController extends BaseController {
   }
 
   private function employeeRestDaysSelectSql(string $alias = 'e'): string {
+    return $this->employeeRestDaysValueSql($alias) . " AS rest_days";
+  }
+
+  private function employeeRestDaysValueSql(string $alias = 'e'): string {
     return $this->employeeRestDaysColumnAvailable()
-      ? $alias . ".rest_days AS rest_days"
-      : "NULL AS rest_days";
+      ? $alias . ".rest_days"
+      : "NULL";
+  }
+
+  private function effectiveEmployeeRestDaysSelectSql(string $alias = 'e'): string {
+    return "COALESCE(" . $this->latestApprovedRestDaysSql($alias) . ", " . $this->employeeRestDaysValueSql($alias) . ") AS rest_days";
+  }
+
+  private function latestApprovedRestDaysSql(string $alias = 'e'): string {
+    return "(
+      SELECT cdr.requested_rest_days
+      FROM change_dayoff_requests cdr
+      WHERE cdr.employee_id = " . $alias . ".id
+        AND cdr.agency_id = " . $alias . ".agency_id
+        AND cdr.status = 'approved'
+      ORDER BY
+        cdr.effective_date DESC,
+        COALESCE(cdr.reviewed_at, cdr.updated_at, cdr.created_at) DESC,
+        cdr.id DESC
+      LIMIT 1
+    )";
+  }
+
+  private function resolveEmployeeCurrentRestDateData(int $employeeId, int $agencyId, ?string $fallbackRestDays = null): array {
+    if ($employeeId <= 0 || $agencyId <= 0) {
+      return [
+        'summary' => trim((string)($fallbackRestDays ?? '')),
+        'dates' => [],
+      ];
+    }
+
+    $period = $this->latestSchedulingPeriodForEmployee($employeeId, $agencyId);
+    if ($period) {
+      $restDates = $this->employeeScheduleRestDatesForPeriod(
+        $employeeId,
+        $agencyId,
+        (string)($period['from'] ?? ''),
+        (string)($period['to'] ?? '')
+      );
+
+      if (!empty($restDates)) {
+        return [
+          'summary' => $this->formatEmployeeRestDaysFromSchedule($restDates),
+          'dates' => array_values(array_unique($restDates)),
+        ];
+      }
+    }
+
+    return [
+      'summary' => trim((string)($fallbackRestDays ?? '')),
+      'dates' => [],
+    ];
+  }
+
+  private function resolveEmployeeCurrentRestDays(int $employeeId, int $agencyId, ?string $fallbackRestDays = null): string {
+    $restDayData = $this->resolveEmployeeCurrentRestDateData($employeeId, $agencyId, $fallbackRestDays);
+    return (string)($restDayData['summary'] ?? '');
+  }
+
+  private function latestSchedulingPeriodForEmployee(int $employeeId, int $agencyId): ?array {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+
+    if ($employeeId <= 0 || $agencyId <= 0) {
+      return null;
+    }
+
+    $agencyPeriod = $this->latestSchedulingPeriodForAgency($agencyId);
+    if ($agencyPeriod) {
+      $from = trim((string)($agencyPeriod['from'] ?? ''));
+      $to = trim((string)($agencyPeriod['to'] ?? ''));
+
+      if ($from !== '' && $to !== '') {
+        $st = DB::pdo()->prepare("
+          SELECT 1
+          FROM employee_schedules
+          WHERE employee_id = ?
+            AND agency_id = ?
+            AND work_date BETWEEN ? AND ?
+          LIMIT 1
+        ");
+        $st->execute([$employeeId, $agencyId, $from, $to]);
+
+        if ($st->fetchColumn()) {
+          return [
+            'from' => $from,
+            'to' => $to,
+          ];
+        }
+      }
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT work_date, pc_from, pc_to
+      FROM employee_schedules
+      WHERE employee_id = ?
+        AND agency_id = ?
+      ORDER BY
+        COALESCE(pc_to, work_date) DESC,
+        COALESCE(updated_at, created_at) DESC,
+        work_date DESC,
+        id DESC
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $agencyId]);
+    $row = $st->fetch();
+
+    if (!$row) {
+      return null;
+    }
+
+    $workDate = trim((string)($row['work_date'] ?? ''));
+    $from = trim((string)($row['pc_from'] ?? ''));
+    $to = trim((string)($row['pc_to'] ?? ''));
+
+    if ($workDate === '') {
+      return null;
+    }
+
+    if ($from === '') {
+      $from = $workDate;
+    }
+
+    if ($to === '') {
+      $to = $workDate;
+    }
+
+    if ($from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    return [
+      'from' => $from,
+      'to' => $to,
+    ];
+  }
+
+  private function employeeScheduleRestDatesForPeriod(int $employeeId, int $agencyId, string $from, string $to): array {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $from = trim($from);
+    $to = trim($to);
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $from === '' || $to === '') {
+      return [];
+    }
+
+    if ($from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        work_date,
+        first_duty_in,
+        first_duty_out,
+        second_duty_in,
+        second_duty_out,
+        overtime_in,
+        overtime_out
+      FROM employee_schedules
+      WHERE employee_id = ?
+        AND agency_id = ?
+        AND work_date BETWEEN ? AND ?
+      ORDER BY work_date ASC, id ASC
+    ");
+    $st->execute([$employeeId, $agencyId, $from, $to]);
+
+    $dates = [];
+    foreach ($st->fetchAll() as $row) {
+      if (!$this->scheduleRowRepresentsRestDay($row)) {
+        continue;
+      }
+
+      $workDate = trim((string)($row['work_date'] ?? ''));
+      if ($workDate !== '') {
+        $dates[] = $workDate;
+      }
+    }
+
+    return array_values(array_unique($dates));
+  }
+
+  private function scheduleRowRepresentsRestDay(array $row): bool {
+    $fields = [
+      'first_duty_in',
+      'first_duty_out',
+      'second_duty_in',
+      'second_duty_out',
+      'overtime_in',
+      'overtime_out',
+    ];
+
+    foreach ($fields as $field) {
+      if (trim((string)($row[$field] ?? '')) !== '') {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  private function formatEmployeeRestDaysFromSchedule(array $restDates): string {
+    if (empty($restDates)) {
+      return '';
+    }
+
+    $labels = [];
+    foreach (array_slice(array_values(array_unique($restDates)), 0, 6) as $date) {
+      $labels[] = $this->formatEmployeeRestDateLabel((string)$date);
+    }
+
+    $remaining = count($restDates) - count($labels);
+    if ($remaining > 0) {
+      $labels[] = '+' . $remaining . ' more';
+    }
+
+    return implode(', ', $labels);
+  }
+
+  private function buildEmployeeRestDateOptions(array $restDates): array {
+    $options = [];
+
+    foreach (array_values(array_unique($restDates)) as $date) {
+      $date = trim((string)$date);
+      if ($date === '') {
+        continue;
+      }
+
+      $label = $this->formatEmployeeRestDateLabel($date);
+      if ($label === '') {
+        continue;
+      }
+
+      $options[] = [
+        'value' => $date,
+        'label' => $label,
+      ];
+    }
+
+    return $options;
+  }
+
+  private function formatEmployeeRestDateLabel(string $date): string {
+    $date = trim($date);
+    if ($date === '') {
+      return '';
+    }
+
+    $ts = strtotime($date);
+    if ($ts === false) {
+      return '';
+    }
+
+    return date('M d, Y', $ts) . ' (' . date('D', $ts) . ')';
+  }
+
+  private function dayOffWeekdayLabelFromDate(string $date): string {
+    $date = trim($date);
+    if ($date === '') {
+      return '';
+    }
+
+    $ts = strtotime($date);
+    if ($ts === false) {
+      return '';
+    }
+
+    return date('D', $ts);
   }
 
   private function resetOverlappingScheduleApprovalPeriods(int $agencyId, string $from, string $to, ?int $userId = null): int {

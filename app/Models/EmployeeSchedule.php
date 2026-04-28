@@ -2,9 +2,11 @@
 namespace App\Models;
 
 final class EmployeeSchedule extends BaseModel {
+  private static bool $relieverColumnsReady = false;
 
   public static function all(?int $agencyId = null, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
     Employee::ensurePhotoSchema();
+    self::ensureRelieverColumns();
 
     $sql = "
       SELECT
@@ -54,6 +56,7 @@ final class EmployeeSchedule extends BaseModel {
 
   public static function allForAgencies(array $agencyIds, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
     Employee::ensurePhotoSchema();
+    self::ensureRelieverColumns();
 
     $agencyIds = array_values(array_unique(array_filter(array_map('intval', $agencyIds), static fn(int $id): bool => $id > 0)));
     if ($agencyIds === []) {
@@ -103,6 +106,7 @@ final class EmployeeSchedule extends BaseModel {
 
   public static function find(int $id): ?array {
     Employee::ensurePhotoSchema();
+    self::ensureRelieverColumns();
 
     $st = self::pdo()->prepare("
       SELECT
@@ -128,6 +132,7 @@ final class EmployeeSchedule extends BaseModel {
 
   public static function findByEmployeeDate(int $employeeId, string $workDate): ?array {
     Employee::ensurePhotoSchema();
+    self::ensureRelieverColumns();
 
     $st = self::pdo()->prepare("
       SELECT
@@ -425,6 +430,52 @@ final class EmployeeSchedule extends BaseModel {
     return (bool)$st->fetchColumn();
   }
 
+  public static function applyApprovedReliever(
+    int $employeeId,
+    int $agencyId,
+    string $dutyDate,
+    string $relieverName,
+    string $relieverContact,
+    int $requestId
+  ): int {
+    self::ensureRelieverColumns();
+
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $dutyDate = self::normalizeDateOrNull($dutyDate);
+    $relieverName = trim($relieverName);
+    $relieverContact = trim($relieverContact);
+    $requestId = (int)$requestId;
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $dutyDate === null || $relieverName === '') {
+      return 0;
+    }
+
+    $existing = self::findByEmployeeDate($employeeId, $dutyDate);
+    if (!$existing || !self::rowHasDutyScheduleData($existing)) {
+      return 0;
+    }
+
+    $st = self::pdo()->prepare("
+      UPDATE employee_schedules
+      SET
+        reliever_request_id = ?,
+        reliever_name = ?,
+        reliever_contact = ?,
+        reliever_approved_at = NOW(),
+        updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([
+      $requestId > 0 ? $requestId : null,
+      $relieverName,
+      $relieverContact !== '' ? $relieverContact : null,
+      (int)$existing['id'],
+    ]);
+
+    return (int)$existing['id'];
+  }
+
   public static function applyApprovedDayOff(
     int $employeeId,
     int $agencyId,
@@ -519,6 +570,145 @@ final class EmployeeSchedule extends BaseModel {
     return (int)($row['id'] ?? 0);
   }
 
+  public static function applyApprovedDayOffSwap(
+    int $employeeId,
+    int $agencyId,
+    string $currentRestDate,
+    string $newRestDate
+  ): int {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $currentRestDate = self::normalizeDateOrNull($currentRestDate);
+    $newRestDate = self::normalizeDateOrNull($newRestDate);
+
+    if ($employeeId <= 0 || $currentRestDate === null || $newRestDate === null || $currentRestDate === $newRestDate) {
+      return 0;
+    }
+
+    $currentRow = self::findByEmployeeDate($employeeId, $currentRestDate);
+    $newRow = self::findByEmployeeDate($employeeId, $newRestDate);
+    $ctx = self::employeeScheduleContext($employeeId);
+
+    if (!$newRow || !self::rowHasDutyScheduleData($newRow)) {
+      return 0;
+    }
+
+    $effectiveAgencyId = $agencyId > 0
+      ? $agencyId
+      : (int)($newRow['agency_id'] ?? ($currentRow['agency_id'] ?? ($ctx['agency_id'] ?? 0)));
+
+    if ($effectiveAgencyId <= 0) {
+      return 0;
+    }
+
+    $buildingId = self::nullableInt($newRow['building_id'] ?? ($currentRow['building_id'] ?? ($ctx['building_id'] ?? null)));
+    $pcFrom = self::normalizeDateOrNull($newRow['pc_from'] ?? ($currentRow['pc_from'] ?? $currentRestDate)) ?? $currentRestDate;
+    $pcTo = self::normalizeDateOrNull($newRow['pc_to'] ?? ($currentRow['pc_to'] ?? $newRestDate)) ?? $newRestDate;
+
+    $pdo = self::pdo();
+    $pdo->beginTransaction();
+
+    try {
+      $upsertDuty = $pdo->prepare("
+        INSERT INTO employee_schedules (
+          agency_id,
+          building_id,
+          employee_id,
+          pc_from,
+          pc_to,
+          work_date,
+          first_duty_in,
+          first_duty_out,
+          second_duty_in,
+          second_duty_out,
+          overtime_in,
+          overtime_out,
+          created_at,
+          updated_at
+        ) VALUES (
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+          agency_id = VALUES(agency_id),
+          building_id = VALUES(building_id),
+          pc_from = VALUES(pc_from),
+          pc_to = VALUES(pc_to),
+          first_duty_in = VALUES(first_duty_in),
+          first_duty_out = VALUES(first_duty_out),
+          second_duty_in = VALUES(second_duty_in),
+          second_duty_out = VALUES(second_duty_out),
+          overtime_in = VALUES(overtime_in),
+          overtime_out = VALUES(overtime_out),
+          updated_at = NOW()
+      ");
+      $upsertDuty->execute([
+        $effectiveAgencyId,
+        $buildingId,
+        $employeeId,
+        $pcFrom,
+        $pcTo,
+        $currentRestDate,
+        self::normalizeTimeOrNull($newRow['first_duty_in'] ?? null),
+        self::normalizeTimeOrNull($newRow['first_duty_out'] ?? null),
+        self::normalizeTimeOrNull($newRow['second_duty_in'] ?? null),
+        self::normalizeTimeOrNull($newRow['second_duty_out'] ?? null),
+        self::normalizeTimeOrNull($newRow['overtime_in'] ?? null),
+        self::normalizeTimeOrNull($newRow['overtime_out'] ?? null),
+      ]);
+
+      $upsertRest = $pdo->prepare("
+        INSERT INTO employee_schedules (
+          agency_id,
+          building_id,
+          employee_id,
+          pc_from,
+          pc_to,
+          work_date,
+          first_duty_in,
+          first_duty_out,
+          second_duty_in,
+          second_duty_out,
+          overtime_in,
+          overtime_out,
+          created_at,
+          updated_at
+        ) VALUES (
+          ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NOW(), NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+          agency_id = VALUES(agency_id),
+          building_id = VALUES(building_id),
+          pc_from = VALUES(pc_from),
+          pc_to = VALUES(pc_to),
+          first_duty_in = NULL,
+          first_duty_out = NULL,
+          second_duty_in = NULL,
+          second_duty_out = NULL,
+          overtime_in = NULL,
+          overtime_out = NULL,
+          updated_at = NOW()
+      ");
+      $upsertRest->execute([
+        $effectiveAgencyId,
+        $buildingId,
+        $employeeId,
+        $pcFrom,
+        $pcTo,
+        $newRestDate,
+      ]);
+
+      $pdo->commit();
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+      throw $e;
+    }
+
+    $row = self::findByEmployeeDate($employeeId, $newRestDate);
+    return (int)($row['id'] ?? 0);
+  }
+
   private static function normalizePayload(array $data): array {
     return [
       'agency_id' => (int)($data['agency_id'] ?? 0),
@@ -605,6 +795,50 @@ final class EmployeeSchedule extends BaseModel {
     $row = $st->fetch();
 
     return $row ?: null;
+  }
+
+  private static function ensureRelieverColumns(): void {
+    if (self::$relieverColumnsReady) {
+      return;
+    }
+
+    $pdo = self::pdo();
+    $columns = [
+      'reliever_request_id' => "ALTER TABLE employee_schedules ADD COLUMN reliever_request_id int(11) DEFAULT NULL AFTER overtime_out",
+      'reliever_name' => "ALTER TABLE employee_schedules ADD COLUMN reliever_name varchar(255) DEFAULT NULL AFTER reliever_request_id",
+      'reliever_contact' => "ALTER TABLE employee_schedules ADD COLUMN reliever_contact varchar(255) DEFAULT NULL AFTER reliever_name",
+      'reliever_approved_at' => "ALTER TABLE employee_schedules ADD COLUMN reliever_approved_at datetime DEFAULT NULL AFTER reliever_contact",
+    ];
+
+    foreach ($columns as $column => $alterSql) {
+      $st = $pdo->query("SHOW COLUMNS FROM employee_schedules LIKE " . $pdo->quote($column));
+      if ($st && $st->fetch()) {
+        continue;
+      }
+
+      $pdo->exec($alterSql);
+    }
+
+    self::$relieverColumnsReady = true;
+  }
+
+  private static function rowHasDutyScheduleData(?array $row): bool {
+    if (!$row) {
+      return false;
+    }
+
+    foreach ([
+      'first_duty_in',
+      'first_duty_out',
+      'second_duty_in',
+      'second_duty_out',
+    ] as $field) {
+      if (trim((string)($row[$field] ?? '')) !== '') {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private static function requestedRestDaysApplyToDate(?string $requestedRestDays, string $workDate): bool {

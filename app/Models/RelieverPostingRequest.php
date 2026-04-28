@@ -314,6 +314,8 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   public static function approve(int $id, int $reviewedBy, ?string $remarks = null): void {
+    $row = self::find($id);
+
     $st = self::pdo()->prepare("UPDATE reliever_posting_requests
       SET status = 'approved',
           reviewed_by = ?,
@@ -322,6 +324,17 @@ final class RelieverPostingRequest extends BaseModel {
           updated_at = NOW()
       WHERE id = ?");
     $st->execute([$reviewedBy, $remarks, $id]);
+
+    if ($row) {
+      EmployeeSchedule::applyApprovedReliever(
+        (int)($row['employee_id'] ?? 0),
+        (int)($row['agency_id'] ?? 0),
+        (string)($row['duty_date'] ?? ''),
+        (string)($row['reliever_name'] ?? ''),
+        (string)($row['reliever_contact'] ?? ''),
+        $id
+      );
+    }
   }
 
   public static function decline(int $id, int $reviewedBy, ?string $remarks = null): void {

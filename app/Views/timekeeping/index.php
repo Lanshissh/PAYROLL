@@ -1159,6 +1159,15 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     color:#64748b;
   }
 
+  .schedule-reliever-note{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-wrap:wrap;
+    margin-top:8px;
+    color:#334155;
+  }
+
   .tk-note{
     margin:0 0 14px 0;
     padding:12px 14px;
@@ -2207,15 +2216,30 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         $firstDuty = $fmtTime($row['first_duty_in'] ?? null) . ' - ' . $fmtTime($row['first_duty_out'] ?? null);
                         $secondDuty = $fmtTime($row['second_duty_in'] ?? null) . ' - ' . $fmtTime($row['second_duty_out'] ?? null);
                         $otDuty = $fmtTime($row['overtime_in'] ?? null) . ' - ' . $fmtTime($row['overtime_out'] ?? null);
+                        $relieverName = trim((string)($row['reliever_name'] ?? ''));
+                        $relieverContact = trim((string)($row['reliever_contact'] ?? ''));
                         $rowFilterText = trim(strtolower(
                           $fmtDate((string)($row['work_date'] ?? '')) . ' ' .
                           $firstDuty . ' ' .
                           $secondDuty . ' ' .
-                          $otDuty
+                          $otDuty . ' ' .
+                          $relieverName . ' ' .
+                          $relieverContact
                         ));
                       ?>
                       <tr data-filter-row="<?= e($rowFilterText) ?>">
-                        <td data-label="Date"><?= e($fmtDate((string)($row['work_date'] ?? ''))) ?></td>
+                        <td data-label="Date">
+                          <?= e($fmtDate((string)($row['work_date'] ?? ''))) ?>
+                          <?php if ($relieverName !== ''): ?>
+                            <div class="schedule-reliever-note">
+                              <span class="tk-badge primary">Reliever</span>
+                              <span><?= e($relieverName) ?></span>
+                              <?php if ($relieverContact !== ''): ?>
+                                <span class="small"><?= e($relieverContact) ?></span>
+                              <?php endif; ?>
+                            </div>
+                          <?php endif; ?>
+                        </td>
                         <td data-label="1st Duty"><span class="tk-badge"><?= e($firstDuty) ?></span></td>
                         <td data-label="2nd Duty"><span class="tk-badge"><?= e($secondDuty) ?></span></td>
                         <td data-label="Overtime"><span class="tk-badge success"><?= e($otDuty) ?></span></td>
@@ -2317,8 +2341,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         <?php endif; ?>
 
         <div class="import-box">
-          <label>Import File</label>
-          <input class="input" type="file" name="schedule_import_file" accept=".csv,.xlsx,.xls" required>
+          <label>Import Files</label>
+          <input class="input" type="file" name="schedule_import_file[]" accept=".csv,.xlsx,.xls" multiple required>
 
           <div class="field-hint">
             Expected columns:
@@ -2330,7 +2354,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           </div>
 
           <div class="field-hint">
-            Imported overtime from this template will flow into <strong>Overtime Approval</strong> under the Timekeeping workflow.
+            You may select multiple templates at once. Imported overtime from these templates will flow into <strong>Overtime Approval</strong> under the Timekeeping workflow.
           </div>
 
           <div class="field-hint">
@@ -2346,7 +2370,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <div style="height:10px"></div>
 
           <div class="import-actions">
-            <button class="btn primary" type="submit" <?= $needsAgencySelection ? 'disabled' : '' ?>>Import Schedule File</button>
+            <button class="btn primary" type="submit" <?= $needsAgencySelection ? 'disabled' : '' ?>>Import Schedule Files</button>
             <a class="btn" href="<?= e(Response::url('/assets/templates/timekeeping_schedule_template.xlsx')) ?>" download>
               Download Template
             </a>

@@ -10,6 +10,13 @@ $fmtDateTime = $fmtDateTime ?? static function (?string $value): string {
   $ts = strtotime($value);
   return $ts ? date('M d, Y h:i A', $ts) : $value;
 };
+$fmtDate = static function (?string $value): string {
+  if (!$value) {
+    return '-';
+  }
+  $ts = strtotime($value);
+  return $ts ? date('M d, Y', $ts) : $value;
+};
 $fmtDuration = static function (int $minutes): string {
   $minutes = max(0, $minutes);
   if ($minutes <= 0) {
@@ -46,6 +53,7 @@ $dailyTimingNoteCache = [];
 $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fmtDuration): ?string {
   $cacheKey = implode('|', [
     (string)($log['employee_no'] ?? ''),
+    (string)($log['schedule_work_date'] ?? ''),
     substr((string)($log['log_time'] ?? ''), 0, 10),
     (string)($log['daily_log_times'] ?? ''),
     (string)($log['sched_first_duty_in'] ?? ''),
@@ -58,7 +66,8 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     return $dailyTimingNoteCache[$cacheKey];
   }
 
-  $logDate = substr((string)($log['log_time'] ?? ''), 0, 10);
+  $scheduleWorkDate = trim((string)($log['schedule_work_date'] ?? ''));
+  $logDate = $scheduleWorkDate !== '' ? $scheduleWorkDate : substr((string)($log['log_time'] ?? ''), 0, 10);
   if ($logDate === '') {
     $dailyTimingNoteCache[$cacheKey] = null;
     return null;
@@ -226,10 +235,18 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
             $timesheetLateMinutes = max(0, (int)($log['timesheet_minutes_late'] ?? 0));
             $timesheetUtMinutes = max(0, (int)($log['timesheet_minutes_ut'] ?? 0));
             $timesheetValidationStatus = trim((string)($log['timesheet_validation_status'] ?? ''));
+            $shiftDate = trim((string)($log['schedule_work_date'] ?? ''));
+            $logDateOnly = substr((string)($log['log_time'] ?? ''), 0, 10);
+            $showShiftDate = $shiftDate !== '' && $logDateOnly !== '' && $shiftDate !== $logDateOnly;
             $hasGeneratedTimesheet =
               $timesheetValidationStatus !== '' ||
               !empty($log['timesheet_time_in']) ||
               !empty($log['timesheet_time_out']);
+
+            if ($validationStatus === 'no_schedule' && $timesheetValidationStatus === 'valid' && $shiftDate !== '') {
+              $validationStatus = 'valid';
+              $validationReason = '';
+            }
 
             if ($lastName !== '' && $firstName !== '') {
               $employeeName = $lastName . ', ' . $firstName;
@@ -274,7 +291,12 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
               : '';
           ?>
           <tr>
-            <td data-label="Time"><?= e($fmtDateTime($log['log_time'] ?? null)) ?></td>
+            <td data-label="Time">
+              <?= e($fmtDateTime($log['log_time'] ?? null)) ?>
+              <?php if ($showShiftDate): ?>
+                <div class="small">Shift Date: <?= e($fmtDate($shiftDate)) ?></div>
+              <?php endif; ?>
+            </td>
             <td data-label="UID"<?= $uidTitle !== '' ? ' title="' . e($uidTitle) . '"' : '' ?>><?= e($displayUid) ?></td>
             <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
             <td data-label="Employee No"><?= e(($log['employee_no'] ?? '') !== '' ? (string)$log['employee_no'] : '-') ?></td>
@@ -292,7 +314,7 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
                 <div class="small"><?= e($buildingLine) ?></div>
               <?php endif; ?>
             </td>
-            <td data-label="Status"><?= e($fmtStatus($log['validation_status'] ?? null)) ?></td>
+            <td data-label="Status"><?= e($fmtStatus($validationStatus)) ?></td>
             <td data-label="Note">
               <?= e($validationReason !== '' ? $validationReason : '-') ?>
             </td>
