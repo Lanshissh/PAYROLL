@@ -212,15 +212,15 @@ if ($totalRequests <= 0) {
         <p class="approval-kicker">Timekeeping Workflow</p>
         <h1 id="dayoff-page-title"><?= $isAgencyRequestMode ? 'Day-off Requests' : 'Day-off Approvals' ?></h1>
         <p class="approval-hero-lead">
-          Review, approve, and track day-off change requests with the same clean approval flow used in Overtime.
-          Approved requests update the employee's approved rest-day arrangement.
+          Review, approve, and track day-off swap requests with the same clean approval flow used in Overtime.
+          Approved requests swap the employee's duty date and rest date directly in timekeeping.
         </p>
 
         <div class="approval-process-grid" aria-label="Day-off approval flow">
           <div class="approval-process-step">
             <span class="approval-process-step-num">1</span>
             <strong>Agency files request</strong>
-            <span>Agency chooses the employee, requested rest days, and the effective date.</span>
+            <span>Agency chooses the employee, the current rest day to move, and the duty date that will become the new day-off.</span>
           </div>
           <div class="approval-process-step">
             <span class="approval-process-step-num">2</span>
@@ -230,7 +230,7 @@ if ($totalRequests <= 0) {
           <div class="approval-process-step">
             <span class="approval-process-step-num">3</span>
             <strong>Schedule is updated</strong>
-            <span>Approved requests update the employee record with the new rest-day schedule.</span>
+            <span>Approved requests swap the selected dates so the old rest day becomes duty and the new date becomes day-off.</span>
           </div>
         </div>
 
@@ -252,7 +252,7 @@ if ($totalRequests <= 0) {
         <div>
           <p class="approval-kicker">Manual Filing</p>
           <h2>New Change Day-off Request</h2>
-          <p>File a change day-off request for employees who need a new approved rest-day schedule.</p>
+          <p>File a day-off swap when the agency moves an employee's rest day to a different duty date.</p>
         </div>
         <div class="approval-request-cta">
           <span class="approval-badge primary"><?= is_role('admin') ? 'Admin Request' : 'Agency Request' ?></span>
@@ -261,7 +261,7 @@ if ($totalRequests <= 0) {
       </div>
 
       <div class="approval-note">
-        Use the <strong>Request Day-off</strong> button to open the day-off filing form in a modal.
+        Use the <strong>Request Day-off</strong> button to choose the current rest day to move and the new date that should become the employee's day-off.
         <?php if (empty($employees)): ?>
           Open <strong>Filter</strong> in the header, choose an agency, then click <strong>Apply Filter</strong> so the employee list can load.
         <?php endif; ?>
@@ -325,13 +325,16 @@ if ($totalRequests <= 0) {
             <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
           <?php endif; ?>
 
-          <div class="approval-form-grid">
+          <div>
             <div>
               <label for="dayoffRequestEmployee">Employee</label>
               <select class="input" id="dayoffRequestEmployee" name="employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
                 <option value="">-- select employee --</option>
                 <?php foreach ($employees as $emp): ?>
-                  <option value="<?= e((string)$emp['id']) ?>" data-rest-days="<?= e((string)($emp['rest_days'] ?? '')) ?>">
+                  <option
+                    value="<?= e((string)$emp['id']) ?>"
+                    data-rest-date-options="<?= e((string)json_encode(array_values($emp['rest_date_options'] ?? []))) ?>"
+                  >
                     <?= e(trim((string)($emp['employee_name'] ?? ''))) ?>
                     <?php if (!empty($emp['employee_no'])): ?>
                       - <?= e((string)$emp['employee_no']) ?>
@@ -343,28 +346,36 @@ if ($totalRequests <= 0) {
                 <div class="small muted" style="margin-top:6px;">No employees available for this scope yet.</div>
               <?php endif; ?>
             </div>
-
-            <div>
-              <label for="dayoffRequestCurrentRestDays">Current Rest Days</label>
-              <input class="input" id="dayoffRequestCurrentRestDays" name="current_rest_days" placeholder="Example: Sat,Sun" readonly>
-            </div>
           </div>
 
           <div class="approval-form-grid">
             <div>
-              <label for="dayoffRequestRestDays">Requested Rest Days</label>
-              <input class="input" id="dayoffRequestRestDays" name="requested_rest_days" placeholder="Example: Mon,Tue" required>
+              <label for="dayoffRequestCurrentRestDate">Rest Day To Move</label>
+              <select class="input" id="dayoffRequestCurrentRestDate" name="current_rest_date" required>
+                <option value="">-- select current rest day --</option>
+              </select>
+              <div class="small muted" style="margin-top:6px;">
+                This selected rest day will become the employee's duty date after approval.
+              </div>
             </div>
 
             <div>
-              <label for="dayoffRequestEffectiveDate">Effective Date</label>
+              <label for="dayoffRequestEffectiveDate">New Day-off Date</label>
               <input class="input" id="dayoffRequestEffectiveDate" type="date" name="effective_date" required>
+              <div class="small muted" style="margin-top:6px;">
+                Choose the duty date that should become the employee's new day-off.
+              </div>
             </div>
+          </div>
+
+          <input type="hidden" id="dayoffRequestRestDays" name="requested_rest_days" value="">
+          <div class="small muted" id="dayoffRequestEffectiveDatePreview" style="margin-top:6px;">
+            Choose the current rest day to move, then choose the new day-off date.
           </div>
 
           <div>
             <label for="dayoffRequestRemarks">Remarks / Reason</label>
-            <textarea class="input" id="dayoffRequestRemarks" name="remarks" rows="4" placeholder="Add the reason for the requested day-off change..." required></textarea>
+            <textarea class="input" id="dayoffRequestRemarks" name="remarks" rows="4" placeholder="Explain why the rest day should move to a different duty date..." required></textarea>
           </div>
         </div>
 
@@ -438,16 +449,164 @@ if ($totalRequests <= 0) {
 </div>
 
 <script>
-function syncDayoffCurrentRestDays() {
-  var employeeSelect = document.getElementById('dayoffRequestEmployee');
-  var currentRestDaysInput = document.getElementById('dayoffRequestCurrentRestDays');
+function parseDayoffRestDateOptions(option) {
+  if (!option) {
+    return [];
+  }
 
-  if (!employeeSelect || !currentRestDaysInput) {
+  var raw = option.getAttribute('data-rest-date-options') || '[]';
+
+  try {
+    var parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function formatDayoffDateLabel(rawValue) {
+  if (!rawValue) {
+    return '';
+  }
+
+  var dateValue = new Date(rawValue + 'T00:00:00');
+  if (isNaN(dateValue.getTime())) {
+    return '';
+  }
+
+  var shortWeekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  return shortMonths[dateValue.getMonth()] + ' '
+    + String(dateValue.getDate()).padStart(2, '0') + ', '
+    + dateValue.getFullYear() + ' ('
+    + (shortWeekdays[dateValue.getDay()] || '')
+    + ')';
+}
+
+function formatDayoffLongDate(rawValue) {
+  if (!rawValue) {
+    return '';
+  }
+
+  var dateValue = new Date(rawValue + 'T00:00:00');
+  if (isNaN(dateValue.getTime())) {
+    return '';
+  }
+
+  var longWeekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var longMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  return longWeekdays[dateValue.getDay()] + ', '
+    + longMonths[dateValue.getMonth()] + ' '
+    + String(dateValue.getDate()).padStart(2, '0') + ', '
+    + dateValue.getFullYear();
+}
+
+function populateDayoffCurrentRestDateOptions(options) {
+  var currentRestDateSelect = document.getElementById('dayoffRequestCurrentRestDate');
+  if (!currentRestDateSelect) {
+    return;
+  }
+
+  var previousValue = currentRestDateSelect.value || '';
+  currentRestDateSelect.innerHTML = '';
+
+  var placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = '-- select current rest day --';
+  currentRestDateSelect.appendChild(placeholder);
+
+  (options || []).forEach(function (item) {
+    if (!item || !item.value || !item.label) {
+      return;
+    }
+
+    var option = document.createElement('option');
+    option.value = item.value;
+    option.textContent = item.label;
+    currentRestDateSelect.appendChild(option);
+  });
+
+  if (previousValue && currentRestDateSelect.querySelector('option[value="' + previousValue + '"]')) {
+    currentRestDateSelect.value = previousValue;
+  } else if ((options || []).length > 0) {
+    currentRestDateSelect.value = options[options.length - 1].value || '';
+  } else {
+    currentRestDateSelect.value = '';
+  }
+
+  currentRestDateSelect.disabled = (options || []).length === 0;
+}
+
+function syncDayoffRestDateOptions() {
+  var employeeSelect = document.getElementById('dayoffRequestEmployee');
+
+  if (!employeeSelect) {
     return;
   }
 
   var option = employeeSelect.options[employeeSelect.selectedIndex];
-  currentRestDaysInput.value = option ? (option.getAttribute('data-rest-days') || '') : '';
+  populateDayoffCurrentRestDateOptions(parseDayoffRestDateOptions(option));
+  syncDayoffRequestedRestDay();
+}
+
+function syncDayoffRequestedRestDay() {
+  var currentRestDateSelect = document.getElementById('dayoffRequestCurrentRestDate');
+  var effectiveDateInput = document.getElementById('dayoffRequestEffectiveDate');
+  var requestedRestDayInput = document.getElementById('dayoffRequestRestDays');
+  var preview = document.getElementById('dayoffRequestEffectiveDatePreview');
+
+  if (!currentRestDateSelect || !effectiveDateInput || !requestedRestDayInput) {
+    return;
+  }
+
+  var newDayOffDate = effectiveDateInput.value || '';
+  var currentRestDate = currentRestDateSelect.value || '';
+  var currentRestLabel = currentRestDateSelect.options[currentRestDateSelect.selectedIndex]
+    ? currentRestDateSelect.options[currentRestDateSelect.selectedIndex].text
+    : '';
+  var newDayOffLabel = formatDayoffDateLabel(newDayOffDate);
+
+  requestedRestDayInput.value = newDayOffLabel;
+
+  if (!currentRestDate && !newDayOffDate) {
+    if (preview) {
+      preview.textContent = 'Choose the current rest day to move, then choose the new day-off date.';
+    }
+    return;
+  }
+
+  if (!currentRestDate) {
+    if (preview) {
+      preview.textContent = 'Choose which current rest day should become duty.';
+    }
+    return;
+  }
+
+  if (!newDayOffDate || !newDayOffLabel) {
+    requestedRestDayInput.value = '';
+    if (preview) {
+      preview.textContent = currentRestLabel + ' is selected to become duty. Choose the new day-off date next.';
+    }
+    return;
+  }
+
+  if (currentRestDate === newDayOffDate) {
+    requestedRestDayInput.value = '';
+    if (preview) {
+      preview.textContent = 'Pick a different new day-off date. The rest day to move cannot be the same date.';
+    }
+    return;
+  }
+
+  if (preview) {
+    preview.textContent = 'Swap summary: '
+      + currentRestLabel
+      + ' becomes duty, and '
+      + formatDayoffLongDate(newDayOffDate)
+      + ' becomes the new day-off.';
+  }
 }
 
 function openDayoffViewerModal(targetStatus, titleText) {
@@ -553,12 +712,14 @@ function openDayoffRequestModal() {
 
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
-  syncDayoffCurrentRestDays();
+  syncDayoffRestDateOptions();
+  syncDayoffRequestedRestDay();
 
   window.setTimeout(function () {
     var firstField = document.getElementById('dayoffRequestAgency')
       || document.getElementById('dayoffRequestEmployee')
-      || document.getElementById('dayoffRequestRestDays')
+      || document.getElementById('dayoffRequestCurrentRestDate')
+      || document.getElementById('dayoffRequestEffectiveDate')
       || modal.querySelector('input, select, textarea, button');
 
     if (firstField && !firstField.disabled) {
@@ -638,8 +799,20 @@ document.addEventListener('keydown', function (event) {
 
 var dayoffEmployeeSelect = document.getElementById('dayoffRequestEmployee');
 if (dayoffEmployeeSelect) {
-  dayoffEmployeeSelect.addEventListener('change', syncDayoffCurrentRestDays);
-  syncDayoffCurrentRestDays();
+  dayoffEmployeeSelect.addEventListener('change', syncDayoffRestDateOptions);
+  syncDayoffRestDateOptions();
+}
+
+var dayoffCurrentRestDateSelect = document.getElementById('dayoffRequestCurrentRestDate');
+if (dayoffCurrentRestDateSelect) {
+  dayoffCurrentRestDateSelect.addEventListener('change', syncDayoffRequestedRestDay);
+}
+
+var dayoffEffectiveDateInput = document.getElementById('dayoffRequestEffectiveDate');
+if (dayoffEffectiveDateInput) {
+  dayoffEffectiveDateInput.addEventListener('change', syncDayoffRequestedRestDay);
+  dayoffEffectiveDateInput.addEventListener('input', syncDayoffRequestedRestDay);
+  syncDayoffRequestedRestDay();
 }
 
 (function () {

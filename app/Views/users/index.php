@@ -422,7 +422,7 @@ $formatRoleLabel = static function (string $role): string {
           <div class="filter-grid">
             <div class="form-group full">
               <label class="form-label" for="users_filter_q">Search</label>
-              <input class="form-input" id="users_filter_q" name="q" value="<?= e($userSearch) ?>" placeholder="User, username, role, agency, or building">
+              <input class="form-input" id="users_filter_q" name="q" value="<?= e($userSearch) ?>" placeholder="User, email, username, role, agency, or building">
             </div>
 
             <div class="form-group">
@@ -503,6 +503,7 @@ $formatRoleLabel = static function (string $role): string {
           <tr>
             <th>ID</th>
             <th>Name</th>
+            <th>Email</th>
             <th>Username</th>
             <th>Role</th>
             <th>Agency</th>
@@ -532,6 +533,7 @@ $formatRoleLabel = static function (string $role): string {
             <tr>
               <td data-label="ID" style="white-space:nowrap; min-width:88px;"><?= e((string)($u['user_code'] ?? $u['id'])) ?></td>
               <td data-label="Name"><?= e((string)($u['name'] ?? '')) ?></td>
+              <td data-label="Email"><?= e((string)($u['email'] ?? '-')) ?></td>
               <td data-label="Username"><?= e((string)($u['username'] ?? '')) ?></td>
               <td data-label="Role"><span class="badge"><?= e($role) ?></span></td>
               <td data-label="Agency"><?= e($agencyLabel) ?></td>
@@ -550,6 +552,7 @@ $formatRoleLabel = static function (string $role): string {
                   data-open-modal="userEditModal"
                   data-id="<?= e((string)($u['id'] ?? '')) ?>"
                   data-name="<?= e((string)($u['name'] ?? '')) ?>"
+                  data-email="<?= e((string)($u['email'] ?? '')) ?>"
                   data-username="<?= e((string)($u['username'] ?? '')) ?>"
                   data-role="<?= e($role) ?>"
                   data-agency_id="<?= e((string)($u['agency_id'] ?? '')) ?>"
@@ -570,7 +573,7 @@ $formatRoleLabel = static function (string $role): string {
 
           <?php if (empty($users)): ?>
             <tr>
-              <td colspan="8" style="text-align:center; padding:24px;">
+              <td colspan="9" style="text-align:center; padding:24px;">
                 <div style="font-weight:700; margin-bottom:6px;">
                   <?= $hasUserFilter ? 'No users matched the selected filter.' : 'No system users found.' ?>
                 </div>
@@ -605,6 +608,12 @@ $formatRoleLabel = static function (string $role): string {
             <div class="form-group">
               <label class="form-label" for="create_user_username">Username</label>
               <input class="form-input" id="create_user_username" name="username" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="create_user_email">Email</label>
+              <input class="form-input" type="email" id="create_user_email" name="email" placeholder="name@example.com">
+              <p class="form-help">Optional. Used for contact and future notifications.</p>
             </div>
 
             <div class="form-group">
@@ -715,6 +724,12 @@ $formatRoleLabel = static function (string $role): string {
             <div class="form-group">
               <label class="form-label" for="edit_user_username">Username</label>
               <input class="form-input" name="username" id="edit_user_username" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="edit_user_email">Email</label>
+              <input class="form-input" type="email" name="email" id="edit_user_email" placeholder="name@example.com">
+              <p class="form-help">Optional. Used for contact and future notifications.</p>
             </div>
 
             <div class="form-group">
@@ -965,6 +980,7 @@ $formatRoleLabel = static function (string $role): string {
       if (modalId === 'userEditModal') {
         var editUserId = document.getElementById('edit_user_id');
         var editUserName = document.getElementById('edit_user_name');
+        var editUserEmail = document.getElementById('edit_user_email');
         var editUsername = document.getElementById('edit_user_username');
         var editRole = document.getElementById('edit_user_role');
         var editAgencyId = document.getElementById('edit_user_agency_id');
@@ -973,6 +989,7 @@ $formatRoleLabel = static function (string $role): string {
 
         if (editUserId) editUserId.value = openBtn.dataset.id || '';
         if (editUserName) editUserName.value = openBtn.dataset.name || '';
+        if (editUserEmail) editUserEmail.value = openBtn.dataset.email || '';
         if (editUsername) editUsername.value = openBtn.dataset.username || '';
         if (editRole) editRole.value = openBtn.dataset.role || 'admin';
         if (editAgencyId) editAgencyId.value = openBtn.dataset.agency_id || '';

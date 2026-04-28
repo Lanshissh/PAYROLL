@@ -2,16 +2,40 @@
 namespace App\Models;
 
 final class ChangeDayOffRequest extends BaseModel {
+  private static bool $currentRestDateColumnReady = false;
+
+  private static function ensureSchema(): void {
+    if (self::$currentRestDateColumnReady) {
+      return;
+    }
+
+    $pdo = self::pdo();
+
+    try {
+      $pdo->exec("ALTER TABLE change_dayoff_requests ADD COLUMN IF NOT EXISTS current_rest_date DATE NULL AFTER current_rest_days");
+    } catch (\Throwable $e) {
+      $st = $pdo->query("SHOW COLUMNS FROM change_dayoff_requests LIKE 'current_rest_date'");
+      $exists = $st ? $st->fetch() : false;
+      if (!$exists) {
+        $pdo->exec("ALTER TABLE change_dayoff_requests ADD COLUMN current_rest_date DATE NULL AFTER current_rest_days");
+      }
+    }
+
+    self::$currentRestDateColumnReady = true;
+  }
 
   public static function createEmployeeRequest(array $data): int {
+    self::ensureSchema();
+
     $employeeId = (int)($data['employee_id'] ?? 0);
     $agencyId = (int)($data['agency_id'] ?? 0);
     $currentRestDays = trim((string)($data['current_rest_days'] ?? ''));
+    $currentRestDate = trim((string)($data['current_rest_date'] ?? ''));
     $requestedRestDays = trim((string)($data['requested_rest_days'] ?? ''));
     $effectiveDate = trim((string)($data['effective_date'] ?? ''));
     $reason = trim((string)($data['reason'] ?? ''));
 
-    if ($employeeId <= 0 || $agencyId <= 0 || $requestedRestDays === '' || $effectiveDate === '' || $reason === '') {
+    if ($employeeId <= 0 || $agencyId <= 0 || $currentRestDate === '' || $requestedRestDays === '' || $effectiveDate === '' || $reason === '') {
       return 0;
     }
 
@@ -20,6 +44,7 @@ final class ChangeDayOffRequest extends BaseModel {
         employee_id,
         agency_id,
         current_rest_days,
+        current_rest_date,
         requested_rest_days,
         effective_date,
         reason,
@@ -31,12 +56,13 @@ final class ChangeDayOffRequest extends BaseModel {
         updated_at
       )
       VALUES
-      (?,?,?,?,?,'pending',NULL,NULL,NULL,NOW(),NOW())");
+      (?,?,?,?,?,?,?,'pending',NULL,NULL,NULL,NOW(),NOW())");
 
     $st->execute([
       $employeeId,
       $agencyId,
       $currentRestDays !== '' ? $currentRestDays : null,
+      $currentRestDate,
       $requestedRestDays,
       $effectiveDate,
       $reason
@@ -46,6 +72,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function byEmployee(int $employeeId): array {
+    self::ensureSchema();
+
     $st = self::pdo()->prepare("SELECT cdr.*,
         e.employee_no, e.first_name, e.last_name, e.position
       FROM change_dayoff_requests cdr
@@ -58,6 +86,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function list(array $opts = []): array {
+    self::ensureSchema();
+
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $status = $opts['status'] ?? null;
@@ -109,6 +139,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function statusCounts(array $opts = []): array {
+    self::ensureSchema();
+
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $from = trim((string)($opts['from'] ?? ''));
@@ -168,6 +200,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function liveState(array $opts = [], ?string $status = null): array {
+    self::ensureSchema();
+
     $scope = self::aggregateLiveState($opts);
     $visibleOpts = $opts;
     $status = trim((string)$status);
@@ -195,6 +229,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   private static function aggregateLiveState(array $opts = []): array {
+    self::ensureSchema();
+
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $status = $opts['status'] ?? null;
@@ -253,6 +289,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function find(int $id): ?array {
+    self::ensureSchema();
+
     $st = self::pdo()->prepare("SELECT cdr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
         a.name AS agency_name,
@@ -269,6 +307,8 @@ final class ChangeDayOffRequest extends BaseModel {
   }
 
   public static function approve(int $id, int $reviewedBy, ?string $remarks = null): void {
+    self::ensureSchema();
+
     $row = self::find($id);
 
     $st = self::pdo()->prepare("UPDATE change_dayoff_requests
@@ -281,16 +321,33 @@ final class ChangeDayOffRequest extends BaseModel {
     $st->execute([$reviewedBy, $remarks, $id]);
 
     if ($row) {
-      EmployeeSchedule::applyApprovedDayOff(
-        (int)($row['employee_id'] ?? 0),
-        (int)($row['agency_id'] ?? 0),
-        (string)($row['effective_date'] ?? ''),
-        (string)($row['requested_rest_days'] ?? '')
-      );
+      $currentRestDate = trim((string)($row['current_rest_date'] ?? ''));
+      $effectiveDate = trim((string)($row['effective_date'] ?? ''));
+      if ($currentRestDate === '') {
+        $currentRestDate = self::dateFromDisplayLabel((string)($row['current_rest_days'] ?? ''));
+      }
+
+      if ($currentRestDate !== '' && $effectiveDate !== '' && $currentRestDate !== $effectiveDate) {
+        EmployeeSchedule::applyApprovedDayOffSwap(
+          (int)($row['employee_id'] ?? 0),
+          (int)($row['agency_id'] ?? 0),
+          $currentRestDate,
+          $effectiveDate
+        );
+      } else {
+        EmployeeSchedule::applyApprovedDayOff(
+          (int)($row['employee_id'] ?? 0),
+          (int)($row['agency_id'] ?? 0),
+          $effectiveDate,
+          (string)($row['requested_rest_days'] ?? '')
+        );
+      }
     }
   }
 
   public static function decline(int $id, int $reviewedBy, ?string $remarks = null): void {
+    self::ensureSchema();
+
     $st = self::pdo()->prepare("UPDATE change_dayoff_requests
       SET status = 'declined',
           reviewed_by = ?,
@@ -299,5 +356,17 @@ final class ChangeDayOffRequest extends BaseModel {
           updated_at = NOW()
       WHERE id = ?");
     $st->execute([$reviewedBy, $remarks, $id]);
+  }
+
+  private static function dateFromDisplayLabel(string $value): string {
+    $value = trim($value);
+    if ($value === '') {
+      return '';
+    }
+
+    $value = preg_replace('/\s*\([^)]*\)\s*/', ' ', $value);
+    $ts = strtotime(is_string($value) ? trim($value) : '');
+
+    return $ts ? date('Y-m-d', $ts) : '';
   }
 }

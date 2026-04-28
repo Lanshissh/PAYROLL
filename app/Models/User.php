@@ -3,6 +3,7 @@ namespace App\Models;
 
 final class User extends BaseModel {
   private static bool $passwordPolicyColumnsReady = false;
+  private static bool $emailColumnReady = false;
 
   /**
    * Central list of allowed system roles.
@@ -33,6 +34,33 @@ final class User extends BaseModel {
        LIMIT 1"
     );
     $st->execute([$username]);
+    $row = $st->fetch();
+    if (!$row) return null;
+
+    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
+    return $row;
+  }
+
+  public static function findByEmail(string $email): ?array {
+    self::ensurePasswordPolicyColumns();
+
+    $email = trim($email);
+    if ($email === '') {
+      return null;
+    }
+
+    $st = self::pdo()->prepare(
+      "SELECT u.*,
+              GROUP_CONCAT(DISTINCT ub.building_id ORDER BY ub.building_id SEPARATOR ',') AS building_ids_csv,
+              GROUP_CONCAT(DISTINCT b2.name ORDER BY b2.name SEPARATOR ', ') AS building_names
+       FROM users u
+       LEFT JOIN user_buildings ub ON ub.user_id = u.id
+       LEFT JOIN buildings b2 ON b2.id = ub.building_id
+       WHERE u.email = ?
+       GROUP BY u.id
+       LIMIT 1"
+    );
+    $st->execute([$email]);
     $row = $st->fetch();
     if (!$row) return null;
 
@@ -113,13 +141,14 @@ final class User extends BaseModel {
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
     $st = self::pdo()->prepare(
-      "INSERT INTO users (user_code, name, username, password_hash, must_change_password, role, agency_id, building_id, is_active, deactivated_at, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,NOW())"
+      "INSERT INTO users (user_code, name, username, email, password_hash, must_change_password, role, agency_id, building_id, is_active, deactivated_at, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())"
     );
     $st->execute([
       $data['user_code'] ?? null,
       $data['name'],
       $data['username'],
+      self::nullableString($data['email'] ?? null),
       $data['password_hash'],
       (int)($data['must_change_password'] ?? 0),
       $data['role'],
@@ -136,6 +165,8 @@ final class User extends BaseModel {
   }
 
   public static function update(int $id, array $data): void {
+    self::ensurePasswordPolicyColumns();
+
     $current = self::find($id);
     $isActive = (int)($data['is_active'] ?? 1);
     $deactivatedAt = self::resolveDeactivatedAt($current, $isActive);
@@ -144,13 +175,14 @@ final class User extends BaseModel {
 
     $st = self::pdo()->prepare(
       "UPDATE users
-       SET user_code=?, name=?, username=?, role=?, agency_id=?, building_id=?, is_active=?, deactivated_at=?, updated_at=NOW()
+       SET user_code=?, name=?, username=?, email=?, role=?, agency_id=?, building_id=?, is_active=?, deactivated_at=?, updated_at=NOW()
        WHERE id=?"
     );
     $st->execute([
       $data['user_code'] ?? null,
       $data['name'],
       $data['username'],
+      self::nullableString($data['email'] ?? null),
       $data['role'],
       self::nullableInt($data['agency_id'] ?? null),
       $primaryBuildingId,
@@ -267,6 +299,7 @@ final class User extends BaseModel {
 
   public static function ensurePasswordPolicyColumns(): void {
     if (self::$passwordPolicyColumnsReady) {
+      self::ensureEmailColumn();
       return;
     }
 
@@ -285,6 +318,7 @@ final class User extends BaseModel {
     });
 
     self::$passwordPolicyColumnsReady = true;
+    self::ensureEmailColumn();
   }
 
   public static function syncBuildings(int $userId, array $buildingIds): void {
@@ -357,6 +391,37 @@ final class User extends BaseModel {
 
     $int = (int)$value;
     return $int > 0 ? $int : null;
+  }
+
+  private static function nullableString($value): ?string {
+    if ($value === null) {
+      return null;
+    }
+
+    $value = trim((string)$value);
+    return $value === '' ? null : $value;
+  }
+
+  private static function ensureEmailColumn(): void {
+    if (self::$emailColumnReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $st = $pdo->prepare("SHOW COLUMNS FROM users LIKE 'email'");
+      $st->execute();
+
+      if ($st->fetch()) {
+        return;
+      }
+
+      $pdo->exec("
+        ALTER TABLE users
+        ADD COLUMN email varchar(160) DEFAULT NULL AFTER username
+      ");
+    });
+
+    self::$emailColumnReady = true;
   }
 
   private static function resolveDeactivatedAt(?array $current, int $isActive): ?string {

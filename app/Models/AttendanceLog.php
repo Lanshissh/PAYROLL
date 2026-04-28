@@ -168,6 +168,7 @@ final class AttendanceLog extends BaseModel {
           es.first_duty_out AS sched_first_duty_out,
           es.second_duty_in AS sched_second_duty_in,
           es.second_duty_out AS sched_second_duty_out,
+          es.work_date AS schedule_work_date,
           (
             SELECT GROUP_CONCAT(
               DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
@@ -176,7 +177,21 @@ final class AttendanceLog extends BaseModel {
             )
             FROM attendance_logs daylog
             WHERE daylog.employee_id = COALESCE(e.id, em.id)
-              AND DATE(daylog.log_time) = DATE(al.log_time)
+              AND (
+                (
+                  es.id IS NOT NULL
+                  AND daylog.log_time >= TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in))
+                  AND daylog.log_time <= CASE
+                    WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
+                      THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+                    ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+                  END
+                )
+                OR (
+                  es.id IS NULL
+                  AND DATE(daylog.log_time) = DATE(al.log_time)
+                )
+              )
           ) AS daily_log_times
         FROM attendance_logs al
         LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
@@ -190,12 +205,25 @@ final class AttendanceLog extends BaseModel {
          AND eb.biometrics_uid = al.biometrics_uid
          AND eb.is_active = 1
         LEFT JOIN employees em ON em.id = eb.employee_id
+        LEFT JOIN employee_schedules es
+          ON es.id = (
+            SELECT es2.id
+            FROM employee_schedules es2
+            WHERE es2.employee_id = COALESCE(e.id, em.id)
+              AND COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in) IS NOT NULL
+              AND COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) IS NOT NULL
+              AND al.log_time >= TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in))
+              AND al.log_time <= CASE
+                WHEN COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) <= COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)
+                  THEN TIMESTAMP(DATE_ADD(es2.work_date, INTERVAL 1 DAY), COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
+                ELSE TIMESTAMP(es2.work_date, COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
+              END
+            ORDER BY es2.work_date DESC, es2.id DESC
+            LIMIT 1
+          )
         LEFT JOIN timesheets ts
           ON ts.employee_id = COALESCE(e.id, em.id)
-         AND ts.work_date = DATE(al.log_time)
-        LEFT JOIN employee_schedules es
-          ON es.employee_id = COALESCE(e.id, em.id)
-         AND es.work_date = DATE(al.log_time)
+         AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
         WHERE al.log_time BETWEEN ? AND ?
           AND (
             COALESCE(e.agency_id, em.agency_id) = ?
@@ -250,6 +278,7 @@ final class AttendanceLog extends BaseModel {
           es.first_duty_out AS sched_first_duty_out,
           es.second_duty_in AS sched_second_duty_in,
           es.second_duty_out AS sched_second_duty_out,
+          es.work_date AS schedule_work_date,
           (
             SELECT GROUP_CONCAT(
               DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
@@ -258,7 +287,21 @@ final class AttendanceLog extends BaseModel {
             )
             FROM attendance_logs daylog
             WHERE daylog.employee_id = COALESCE(e.id, em.id)
-              AND DATE(daylog.log_time) = DATE(al.log_time)
+              AND (
+                (
+                  es.id IS NOT NULL
+                  AND daylog.log_time >= TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in))
+                  AND daylog.log_time <= CASE
+                    WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
+                      THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+                    ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+                  END
+                )
+                OR (
+                  es.id IS NULL
+                  AND DATE(daylog.log_time) = DATE(al.log_time)
+                )
+              )
           ) AS daily_log_times
         FROM attendance_logs al
         LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
@@ -272,12 +315,25 @@ final class AttendanceLog extends BaseModel {
          AND eb.biometrics_uid = al.biometrics_uid
          AND eb.is_active = 1
         LEFT JOIN employees em ON em.id = eb.employee_id
+        LEFT JOIN employee_schedules es
+          ON es.id = (
+            SELECT es2.id
+            FROM employee_schedules es2
+            WHERE es2.employee_id = COALESCE(e.id, em.id)
+              AND COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in) IS NOT NULL
+              AND COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) IS NOT NULL
+              AND al.log_time >= TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in))
+              AND al.log_time <= CASE
+                WHEN COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) <= COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)
+                  THEN TIMESTAMP(DATE_ADD(es2.work_date, INTERVAL 1 DAY), COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
+                ELSE TIMESTAMP(es2.work_date, COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
+              END
+            ORDER BY es2.work_date DESC, es2.id DESC
+            LIMIT 1
+          )
         LEFT JOIN timesheets ts
           ON ts.employee_id = COALESCE(e.id, em.id)
-         AND ts.work_date = DATE(al.log_time)
-        LEFT JOIN employee_schedules es
-          ON es.employee_id = COALESCE(e.id, em.id)
-         AND es.work_date = DATE(al.log_time)
+         AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
         LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
         WHERE (
           bd.building_id IN ($placeholders)
@@ -313,6 +369,7 @@ final class AttendanceLog extends BaseModel {
         es.first_duty_out AS sched_first_duty_out,
         es.second_duty_in AS sched_second_duty_in,
         es.second_duty_out AS sched_second_duty_out,
+        es.work_date AS schedule_work_date,
         (
           SELECT GROUP_CONCAT(
             DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
@@ -321,7 +378,21 @@ final class AttendanceLog extends BaseModel {
           )
           FROM attendance_logs daylog
           WHERE daylog.employee_id = COALESCE(e.id, em.id)
-            AND DATE(daylog.log_time) = DATE(al.log_time)
+            AND (
+              (
+                es.id IS NOT NULL
+                AND daylog.log_time >= TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in))
+                AND daylog.log_time <= CASE
+                  WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
+                    THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+                  ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+                END
+              )
+              OR (
+                es.id IS NULL
+                AND DATE(daylog.log_time) = DATE(al.log_time)
+              )
+            )
         ) AS daily_log_times
       FROM attendance_logs al
       LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
@@ -335,12 +406,25 @@ final class AttendanceLog extends BaseModel {
        AND eb.biometrics_uid = al.biometrics_uid
        AND eb.is_active = 1
       LEFT JOIN employees em ON em.id = eb.employee_id
+      LEFT JOIN employee_schedules es
+        ON es.id = (
+          SELECT es2.id
+          FROM employee_schedules es2
+          WHERE es2.employee_id = COALESCE(e.id, em.id)
+            AND COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in) IS NOT NULL
+            AND COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) IS NOT NULL
+            AND al.log_time >= TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in))
+            AND al.log_time <= CASE
+              WHEN COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) <= COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)
+                THEN TIMESTAMP(DATE_ADD(es2.work_date, INTERVAL 1 DAY), COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
+              ELSE TIMESTAMP(es2.work_date, COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
+            END
+          ORDER BY es2.work_date DESC, es2.id DESC
+          LIMIT 1
+        )
       LEFT JOIN timesheets ts
         ON ts.employee_id = COALESCE(e.id, em.id)
-       AND ts.work_date = DATE(al.log_time)
-      LEFT JOIN employee_schedules es
-        ON es.employee_id = COALESCE(e.id, em.id)
-       AND es.work_date = DATE(al.log_time)
+       AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
       WHERE al.log_time BETWEEN ? AND ?
       ORDER BY al.log_time DESC
       LIMIT 500");
