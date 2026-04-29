@@ -82,9 +82,23 @@ final class Timesheet extends BaseModel {
     return $r ?: null;
   }
 
-  public static function forEmployeeRange(int $employeeId, string $from, string $to): array {
-    $st = self::pdo()->prepare("SELECT * FROM timesheets WHERE employee_id=? AND work_date BETWEEN ? AND ? ORDER BY work_date ASC");
-    $st->execute([$employeeId, $from, $to]);
+  public static function forEmployeeRange(int $employeeId, string $from, string $to, ?int $buildingId = null): array {
+    $sql = "SELECT t.*
+      FROM timesheets t
+      LEFT JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
+      WHERE t.employee_id = ?
+        AND t.work_date BETWEEN ? AND ?";
+    $params = [$employeeId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ?";
+      $params[] = $buildingId;
+    }
+
+    $sql .= " ORDER BY t.work_date ASC";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
     return $st->fetchAll();
   }
 
@@ -127,13 +141,24 @@ final class Timesheet extends BaseModel {
     return $st->fetchAll();
   }
 
-  public static function rangeForAgencyWithEmployee(int $agencyId, string $from, string $to): array {
-    $st = self::pdo()->prepare("SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position, e.agency_id
+  public static function rangeForAgencyWithEmployee(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
+    $sql = "SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position, e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id=t.employee_id
+      LEFT JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
       WHERE e.agency_id=? AND t.work_date BETWEEN ? AND ?
-      ORDER BY t.work_date ASC, e.last_name ASC");
-    $st->execute([$agencyId, $from, $to]);
+    ";
+    $params = [$agencyId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ? ";
+      $params[] = $buildingId;
+    }
+
+    $sql .= " ORDER BY t.work_date ASC, e.last_name ASC";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
     return $st->fetchAll();
   }
 
@@ -189,18 +214,27 @@ final class Timesheet extends BaseModel {
     return $st->fetchAll();
   }
 
-  public static function countByAgencyRange(int $agencyId, string $from, string $to): int {
-    $st = self::pdo()->prepare("SELECT COUNT(*) AS cnt
+  public static function countByAgencyRange(int $agencyId, string $from, string $to, ?int $buildingId = null): int {
+    $sql = "SELECT COUNT(*) AS cnt
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
+      LEFT JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
       WHERE e.agency_id = ?
-        AND t.work_date BETWEEN ? AND ?");
-    $st->execute([$agencyId, $from, $to]);
+        AND t.work_date BETWEEN ? AND ?";
+    $params = [$agencyId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ? ";
+      $params[] = $buildingId;
+    }
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
     return (int)($st->fetch()['cnt'] ?? 0);
   }
 
-  public static function summaryByAgencyRange(int $agencyId, string $from, string $to): array {
-    $st = self::pdo()->prepare("SELECT
+  public static function summaryByAgencyRange(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
+    $sql = "SELECT
         COUNT(*) AS rows_count,
         COUNT(DISTINCT t.employee_id) AS employees_count,
         SUM(t.minutes_worked) AS total_minutes_worked,
@@ -210,9 +244,18 @@ final class Timesheet extends BaseModel {
         SUM(t.minutes_nd) AS total_minutes_nd
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
+      LEFT JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
       WHERE e.agency_id = ?
-        AND t.work_date BETWEEN ? AND ?");
-    $st->execute([$agencyId, $from, $to]);
+        AND t.work_date BETWEEN ? AND ?";
+    $params = [$agencyId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ? ";
+      $params[] = $buildingId;
+    }
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
     $row = $st->fetch() ?: [];
 
     return [

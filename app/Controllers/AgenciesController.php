@@ -10,7 +10,7 @@ use App\Models\EmployeeBiometric;
 final class AgenciesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $agencySearch = trim((string)($_GET['q'] ?? ''));
     if (strlen($agencySearch) > 120) {
@@ -42,12 +42,12 @@ final class AgenciesController extends BaseController {
 
   // MODAL-BASED UX: we no longer need separate pages
   public function create(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
     $this->redirect('/agencies');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $buildingIds = $this->normalizeBuildingIds($_POST['building_ids'] ?? []);
     $name = trim($_POST['name'] ?? '');
@@ -83,12 +83,12 @@ final class AgenciesController extends BaseController {
 
   // MODAL-BASED UX: we no longer need separate pages
   public function edit(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
     $this->redirect('/agencies');
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -141,7 +141,7 @@ final class AgenciesController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id) Agency::delete($id);

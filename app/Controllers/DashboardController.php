@@ -36,7 +36,7 @@ final class DashboardController extends BaseController
       'bu_head'   => 'dashboard/bu_head',
       'treasury'  => 'dashboard/treasury',
       'admin'     => 'dashboard/admin',
-      'operator'  => 'dashboard/operator',
+      'operation' => 'dashboard/operation',
       default     => 'dashboard/home',
     };
   }
@@ -49,7 +49,7 @@ final class DashboardController extends BaseController
       'bu_head'   => $this->getBuHeadStats(),
       'treasury'  => $this->getTreasuryStats(),
       'admin'     => $this->getAdminStats(),
-      'operator'  => $this->getOperatorStats(),
+      'operation' => $this->getOperationStats(),
       default     => $this->getDefaultStats(),
     };
   }
@@ -192,7 +192,7 @@ final class DashboardController extends BaseController
     return $stats;
   }
 
-  private function getOperatorStats(): array
+  private function getOperationStats(): array
   {
     $stats = $this->baseStats();
 

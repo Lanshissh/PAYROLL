@@ -1,5 +1,4 @@
 <?php
-use App\Core\CSRF;
 use App\Core\Response;
 
 $attendanceSummary = $attendanceSummary ?? [];
@@ -14,50 +13,66 @@ $fmtHours = $fmtHours ?? static function (int $minutes): string {
   </div>
   <div class="actions" style="justify-content:flex-end;">
     <?php if (!empty($canSubmitNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit attendance to BU Operation?">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
-        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
-        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
-        <input type="hidden" name="return_to" value="attendance">
-        <button class="btn primary" type="submit">Submit Attendance</button>
-      </form>
+      <button
+        class="btn primary"
+        type="button"
+        data-open-modal="attendanceSubmitModal"
+        data-attendance-submit-open
+      >Submit Attendance</button>
     <?php endif; ?>
 
     <?php if (!empty($canApproveNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/operator-approve')) ?>" data-confirm="Approve attendance as BU Operation?" style="display:grid; gap:8px; min-width:260px;">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
-        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
-        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
-        <input type="hidden" name="return_to" value="attendance">
-        <textarea class="input" name="remarks" rows="2" placeholder="Add approval remarks, minimum 5 words." required></textarea>
-        <button class="btn primary" type="submit">Approve as BU Operation</button>
-      </form>
+      <button
+        class="btn primary"
+        type="button"
+        data-open-modal="attendanceReviewRemarksModal"
+        data-attendance-review-action="<?= e(Response::url('/attendance/operation-approve')) ?>"
+        data-attendance-review-agency-id="<?= e((string)($agencyId ?? '')) ?>"
+        data-attendance-review-building-id="<?= e((string)($selectedBuildingId ?? '')) ?>"
+        data-attendance-review-from="<?= e((string)($from ?? '')) ?>"
+        data-attendance-review-to="<?= e((string)($to ?? '')) ?>"
+        data-attendance-review-title="Approve Attendance"
+        data-attendance-review-subtitle="Add approval remarks before sending this attendance sheet forward."
+        data-attendance-review-placeholder="Add approval remarks, minimum 5 words."
+        data-attendance-review-submit-label="Approve as BU Operation"
+        data-attendance-review-tone="primary"
+      >Approve as BU Operation</button>
     <?php endif; ?>
 
     <?php if (!empty($canFinalApproveNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/bu-head-approve')) ?>" data-confirm="Final approve attendance as BU Head?" style="display:grid; gap:8px; min-width:260px;">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
-        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
-        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
-        <input type="hidden" name="return_to" value="attendance">
-        <textarea class="input" name="remarks" rows="2" placeholder="Add approval remarks, minimum 5 words." required></textarea>
-        <button class="btn primary" type="submit">Final Approve as BU Head</button>
-      </form>
+      <button
+        class="btn primary"
+        type="button"
+        data-open-modal="attendanceReviewRemarksModal"
+        data-attendance-review-action="<?= e(Response::url('/attendance/bu-head-approve')) ?>"
+        data-attendance-review-agency-id="<?= e((string)($agencyId ?? '')) ?>"
+        data-attendance-review-building-id="<?= e((string)($selectedBuildingId ?? '')) ?>"
+        data-attendance-review-from="<?= e((string)($from ?? '')) ?>"
+        data-attendance-review-to="<?= e((string)($to ?? '')) ?>"
+        data-attendance-review-title="Final Approve Attendance"
+        data-attendance-review-subtitle="Add final approval remarks before clearing this period for payroll."
+        data-attendance-review-placeholder="Add approval remarks, minimum 5 words."
+        data-attendance-review-submit-label="Final Approve as BU Head"
+        data-attendance-review-tone="primary"
+      >Final Approve as BU Head</button>
     <?php endif; ?>
 
     <?php if (!empty($canRejectNow)): ?>
-      <form method="post" action="<?= e(Response::url('/attendance/bu-head-reject')) ?>" data-confirm="Reject attendance and return it to draft for agency correction?" style="display:grid; gap:8px; min-width:260px;">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="agency_id" value="<?= e((string)($agencyId ?? '')) ?>">
-        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
-        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
-        <input type="hidden" name="return_to" value="attendance">
-        <textarea class="input" name="remarks" rows="2" placeholder="Add rejection remarks, minimum 5 words." required></textarea>
-        <button class="btn danger" type="submit">Reject / Return to Draft</button>
-      </form>
+      <button
+        class="btn danger"
+        type="button"
+        data-open-modal="attendanceReviewRemarksModal"
+        data-attendance-review-action="<?= e(Response::url('/attendance/bu-head-reject')) ?>"
+        data-attendance-review-agency-id="<?= e((string)($agencyId ?? '')) ?>"
+        data-attendance-review-building-id="<?= e((string)($selectedBuildingId ?? '')) ?>"
+        data-attendance-review-from="<?= e((string)($from ?? '')) ?>"
+        data-attendance-review-to="<?= e((string)($to ?? '')) ?>"
+        data-attendance-review-title="Reject Attendance"
+        data-attendance-review-subtitle="Add rejection remarks before returning this attendance sheet to draft."
+        data-attendance-review-placeholder="Add rejection remarks, minimum 5 words."
+        data-attendance-review-submit-label="Reject / Return to Draft"
+        data-attendance-review-tone="danger"
+      >Reject / Return to Draft</button>
     <?php endif; ?>
 
     <?php if (empty($canSubmitNow) && empty($canApproveNow) && empty($canFinalApproveNow) && empty($canRejectNow)): ?>

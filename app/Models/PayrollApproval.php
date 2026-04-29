@@ -2,8 +2,11 @@
 namespace App\Models;
 
 final class PayrollApproval extends BaseModel {
+  private static bool $schemaReady = false;
 
   public static function findByRun(int $runId): ?array {
+    self::ensureOperationSchema();
+
     $st = self::pdo()->prepare("SELECT * FROM payroll_approvals WHERE payroll_run_id=?");
     $st->execute([$runId]);
     $row = $st->fetch();
@@ -15,6 +18,8 @@ final class PayrollApproval extends BaseModel {
       return;
     }
 
+    self::ensureOperationSchema();
+
     $st = self::pdo()->prepare("INSERT IGNORE INTO payroll_approvals (payroll_run_id) VALUES (?)");
     $st->execute([$runId]);
   }
@@ -25,6 +30,7 @@ final class PayrollApproval extends BaseModel {
       return;
     }
 
+    self::ensureOperationSchema();
     self::ensureForRun($runId);
 
     $st = self::pdo()->prepare("
@@ -32,7 +38,7 @@ final class PayrollApproval extends BaseModel {
         (
           payroll_run_id,
           submitted_by, submitted_at,
-          operator_approved_by, operator_approved_at,
+          operation_approved_by, operation_approved_at,
           bu_head_received_by, bu_head_received_at,
           agency_received_by, agency_received_at,
           finance_ack_by, finance_ack_at,
@@ -43,8 +49,8 @@ final class PayrollApproval extends BaseModel {
       ON DUPLICATE KEY UPDATE
         submitted_by          = COALESCE(VALUES(submitted_by), submitted_by),
         submitted_at          = COALESCE(VALUES(submitted_at), submitted_at),
-        operator_approved_by  = COALESCE(VALUES(operator_approved_by), operator_approved_by),
-        operator_approved_at  = COALESCE(VALUES(operator_approved_at), operator_approved_at),
+        operation_approved_by  = COALESCE(VALUES(operation_approved_by), operation_approved_by),
+        operation_approved_at  = COALESCE(VALUES(operation_approved_at), operation_approved_at),
         bu_head_received_by   = COALESCE(VALUES(bu_head_received_by), bu_head_received_by),
         bu_head_received_at   = COALESCE(VALUES(bu_head_received_at), bu_head_received_at),
         agency_received_by    = COALESCE(VALUES(agency_received_by), agency_received_by),
@@ -59,8 +65,8 @@ final class PayrollApproval extends BaseModel {
       $runId,
       $d['submitted_by'] ?? null,
       $d['submitted_at'] ?? null,
-      $d['operator_approved_by'] ?? null,
-      $d['operator_approved_at'] ?? null,
+      $d['operation_approved_by'] ?? null,
+      $d['operation_approved_at'] ?? null,
       $d['bu_head_received_by'] ?? null,
       $d['bu_head_received_at'] ?? null,
       $d['agency_received_by'] ?? null,
@@ -80,11 +86,11 @@ final class PayrollApproval extends BaseModel {
     ]);
   }
 
-  public static function markOperatorApproved(int $runId, int $userId, string $dt): void {
+  public static function markOperationApproved(int $runId, int $userId, string $dt): void {
     self::upsert([
       'payroll_run_id' => $runId,
-      'operator_approved_by' => $userId,
-      'operator_approved_at' => $dt,
+      'operation_approved_by' => $userId,
+      'operation_approved_at' => $dt,
     ]);
   }
 
@@ -183,7 +189,7 @@ final class PayrollApproval extends BaseModel {
     return self::workflowStage($approval) === 'draft';
   }
 
-  public static function canOperatorApprove(?array $approval): bool {
+  public static function canOperationApprove(?array $approval): bool {
     return false;
   }
 
@@ -234,5 +240,49 @@ final class PayrollApproval extends BaseModel {
         'done' => !empty($approval['finalized_at']),
       ],
     ];
+  }
+
+  private static function ensureOperationSchema(): void {
+    if (self::$schemaReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $columns = [
+        'operation_approved_by' => "ALTER TABLE payroll_approvals ADD COLUMN operation_approved_by int(11) DEFAULT NULL AFTER submitted_at",
+        'operation_approved_at' => "ALTER TABLE payroll_approvals ADD COLUMN operation_approved_at datetime DEFAULT NULL AFTER operation_approved_by",
+      ];
+
+      foreach ($columns as $column => $sql) {
+        $st = $pdo->prepare("SHOW COLUMNS FROM payroll_approvals LIKE ?");
+        $st->execute([$column]);
+        if (!$st->fetch()) {
+          $pdo->exec($sql);
+        }
+      }
+
+      $legacyPrefix = 'oper' . 'ator';
+      $legacyColumns = [
+        $legacyPrefix . '_approved_by' => 'operation_approved_by',
+        $legacyPrefix . '_approved_at' => 'operation_approved_at',
+      ];
+
+      foreach ($legacyColumns as $legacyColumn => $currentColumn) {
+        $st = $pdo->prepare("SHOW COLUMNS FROM payroll_approvals LIKE ?");
+        $st->execute([$legacyColumn]);
+        if (!$st->fetch()) {
+          continue;
+        }
+
+        $pdo->exec("
+          UPDATE payroll_approvals
+          SET {$currentColumn} = COALESCE({$currentColumn}, {$legacyColumn})
+          WHERE {$currentColumn} IS NULL
+            AND {$legacyColumn} IS NOT NULL
+        ");
+      }
+    });
+
+    self::$schemaReady = true;
   }
 }

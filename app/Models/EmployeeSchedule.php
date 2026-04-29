@@ -4,7 +4,7 @@ namespace App\Models;
 final class EmployeeSchedule extends BaseModel {
   private static bool $relieverColumnsReady = false;
 
-  public static function all(?int $agencyId = null, ?string $from = null, ?string $to = null, ?int $employeeId = null): array {
+  public static function all(?int $agencyId = null, ?string $from = null, ?string $to = null, ?int $employeeId = null, ?int $buildingId = null): array {
     Employee::ensurePhotoSchema();
     self::ensureRelieverColumns();
 
@@ -45,6 +45,11 @@ final class EmployeeSchedule extends BaseModel {
     if ($employeeId !== null && $employeeId > 0) {
       $sql .= " AND es.employee_id = ? ";
       $params[] = $employeeId;
+    }
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND es.building_id = ? ";
+      $params[] = $buildingId;
     }
 
     $sql .= " ORDER BY es.work_date DESC, e.last_name ASC, e.first_name ASC, es.id DESC ";
@@ -373,7 +378,7 @@ final class EmployeeSchedule extends BaseModel {
     return $st->fetchAll();
   }
 
-  public static function scheduleSummaryByAgency(int $agencyId, ?string $from = null, ?string $to = null): array {
+  public static function scheduleSummaryByAgency(int $agencyId, ?string $from = null, ?string $to = null, ?int $buildingId = null): array {
     $sql = "
       SELECT
         COUNT(*) AS total_rows,
@@ -392,6 +397,11 @@ final class EmployeeSchedule extends BaseModel {
     if ($to !== null && $to !== '') {
       $sql .= " AND work_date <= ? ";
       $params[] = $to;
+    }
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND building_id = ? ";
+      $params[] = $buildingId;
     }
 
     $st = self::pdo()->prepare($sql);

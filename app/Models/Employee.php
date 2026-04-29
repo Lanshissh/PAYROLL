@@ -33,7 +33,7 @@ final class Employee extends BaseModel
 
     /**
      * Returns ALL employees (including inactive).
-     * Used by admin/operator/agency listing pages.
+     * Used by admin/operation/agency listing pages.
      */
     public static function all(?int $agencyId = null): array
     {

@@ -16,7 +16,7 @@ use App\Services\ZK\ZKService;
 final class BuildingsController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
     $buildingSearch = trim((string)($_GET['q'] ?? ''));
     if (strlen($buildingSearch) > 120) {
       $buildingSearch = substr($buildingSearch, 0, 120);
@@ -40,7 +40,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function biometrics(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
     $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
@@ -64,7 +64,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function biometricsLive(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $this->releaseSessionLock();
 
@@ -72,7 +72,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function biometricsAutoSync(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $actorUserId = (int)(Auth::id() ?? 0);
     $this->releaseSessionLock();
@@ -88,7 +88,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function biometricsRealtimeHeartbeat(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $actorUserId = (int)(Auth::id() ?? 0);
     $this->releaseSessionLock();
@@ -98,12 +98,12 @@ final class BuildingsController extends BaseController {
 
   // MODAL-BASED UX: no separate create page anymore
   public function create(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
     $this->redirect('/buildings');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $name = trim($_POST['name'] ?? '');
     if ($name === '') {
@@ -126,12 +126,12 @@ final class BuildingsController extends BaseController {
 
   // MODAL-BASED UX: no separate edit page anymore
   public function edit(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
     $this->redirect('/buildings');
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -168,7 +168,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id) Building::delete($id);
@@ -178,7 +178,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function storeBiometrics(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $payload = $this->validateBiometricsInput();
     if ($payload === null) {
@@ -198,7 +198,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function updateBiometrics(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -230,7 +230,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function deleteBiometrics(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -257,7 +257,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function syncBiometricsEmployees(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -364,7 +364,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function pushBiometricsEnrollments(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -481,7 +481,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function startBiometricsEnrollment(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     $employeeId = (int)($_POST['employee_id'] ?? 0);
@@ -620,7 +620,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function unlockBiometricsAdmin(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -675,7 +675,7 @@ final class BuildingsController extends BaseController {
   }
 
   public function lockBiometricsAdmin(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     $adminUserId = trim((string)($_POST['admin_user_id'] ?? 'ADM-001'));

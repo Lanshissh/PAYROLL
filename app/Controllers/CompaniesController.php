@@ -8,7 +8,7 @@ use App\Models\Building;
 final class CompaniesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $companies = Company::all();
     $buildings = Building::all();
@@ -25,7 +25,7 @@ final class CompaniesController extends BaseController {
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $name = trim($_POST['name'] ?? '');
     $buildingIds = $_POST['building_ids'] ?? [];
@@ -64,7 +64,7 @@ final class CompaniesController extends BaseController {
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
@@ -113,7 +113,7 @@ final class CompaniesController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','operator');
+    Auth::requireRole('admin','operation');
 
     $id = (int)($_POST['id'] ?? 0);
 
