@@ -10,7 +10,7 @@ final class CalendarController extends BaseController
 {
   public function index(): void
   {
-    Auth::requireRole('admin', 'operator', 'agency', 'finance', 'bu_head');
+    Auth::requireRole('admin', 'operation', 'agency', 'finance', 'bu_head');
 
     $u = Auth::user();
     $role = (string)($u['role'] ?? '');
@@ -392,7 +392,7 @@ final class CalendarController extends BaseController
     } elseif ($agencyId !== null && $agencyId > 0) {
       $sql .= " AND e.agency_id = ? ";
       $params[] = $agencyId;
-    } elseif (in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+    } elseif (in_array($role, ['operation', 'finance', 'bu_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
@@ -452,7 +452,7 @@ final class CalendarController extends BaseController
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operator', 'finance', 'bu_head'], true)) {
+    if (!in_array($role, ['operation', 'finance', 'bu_head'], true)) {
       return false;
     }
 
@@ -469,7 +469,7 @@ final class CalendarController extends BaseController
   {
     $role = (string)($user['role'] ?? '');
 
-    if ($role === 'admin' || $role === 'operator') {
+    if ($role === 'admin' || $role === 'operation') {
       return Agency::all();
     }
 

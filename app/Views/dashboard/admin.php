@@ -999,7 +999,7 @@ function dash_icon(string $name): string {
 
         <div class="footer-note" style="margin-top:14px;">
           This admin dashboard is intended for full operational visibility. It should surface system-wide queues,
-          while role-specific execution remains inside agency, finance, operator, BU head, and treasury dashboards.
+          while role-specific execution remains inside agency, finance, operation, BU head, and treasury dashboards.
         </div>
       </div>
     </div>

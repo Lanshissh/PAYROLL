@@ -46,6 +46,25 @@ final class OvertimeRequest extends BaseModel {
       return;
     }
 
+    $importedScheduleRequest = self::findImportedScheduleRequest($employeeId, $agencyId, $workDate);
+    if ($importedScheduleRequest) {
+      if ($existing) {
+        $del = $pdo->prepare("DELETE FROM overtime_requests WHERE timesheet_id=?");
+        $del->execute([$timesheetId]);
+      }
+
+      $importedApprovedMinutes = 0;
+      if ((string)($importedScheduleRequest['status'] ?? '') === 'approved') {
+        $importedApprovedMinutes = min(
+          $minutesOt,
+          max(0, (int)($importedScheduleRequest['approved_minutes'] ?? 0))
+        );
+      }
+
+      Timesheet::syncApprovedOvertime($timesheetId, $importedApprovedMinutes);
+      return;
+    }
+
     if (!$existing) {
       $ins = $pdo->prepare("INSERT INTO overtime_requests
         (timesheet_id, employee_id, agency_id, work_date, minutes_ot, approved_minutes, status, needs_recheck, created_at, updated_at)
@@ -81,6 +100,24 @@ final class OvertimeRequest extends BaseModel {
       WHERE timesheet_id=?");
     $up->execute([$minutesOt, $timesheetId]);
     Timesheet::syncApprovedOvertime($timesheetId, 0);
+  }
+
+  private static function approvedImportedScheduleMinutes(int $employeeId, int $agencyId, string $workDate, int $minutesOt): int {
+    if ($minutesOt <= 0) {
+      return 0;
+    }
+
+    $imported = self::findImportedScheduleRequest($employeeId, $agencyId, $workDate);
+    if (!$imported || (string)($imported['status'] ?? '') !== 'approved') {
+      return 0;
+    }
+
+    $approved = max(0, (int)($imported['approved_minutes'] ?? 0));
+    if ($approved <= 0) {
+      return 0;
+    }
+
+    return min($minutesOt, $approved);
   }
 
   public static function createEmployeeRequest(array $data): int {
@@ -357,7 +394,7 @@ final class OvertimeRequest extends BaseModel {
     Timesheet::ensureValidationColumns();
 
     $pdo = self::pdo();
-    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, COALESCE(t.raw_minutes_ot, t.minutes_ot) AS minutes_ot, e.agency_id
+    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, GREATEST(COALESCE(t.raw_minutes_ot, 0), COALESCE(t.minutes_ot, 0)) AS minutes_ot, e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id=t.employee_id
       WHERE e.agency_id=? AND t.work_date BETWEEN ? AND ?
@@ -387,7 +424,7 @@ final class OvertimeRequest extends BaseModel {
     $params = array_merge($buildingIds, [$from, $to]);
 
     $pdo = self::pdo();
-    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, COALESCE(t.raw_minutes_ot, t.minutes_ot) AS minutes_ot, e.agency_id
+    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, GREATEST(COALESCE(t.raw_minutes_ot, 0), COALESCE(t.minutes_ot, 0)) AS minutes_ot, e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       JOIN agencies a ON a.id = e.agency_id
@@ -710,13 +747,28 @@ final class OvertimeRequest extends BaseModel {
     }
   }
 
-  public static function approveImportedScheduleRange(int $agencyId, string $from, string $to, int $reviewedBy, ?string $remarks = null): int {
+  public static function approveImportedScheduleRange(int $agencyId, string $from, string $to, int $reviewedBy, ?string $remarks = null, ?int $buildingId = null): int {
     $agencyId = (int)$agencyId;
+    $buildingId = (int)($buildingId ?? 0);
     $from = trim($from);
     $to = trim($to);
 
     if ($agencyId <= 0 || $from === '' || $to === '') {
       return 0;
+    }
+
+    $buildingSql = '';
+    $params = [$reviewedBy, $remarks, $agencyId, $from, $to];
+    if ($buildingId > 0) {
+      $buildingSql = "
+        AND EXISTS (
+          SELECT 1
+          FROM employee_schedules es
+          WHERE es.employee_id = overtime_requests.employee_id
+            AND es.work_date = overtime_requests.work_date
+            AND es.building_id = ?
+        )";
+      $params[] = $buildingId;
     }
 
     $st = self::pdo()->prepare("
@@ -733,11 +785,13 @@ final class OvertimeRequest extends BaseModel {
         AND timesheet_id < 0
         AND minutes_ot > 0
         AND COALESCE(reason, '') = 'Imported from scheduling template'
+        {$buildingSql}
     ");
-    $st->execute([$reviewedBy, $remarks, $agencyId, $from, $to]);
+    $st->execute($params);
 
     $approvedCount = $st->rowCount();
     self::syncApprovedImportedScheduleOvertimeToTimekeeping($agencyId, $from, $to);
+    self::syncAgencyRange($agencyId, $from, $to);
 
     return $approvedCount;
   }
@@ -761,12 +815,23 @@ final class OvertimeRequest extends BaseModel {
     }
   }
 
-  public static function approvedMinutesForEmployeeRange(int $employeeId, string $from, string $to): int {
-    $st = self::pdo()->prepare("SELECT COALESCE(SUM(approved_minutes),0) AS m
-      FROM overtime_requests
-      WHERE employee_id=? AND work_date BETWEEN ? AND ?
-        AND status='approved'");
-    $st->execute([$employeeId, $from, $to]);
+  public static function approvedMinutesForEmployeeRange(int $employeeId, string $from, string $to, ?int $buildingId = null): int {
+    $sql = "SELECT COALESCE(SUM(otr.approved_minutes),0) AS m
+      FROM overtime_requests otr
+      LEFT JOIN timesheets t ON t.id = otr.timesheet_id
+      LEFT JOIN employee_schedules es ON es.employee_id = otr.employee_id AND es.work_date = otr.work_date
+      WHERE otr.employee_id = ?
+        AND otr.work_date BETWEEN ? AND ?
+        AND otr.status = 'approved'";
+    $params = [$employeeId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ?";
+      $params[] = $buildingId;
+    }
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
     $r = $st->fetch();
     return (int)($r['m'] ?? 0);
   }

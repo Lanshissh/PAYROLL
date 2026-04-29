@@ -317,7 +317,7 @@ final class Notification extends BaseModel {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operator', 'finance', 'bu_head', 'treasury'], true)) {
+    if (!in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 

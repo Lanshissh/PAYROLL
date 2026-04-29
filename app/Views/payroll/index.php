@@ -5,6 +5,8 @@ use App\Core\Response;
 $u = current_user();
 $agencies = $agencies ?? [];
 $runs = $runs ?? [];
+$payrollBuildingOptions = $payrollBuildingOptions ?? [];
+$readyPayrollAttendancePeriods = $readyPayrollAttendancePeriods ?? [];
 
 $currentAgencyId = null;
 if (($u['role'] ?? '') === 'agency') {
@@ -19,7 +21,7 @@ function payroll_stage_badge_class(string $stage): string {
   return match ($stage) {
     'draft' => 'badge',
     'agency_submitted' => 'badge',
-    'operator_approved' => 'badge',
+    'operation_approved' => 'badge',
     'finance_approved' => 'badge',
     'bu_head_approved' => 'badge',
     'treasury_released' => 'badge success',
@@ -34,7 +36,7 @@ function payroll_stage_rank(string $stage): int {
     'finance_approved' => 2,
     'bu_head_approved' => 3,
     'treasury_released' => 4,
-    'operator_approved' => 1,
+    'operation_approved' => 1,
     default => 0,
   };
 }
@@ -186,7 +188,7 @@ foreach ($runs as $runItem) {
 <div class="card" style="margin-bottom:14px;">
   <h2 style="margin-bottom:8px;">Creation Rules</h2>
   <div class="small" style="opacity:.9; line-height:1.7;">
-    • One payroll voucher per agency and cutoff only.<br>
+    • One payroll voucher per agency, building, and cutoff only.<br>
     • Attendance for the selected cutoff must already be <b>approved by BU Operation</b>.<br>
     • The system uses <b>approved overtime only</b> when building payroll items.<br>
     • Payroll rates must already be saved in the <b>Payroll Rates</b> page before creating a voucher.<br>
@@ -238,7 +240,7 @@ foreach ($runs as $runItem) {
                 'agency_submitted' => 'Approve by BU Finance',
                 'finance_approved' => 'Approve by BU Head',
                 'bu_head_approved' => 'Release by BU Treasury',
-                'operator_approved' => 'Approve by BU Finance',
+                'operation_approved' => 'Approve by BU Finance',
                 'treasury_released' => 'Completed',
                 default => '—',
               };
@@ -294,8 +296,29 @@ foreach ($runs as $runItem) {
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
+        <label>Ready Attendance</label>
+        <select class="input" id="payroll_ready_attendance_period" <?= empty($readyPayrollAttendancePeriods) ? 'disabled' : '' ?>>
+          <option value="" selected><?= empty($readyPayrollAttendancePeriods) ? 'No ready attendance for payroll' : '-- Select ready attendance --' ?></option>
+          <?php foreach ($readyPayrollAttendancePeriods as $periodIndex => $period): ?>
+            <?php
+              $periodAgencyName = (string)($period['agency_name'] ?? 'Agency');
+              $periodBuildingName = (string)($period['building_name'] ?? 'Building');
+              $periodStart = (string)($period['period_start'] ?? '');
+              $periodEnd = (string)($period['period_end'] ?? '');
+              $periodStartLabel = $periodStart !== '' ? date('M d, Y', strtotime($periodStart)) : '-';
+              $periodEndLabel = $periodEnd !== '' ? date('M d, Y', strtotime($periodEnd)) : '-';
+            ?>
+            <option value="<?= e((string)$periodIndex) ?>">
+              <?= e($periodAgencyName . ' - ' . $periodBuildingName . ' - ' . $periodStartLabel . ' to ' . $periodEndLabel) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <div class="small" style="opacity:.8; margin-top:6px;">
+          Approved attendance periods without an existing payroll voucher appear here.
+        </div>
+
         <label>Agency</label>
-        <select class="input" name="agency_id" required <?= is_role('agency') ? 'disabled' : '' ?>>
+        <select class="input" name="agency_id" id="payroll_create_agency_id" required <?= is_role('agency') ? 'disabled' : '' ?>>
           <option value="" <?= !is_role('agency') ? 'selected' : '' ?> disabled>-- Select Agency --</option>
           <?php foreach ($agencies as $a): ?>
             <?php
@@ -315,22 +338,32 @@ foreach ($runs as $runItem) {
           </div>
         <?php endif; ?>
 
+        <label>Building</label>
+        <select class="input" name="building_id" id="payroll_create_building_id" required>
+          <option value="" selected disabled>-- Select Building --</option>
+          <?php foreach ((array)($payrollBuildingOptions[$currentAgencyId] ?? []) as $buildingOption): ?>
+            <option value="<?= e((string)($buildingOption['id'] ?? '')) ?>">
+              <?= e($buildingOption['name'] ?? '') ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+
         <div class="grid grid-2">
           <div>
             <label>Cutoff Start</label>
-            <input class="input" type="date" name="cutoff_start" required>
+            <input class="input" type="date" name="cutoff_start" id="payroll_create_cutoff_start" required>
           </div>
           <div>
             <label>Cutoff End</label>
-            <input class="input" type="date" name="cutoff_end" required>
+            <input class="input" type="date" name="cutoff_end" id="payroll_create_cutoff_end" required>
           </div>
         </div>
 
         <div style="margin-top:12px; padding:12px; border:1px solid #fde68a; background:#fffbeb; border-radius:10px;">
           <div style="font-weight:700; margin-bottom:4px;">Validation before creation</div>
           <div class="small" style="opacity:.9;">
-            The system will only create a payroll voucher if attendance for the selected agency and cutoff is already
-            <b>approved by BU Operation</b>. Duplicate payroll runs for the same agency and cutoff are blocked, empty payroll results are blocked,
+            The system will only create a payroll voucher if attendance for the selected agency, building, and cutoff is already
+            <b>approved by BU Operation</b>. Duplicate payroll runs for the same agency, building, and cutoff are blocked, empty payroll results are blocked,
             and payroll rates must already be saved for the selected agency.
           </div>
         </div>
@@ -343,7 +376,7 @@ foreach ($runs as $runItem) {
         </div>
 
         <div class="small" style="opacity:.8; margin-top:10px">
-          This will generate payroll items based on approved attendance, approved overtime, and the saved payroll rates for the selected agency.
+          This will generate payroll items based on approved attendance, approved overtime, and the saved payroll rates for the selected agency and building.
         </div>
       </div>
 
@@ -400,6 +433,82 @@ foreach ($runs as $runItem) {
       window.location.href = payrollRow.getAttribute('data-href');
     }
   });
+
+  var payrollBuildingOptions = <?= json_encode($payrollBuildingOptions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}' ?>;
+  var readyPayrollAttendancePeriods = <?= json_encode($readyPayrollAttendancePeriods, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]' ?>;
+  var readyAttendanceSelect = document.getElementById('payroll_ready_attendance_period');
+  var agencySelect = document.getElementById('payroll_create_agency_id');
+  var buildingSelect = document.getElementById('payroll_create_building_id');
+  var cutoffStartInput = document.getElementById('payroll_create_cutoff_start');
+  var cutoffEndInput = document.getElementById('payroll_create_cutoff_end');
+
+  function syncPayrollBuildingOptions(){
+    if(!agencySelect || !buildingSelect) return;
+
+    var agencyId = agencySelect.value || '';
+    var options = payrollBuildingOptions[agencyId] || [];
+
+    buildingSelect.innerHTML = '';
+
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    placeholder.textContent = options.length ? '-- Select Building --' : 'No buildings available';
+    buildingSelect.appendChild(placeholder);
+
+    options.forEach(function(option){
+      var item = document.createElement('option');
+      item.value = String(option.id || '');
+      item.textContent = option.name || ('Building #' + item.value);
+      buildingSelect.appendChild(item);
+    });
+
+    buildingSelect.disabled = options.length === 0;
+    if(options.length === 1){
+      buildingSelect.value = String(options[0].id || '');
+    }
+  }
+
+  if(agencySelect && buildingSelect){
+    agencySelect.addEventListener('change', syncPayrollBuildingOptions);
+    syncPayrollBuildingOptions();
+  }
+
+  function applyReadyPayrollAttendancePeriod(){
+    if(!readyAttendanceSelect) return;
+
+    var index = readyAttendanceSelect.value;
+    if(index === '') return;
+
+    var period = readyPayrollAttendancePeriods[Number(index)];
+    if(!period) return;
+
+    if(agencySelect){
+      agencySelect.value = String(period.agency_id || '');
+      syncPayrollBuildingOptions();
+    }
+
+    if(buildingSelect){
+      buildingSelect.value = String(period.building_id || '');
+    }
+
+    if(cutoffStartInput){
+      cutoffStartInput.value = period.period_start || '';
+    }
+
+    if(cutoffEndInput){
+      cutoffEndInput.value = period.period_end || '';
+    }
+  }
+
+  if(readyAttendanceSelect){
+    readyAttendanceSelect.addEventListener('change', applyReadyPayrollAttendancePeriod);
+    if(readyPayrollAttendancePeriods.length === 1){
+      readyAttendanceSelect.value = '0';
+      applyReadyPayrollAttendancePeriod();
+    }
+  }
 
 })();
 </script>

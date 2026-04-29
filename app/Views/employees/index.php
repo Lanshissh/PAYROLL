@@ -110,11 +110,11 @@ if (function_exists('is_role')) {
   $isAdmin = (strtolower((string)($u['role'] ?? '')) === 'admin');
 }
 
-$isOperator = false;
+$isOperation = false;
 if (function_exists('is_role')) {
-  $isOperator = is_role('operator');
+  $isOperation = is_role('operation');
 } else {
-  $isOperator = (strtolower((string)($u['role'] ?? '')) === 'operator');
+  $isOperation = (strtolower((string)($u['role'] ?? '')) === 'operation');
 }
 
 $isAgency = false;
@@ -141,7 +141,7 @@ if (function_exists('is_role')) {
 $canPostManpower = $isAdmin || $isAgency;
 $canEditLiveManpower = $isAdmin;
 $canViewEmployeePayslips = $isAdmin || $isFinance;
-$canReviewPostingAsOperator = $isAdmin || $isOperator;
+$canReviewPostingAsOperation = $isAdmin || $isOperation;
 $canReviewPostingAsBuHead = $isAdmin || $isBuHead;
 $hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
 $lockedAgencyName = '';
@@ -158,7 +158,7 @@ $inactiveEmployees = 0;
 $withBiometrics = 0;
 $totalDailyRate = 0.0;
 $totalHourlyRate = 0.0;
-$pendingOperatorPostingCount = 0;
+$pendingOperationPostingCount = 0;
 $pendingBuHeadPostingCount = 0;
 
 foreach ($employees as $emp) {
@@ -181,8 +181,8 @@ foreach ($employees as $emp) {
 
 foreach ($postingRequests as $request) {
   $status = (string)($request['status'] ?? '');
-  if ($status === 'pending_operator') {
-    $pendingOperatorPostingCount++;
+  if ($status === 'pending_operation') {
+    $pendingOperationPostingCount++;
   } elseif ($status === 'pending_bu_head') {
     $pendingBuHeadPostingCount++;
   }
@@ -480,12 +480,12 @@ if ($selectedAgencyId) {
       <h2 style="margin-bottom:6px;">
         <?= $isFinance
           ? 'Manpower Rate List'
-          : ($isBuHead || $isOperator ? 'Manpower Schedule Review List' : 'Employee Deployment List') ?>
+          : ($isBuHead || $isOperation ? 'Manpower Schedule Review List' : 'Employee Deployment List') ?>
       </h2>
       <div class="small" style="opacity:.85;">
         <?= $isFinance
           ? 'Review manpower records and update employee daily/hourly rates.'
-          : (($isBuHead || $isOperator)
+          : (($isBuHead || $isOperation)
             ? 'Review employee schedule details.'
             : ($isAgency ? 'View existing manpower records and submit new manpower posts.' : 'Manage manpower profile.')) ?>
       </div>
@@ -493,7 +493,7 @@ if ($selectedAgencyId) {
     <div class="small" style="opacity:.8;">
       <?= $isFinance
         ? 'Rate entries here affect payroll voucher amounts.'
-        : (($isBuHead || $isOperator)
+        : (($isBuHead || $isOperation)
           ? 'Schedule approvals affect attendance generation and payroll interpretation.'
           : 'This data affects attendance review and payroll results.') ?>
     </div>
@@ -617,17 +617,17 @@ if ($selectedAgencyId) {
   </div>
 </div>
 
-<?php if ($isAgency || $isOperator || $isBuHead || $isAdmin): ?>
+<?php if ($isAgency || $isOperation || $isBuHead || $isAdmin): ?>
   <div class="card" style="margin-bottom:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
       <div>
         <h2 style="margin-bottom:6px;">Manpower Posting Approval Queue</h2>
         <div class="small" style="opacity:.85;">
-          Agency posts manpower requests first, Operator reviews next, and BU Head gives the final approval before the employee record is created.
+          Agency posts manpower requests first, Operation reviews next, and BU Head gives the final approval before the employee record is created.
         </div>
       </div>
       <div class="small" style="opacity:.8;">
-        Pending Operator: <b><?= e((string)$pendingOperatorPostingCount) ?></b> |
+        Pending Operation: <b><?= e((string)$pendingOperationPostingCount) ?></b> |
         Pending BU Head: <b><?= e((string)$pendingBuHeadPostingCount) ?></b>
       </div>
     </div>
@@ -651,11 +651,11 @@ if ($selectedAgencyId) {
         <tbody>
           <?php foreach ($postingRequests as $request): ?>
             <?php
-              $requestStatus = (string)($request['status'] ?? 'pending_operator');
-              $canOperatorApproveThis = $canReviewPostingAsOperator && $requestStatus === 'pending_operator';
+              $requestStatus = (string)($request['status'] ?? 'pending_operation');
+              $canOperationApproveThis = $canReviewPostingAsOperation && $requestStatus === 'pending_operation';
               $canBuHeadApproveThis = $canReviewPostingAsBuHead && $requestStatus === 'pending_bu_head';
               $canRejectThis =
-                ($canReviewPostingAsOperator && $requestStatus === 'pending_operator')
+                ($canReviewPostingAsOperation && $requestStatus === 'pending_operation')
                 || ($canReviewPostingAsBuHead && $requestStatus === 'pending_bu_head');
             ?>
             <tr>
@@ -678,13 +678,13 @@ if ($selectedAgencyId) {
               </td>
               <td data-label="Submitted By"><?= e((string)($request['submitted_by_name'] ?? '')) ?></td>
               <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
-                <?php if ($canOperatorApproveThis): ?>
+                <?php if ($canOperationApproveThis): ?>
                   <button
                     class="btn primary"
                     type="button"
-                    onclick="openManpowerPostingModal('operator_approve','<?= e((string)$request['id']) ?>')"
+                    onclick="openManpowerPostingModal('operation_approve','<?= e((string)$request['id']) ?>')"
                   >
-                    Operator Approve
+                    Operation Approve
                   </button>
                 <?php endif; ?>
 
@@ -708,7 +708,7 @@ if ($selectedAgencyId) {
                   </button>
                 <?php endif; ?>
 
-                <?php if (!$canOperatorApproveThis && !$canBuHeadApproveThis && !$canRejectThis): ?>
+                <?php if (!$canOperationApproveThis && !$canBuHeadApproveThis && !$canRejectThis): ?>
                   <span class="small">
                     <?= $requestStatus === 'approved' && !empty($request['approved_employee_no'])
                       ? 'Created as ' . e((string)$request['approved_employee_no'])
@@ -723,7 +723,7 @@ if ($selectedAgencyId) {
             <tr>
               <td colspan="10" style="text-align:center; padding:24px;">
                 <div style="font-weight:700; margin-bottom:6px;">No manpower posting requests yet.</div>
-                <div class="small" style="opacity:.8;">Agency-submitted manpower postings will appear here for Operator and BU Head review.</div>
+                <div class="small" style="opacity:.8;">Agency-submitted manpower postings will appear here for Operation and BU Head review.</div>
               </td>
             </tr>
           <?php endif; ?>
@@ -1162,12 +1162,12 @@ function openManpowerPostingModal(action, id) {
   idInput.value = id;
   remarks.value = '';
 
-  if (action === 'operator_approve') {
-    form.action = '<?= e(Response::url('/employees/postings/operator-approve')) ?>';
-    title.textContent = 'Operator Approval Remarks';
+  if (action === 'operation_approve') {
+    form.action = '<?= e(Response::url('/employees/postings/operation-approve')) ?>';
+    title.textContent = 'Operation Approval Remarks';
     submitBtn.textContent = 'Approve';
     submitBtn.className = 'btn primary';
-    remarks.placeholder = 'Enter operator approval remarks...';
+    remarks.placeholder = 'Enter operation approval remarks...';
   } else if (action === 'bu_head_approve') {
     form.action = '<?= e(Response::url('/employees/postings/bu-head-approve')) ?>';
     title.textContent = 'BU Head Approval Remarks';

@@ -102,7 +102,7 @@ final class PayrollCalculator {
     return $rates;
   }
 
-  public static function computeForAgency(int $agencyId, string $from, string $to): array {
+  public static function computeForAgency(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
     $pdo = DB::pdo();
 
     $st = $pdo->prepare("SELECT * FROM agencies WHERE id = ? LIMIT 1");
@@ -128,39 +128,33 @@ final class PayrollCalculator {
       }
     }
 
-    $missingPositions = [];
-    foreach ($employees as $e) {
-      $position = trim((string)($e['position'] ?? ''));
-      if ($position === '') {
-        $missingPositions[] = 'Employee #' . (int)($e['id'] ?? 0) . ' has no position/designation';
-        continue;
-      }
-
-      if (!self::getPositionProfile($position)) {
-        $missingPositions[] = $position;
-      }
-    }
-
-    if (!empty($missingPositions)) {
-      $missingPositions = array_values(array_unique($missingPositions));
-      throw new RuntimeException(
-        'Payroll cannot be created because some positions/designations do not have a saved position profile or linked multiplier profile yet: '
-        . implode(', ', $missingPositions)
-      );
-    }
-
     $taxSetting = TaxSetting::current();
     $vatRate = self::normalizeTaxRate($taxSetting['vat_rate'] ?? 0);
     $withholdingRate = self::normalizeTaxRate($taxSetting['withholding_rate'] ?? 0);
 
     $rows = [];
+    $missingPositions = [];
 
     foreach ($employees as $e) {
       $employeeId = (int)($e['id'] ?? 0);
-      $tsRaw = Timesheet::forEmployeeRange($employeeId, $from, $to);
+      $tsRaw = Timesheet::forEmployeeRange($employeeId, $from, $to, $buildingId);
       $ts = is_array($tsRaw) ? $tsRaw : [];
+      if (empty($ts)) {
+        continue;
+      }
 
       $position = trim((string)($e['position'] ?? ''));
+      if ($position === '') {
+        $missingPositions[] = 'Employee #' . $employeeId . ' has no position/designation';
+        continue;
+      }
+
+      $profile = self::getPositionProfile($position);
+      if (!$profile) {
+        $missingPositions[] = $position;
+        continue;
+      }
+
       $rates = self::getRatesForPositionOrFail($position);
 
       $dailyRate  = (float)$rates['daily_rate'];
@@ -345,6 +339,14 @@ final class PayrollCalculator {
         'adjustments'                    => round($adjustments, 2),
         'gross_pay'                      => round($grossPay, 2),
       ];
+    }
+
+    if (!empty($missingPositions)) {
+      $missingPositions = array_values(array_unique($missingPositions));
+      throw new RuntimeException(
+        'Payroll cannot be created because some positions/designations do not have a saved position profile or linked multiplier profile yet: '
+        . implode(', ', $missingPositions)
+      );
     }
 
     return $rows;

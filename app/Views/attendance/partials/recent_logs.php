@@ -232,6 +232,9 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
             $employeeName = '';
             $validationStatus = trim((string)($log['validation_status'] ?? ''));
             $validationReason = trim((string)($log['validation_reason'] ?? ''));
+            if (stripos($validationReason, 'Seeded from ') === 0) {
+              $validationReason = '';
+            }
             $timesheetLateMinutes = max(0, (int)($log['timesheet_minutes_late'] ?? 0));
             $timesheetUtMinutes = max(0, (int)($log['timesheet_minutes_ut'] ?? 0));
             $timesheetValidationStatus = trim((string)($log['timesheet_validation_status'] ?? ''));

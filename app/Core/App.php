@@ -142,7 +142,7 @@ final class App {
     $this->router->post('/employees/proposals/submit', fn() => $employees->submitScheduleProposal());
     $this->router->post('/employees/proposals/approve', fn() => $employees->approveScheduleProposal());
     $this->router->post('/employees/proposals/reject', fn() => $employees->rejectScheduleProposal());
-    $this->router->post('/employees/postings/operator-approve', fn() => $employees->approvePostingByOperator());
+    $this->router->post('/employees/postings/operation-approve', fn() => $employees->approvePostingByOperation());
     $this->router->post('/employees/postings/bu-head-approve', fn() => $employees->approvePostingByBuHead());
     $this->router->post('/employees/postings/reject', fn() => $employees->rejectPosting());
 
@@ -181,7 +181,7 @@ final class App {
     $this->router->post('/attendance/submit', fn() => $attendance->submitAttendance());
     $this->router->post('/attendance/bu-head-approve', fn() => $attendance->approveAttendanceByBuHead());
     $this->router->post('/attendance/bu-head-reject', fn() => $attendance->rejectAttendance());
-    $this->router->post('/attendance/operator-approve', fn() => $attendance->approveAttendance());
+    $this->router->post('/attendance/operation-approve', fn() => $attendance->approveAttendanceByOperation());
 
     $this->router->get('/attendance/overtime', fn() => $attendance->overtime());
     $this->router->post('/attendance/overtime-live', fn() => $attendance->overtimeLive());
@@ -234,7 +234,7 @@ final class App {
     $this->router->get('/payroll/export', fn() => $payroll->exportCsv());
 
     $this->router->post('/payroll/submit', fn() => $payroll->submit());
-    $this->router->post('/payroll/operator-approve', fn() => $payroll->operatorApprove());
+    $this->router->post('/payroll/operation-approve', fn() => $payroll->operationApprove());
     $this->router->post('/payroll/finance-approve', fn() => $payroll->financeApprove());
     $this->router->post('/payroll/bu-head-approve', fn() => $payroll->buHeadApprove());
     $this->router->post('/payroll/treasury-release', fn() => $payroll->treasuryRelease());

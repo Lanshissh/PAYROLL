@@ -247,7 +247,7 @@ foreach ($breakdownSegments as $segment) {
 $statusColors = [
   'draft' => '#38bdf8',
   'agency_submitted' => '#a78bfa',
-  'operator_approved' => '#22c55e',
+  'operation_approved' => '#22c55e',
   'finance_approved' => '#fb7185',
   'bu_head_approved' => '#14b8a6',
   'treasury_released' => '#f59e0b',

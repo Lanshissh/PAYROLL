@@ -7,7 +7,7 @@ use App\Models\Holiday;
 final class HolidaysController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operator','finance');
+    Auth::requireRole('admin','operation','finance');
     $this->view('holidays/index', [
       'title' => 'Holidays',
       'holidays' => Holiday::all(),
@@ -16,12 +16,12 @@ final class HolidaysController extends BaseController {
 
   // MODAL-BASED UX: no separate create page anymore
   public function create(): void {
-    Auth::requireRole('admin','operator','finance');
+    Auth::requireRole('admin','operation','finance');
     $this->redirect('/holidays');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operator','finance');
+    Auth::requireRole('admin','operation','finance');
 
     $holiday_date = $_POST['holiday_date'] ?? ($_POST['date'] ?? '');
     $name = trim($_POST['name'] ?? '');
@@ -45,12 +45,12 @@ final class HolidaysController extends BaseController {
 
   // MODAL-BASED UX: no separate edit page anymore
   public function edit(): void {
-    Auth::requireRole('admin','operator','finance');
+    Auth::requireRole('admin','operation','finance');
     $this->redirect('/holidays');
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operator','finance');
+    Auth::requireRole('admin','operation','finance');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -90,7 +90,7 @@ final class HolidaysController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','operator','finance');
+    Auth::requireRole('admin','operation','finance');
 
     $id=(int)($_POST['id']??0);
     if($id) Holiday::delete($id);

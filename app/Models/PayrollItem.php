@@ -109,9 +109,10 @@ final class PayrollItem extends BaseModel {
         a.name AS agency_name,
         b.name AS building_name
       FROM payroll_items pi
+      JOIN payroll_runs pr ON pr.id = pi.payroll_run_id
       JOIN employees e ON e.id = pi.employee_id
       JOIN agencies a ON a.id = e.agency_id
-      JOIN buildings b ON b.id = a.building_id
+      JOIN buildings b ON b.id = pr.building_id
       WHERE pi.payroll_run_id = ? AND pi.employee_id = ?");
     $st->execute([$runId, $employeeId]);
     $row = $st->fetch();

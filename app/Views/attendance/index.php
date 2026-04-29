@@ -3,10 +3,10 @@ use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\View;
 
-$canSyncAttendance = is_role('admin', 'operator');
-$canGenerateAttendance = is_role('admin', 'operator', 'agency');
+$canSyncAttendance = is_role('admin', 'operation');
+$canGenerateAttendance = is_role('admin', 'operation', 'agency');
 $canSubmitAttendance = is_role('agency', 'admin');
-$canOperatorApproveAttendance = is_role('operator', 'admin');
+$canOperationApproveAttendance = is_role('operation', 'admin');
 $canBuHeadFinalApproveAttendance = is_role('bu_head', 'admin');
 
 $agencies = $agencies ?? [];
@@ -14,6 +14,9 @@ $agencyId = $agencyId ?? null;
 $attendanceApproval = $attendanceApproval ?? null;
 $attendanceWorkflowStage = $attendanceWorkflowStage ?? 'draft';
 $attendanceWorkflowLabel = $attendanceWorkflowLabel ?? 'Draft';
+$attendanceBuildingOptions = is_array($attendanceBuildingOptions ?? null) ? $attendanceBuildingOptions : [];
+$selectedBuildingId = (int)($selectedBuildingId ?? 0);
+$selectedBuildingName = trim((string)($selectedBuildingName ?? ''));
 $timesheets = $timesheets ?? [];
 $scheduleSummary = $scheduleSummary ?? [
   'total_rows' => 0,
@@ -43,8 +46,9 @@ $canSubmitNow = $canSubmitNow ??
 
 $canApproveNow = $canApproveNow ??
 (
-  $canOperatorApproveAttendance &&
+  $canOperationApproveAttendance &&
   !empty($agencyId) &&
+  $selectedBuildingId > 0 &&
   $attendanceWorkflowStage === 'agency_submitted'
 );
 
@@ -53,15 +57,17 @@ $canFinalApproveNow = $canFinalApproveNow ??
   $useTwoStepWorkflow &&
   $canBuHeadFinalApproveAttendance &&
   !empty($agencyId) &&
-  $attendanceWorkflowStage === 'operator_approved'
+  $selectedBuildingId > 0 &&
+  $attendanceWorkflowStage === 'operation_approved'
 );
 
 $canRejectNow = $canRejectNow ??
 (
   !empty($agencyId) &&
+  $selectedBuildingId > 0 &&
   (
-    ($canOperatorApproveAttendance && $attendanceWorkflowStage === 'agency_submitted') ||
-    ($useTwoStepWorkflow && $canBuHeadFinalApproveAttendance && $attendanceWorkflowStage === 'operator_approved')
+    ($canOperationApproveAttendance && $attendanceWorkflowStage === 'agency_submitted') ||
+    ($useTwoStepWorkflow && $canBuHeadFinalApproveAttendance && $attendanceWorkflowStage === 'operation_approved')
   )
 );
 
@@ -78,9 +84,9 @@ $workflowSteps = $workflowSteps ?? ($useTwoStepWorkflow
         'time' => $attendanceApproval['submitted_at'] ?? null,
       ],
       [
-        'key' => 'operator_approved',
+        'key' => 'operation_approved',
         'label' => 'Approved by BU Operation',
-        'time' => $attendanceApproval['operator_approved_at'] ?? null,
+        'time' => $attendanceApproval['operation_approved_at'] ?? null,
       ],
       [
         'key' => 'bu_head_approved',
@@ -110,7 +116,7 @@ $stageOrder = $stageOrder ?? ($useTwoStepWorkflow
   ? [
       'draft' => 1,
       'agency_submitted' => 2,
-      'operator_approved' => 3,
+      'operation_approved' => 3,
       'bu_head_approved' => 4,
     ]
   : [
@@ -164,9 +170,14 @@ $periodLabel = $periodLabel ?? (
   ? date('M d, Y', strtotime($from)) . ' to ' . date('M d, Y', strtotime($to))
   : 'No period selected'
 );
+$openAttendanceSheetModal =
+  (string)($_GET['view_sheet'] ?? '') === '1' ||
+  (string)($_GET['view_schedule'] ?? '') === '1';
 
 $attendancePartialData = [
   'agencyId' => $agencyId,
+  'attendanceSchedules' => $attendanceSchedules ?? [],
+  'attendanceBuildingOptions' => $attendanceBuildingOptions,
   'attendanceSummary' => $attendanceSummary,
   'attendanceWorkflowLabel' => $attendanceWorkflowLabel,
   'canApproveNow' => $canApproveNow,
@@ -181,7 +192,10 @@ $attendancePartialData = [
   'periodLabel' => $periodLabel,
   'scheduleSummary' => $scheduleSummary,
   'selectedAgencyName' => $selectedAgencyName,
+  'selectedBuildingId' => $selectedBuildingId,
+  'selectedBuildingName' => $selectedBuildingName,
   'stageOrder' => $stageOrder,
+  'timesheets' => $timesheets ?? [],
   'to' => $to,
   'workflowSteps' => $workflowSteps,
 ];
@@ -361,6 +375,36 @@ $attendancePartialData = [
     border-radius:20px;
   }
 
+  .attendance-submit-modal .modal{
+    max-width:560px;
+    border-radius:20px;
+  }
+
+  .attendance-review-modal .modal{
+    max-width:560px;
+    border-radius:20px;
+  }
+
+  .attendance-sheet-modal .modal{
+    max-width:min(1200px, calc(100vw - 36px));
+    border-radius:20px;
+  }
+
+  .attendance-sheet-modal .modal-body{
+    padding:16px;
+  }
+
+  .attendance-submit-form{
+    display:grid;
+    gap:14px;
+  }
+
+  .attendance-submit-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+  }
+
   .attendance-filter-form{
     display:grid;
     gap:14px;
@@ -377,6 +421,110 @@ $attendancePartialData = [
     align-items:center;
     gap:10px;
     flex-wrap:wrap;
+  }
+
+  .attendance-sheet-wrap{
+    display:grid;
+    gap:16px;
+  }
+
+  .attendance-week-block{
+    border:1px solid var(--line);
+    border-radius:14px;
+    overflow:hidden;
+    background:#fff;
+  }
+
+  .attendance-week-title{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:12px 14px;
+    border-bottom:1px solid var(--line);
+    background:#f8fafc;
+    font-weight:800;
+  }
+
+  .attendance-sheet-table{
+    width:100%;
+    border-collapse:collapse;
+    min-width:1080px;
+  }
+
+  .attendance-sheet-table th,
+  .attendance-sheet-table td{
+    border-bottom:1px solid var(--line);
+    border-right:1px solid var(--line);
+    padding:10px;
+    vertical-align:top;
+    text-align:left;
+  }
+
+  .attendance-sheet-table th:last-child,
+  .attendance-sheet-table td:last-child{
+    border-right:0;
+  }
+
+  .attendance-sheet-table tbody tr:last-child td{
+    border-bottom:0;
+  }
+
+  .attendance-sheet-employee{
+    min-width:180px;
+    font-weight:800;
+    color:#0f172a;
+  }
+
+  .attendance-day-cell{
+    min-height:104px;
+    display:grid;
+    gap:6px;
+    align-content:start;
+  }
+
+  .attendance-day-cell.is-outside{
+    color:#94a3b8;
+    background:#f8fafc;
+  }
+
+  .attendance-day-status{
+    display:inline-flex;
+    align-items:center;
+    width:max-content;
+    max-width:100%;
+    padding:4px 8px;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:800;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+
+  .attendance-day-status.off{
+    border-color:#ddd6fe;
+    background:#f5f3ff;
+    color:#6d28d9;
+  }
+
+  .attendance-day-status.warn{
+    border-color:#fde68a;
+    background:#fffbeb;
+    color:#92400e;
+  }
+
+  .attendance-day-status.bad{
+    border-color:#fecaca;
+    background:#fef2f2;
+    color:#b91c1c;
+  }
+
+  .attendance-day-times,
+  .attendance-day-metrics{
+    font-size:12px;
+    color:#475569;
+    line-height:1.35;
   }
 
   .attendance-empty{
@@ -472,11 +620,15 @@ $attendancePartialData = [
   }
 
   html[data-theme="dark"] .attendance-filter-modal .modal,
+  html[data-theme="dark"] .attendance-submit-modal .modal,
+  html[data-theme="dark"] .attendance-review-modal .modal,
+  html[data-theme="dark"] .attendance-sheet-modal .modal,
   html[data-theme="dark"] .attendance-guide,
   html[data-theme="dark"] .attendance-period-bar,
   html[data-theme="dark"] .attendance-mini-stat,
   html[data-theme="dark"] .attendance-metric-card,
   html[data-theme="dark"] .attendance-empty,
+  html[data-theme="dark"] .attendance-week-block,
   html[data-theme="dark"] .attendance-log-wrap,
   html[data-theme="dark"] .timekeeping-table-wrap{
     border-color:#2b3546 !important;
@@ -490,6 +642,7 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-period-bar div[style*="font-weight"],
   html[data-theme="dark"] .attendance-empty div[style*="font-weight"],
   html[data-theme="dark"] .attendance-mini-stat-value,
+  html[data-theme="dark"] .attendance-sheet-employee,
   html[data-theme="dark"] .attendance-metric-card strong{
     color:#f4f7fb !important;
   }
@@ -497,8 +650,16 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-guide .small,
   html[data-theme="dark"] .attendance-live-meta,
   html[data-theme="dark"] .attendance-period-bar .small,
-  html[data-theme="dark"] .attendance-empty .small{
+  html[data-theme="dark"] .attendance-empty .small,
+  html[data-theme="dark"] .attendance-day-times,
+  html[data-theme="dark"] .attendance-day-metrics{
     color:#9aa7b8 !important;
+  }
+
+  html[data-theme="dark"] .attendance-week-title,
+  html[data-theme="dark"] .attendance-day-cell.is-outside{
+    border-color:#2b3546 !important;
+    background:#121824 !important;
   }
 
   html[data-theme="dark"] .attendance-kicker,
@@ -572,7 +733,8 @@ $attendancePartialData = [
       align-items:flex-start;
     }
 
-    .attendance-filter-dates{
+    .attendance-filter-dates,
+    .attendance-submit-grid{
       grid-template-columns:1fr;
     }
   }
@@ -588,6 +750,7 @@ $attendancePartialData = [
   data-from="<?= e((string)$from) ?>"
   data-to="<?= e((string)$to) ?>"
   data-agency-id="<?= e((string)$agencyId) ?>"
+  data-building-id="<?= e((string)$selectedBuildingId) ?>"
 >
   <div class="modal-overlay attendance-filter-modal" id="attendanceFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="attendanceFilterTitle" data-modal-static="false">
     <div class="modal" tabindex="-1">
@@ -638,6 +801,145 @@ $attendancePartialData = [
           <a class="btn" href="<?= e(Response::url('/attendance')) ?>">Clear</a>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay attendance-submit-modal" id="attendanceSubmitModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="attendanceSubmitTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="attendanceSubmitTitle">Submit Attendance</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Review the attendance sheet before submitting it for approval.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close submit attendance">&times;</button>
+      </div>
+
+      <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" class="attendance-submit-form" id="attendanceSubmitForm">
+        <div class="modal-body">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="return_to" value="attendance">
+          <?php
+            $currentSubmitBuildingOptions = !empty($agencyId) ? ($attendanceBuildingOptions[(int)$agencyId] ?? []) : [];
+            $defaultSubmitBuildingId = $selectedBuildingId > 0
+              ? $selectedBuildingId
+              : (count($currentSubmitBuildingOptions) === 1 ? (int)($currentSubmitBuildingOptions[0]['id'] ?? 0) : 0);
+          ?>
+
+          <?php if (is_role('agency')): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+            <label>Building</label>
+            <select class="input" name="building_id" id="attendance_submit_building_id" required>
+              <option value="">-- select building --</option>
+              <?php foreach ($currentSubmitBuildingOptions as $buildingOption): ?>
+                <option
+                  value="<?= e((string)($buildingOption['id'] ?? '')) ?>"
+                  <?= (string)$defaultSubmitBuildingId === (string)($buildingOption['id'] ?? '') ? 'selected' : '' ?>
+                >
+                  <?= e((string)($buildingOption['name'] ?? 'Building')) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          <?php else: ?>
+            <label>Agency</label>
+            <select class="input" name="agency_id" id="attendance_submit_agency_id" required>
+              <option value="">-- select agency --</option>
+              <?php foreach ($agencies as $a): ?>
+                <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
+                  <?= e((string)($a['name'] ?? 'Agency')) ?><?= !empty($a['building_name']) ? ' (' . e((string)$a['building_name']) . ')' : '' ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+
+            <div style="margin-top:14px;">
+              <label>Building</label>
+              <select class="input" name="building_id" id="attendance_submit_building_id" required>
+                <option value="">-- select building --</option>
+                <?php foreach ($currentSubmitBuildingOptions as $buildingOption): ?>
+                  <option
+                    value="<?= e((string)($buildingOption['id'] ?? '')) ?>"
+                    <?= (string)$defaultSubmitBuildingId === (string)($buildingOption['id'] ?? '') ? 'selected' : '' ?>
+                  >
+                    <?= e((string)($buildingOption['name'] ?? 'Building')) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          <?php endif; ?>
+
+          <div class="attendance-submit-grid" style="margin-top:14px;">
+            <div>
+              <label>From</label>
+              <input class="input" type="date" name="from" value="<?= e($from) ?>" required>
+            </div>
+            <div>
+              <label>To</label>
+              <input class="input" type="date" name="to" value="<?= e($to) ?>" required>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions attendance-filter-actions">
+          <button class="btn" type="button" id="attendanceSubmitViewBtn">View Schedule</button>
+          <button class="btn primary" type="submit">Submit Attendance</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay attendance-review-modal" id="attendanceReviewRemarksModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="attendanceReviewRemarksTitle" data-modal-static="true">
+    <div class="modal" tabindex="-1">
+      <form method="post" id="attendanceReviewRemarksForm">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title" id="attendanceReviewRemarksTitle">Attendance Remarks</h3>
+            <div class="small" id="attendanceReviewRemarksSubtitle" style="margin-top:4px; opacity:.8;">Add remarks before continuing.</div>
+          </div>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close attendance remarks">&times;</button>
+        </div>
+
+        <div class="modal-body">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="agency_id" id="attendanceReviewRemarksAgencyId">
+          <input type="hidden" name="building_id" id="attendanceReviewRemarksBuildingId">
+          <input type="hidden" name="from" id="attendanceReviewRemarksFrom">
+          <input type="hidden" name="to" id="attendanceReviewRemarksTo">
+          <input type="hidden" name="return_to" value="attendance">
+
+          <label for="attendanceReviewRemarksText">Remarks</label>
+          <textarea class="input" name="remarks" id="attendanceReviewRemarksText" rows="5" placeholder="Add remarks, minimum 5 words." required autofocus></textarea>
+          <div class="field-hint">Please include at least 5 words so the review decision has a clear audit trail.</div>
+        </div>
+
+        <div class="modal-actions attendance-filter-actions">
+          <button class="btn" type="button" data-close-modal>Cancel</button>
+          <button class="btn primary" type="submit" id="attendanceReviewRemarksSubmit">Continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div
+    class="modal-overlay attendance-sheet-modal<?= $openAttendanceSheetModal ? ' is-open' : '' ?>"
+    id="attendanceSheetModal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="<?= $openAttendanceSheetModal ? 'false' : 'true' ?>"
+    aria-labelledby="attendanceSheetModalTitle"
+    data-modal-static="false"
+  >
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="attendanceSheetModalTitle">View Schedule</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Weekly attendance sheet grouped from Monday to Sunday.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close attendance sheet">&times;</button>
+      </div>
+      <div class="modal-body" id="attendance-sheet">
+        <?= View::capture('attendance/partials/attendance_sheet', array_merge($attendancePartialData, [
+          'standaloneLayout' => true,
+        ])) ?>
+      </div>
     </div>
   </div>
 
@@ -751,6 +1053,7 @@ $attendancePartialData = [
 
         <form method="post" action="<?= e(Response::url('/attendance/generate-timesheets')) ?>">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="building_id" value="<?= e((string)$selectedBuildingId) ?>">
 
           <?php if (!is_role('agency')): ?>
             <label>Agency</label>
@@ -810,6 +1113,135 @@ $attendancePartialData = [
 
 <script>
 (function(){
+  function setValue(id, value){
+    var field = document.getElementById(id);
+    if (field) {
+      field.value = value || '';
+    }
+  }
+
+  function populateAttendanceReviewModal(trigger){
+    var form = document.getElementById('attendanceReviewRemarksForm');
+    var title = document.getElementById('attendanceReviewRemarksTitle');
+    var subtitle = document.getElementById('attendanceReviewRemarksSubtitle');
+    var remarks = document.getElementById('attendanceReviewRemarksText');
+    var submit = document.getElementById('attendanceReviewRemarksSubmit');
+
+    if (form) {
+      form.action = trigger.getAttribute('data-attendance-review-action') || '';
+      form.removeAttribute('data-confirm');
+    }
+
+    if (title) {
+      title.textContent = trigger.getAttribute('data-attendance-review-title') || 'Attendance Remarks';
+    }
+
+    if (subtitle) {
+      subtitle.textContent = trigger.getAttribute('data-attendance-review-subtitle') || 'Add remarks before continuing.';
+    }
+
+    setValue('attendanceReviewRemarksAgencyId', trigger.getAttribute('data-attendance-review-agency-id'));
+    setValue('attendanceReviewRemarksBuildingId', trigger.getAttribute('data-attendance-review-building-id'));
+    setValue('attendanceReviewRemarksFrom', trigger.getAttribute('data-attendance-review-from'));
+    setValue('attendanceReviewRemarksTo', trigger.getAttribute('data-attendance-review-to'));
+
+    if (remarks) {
+      remarks.value = '';
+      remarks.placeholder = trigger.getAttribute('data-attendance-review-placeholder') || 'Add remarks, minimum 5 words.';
+    }
+
+    if (submit) {
+      submit.textContent = trigger.getAttribute('data-attendance-review-submit-label') || 'Continue';
+      submit.classList.remove('primary', 'danger');
+      submit.classList.add((trigger.getAttribute('data-attendance-review-tone') || 'primary') === 'danger' ? 'danger' : 'primary');
+    }
+  }
+
+  document.addEventListener('click', function(event){
+    var trigger = event.target.closest('[data-attendance-review-action]');
+    if (!trigger) {
+      return;
+    }
+
+    populateAttendanceReviewModal(trigger);
+  });
+})();
+
+(function(){
+  var form = document.getElementById('attendanceSubmitForm');
+  var viewBtn = document.getElementById('attendanceSubmitViewBtn');
+  if (!form || !viewBtn) return;
+
+  var buildingOptionsByAgency = <?= json_encode($attendanceBuildingOptions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}' ?>;
+  var selectedBuildingId = '<?= e((string)$selectedBuildingId) ?>';
+  var agencySelect = document.getElementById('attendance_submit_agency_id');
+  var buildingSelect = document.getElementById('attendance_submit_building_id');
+
+  function enabledField(name){
+    return form.querySelector('[name="' + name + '"]:not([disabled])');
+  }
+
+  function fillBuildingOptions(agencyId){
+    if (!buildingSelect) return;
+
+    var options = buildingOptionsByAgency && buildingOptionsByAgency[agencyId]
+      ? buildingOptionsByAgency[agencyId]
+      : [];
+    var previousValue = buildingSelect.value || selectedBuildingId || '';
+
+    buildingSelect.innerHTML = '';
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '-- select building --';
+    buildingSelect.appendChild(placeholder);
+
+    options.forEach(function(option){
+      var optionEl = document.createElement('option');
+      optionEl.value = String(option.id || '');
+      optionEl.textContent = String(option.name || 'Building');
+      if (optionEl.value && optionEl.value === String(previousValue)) {
+        optionEl.selected = true;
+      }
+      buildingSelect.appendChild(optionEl);
+    });
+
+    if (!buildingSelect.value && options.length === 1) {
+      buildingSelect.value = String(options[0].id || '');
+    }
+
+    buildingSelect.disabled = options.length === 0;
+  }
+
+  if (agencySelect) {
+    agencySelect.addEventListener('change', function(){
+      selectedBuildingId = '';
+      fillBuildingOptions(agencySelect.value || '');
+    });
+    fillBuildingOptions(agencySelect.value || '');
+  }
+
+  viewBtn.addEventListener('click', function(){
+    if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+      return;
+    }
+
+    var agencyField = enabledField('agency_id');
+    var buildingField = enabledField('building_id');
+    var fromField = enabledField('from');
+    var toField = enabledField('to');
+    var params = new URLSearchParams();
+
+    if (agencyField && agencyField.value) params.set('agency_id', agencyField.value);
+    if (buildingField && buildingField.value) params.set('building_id', buildingField.value);
+    if (fromField && fromField.value) params.set('from', fromField.value);
+    if (toField && toField.value) params.set('to', toField.value);
+    params.set('view_schedule', '1');
+
+    window.location.href = '<?= e(Response::url('/attendance')) ?>?' + params.toString() + '#attendanceSheetModal';
+  });
+})();
+
+(function(){
   var page = document.getElementById('attendance-page');
   if (!page || !window.fetch) return;
 
@@ -827,6 +1259,7 @@ $attendancePartialData = [
     selectedPeriod: 'attendance-selected-period',
     workflowStatus: 'attendance-workflow-status',
     approvalActions: 'attendance-approval-actions',
+    attendanceSheet: 'attendance-sheet',
     recentLogs: 'attendance-recent-logs'
   };
   var timerId = 0;
@@ -849,10 +1282,12 @@ $attendancePartialData = [
     var from = page.getAttribute('data-from') || '';
     var to = page.getAttribute('data-to') || '';
     var agencyId = page.getAttribute('data-agency-id') || '';
+    var buildingId = page.getAttribute('data-building-id') || '';
 
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     if (agencyId) params.set('agency_id', agencyId);
+    if (buildingId) params.set('building_id', buildingId);
     params.set('_ts', String(Date.now()));
 
     return liveUrl + (liveUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
@@ -863,12 +1298,14 @@ $attendancePartialData = [
     var from = page.getAttribute('data-from') || '';
     var to = page.getAttribute('data-to') || '';
     var agencyId = page.getAttribute('data-agency-id') || '';
+    var buildingId = page.getAttribute('data-building-id') || '';
     var deviceSelect = document.getElementById('attendance_biometric_device_id');
 
     params.set('_csrf', csrfToken);
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     if (agencyId) params.set('agency_id', agencyId);
+    if (buildingId) params.set('building_id', buildingId);
     if (deviceSelect && deviceSelect.value) {
       params.set('biometric_device_id', deviceSelect.value);
     }
@@ -892,6 +1329,7 @@ $attendancePartialData = [
     replaceSection('selectedPeriod', payload.sections.selectedPeriod);
     replaceSection('workflowStatus', payload.sections.workflowStatus);
     replaceSection('approvalActions', payload.sections.approvalActions);
+    replaceSection('attendanceSheet', payload.sections.attendanceSheet);
     replaceSection('recentLogs', payload.sections.recentLogs);
 
     if (payload.live_status_text) {

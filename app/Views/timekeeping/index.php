@@ -17,6 +17,7 @@ $viewerSchedules = $viewerSchedules ?? [];
 $viewerWorkflowStages = $viewerWorkflowStages ?? [];
 $viewerWorkflowLabels = $viewerWorkflowLabels ?? [];
 $pendingScheduleApprovals = $pendingScheduleApprovals ?? [];
+$scheduleApprovalPeriods = is_array($scheduleApprovalPeriods ?? null) ? $scheduleApprovalPeriods : [];
 $autoSelectedPendingApproval = (bool)($autoSelectedPendingApproval ?? false);
 $autoSelectedSchedulePeriod = (bool)($autoSelectedSchedulePeriod ?? false);
 $autoSelectedSchedulePeriodMessage = trim((string)($autoSelectedSchedulePeriodMessage ?? ''));
@@ -44,11 +45,11 @@ if (function_exists('is_role')) {
   $isAgency = (strtolower((string)($u['role'] ?? '')) === 'agency');
 }
 
-$isOperator = false;
+$isOperation = false;
 if (function_exists('is_role')) {
-  $isOperator = is_role('operator', 'admin');
+  $isOperation = is_role('operation', 'admin');
 } else {
-  $isOperator = in_array(strtolower((string)($u['role'] ?? '')), ['operator', 'admin'], true);
+  $isOperation = in_array(strtolower((string)($u['role'] ?? '')), ['operation', 'admin'], true);
 }
 
 $isBuHead = false;
@@ -58,7 +59,7 @@ if (function_exists('is_role')) {
   $isBuHead = in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin'], true);
 }
 
-$isScheduleReviewer = $isOperator || $isBuHead;
+$isScheduleReviewer = $isOperation || $isBuHead;
 
 $canManageSchedules = false;
 if (function_exists('is_role')) {
@@ -66,7 +67,7 @@ if (function_exists('is_role')) {
 } else {
   $canManageSchedules = in_array(strtolower((string)($u['role'] ?? '')), ['admin', 'agency'], true);
 }
-$scheduleLockedStages = ['operator_approved', 'bu_head_approved'];
+$scheduleLockedStages = ['operation_approved', 'bu_head_approved'];
 
 $selectedAgencyName = '-';
 foreach ($agencies as $a) {
@@ -217,6 +218,7 @@ foreach ($agencies as $agencyRow) {
   }
 
   $groupBuildingName = trim((string)($agencyRow['building_name'] ?? ''));
+  $groupBuildingId = (int)($agencyRow['building_id'] ?? 0);
   $groupAgencyName = (string)($agencyRow['name'] ?? 'Agency');
   if ($groupBuildingName !== '') {
     $groupAgencyName .= ' (' . $groupBuildingName . ')';
@@ -224,6 +226,7 @@ foreach ($agencies as $agencyRow) {
 
   $scheduleAgencyGroups[$groupAgencyId] = [
     'agency_id' => $groupAgencyId,
+    'building_id' => $groupBuildingId,
     'agency_name' => $groupAgencyName,
     'building_name' => $groupBuildingName,
     'rows' => [],
@@ -245,6 +248,7 @@ foreach ($viewerSchedules as $scheduleRow) {
 
   if (!isset($scheduleAgencyGroups[$groupAgencyId])) {
     $groupBuildingName = trim((string)($scheduleRow['building_name'] ?? ''));
+    $groupBuildingId = (int)($scheduleRow['building_id'] ?? 0);
     $groupAgencyName = (string)($scheduleRow['agency_name'] ?? 'Agency');
     if ($groupBuildingName !== '') {
       $groupAgencyName .= ' (' . $groupBuildingName . ')';
@@ -252,6 +256,7 @@ foreach ($viewerSchedules as $scheduleRow) {
 
     $scheduleAgencyGroups[$groupAgencyId] = [
       'agency_id' => $groupAgencyId,
+      'building_id' => $groupBuildingId,
       'agency_name' => $groupAgencyName,
       'building_name' => $groupBuildingName,
       'rows' => [],
@@ -263,6 +268,10 @@ foreach ($viewerSchedules as $scheduleRow) {
       'workflow_stage' => (string)($viewerWorkflowStages[$groupAgencyId] ?? 'draft'),
       'workflow_label' => (string)($viewerWorkflowLabels[$groupAgencyId] ?? 'Draft'),
     ];
+  }
+
+  if ((int)($scheduleAgencyGroups[$groupAgencyId]['building_id'] ?? 0) <= 0 && (int)($scheduleRow['building_id'] ?? 0) > 0) {
+    $scheduleAgencyGroups[$groupAgencyId]['building_id'] = (int)$scheduleRow['building_id'];
   }
 
   $scheduleAgencyGroups[$groupAgencyId]['rows'][] = $scheduleRow;
@@ -372,9 +381,9 @@ $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
 $canSubmitApprovalRole = function_exists('is_role')
   ? is_role('agency', 'admin')
   : in_array(strtolower((string)($u['role'] ?? '')), ['agency', 'admin'], true);
-$canOperatorApprovalRole = function_exists('is_role')
-  ? is_role('operator', 'admin')
-  : in_array(strtolower((string)($u['role'] ?? '')), ['operator', 'admin'], true);
+$canOperationApprovalRole = function_exists('is_role')
+  ? is_role('operation', 'admin')
+  : in_array(strtolower((string)($u['role'] ?? '')), ['operation', 'admin'], true);
 $canBuHeadFinalApprovalRole = function_exists('is_role')
   ? is_role('bu_head', 'admin')
   : in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin'], true);
@@ -383,20 +392,20 @@ $canSubmitApproval = $canSubmitApprovalRole
   && $hasScheduleDateRange
   && $attendanceWorkflowStage === 'draft'
   && (((int)($attendanceSummary['rows_count'] ?? 0) > 0) || ((int)($scheduleSummary['total_rows'] ?? 0) > 0));
-$canApproveApproval = $canOperatorApprovalRole
+$canApproveApproval = $canOperationApprovalRole
   && !empty($agencyId)
   && $hasScheduleDateRange
   && $attendanceWorkflowStage === 'agency_submitted';
 $canFinalApproveApproval = $canBuHeadFinalApprovalRole
   && !empty($agencyId)
   && $hasScheduleDateRange
-  && $attendanceWorkflowStage === 'operator_approved';
+  && $attendanceWorkflowStage === 'operation_approved';
 $canRejectApproval =
   !empty($agencyId)
   && $hasScheduleDateRange
   && (
-    ($canOperatorApprovalRole && $attendanceWorkflowStage === 'agency_submitted') ||
-    ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operator_approved')
+    ($canOperationApprovalRole && $attendanceWorkflowStage === 'agency_submitted') ||
+    ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operation_approved')
   );
 $approvalUnavailableMessage = 'No approval action is available for your role at this stage.';
 
@@ -407,12 +416,12 @@ if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && 
 
   if (!empty($agencyId) && !$hasScheduleDateRange) {
     $approvalUnavailableMessage = 'Select a date range first to use scheduling approval actions.';
-  } elseif ($isOperator && !empty($agencyId)) {
+  } elseif ($isOperation && !empty($agencyId)) {
     if ($attendanceWorkflowStage === 'draft') {
       $approvalUnavailableMessage = $hasWorkflowRows
         ? 'Waiting for Agency submission before BU Operation can review this schedule period.'
         : 'Nothing has been submitted for BU Operation review for this agency and period yet.';
-    } elseif ($attendanceWorkflowStage === 'operator_approved') {
+    } elseif ($attendanceWorkflowStage === 'operation_approved') {
       $approvalUnavailableMessage = 'BU Operation already approved this schedule period and it is now waiting for BU Head final approval.';
     } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
       $approvalUnavailableMessage = 'This schedule period was already fully approved.';
@@ -426,7 +435,7 @@ if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && 
   } elseif ($canSubmitApprovalRole && !empty($agencyId)) {
     if ($attendanceWorkflowStage === 'agency_submitted') {
       $approvalUnavailableMessage = 'This schedule period is already waiting for BU Operation review.';
-    } elseif ($attendanceWorkflowStage === 'operator_approved') {
+    } elseif ($attendanceWorkflowStage === 'operation_approved') {
       $approvalUnavailableMessage = 'This schedule period is now waiting for BU Head final approval.';
     } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
       $approvalUnavailableMessage = 'This schedule period was already fully approved.';
@@ -437,7 +446,7 @@ if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && 
 $scheduleViewerStatusCounts = [
   'draft' => 0,
   'submitted' => 0,
-  'operator_approved' => 0,
+  'operation_approved' => 0,
   'approved' => 0,
 ];
 
@@ -458,8 +467,34 @@ if ($hasScheduleDateRange) {
       continue;
     }
 
-    if ($workflowStageKey === 'operator_approved') {
-      $scheduleViewerStatusCounts['operator_approved']++;
+    if ($workflowStageKey === 'operation_approved') {
+      $scheduleViewerStatusCounts['operation_approved']++;
+      continue;
+    }
+
+    if ($workflowStageKey === 'bu_head_approved') {
+      $scheduleViewerStatusCounts['approved']++;
+    }
+  }
+} else {
+  foreach ($scheduleApprovalPeriods as $approvalPeriod) {
+    if ((int)($approvalPeriod['schedule_rows'] ?? 0) <= 0) {
+      continue;
+    }
+
+    $workflowStageKey = strtolower(trim((string)($approvalPeriod['workflow_stage'] ?? 'draft')));
+    if ($workflowStageKey === 'draft') {
+      $scheduleViewerStatusCounts['draft']++;
+      continue;
+    }
+
+    if ($workflowStageKey === 'agency_submitted') {
+      $scheduleViewerStatusCounts['submitted']++;
+      continue;
+    }
+
+    if ($workflowStageKey === 'operation_approved') {
+      $scheduleViewerStatusCounts['operation_approved']++;
       continue;
     }
 
@@ -489,9 +524,9 @@ if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (in
       'title' => 'Waiting for BU Operation review',
       'body' => 'This selected schedule period was already submitted by Agency and is now queued for BU Operation approval.',
     ];
-  } elseif ($attendanceWorkflowStage === 'operator_approved') {
+  } elseif ($attendanceWorkflowStage === 'operation_approved') {
     $scheduleViewerReminder = [
-      'tone' => 'operator_approved',
+      'tone' => 'operation_approved',
       'title' => 'Waiting for BU Head final approval',
       'body' => 'BU Operation already approved this schedule period. The next step is BU Head final approval.',
     ];
@@ -514,17 +549,17 @@ if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (in
     'title' => 'Schedule periods are waiting for BU Operation',
     'body' => $scheduleViewerStatusCounts['submitted'] . ' agency schedule period(s) are already submitted and waiting for BU Operation review.',
   ];
-} elseif ($scheduleViewerStatusCounts['operator_approved'] > 0) {
+} elseif ($scheduleViewerStatusCounts['operation_approved'] > 0) {
   $scheduleViewerReminder = [
-    'tone' => 'operator_approved',
+    'tone' => 'operation_approved',
     'title' => 'Schedule periods are waiting for BU Head',
-    'body' => $scheduleViewerStatusCounts['operator_approved'] . ' agency schedule period(s) already passed BU Operation and now need BU Head final approval.',
+    'body' => $scheduleViewerStatusCounts['operation_approved'] . ' agency schedule period(s) already passed BU Operation and now need BU Head final approval.',
   ];
 } elseif ($scheduleViewerStatusCounts['approved'] > 0) {
   $scheduleViewerReminder = [
     'tone' => 'approved',
     'title' => 'Approved schedule periods are available',
-    'body' => $scheduleViewerStatusCounts['approved'] . ' agency schedule period(s) are already approved in this viewer for the selected date range.',
+    'body' => $scheduleViewerStatusCounts['approved'] . ' agency schedule period(s) are already approved in this viewer' . ($hasScheduleDateRange ? ' for the selected date range.' : '.'),
   ];
 }
 
@@ -696,18 +731,61 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
   .schedule-browser-dashboard{
     display:grid;
-    grid-template-columns:repeat(4, minmax(0, 1fr));
+    grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
     gap:10px;
   }
 
   .schedule-browser-dashboard-card{
     display:grid;
     gap:6px;
+    width:100%;
     padding:14px 16px;
     border:1px solid var(--line);
     border-radius:16px;
     background:#ffffff;
     box-shadow:0 10px 24px rgba(15, 23, 42, 0.05);
+    color:inherit;
+    cursor:pointer;
+    font:inherit;
+    text-align:left;
+    transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+  }
+
+  .schedule-browser-dashboard-card:hover{
+    transform:translateY(-1px);
+    box-shadow:0 16px 34px rgba(15, 23, 42, 0.09);
+  }
+
+  .schedule-browser-dashboard-card:focus-visible{
+    outline:3px solid rgba(37,99,235,.28);
+    outline-offset:3px;
+  }
+
+  .schedule-browser-filter-state{
+    display:none;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    flex-wrap:wrap;
+    margin:0 0 12px;
+    padding:12px 14px;
+    border:1px solid #bfdbfe;
+    border-radius:12px;
+    background:#eff6ff;
+  }
+
+  .schedule-browser-filter-state strong{
+    display:block;
+    margin-bottom:3px;
+  }
+
+  .schedule-browser-empty-filter{
+    display:none;
+    padding:18px;
+    text-align:center;
+    border:1px dashed #cbd5e1;
+    border-radius:12px;
+    background:#f8fafc;
   }
 
   .schedule-browser-dashboard-card.is-draft{
@@ -720,7 +798,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     border-color:#bfdbfe;
   }
 
-  .schedule-browser-dashboard-card.is-operator{
+  .schedule-browser-dashboard-card.is-operation{
     background:linear-gradient(135deg, #f4f0ff 0%, #fbf8ff 100%);
     border-color:#d8b4fe;
   }
@@ -756,7 +834,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     border-color:#93c5fd;
   }
 
-  .schedule-browser-reminder.is-operator_approved{
+  .schedule-browser-reminder.is-operation_approved{
     background:linear-gradient(135deg, #f5f0ff 0%, #fbf8ff 100%);
     border-color:#c4b5fd;
   }
@@ -769,6 +847,28 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   .schedule-browser-list{
     display:grid;
     gap:12px;
+  }
+
+  .schedule-browser-period-list{
+    display:none;
+    gap:12px;
+    margin:0 0 12px;
+  }
+
+  .schedule-browser-period-list.is-visible{
+    display:grid;
+  }
+
+  .schedule-browser-period-item{
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:14px;
+    align-items:center;
+    padding:16px;
+    border:1px solid #bbf7d0;
+    border-radius:16px;
+    background:linear-gradient(135deg, #ecfdf3 0%, #ffffff 100%);
+    box-shadow:0 12px 28px rgba(15, 23, 42, 0.05);
   }
 
   .schedule-browser-item{
@@ -1362,6 +1462,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   html[data-theme="dark"] .timekeeping-process-step,
   html[data-theme="dark"] .timekeeping-mini-stat,
   html[data-theme="dark"] .timekeeping-metric-card,
+  html[data-theme="dark"] .schedule-browser-period-item,
   html[data-theme="dark"] .schedule-browser-item,
   html[data-theme="dark"] .timekeeping-guide,
   html[data-theme="dark"] .timekeeping-empty,
@@ -1430,8 +1531,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     border-color:#3b82f6 !important;
   }
 
-  html[data-theme="dark"] .schedule-browser-dashboard-card.is-operator,
-  html[data-theme="dark"] .schedule-browser-reminder.is-operator_approved{
+  html[data-theme="dark"] .schedule-browser-dashboard-card.is-operation,
+  html[data-theme="dark"] .schedule-browser-reminder.is-operation_approved{
     background:linear-gradient(135deg, rgba(107, 33, 168, 0.34) 0%, rgba(30, 41, 59, 0.18) 100%) !important;
     border-color:#8b5cf6 !important;
   }
@@ -1560,6 +1661,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     }
 
     .schedule-browser-surface,
+    .schedule-browser-period-item,
     .schedule-browser-item,
     .schedule-browser-dashboard{
       grid-template-columns:1fr;
@@ -1603,6 +1705,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       padding-right:16px;
     }
 
+    .schedule-browser-period-item,
     .schedule-browser-item{
       padding:16px;
     }
@@ -1727,7 +1830,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       <div class="timekeeping-kicker">Scheduling Module</div>
       <h2 style="margin-bottom:8px;">Employee Scheduling</h2>
       <div class="small" style="margin-bottom:12px;">
-        This page is for <strong>agency scheduling</strong>. Imported schedule periods now follow a 2-step approval flow before they become fully approved for payroll preparation.
+        This page is for <strong>agency scheduling</strong>. Imported schedule periods follow BU Operation review, then BU Head final approval before payroll preparation.
       </div>
 
       <div class="timekeeping-process-grid">
@@ -1826,29 +1929,53 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       </div>
 
       <div class="schedule-browser-dashboard">
-        <div class="schedule-browser-dashboard-card is-draft">
+        <button
+          class="schedule-browser-dashboard-card is-draft"
+          type="button"
+          data-open-modal="scheduleBrowserModal"
+          data-schedule-status-filter="draft"
+          data-schedule-status-label="New Uploads / Drafts"
+        >
           <div class="small">New Uploads / Drafts</div>
           <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['draft'] ?? 0)) ?></div>
           <div class="small">Agency periods with uploaded schedule rows that still need submission.</div>
-        </div>
+        </button>
 
-        <div class="schedule-browser-dashboard-card is-submitted">
+        <button
+          class="schedule-browser-dashboard-card is-submitted"
+          type="button"
+          data-open-modal="scheduleBrowserModal"
+          data-schedule-status-filter="agency_submitted"
+          data-schedule-status-label="Waiting for BU Operation"
+        >
           <div class="small">Waiting for BU Operation</div>
           <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['submitted'] ?? 0)) ?></div>
           <div class="small">Submitted schedule periods that still need BU Operation review.</div>
-        </div>
+        </button>
 
-        <div class="schedule-browser-dashboard-card is-operator">
+        <button
+          class="schedule-browser-dashboard-card is-operation"
+          type="button"
+          data-open-modal="scheduleBrowserModal"
+          data-schedule-status-filter="operation_approved"
+          data-schedule-status-label="Waiting for BU Head"
+        >
           <div class="small">Waiting for BU Head</div>
-          <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['operator_approved'] ?? 0)) ?></div>
+          <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['operation_approved'] ?? 0)) ?></div>
           <div class="small">Periods already approved by BU Operation and now waiting for BU Head.</div>
-        </div>
+        </button>
 
-        <div class="schedule-browser-dashboard-card is-approved">
+        <button
+          class="schedule-browser-dashboard-card is-approved"
+          type="button"
+          data-open-modal="scheduleBrowserModal"
+          data-schedule-status-filter="bu_head_approved"
+          data-schedule-status-label="Approved Periods"
+        >
           <div class="small">Approved Periods</div>
           <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['approved'] ?? 0)) ?></div>
           <div class="small">Agency schedule periods already cleared and ready for payroll preparation.</div>
-        </div>
+        </button>
       </div>
 
       <?php if ($scheduleViewerReminder !== null): ?>
@@ -1897,19 +2024,81 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     <div class="modal-body">
       <?php if (!empty($scheduleAgencyGroups)): ?>
+        <div class="schedule-browser-filter-state" id="scheduleBrowserStatusFilterState">
+          <div>
+            <strong id="scheduleBrowserStatusFilterTitle">Filtered Schedule Periods</strong>
+            <div class="small" id="scheduleBrowserStatusFilterSummary">Showing selected workflow stage.</div>
+          </div>
+          <button class="btn" type="button" id="scheduleBrowserStatusFilterClear">Show All Periods</button>
+        </div>
+
+        <?php if (!$hasScheduleDateRange && !empty($scheduleApprovalPeriods)): ?>
+          <div class="schedule-browser-period-list" id="scheduleBrowserApprovalPeriods">
+            <?php foreach ($scheduleApprovalPeriods as $approvalPeriod): ?>
+              <?php
+                $periodAgencyId = (int)($approvalPeriod['agency_id'] ?? 0);
+                $periodBuildingId = (int)($approvalPeriod['building_id'] ?? 0);
+                $periodFrom = trim((string)($approvalPeriod['period_start'] ?? ''));
+                $periodTo = trim((string)($approvalPeriod['period_end'] ?? ''));
+                $periodAgencyName = trim((string)($approvalPeriod['agency_name'] ?? 'Agency'));
+                $periodBuildingName = trim((string)($approvalPeriod['building_name'] ?? ''));
+                $periodTitle = $periodAgencyName !== '' ? $periodAgencyName : 'Agency';
+                if ($periodBuildingName !== '') {
+                  $periodTitle .= ' (' . $periodBuildingName . ')';
+                }
+                $periodStage = strtolower(trim((string)($approvalPeriod['workflow_stage'] ?? 'draft')));
+                $periodLabelText = (string)($approvalPeriod['workflow_label'] ?? 'Draft');
+                $periodQuery = [
+                  'agency_id' => $periodAgencyId,
+                  'from' => $periodFrom,
+                  'to' => $periodTo,
+                ];
+                if ($periodBuildingId > 0) {
+                  $periodQuery['building_id'] = $periodBuildingId;
+                }
+                $periodHref = Response::url($scheduleFilterPath) . '?' . http_build_query($periodQuery);
+              ?>
+              <div
+                class="schedule-browser-period-item"
+                data-schedule-workflow-stage="<?= e($periodStage) ?>"
+                data-schedule-has-rows="1"
+              >
+                <div class="schedule-browser-item-head">
+                  <div class="schedule-browser-item-title"><?= e($periodTitle) ?></div>
+                  <div class="schedule-browser-item-meta">
+                    <span class="tk-badge"><?= e($fmtDate($periodFrom) . ' to ' . $fmtDate($periodTo)) ?></span>
+                    <span class="tk-badge"><?= e((string)($approvalPeriod['schedule_rows'] ?? 0)) ?> Schedule Rows</span>
+                    <span class="tk-badge primary"><?= e((string)($approvalPeriod['schedule_employees'] ?? 0)) ?> Employees</span>
+                    <span class="tk-badge success"><?= e($periodLabelText) ?></span>
+                  </div>
+                </div>
+                <div class="schedule-browser-item-actions">
+                  <a class="btn primary" href="<?= e($periodHref) ?>">Open Period</a>
+                </div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+
         <div class="schedule-browser-list">
           <?php foreach ($scheduleAgencyGroups as $agencyGroup): ?>
             <?php
               $modalAgencyId = (int)($agencyGroup['agency_id'] ?? 0);
+              $modalBuildingId = (int)($agencyGroup['building_id'] ?? 0);
               $modalAgencyLabel = (string)($agencyGroup['agency_name'] ?? 'Agency');
               $modalBuildingName = trim((string)($agencyGroup['building_name'] ?? ''));
               $modalSummary = $agencyGroup['summary'] ?? ['total_rows' => 0, 'total_employees' => 0];
               $modalWorkflowLabel = (string)($agencyGroup['workflow_label'] ?? 'No Schedules');
+              $modalWorkflowStage = strtolower(trim((string)($agencyGroup['workflow_stage'] ?? 'draft')));
               $modalWorkflowBadgeClass = $hasScheduleDateRange ? 'success' : 'muted';
               $detailTemplateId = 'scheduleAgencyTemplate-' . $modalAgencyId;
               $isCurrentModalAgency = !empty($agencyId) && $modalAgencyId === (int)$agencyId;
             ?>
-            <div class="schedule-browser-item">
+            <div
+              class="schedule-browser-item"
+              data-schedule-workflow-stage="<?= e($modalWorkflowStage) ?>"
+              data-schedule-has-rows="<?= ((int)($modalSummary['total_rows'] ?? 0) > 0) ? '1' : '0' ?>"
+            >
               <div class="schedule-browser-item-head">
                 <div class="schedule-browser-item-title"><?= e($modalAgencyLabel) ?></div>
                 <div class="small">
@@ -1936,6 +2125,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit this imported period to BU Operation?">
                     <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                     <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+                    <input type="hidden" name="building_id" value="<?= e((string)$modalBuildingId) ?>">
                     <input type="hidden" name="from" value="<?= e((string)$from) ?>">
                     <input type="hidden" name="to" value="<?= e((string)$to) ?>">
                     <input type="hidden" name="return_to" value="timekeeping">
@@ -1948,8 +2138,9 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     class="btn primary"
                     type="button"
                     data-open-modal="scheduleReviewRemarksModal"
-                    data-review-action="<?= e(Response::url('/attendance/operator-approve')) ?>"
+                    data-review-action="<?= e(Response::url('/attendance/operation-approve')) ?>"
                     data-review-agency-id="<?= e((string)$agencyId) ?>"
+                    data-review-building-id="<?= e((string)$modalBuildingId) ?>"
                     data-review-from="<?= e((string)$from) ?>"
                     data-review-to="<?= e((string)$to) ?>"
                     data-review-title="Approve Schedule Period"
@@ -1967,6 +2158,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     data-open-modal="scheduleReviewRemarksModal"
                     data-review-action="<?= e(Response::url('/attendance/bu-head-approve')) ?>"
                     data-review-agency-id="<?= e((string)$agencyId) ?>"
+                    data-review-building-id="<?= e((string)$modalBuildingId) ?>"
                     data-review-from="<?= e((string)$from) ?>"
                     data-review-to="<?= e((string)$to) ?>"
                     data-review-title="Final Approve Schedule Period"
@@ -1984,6 +2176,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     data-open-modal="scheduleReviewRemarksModal"
                     data-review-action="<?= e(Response::url('/attendance/bu-head-reject')) ?>"
                     data-review-agency-id="<?= e((string)$agencyId) ?>"
+                    data-review-building-id="<?= e((string)$modalBuildingId) ?>"
                     data-review-from="<?= e((string)$from) ?>"
                     data-review-to="<?= e((string)$to) ?>"
                     data-review-title="Reject Schedule Period"
@@ -2005,6 +2198,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               </div>
             </div>
           <?php endforeach; ?>
+        </div>
+
+        <div class="schedule-browser-empty-filter" id="scheduleBrowserStatusFilterEmpty">
+          <div style="font-weight:800; margin-bottom:6px;">No matching schedule periods</div>
+          <div class="small">No agency schedule periods match this workflow stage.</div>
         </div>
       <?php else: ?>
         <div class="timekeeping-empty">
@@ -2030,6 +2228,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="agency_id" id="scheduleReviewRemarksAgencyId">
+        <input type="hidden" name="building_id" id="scheduleReviewRemarksBuildingId">
         <input type="hidden" name="from" id="scheduleReviewRemarksFrom">
         <input type="hidden" name="to" id="scheduleReviewRemarksTo">
         <input type="hidden" name="return_to" value="timekeeping">
@@ -2732,6 +2931,74 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     employee: ''
   };
 
+  var scheduleBrowserStatusFilter = {
+    stage: '',
+    label: ''
+  };
+
+  function applyScheduleBrowserStatusFilter(){
+    var modal = document.getElementById('scheduleBrowserModal');
+    if(!modal) return;
+
+    var stage = (scheduleBrowserStatusFilter.stage || '').trim();
+    var label = (scheduleBrowserStatusFilter.label || '').trim();
+    var agencyItems = modal.querySelectorAll('.schedule-browser-item[data-schedule-workflow-stage]');
+    var periodItems = modal.querySelectorAll('.schedule-browser-period-item[data-schedule-workflow-stage]');
+    var periodList = document.getElementById('scheduleBrowserApprovalPeriods');
+    var state = document.getElementById('scheduleBrowserStatusFilterState');
+    var title = document.getElementById('scheduleBrowserStatusFilterTitle');
+    var summary = document.getElementById('scheduleBrowserStatusFilterSummary');
+    var empty = document.getElementById('scheduleBrowserStatusFilterEmpty');
+    var visibleAgencyCount = 0;
+    var visiblePeriodCount = 0;
+
+    agencyItems.forEach(function(item){
+      var itemStage = (item.getAttribute('data-schedule-workflow-stage') || '').trim();
+      var hasRows = (item.getAttribute('data-schedule-has-rows') || '') === '1';
+      var shouldShow = stage === '' || (hasRows && itemStage === stage);
+
+      item.style.display = shouldShow ? '' : 'none';
+      if(shouldShow) visibleAgencyCount++;
+    });
+
+    periodItems.forEach(function(item){
+      var itemStage = (item.getAttribute('data-schedule-workflow-stage') || '').trim();
+      var hasRows = (item.getAttribute('data-schedule-has-rows') || '') === '1';
+      var shouldShow = stage !== '' && hasRows && itemStage === stage;
+
+      item.style.display = shouldShow ? '' : 'none';
+      if(shouldShow) visiblePeriodCount++;
+    });
+
+    if(periodList){
+      periodList.classList.toggle('is-visible', stage !== '' && visiblePeriodCount > 0);
+    }
+
+    if(state){
+      state.style.display = stage !== '' ? 'flex' : 'none';
+    }
+
+    if(title){
+      title.textContent = label !== '' ? label : 'Filtered Schedule Periods';
+    }
+
+    if(summary){
+      summary.textContent = stage !== ''
+        ? 'Showing ' + (visibleAgencyCount + visiblePeriodCount) + ' matching agency period(s).'
+        : 'Showing all agency schedule periods.';
+    }
+
+    if(empty){
+      empty.style.display = stage !== '' && (visibleAgencyCount + visiblePeriodCount) === 0 ? 'block' : 'none';
+    }
+  }
+
+  function setScheduleBrowserStatusFilter(stage, label){
+    scheduleBrowserStatusFilter.stage = (stage || '').trim();
+    scheduleBrowserStatusFilter.label = (label || '').trim();
+    applyScheduleBrowserStatusFilter();
+  }
+
   function activeScheduleFilterCount(){
     var count = 0;
     if((scheduleDetailFilters.employee || '').trim() !== '') count++;
@@ -2805,6 +3072,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     var title = document.getElementById('scheduleReviewRemarksTitle');
     var subtitle = document.getElementById('scheduleReviewRemarksSubtitle');
     var agencyId = document.getElementById('scheduleReviewRemarksAgencyId');
+    var buildingId = document.getElementById('scheduleReviewRemarksBuildingId');
     var from = document.getElementById('scheduleReviewRemarksFrom');
     var to = document.getElementById('scheduleReviewRemarksTo');
     var remarks = document.getElementById('scheduleReviewRemarksText');
@@ -2819,6 +3087,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     if(title) title.textContent = trigger.getAttribute('data-review-title') || 'Schedule Remarks';
     if(subtitle) subtitle.textContent = trigger.getAttribute('data-review-subtitle') || 'Add remarks before continuing.';
     if(agencyId) agencyId.value = trigger.getAttribute('data-review-agency-id') || '';
+    if(buildingId) buildingId.value = trigger.getAttribute('data-review-building-id') || '';
     if(from) from.value = trigger.getAttribute('data-review-from') || '';
     if(to) to.value = trigger.getAttribute('data-review-to') || '';
 
@@ -2932,6 +3201,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     });
   }
 
+  var scheduleBrowserStatusFilterClear = document.getElementById('scheduleBrowserStatusFilterClear');
+  if(scheduleBrowserStatusFilterClear){
+    scheduleBrowserStatusFilterClear.addEventListener('click', function(){
+      setScheduleBrowserStatusFilter('', '');
+    });
+  }
+
   document.addEventListener('submit', function(e){
     var form = e.target;
     if(form && form.hasAttribute('data-confirm')){
@@ -2958,6 +3234,17 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
       if(modalId === 'bulkImportScheduleModal'){
         resetBulkImportScheduleModal();
+      }
+
+      if(modalId === 'scheduleBrowserModal'){
+        if(openBtn.hasAttribute('data-schedule-status-filter')){
+          setScheduleBrowserStatusFilter(
+            openBtn.getAttribute('data-schedule-status-filter') || '',
+            openBtn.getAttribute('data-schedule-status-label') || ''
+          );
+        } else {
+          setScheduleBrowserStatusFilter('', '');
+        }
       }
 
       if(modalId === 'scheduleAgencyDetailModal'){

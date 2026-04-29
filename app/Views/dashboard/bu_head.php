@@ -944,7 +944,7 @@ function dash_icon(string $name): string {
 
         <div class="footer-note" style="margin-top:14px;">
           This dashboard should stay focused on business-unit oversight and approvals. Detailed execution work
-          should remain inside admin, agency, finance, operator, and treasury dashboards where appropriate.
+          should remain inside admin, agency, finance, operation, and treasury dashboards where appropriate.
         </div>
       </div>
     </div>

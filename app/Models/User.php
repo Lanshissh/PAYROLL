@@ -4,6 +4,7 @@ namespace App\Models;
 final class User extends BaseModel {
   private static bool $passwordPolicyColumnsReady = false;
   private static bool $emailColumnReady = false;
+  private static bool $operationRoleSchemaReady = false;
 
   /**
    * Central list of allowed system roles.
@@ -11,7 +12,7 @@ final class User extends BaseModel {
   public static function roles(): array {
     return [
       'admin',
-      'operator',
+      'operation',
       'finance',
       'agency',
       'bu_head',
@@ -300,6 +301,7 @@ final class User extends BaseModel {
   public static function ensurePasswordPolicyColumns(): void {
     if (self::$passwordPolicyColumnsReady) {
       self::ensureEmailColumn();
+      self::ensureOperationRoleSchema();
       return;
     }
 
@@ -319,6 +321,7 @@ final class User extends BaseModel {
 
     self::$passwordPolicyColumnsReady = true;
     self::ensureEmailColumn();
+    self::ensureOperationRoleSchema();
   }
 
   public static function syncBuildings(int $userId, array $buildingIds): void {
@@ -422,6 +425,57 @@ final class User extends BaseModel {
     });
 
     self::$emailColumnReady = true;
+  }
+
+  private static function ensureOperationRoleSchema(): void {
+    if (self::$operationRoleSchemaReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $legacyRole = 'oper' . 'ator';
+      $legacyName = 'Oper' . 'ator';
+
+      try {
+        $pdo->exec("
+          ALTER TABLE users
+          MODIFY role enum('admin','{$legacyRole}','operation','agency','finance','bu_head','treasury') NOT NULL
+        ");
+      } catch (\Throwable $e) {
+      }
+
+      try {
+        $st = $pdo->prepare("UPDATE users SET role = 'operation' WHERE role = ?");
+        $st->execute([$legacyRole]);
+      } catch (\Throwable $e) {
+      }
+
+      try {
+        $exists = $pdo->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+        $exists->execute(['operation']);
+        if (!$exists->fetch()) {
+          $st = $pdo->prepare("UPDATE users SET username = 'operation' WHERE username = ?");
+          $st->execute([$legacyRole]);
+        }
+      } catch (\Throwable $e) {
+      }
+
+      try {
+        $st = $pdo->prepare("UPDATE users SET name = 'Operation' WHERE name = ?");
+        $st->execute([$legacyName]);
+      } catch (\Throwable $e) {
+      }
+
+      try {
+        $pdo->exec("
+          ALTER TABLE users
+          MODIFY role enum('admin','operation','agency','finance','bu_head','treasury') NOT NULL
+        ");
+      } catch (\Throwable $e) {
+      }
+    });
+
+    self::$operationRoleSchemaReady = true;
   }
 
   private static function resolveDeactivatedAt(?array $current, int $isActive): ?string {

@@ -5,6 +5,7 @@ use App\Core\Config;
 use App\Core\DB;
 use App\Models\AttendanceLog;
 use App\Models\Holiday;
+use App\Models\OvertimeRequest;
 use App\Models\Timesheet;
 
 final class TimesheetService
@@ -48,7 +49,7 @@ final class TimesheetService
                 $employeeId = (int)($employee['id'] ?? 0);
                 $schedule = $scheduleMap[self::scheduleMapKey($employeeId, $date)] ?? null;
                 $regularSegments = self::buildRegularSegments($date, $schedule);
-                $overtimeSegments = self::buildOvertimeSegments($date, $schedule);
+                $overtimeSegments = self::buildOvertimeSegments($date, $schedule, $regularSegments);
                 $scheduledBuildingId = !empty($schedule['building_id']) ? (int)$schedule['building_id'] : null;
                 $hasApprovedSchedule = !empty($regularSegments) || !empty($overtimeSegments);
                 $isRestDay = empty($regularSegments) ? 1 : 0;
@@ -106,6 +107,14 @@ final class TimesheetService
                     $date,
                     $overallWindowStart,
                     $overallWindowEnd
+                );
+                $outsideWindowLogs = self::filterLogsClaimedByOtherSchedules(
+                    $outsideWindowLogs,
+                    $scheduleMap,
+                    $employeeId,
+                    $date,
+                    $inWindowBeforeMinutes,
+                    $outWindowAfterMinutes
                 );
 
                 if (!$logs && !$outsideWindowLogs) {
@@ -385,9 +394,12 @@ final class TimesheetService
             }
         }
 
+        $overtimeSynced = OvertimeRequest::syncAgencyRange($agencyId, $from, $to);
+
         return [
             'employees' => count($employees),
             'generated' => $generated,
+            'overtime_synced' => $overtimeSynced,
         ];
     }
 
@@ -509,7 +521,7 @@ final class TimesheetService
         int $afterMinutes
     ): bool {
         $regularSegments = self::buildRegularSegments($date, $schedule);
-        $overtimeSegments = self::buildOvertimeSegments($date, $schedule);
+        $overtimeSegments = self::buildOvertimeSegments($date, $schedule, $regularSegments);
         $segments = array_merge($regularSegments, $overtimeSegments);
 
         if (empty($segments)) {
@@ -570,7 +582,7 @@ final class TimesheetService
         return $segments;
     }
 
-    private static function buildOvertimeSegments(string $date, ?array $schedule): array
+    private static function buildOvertimeSegments(string $date, ?array $schedule, array $regularSegments = []): array
     {
         if ($schedule === null) {
             return [];
@@ -582,7 +594,29 @@ final class TimesheetService
             (string)($schedule['overtime_out'] ?? '')
         );
 
-        return $segment !== null ? [$segment] : [];
+        if ($segment === null) {
+            return [];
+        }
+
+        if (!empty($regularSegments)) {
+            usort($regularSegments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+            $firstRegularStart = (int)($regularSegments[0]['start'] ?? 0);
+            $lastRegularEnd = max(array_map(static fn(array $row): int => (int)($row['end'] ?? 0), $regularSegments));
+            $dayEnd = strtotime($date . ' 23:59:59');
+
+            if (
+                $firstRegularStart > 0
+                && $lastRegularEnd > 0
+                && $dayEnd !== false
+                && $lastRegularEnd > $dayEnd
+                && (int)$segment['start'] < $firstRegularStart
+            ) {
+                $segment['start'] += 86400;
+                $segment['end'] += 86400;
+            }
+        }
+
+        return [$segment];
     }
 
     private static function buildSegment(string $date, string $startTime, string $endTime): ?array
@@ -1053,6 +1087,7 @@ final class TimesheetService
             $status = trim((string)($log['validation_status'] ?? ''));
             return $status === ''
                 || $status === 'pending'
+                || $status === 'valid'
                 || $status === 'outside_schedule'
                 || $status === 'invalid_no_overtime_approved';
         }));

@@ -345,6 +345,67 @@ final class ChangeDayOffRequest extends BaseModel {
     }
   }
 
+  public static function applyApprovedForAgencyRange(int $agencyId, string $from, string $to): int {
+    self::ensureSchema();
+
+    $agencyId = (int)$agencyId;
+    $from = self::normalizeDateOrNull($from);
+    $to = self::normalizeDateOrNull($to);
+
+    if ($agencyId <= 0 || $from === null || $to === null) {
+      return 0;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM change_dayoff_requests
+      WHERE agency_id = ?
+        AND status = 'approved'
+        AND (
+          effective_date BETWEEN ? AND ?
+          OR current_rest_date BETWEEN ? AND ?
+        )
+      ORDER BY id ASC
+    ");
+    $st->execute([$agencyId, $from, $to, $from, $to]);
+
+    $applied = 0;
+    foreach ($st->fetchAll() as $row) {
+      $currentRestDate = trim((string)($row['current_rest_date'] ?? ''));
+      $effectiveDate = trim((string)($row['effective_date'] ?? ''));
+
+      if ($currentRestDate === '') {
+        $currentRestDate = self::dateFromDisplayLabel((string)($row['current_rest_days'] ?? ''));
+      }
+
+      if ($effectiveDate === '') {
+        continue;
+      }
+
+      if ($currentRestDate !== '' && $currentRestDate !== $effectiveDate) {
+        $scheduleId = EmployeeSchedule::applyApprovedDayOffSwap(
+          (int)($row['employee_id'] ?? 0),
+          (int)($row['agency_id'] ?? 0),
+          $currentRestDate,
+          $effectiveDate
+        );
+      } else {
+        $scheduleId = EmployeeSchedule::applyApprovedDayOff(
+          (int)($row['employee_id'] ?? 0),
+          (int)($row['agency_id'] ?? 0),
+          $effectiveDate,
+          (string)($row['requested_rest_days'] ?? '')
+        );
+      }
+
+      if ($scheduleId > 0) {
+        $applied++;
+      }
+    }
+
+    return $applied;
+  }
+
   public static function decline(int $id, int $reviewedBy, ?string $remarks = null): void {
     self::ensureSchema();
 
@@ -368,5 +429,23 @@ final class ChangeDayOffRequest extends BaseModel {
     $ts = strtotime(is_string($value) ? trim($value) : '');
 
     return $ts ? date('Y-m-d', $ts) : '';
+  }
+
+  private static function normalizeDateOrNull($value): ?string {
+    if ($value === null) {
+      return null;
+    }
+
+    $value = trim((string)$value);
+    if ($value === '') {
+      return null;
+    }
+
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+      return $value;
+    }
+
+    $ts = strtotime(str_replace('/', '-', $value));
+    return $ts ? date('Y-m-d', $ts) : null;
   }
 }

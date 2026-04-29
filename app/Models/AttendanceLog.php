@@ -148,6 +148,17 @@ final class AttendanceLog extends BaseModel {
     $pdo = self::pdo();
 
     if ($agencyId) {
+      $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
+      $agencyBuildingFilterSql = '';
+      $agencyBuildingFilterParams = [];
+
+      if (!empty($buildingIds)) {
+        $agencyBuildingFilterSql = " AND COALESCE(es.building_id, al.scheduled_building_id, al.device_building_id, bd.building_id) IN ("
+          . implode(',', array_fill(0, count($buildingIds), '?'))
+          . ") ";
+        $agencyBuildingFilterParams = $buildingIds;
+      }
+
       $st = $pdo->prepare("SELECT
           al.*,
           bd.device_name,
@@ -237,14 +248,15 @@ final class AttendanceLog extends BaseModel {
               )
             )
           )
+          {$agencyBuildingFilterSql}
         ORDER BY al.log_time DESC
         LIMIT 500");
-      $st->execute([
+      $st->execute(array_merge([
         $from . ' 00:00:00',
         $to . ' 23:59:59',
         $agencyId,
         $agencyId,
-      ]);
+      ], $agencyBuildingFilterParams));
       return $st->fetchAll();
     }
 

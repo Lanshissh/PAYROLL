@@ -866,7 +866,7 @@ function dash_icon(string $name): string {
 
         <div class="footer-note" style="margin-top:14px;">
           This dashboard should stay focused on treasury release tracking and release execution.
-          Approval, finance validation, and operator preparation should remain in their own dashboards.
+          Approval, finance validation, and operation preparation should remain in their own dashboards.
         </div>
       </div>
     </div>

@@ -54,7 +54,7 @@ if (!function_exists('role_label')) {
   function role_label(string $role): string {
     return match ($role) {
       'admin' => 'Admin',
-      'operator' => 'Operator',
+      'operation' => 'Operation',
       'finance' => 'Finance',
       'agency' => 'Agency',
       'bu_head' => 'BU Head',
@@ -68,7 +68,7 @@ if (!function_exists('dashboard_label')) {
   function dashboard_label(string $role): string {
     return match ($role) {
       'admin' => 'Admin Dashboard',
-      'operator' => 'Operator Dashboard',
+      'operation' => 'Operation Dashboard',
       'finance' => 'Finance Dashboard',
       'agency' => 'Agency Dashboard',
       'bu_head' => 'BU Head Dashboard',
@@ -102,19 +102,19 @@ $timekeeping_open = str_starts_with($path, '/timekeeping') || str_starts_with($p
 $overtime_open = str_starts_with($path, '/attendance/overtime') || str_starts_with($path, '/timekeeping/overtime');
 $workforce_open = $att_open || $timekeeping_open || $overtime_open;
 
-$canManageEmployees = in_array($role, ['admin','agency','operator','finance','bu_head'], true);
+$canManageEmployees = in_array($role, ['admin','agency','operation','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
-$canSeeBiometrics = in_array($role, ['admin','operator'], true);
+$canSeeBiometrics = in_array($role, ['admin','operation'], true);
 $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
-$canSeeHolidays = in_array($role, ['admin','operator','finance'], true);
-$canSeeCalendar = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
-$canSeeAttendance = in_array($role, ['admin','operator','agency','bu_head','finance'], true);
-$canSeeTimekeeping = in_array($role, ['admin','operator','agency','bu_head'], true);
+$canSeeHolidays = in_array($role, ['admin','operation','finance'], true);
+$canSeeCalendar = in_array($role, ['admin','operation','agency','bu_head','finance'], true);
+$canSeeAttendance = in_array($role, ['admin','operation','agency','bu_head','finance'], true);
+$canSeeTimekeeping = in_array($role, ['admin','operation','agency','bu_head'], true);
 $canSeeOvertime = in_array($role, ['admin','agency','bu_head'], true);
 $canSeeDayoff = in_array($role, ['admin','agency','bu_head'], true);
 $canSeeReliever = in_array($role, ['admin','agency','bu_head'], true);
-$canSeePayroll = in_array($role, ['admin','operator','agency','finance','bu_head','treasury'], true);
+$canSeePayroll = in_array($role, ['admin','operation','agency','finance','bu_head','treasury'], true);
 $canSeeRates = in_array($role, ['admin','finance'], true);
 $canSeeTaxes = in_array($role, ['admin','finance'], true);
 $canSeePosition = in_array($role, ['admin','agency'], true);
@@ -2220,7 +2220,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   Payment Release
                 <?php elseif ($role === 'finance'): ?>
                   Payroll Review
-                <?php elseif ($role === 'operator'): ?>
+                <?php elseif ($role === 'operation'): ?>
                   Payroll Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
                   Final Payroll Approval
@@ -2233,7 +2233,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   Payment Release
                 <?php elseif ($role === 'finance'): ?>
                   Payroll Review
-                <?php elseif ($role === 'operator'): ?>
+                <?php elseif ($role === 'operation'): ?>
                   Payroll Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
                   Final Payroll Approval

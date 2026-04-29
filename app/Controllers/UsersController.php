@@ -87,7 +87,7 @@ final class UsersController extends BaseController {
     $username = trim($_POST['username'] ?? '');
     $email = trim((string)($_POST['email'] ?? ''));
     $password = $_POST['password'] ?? '';
-    $role = $_POST['role'] ?? 'operator';
+    $role = $_POST['role'] ?? 'operation';
 
     $agencyId = ($_POST['agency_id'] ?? '') !== '' ? (int)$_POST['agency_id'] : null;
     $buildingId = ($_POST['building_id'] ?? '') !== '' ? (int)$_POST['building_id'] : null;
@@ -133,7 +133,7 @@ final class UsersController extends BaseController {
       $buildingId = null;
       $buildingIds = [];
 
-    } elseif (in_array($role, ['finance', 'bu_head', 'operator', 'treasury'], true)) {
+    } elseif (in_array($role, ['finance', 'bu_head', 'operation', 'treasury'], true)) {
       if (empty($buildingIds) && $buildingId) {
         $buildingIds = [$buildingId];
       }
@@ -203,7 +203,7 @@ final class UsersController extends BaseController {
     $name = trim($_POST['name'] ?? '');
     $username = trim($_POST['username'] ?? '');
     $email = trim((string)($_POST['email'] ?? ''));
-    $role = $_POST['role'] ?? ($user['role'] ?? 'operator');
+    $role = $_POST['role'] ?? ($user['role'] ?? 'operation');
 
     $agencyId = ($_POST['agency_id'] ?? '') !== '' ? (int)$_POST['agency_id'] : null;
     $buildingId = ($_POST['building_id'] ?? '') !== '' ? (int)$_POST['building_id'] : null;
@@ -250,7 +250,7 @@ final class UsersController extends BaseController {
       $buildingId = null;
       $buildingIds = [];
 
-    } elseif (in_array($role, ['finance', 'bu_head', 'operator', 'treasury'], true)) {
+    } elseif (in_array($role, ['finance', 'bu_head', 'operation', 'treasury'], true)) {
       if (empty($buildingIds) && $buildingId) {
         $buildingIds = [$buildingId];
       }
@@ -357,7 +357,7 @@ final class UsersController extends BaseController {
     return match ($role) {
       'finance' => 'Finance user must be assigned at least one building.',
       'bu_head' => 'BU Head user must be assigned at least one building.',
-      'operator' => 'Operator user must be assigned at least one building.',
+      'operation' => 'Operation user must be assigned at least one building.',
       'treasury' => 'Treasury user must be assigned at least one building.',
       default => 'This role must be assigned at least one building.',
     };

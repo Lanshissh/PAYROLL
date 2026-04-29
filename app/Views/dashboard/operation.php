@@ -3,7 +3,7 @@ use App\Core\Response;
 
 $u = $user ?? current_user();
 $stats = $stats ?? [];
-$role = $role ?? ($u['role'] ?? 'operator');
+$role = $role ?? ($u['role'] ?? 'operation');
 
 $h = (int) date('H');
 $greet = ($h < 12) ? 'Good morning' : (($h < 18) ? 'Good afternoon' : 'Good evening');
@@ -23,7 +23,7 @@ $waitingBuApproval = (int) $S('for_bu_approval', 0);
 $waitingTreasuryRelease = (int) $S('for_treasury_release', 0);
 
 $opsQueue = $submittedToFinance + $waitingBuApproval + $waitingTreasuryRelease;
-$operatorLoad = $opsQueue >= 12 ? 'Heavy operations load' : ($opsQueue >= 5 ? 'Operations queue active' : 'Operations queue manageable');
+$operationLoad = $opsQueue >= 12 ? 'Heavy operations load' : ($opsQueue >= 5 ? 'Operations queue active' : 'Operations queue manageable');
 $attendanceSignal = $attendanceRecords > 0 ? 'Records ready for validation' : 'No attendance records yet';
 $visibilityTotal = $employees + $attendanceRecords + $payrollRuns;
 
@@ -655,7 +655,7 @@ function dash_icon(string $name): string {
       <div>
         <div class="op-badge">
           <?= dash_icon('briefcase') ?>
-          Operator Operations Dashboard
+          Operation Dashboard
         </div>
 
         <h1 class="op-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
@@ -668,7 +668,7 @@ function dash_icon(string $name): string {
         <div class="hero-pills">
           <div class="hero-pill">
             <?= dash_icon('clipboard') ?>
-            Role: Operator
+            Role: Operation
           </div>
           <div class="hero-pill">
             <?= dash_icon('calendar') ?>
@@ -676,7 +676,7 @@ function dash_icon(string $name): string {
           </div>
           <div class="hero-pill">
             <?= dash_icon('trend') ?>
-            <?= e($operatorLoad) ?>
+            <?= e($operationLoad) ?>
           </div>
         </div>
       </div>
@@ -697,7 +697,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
           <div class="hero-card-value"><?= e((string) $visibilityTotal) ?></div>
-          <div class="hero-card-sub">Combined manpower, attendance, and payroll records visible to operators.</div>
+          <div class="hero-card-sub">Combined manpower, attendance, and payroll records visible to operations.</div>
         </div>
       </div>
     </div>
@@ -749,8 +749,8 @@ function dash_icon(string $name): string {
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Quick access</div>
-          <h2 class="panel-title">Operator workbench</h2>
-          <p class="panel-sub">Fast access to the records and queues that operators usually work on every day.</p>
+          <h2 class="panel-title">Operation workbench</h2>
+          <p class="panel-sub">Fast access to the records and queues that operations usually work on every day.</p>
         </div>
       </div>
 
@@ -813,8 +813,8 @@ function dash_icon(string $name): string {
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Queue</div>
-          <h2 class="panel-title">Operator workflow queue</h2>
-          <p class="panel-sub">Operational items that usually need action from the operator side.</p>
+          <h2 class="panel-title">Operation workflow queue</h2>
+          <p class="panel-sub">Operational items that usually need action from the operation side.</p>
         </div>
       </div>
 
@@ -855,7 +855,7 @@ function dash_icon(string $name): string {
         </div>
 
         <div class="footer-note" style="margin-top:14px;">
-          This dashboard should stay focused on operator preparation, validation, and visibility.
+          This dashboard should stay focused on operation preparation, validation, and visibility.
           Submission and approval actions should remain in the role views that actually own them.
         </div>
       </div>
@@ -868,7 +868,7 @@ function dash_icon(string $name): string {
         <div>
           <div class="section-eyebrow">Operations flow</div>
           <h2 class="panel-title">Daily payroll workflow</h2>
-          <p class="panel-sub">A simple view of the operator-side support flow from validation to downstream visibility.</p>
+          <p class="panel-sub">A simple view of the operation-side support flow from validation to downstream visibility.</p>
         </div>
       </div>
 
@@ -913,7 +913,7 @@ function dash_icon(string $name): string {
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Checklist</div>
-          <h2 class="panel-title">Operator reminders</h2>
+          <h2 class="panel-title">Operation reminders</h2>
           <p class="panel-sub">Daily checks that help payroll operations stay accurate and on schedule.</p>
         </div>
       </div>
