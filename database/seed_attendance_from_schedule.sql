@@ -53,7 +53,7 @@ SELECT
   COALESCE(punch_rows.device_ip, CONCAT('seed-building-', COALESCE(punch_rows.scheduled_building_id, 0))),
   punch_rows.device_id,
   punch_rows.device_building_id,
-  punch_rows.scheduled_building_id,x`
+  punch_rows.scheduled_building_id,
   punch_rows.employee_id,
   'pending',
   NULL,
@@ -217,3 +217,4 @@ ON DUPLICATE KEY UPDATE
   validation_reason = VALUES(validation_reason);
 
 COMMIT;
+  

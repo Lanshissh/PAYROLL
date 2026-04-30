@@ -672,7 +672,7 @@ final class AttendanceController extends BaseController {
     if ($agencyId !== null && $agencyId > 0 && $hasExplicitBuildingFilter) {
       $requestedScheduleBuildingId = (int)($_GET['building_id'] ?? 0);
       if ($requestedScheduleBuildingId > 0) {
-        if (!$this->canAccessAgencyBuilding($u, $agencyId, $requestedScheduleBuildingId)) {
+        if (!$this->canReviewAgencyBuilding($u, $agencyId, $requestedScheduleBuildingId)) {
           http_response_code(403);
           echo "Forbidden";
           exit;
@@ -686,12 +686,22 @@ final class AttendanceController extends BaseController {
         $pendingScheduleApprovals,
         $agencyId,
         $from,
-        $to
+        $to,
+        $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null
       );
 
       if ($matchingPendingApproval) {
         $pendingFrom = trim((string)($matchingPendingApproval['period_start'] ?? ''));
         $pendingTo = trim((string)($matchingPendingApproval['period_end'] ?? ''));
+        $pendingBuildingId = (int)($matchingPendingApproval['building_id'] ?? 0);
+
+        if (
+          !$hasExplicitBuildingFilter
+          && $pendingBuildingId > 0
+          && $this->canReviewAgencyBuilding($u, $agencyId, $pendingBuildingId)
+        ) {
+          $selectedScheduleBuildingId = $pendingBuildingId;
+        }
 
         if ($pendingFrom !== '' && $pendingTo !== '' && ($from !== $pendingFrom || $to !== $pendingTo)) {
           $from = $pendingFrom;
@@ -3078,7 +3088,7 @@ final class AttendanceController extends BaseController {
       }
     }
 
-    if ($buildingId <= 0 || !$this->canAccessAgencyBuilding($u, $agencyId, $buildingId)) {
+    if ($buildingId <= 0 || !$this->canReviewAgencyBuilding($u, $agencyId, $buildingId)) {
       flash_set('error', 'Select a valid building attendance to approve.');
       $this->redirect($redirect);
       return;
@@ -3182,7 +3192,7 @@ final class AttendanceController extends BaseController {
       }
     }
 
-    if ($buildingId <= 0 || !$this->canAccessAgencyBuilding($u, $agencyId, $buildingId)) {
+    if ($buildingId <= 0 || !$this->canReviewAgencyBuilding($u, $agencyId, $buildingId)) {
       flash_set('error', 'Select a valid building attendance to approve.');
       $this->redirect($redirect);
       return;
@@ -3272,7 +3282,7 @@ final class AttendanceController extends BaseController {
       }
     }
 
-    if ($buildingId <= 0 || !$this->canAccessAgencyBuilding($u, $agencyId, $buildingId)) {
+    if ($buildingId <= 0 || !$this->canReviewAgencyBuilding($u, $agencyId, $buildingId)) {
       flash_set('error', 'Select a valid building attendance to reject.');
       $this->redirect($redirect);
       return;
@@ -4723,9 +4733,39 @@ final class AttendanceController extends BaseController {
     return [];
   }
 
+  private function reviewableAttendanceBuildingIdsForAgency(array $user, int $agencyId): array {
+    if ($agencyId <= 0) {
+      return [];
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency) {
+      return [];
+    }
+
+    $role = (string)($user['role'] ?? '');
+    if (in_array($role, ['admin', 'agency'], true)) {
+      return Agency::assignedBuildingIds($agency);
+    }
+
+    if (in_array($role, ['operation', 'bu_head'], true) && $this->canAccessAgency($user, $agencyId)) {
+      return Agency::assignedBuildingIds($agency);
+    }
+
+    return [];
+  }
+
+  private function canReviewAgencyBuilding(array $user, int $agencyId, int $buildingId): bool {
+    if ($agencyId <= 0 || $buildingId <= 0) {
+      return false;
+    }
+
+    return in_array($buildingId, $this->reviewableAttendanceBuildingIdsForAgency($user, $agencyId), true);
+  }
+
   private function autoSelectedAttendanceApprovalBuildingId(array $user, int $agencyId, string $from, string $to): int {
-    $accessibleBuildingIds = $this->accessibleAttendanceBuildingIdsForAgency($user, $agencyId);
-    if (empty($accessibleBuildingIds) || trim($from) === '' || trim($to) === '') {
+    $reviewableBuildingIds = $this->reviewableAttendanceBuildingIdsForAgency($user, $agencyId);
+    if (empty($reviewableBuildingIds) || trim($from) === '' || trim($to) === '') {
       return 0;
     }
 
@@ -4741,7 +4781,7 @@ final class AttendanceController extends BaseController {
       return 0;
     }
 
-    $placeholders = implode(',', array_fill(0, count($accessibleBuildingIds), '?'));
+    $placeholders = implode(',', array_fill(0, count($reviewableBuildingIds), '?'));
     $st = DB::pdo()->prepare("
       SELECT DISTINCT aa.building_id
       FROM attendance_approvals aa
@@ -4752,7 +4792,7 @@ final class AttendanceController extends BaseController {
         AND {$approvalCondition}
       ORDER BY aa.building_id ASC
     ");
-    $st->execute(array_merge([$agencyId, $from, $to], $accessibleBuildingIds));
+    $st->execute(array_merge([$agencyId, $from, $to], $reviewableBuildingIds));
 
     $buildingIds = array_values(array_unique(array_filter(
       array_map(static fn($value): int => (int)$value, array_column($st->fetchAll(), 'building_id')),
@@ -4920,13 +4960,7 @@ final class AttendanceController extends BaseController {
       return [];
     }
 
-    $buildingIds = $this->userBuildingIds($user);
-    if (empty($buildingIds)) {
-      return [];
-    }
-
     $placeholders = implode(',', array_fill(0, count($agencyIds), '?'));
-    $buildingPlaceholders = implode(',', array_fill(0, count($buildingIds), '?'));
     $approvalCondition = $role === 'operation'
       ? 'aa.operation_approved_at IS NULL'
       : 'aa.operation_approved_at IS NOT NULL';
@@ -4941,7 +4975,6 @@ final class AttendanceController extends BaseController {
       LEFT JOIN buildings b ON b.id = COALESCE(NULLIF(aa.building_id, 0), a.building_id)
       WHERE aa.status = 'agency_submitted'
         AND aa.agency_id IN ($placeholders)
-        AND (aa.building_id = 0 OR aa.building_id IN ($buildingPlaceholders))
         AND {$approvalCondition}
       ORDER BY
         COALESCE(aa.operation_approved_at, aa.submitted_at, aa.updated_at, aa.created_at) DESC,
@@ -4950,7 +4983,7 @@ final class AttendanceController extends BaseController {
         aa.updated_at DESC,
         aa.created_at DESC
     ");
-    $st->execute(array_merge($agencyIds, $buildingIds));
+    $st->execute($agencyIds);
 
     $uniqueApprovals = [];
     foreach ($st->fetchAll() as $row) {
@@ -5004,21 +5037,14 @@ final class AttendanceController extends BaseController {
     $role = strtolower(trim((string)($user['role'] ?? '')));
     $buildingIds = [];
     if (in_array($role, ['operation', 'bu_head'], true)) {
-      $buildingIds = $this->userBuildingIds($user);
-      if (empty($buildingIds)) {
+      if (empty($this->userBuildingIds($user))) {
         return [];
       }
     }
 
     $selectedBuildingId = max(0, (int)($selectedBuildingId ?? 0));
     if ($selectedBuildingId > 0) {
-      $buildingIds = empty($buildingIds)
-        ? [$selectedBuildingId]
-        : array_values(array_intersect($buildingIds, [$selectedBuildingId]));
-
-      if (empty($buildingIds)) {
-        return [];
-      }
+      $buildingIds = [$selectedBuildingId];
     }
 
     $agencyPlaceholders = implode(',', array_fill(0, count($agencyIds), '?'));
@@ -5078,7 +5104,7 @@ final class AttendanceController extends BaseController {
       }
 
       if ($buildingId > 0) {
-        if (!$this->canAccessAgencyBuilding($user, $agencyId, $buildingId)) {
+        if (!$this->canReviewAgencyBuilding($user, $agencyId, $buildingId)) {
           continue;
         }
       } elseif (!$this->canAccessAgency($user, $agencyId)) {
@@ -5158,12 +5184,13 @@ final class AttendanceController extends BaseController {
     return array_values($periods);
   }
 
-  private function matchingPendingScheduleApprovalForSelection(array $approvals, int $agencyId, string $from, string $to): ?array {
+  private function matchingPendingScheduleApprovalForSelection(array $approvals, int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
     $agencyId = (int)$agencyId;
     if ($agencyId <= 0) {
       return null;
     }
 
+    $buildingId = max(0, (int)($buildingId ?? 0));
     $from = trim($from);
     $to = trim($to);
     if ($from !== '' && $to !== '' && $from > $to) {
@@ -5172,6 +5199,10 @@ final class AttendanceController extends BaseController {
 
     foreach ($approvals as $approval) {
       if ((int)($approval['agency_id'] ?? 0) !== $agencyId) {
+        continue;
+      }
+
+      if ($buildingId > 0 && (int)($approval['building_id'] ?? 0) !== $buildingId) {
         continue;
       }
 

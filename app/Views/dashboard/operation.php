@@ -18,11 +18,12 @@ $S = function (string $k, $default = 0) use ($stats) {
 $employees = (int) $S('employees', 0);
 $attendanceRecords = (int) $S('attendance_records', 0);
 $payrollRuns = (int) $S('payroll_runs', 0);
+$scheduleApprovals = (int) $S('pending_schedule_operation_approvals', 0);
 $submittedToFinance = (int) $S('pending_finance_ack', 0);
 $waitingBuApproval = (int) $S('for_bu_approval', 0);
 $waitingTreasuryRelease = (int) $S('for_treasury_release', 0);
 
-$opsQueue = $submittedToFinance + $waitingBuApproval + $waitingTreasuryRelease;
+$opsQueue = $scheduleApprovals + $submittedToFinance + $waitingBuApproval + $waitingTreasuryRelease;
 $operationLoad = $opsQueue >= 12 ? 'Heavy operations load' : ($opsQueue >= 5 ? 'Operations queue active' : 'Operations queue manageable');
 $attendanceSignal = $attendanceRecords > 0 ? 'Records ready for validation' : 'No attendance records yet';
 $visibilityTotal = $employees + $attendanceRecords + $payrollRuns;
@@ -507,8 +508,14 @@ function dash_icon(string $name): string {
 
   .mini-strip{
     display:grid;
-    grid-template-columns:repeat(3, minmax(0, 1fr));
+    grid-template-columns:repeat(4, minmax(0, 1fr));
     gap:12px;
+  }
+
+  @media (max-width: 1100px){
+    .mini-strip{
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
   }
 
   @media (max-width: 760px){
@@ -685,7 +692,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Operations queue</div>
           <div class="hero-card-value"><?= e((string) $opsQueue) ?></div>
-          <div class="hero-card-sub">Payroll runs currently moving through downstream review and release stages.</div>
+          <div class="hero-card-sub">Schedule approvals plus payroll runs currently moving through review and release stages.</div>
         </div>
 
         <div class="hero-card">
@@ -727,6 +734,19 @@ function dash_icon(string $name): string {
       </div>
       <div class="stat-desc">
         Attendance entries available for validation before payroll review moves through later stages.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/timekeeping')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Schedule Reviews</div>
+          <div class="stat-value"><?= e((string) $scheduleApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('calendar') ?></div>
+      </div>
+      <div class="stat-desc">
+        Agency-submitted schedule periods waiting for BU Operation review in your assigned buildings.
       </div>
     </a>
 
@@ -776,6 +796,16 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
+          <a class="quick-card" href="<?= e(Response::url('/timekeeping')) ?>">
+            <div class="quick-icon"><?= dash_icon('calendar') ?></div>
+            <div>
+              <h3 class="quick-title">Review agency schedules</h3>
+              <div class="quick-text">
+                Open submitted schedule periods that are waiting for BU Operation approval.
+              </div>
+            </div>
+          </a>
+
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('send') ?></div>
             <div>
@@ -788,6 +818,12 @@ function dash_icon(string $name): string {
         </div>
 
         <div class="mini-strip" style="margin-top:14px;">
+          <div class="mini-box">
+            <div class="mini-label">Schedule Review</div>
+            <div class="mini-value"><?= e((string) $scheduleApprovals) ?></div>
+            <div class="mini-text">Submitted schedule periods waiting for BU Operation in assigned buildings.</div>
+          </div>
+
           <div class="mini-box">
             <div class="mini-label">At Finance</div>
             <div class="mini-value"><?= e((string) $submittedToFinance) ?></div>
@@ -820,6 +856,17 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="list">
+          <a class="list-item" href="<?= e(Response::url('/timekeeping')) ?>">
+            <div class="list-icon"><?= dash_icon('calendar') ?></div>
+            <div>
+              <h3 class="item-title">Schedule periods for BU Operation</h3>
+              <div class="item-text">
+                Agency-submitted schedule periods waiting for your review:
+                <b><?= e((string) $scheduleApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('inbox') ?></div>
             <div>
