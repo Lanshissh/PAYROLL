@@ -17,7 +17,7 @@ final class DashboardController extends BaseController
     $role = $u['role'] ?? '';
     $agencyId = $u['agency_id'] ?? null;
 
-    $stats = $this->buildStats($role, $agencyId);
+    $stats = $this->buildStats($role, $agencyId, $u);
 
     $view = $this->resolveDashboardView($role);
 
@@ -41,7 +41,7 @@ final class DashboardController extends BaseController
     };
   }
 
-  private function buildStats(string $role, $agencyId): array
+  private function buildStats(string $role, $agencyId, ?array $user = null): array
   {
     return match ($role) {
       'agency'    => $this->getAgencyStats($agencyId),
@@ -49,7 +49,7 @@ final class DashboardController extends BaseController
       'bu_head'   => $this->getBuHeadStats(),
       'treasury'  => $this->getTreasuryStats(),
       'admin'     => $this->getAdminStats(),
-      'operation' => $this->getOperationStats(),
+      'operation' => $this->getOperationStats($user),
       default     => $this->getDefaultStats(),
     };
   }
@@ -67,6 +67,7 @@ final class DashboardController extends BaseController
       'pending_overtime_requests' => 0,
       'pending_dayoff_requests' => 0,
       'pending_reliever_requests' => 0,
+      'pending_schedule_operation_approvals' => 0,
 
       // extra role-specific counters
       'for_bu_approval' => 0,
@@ -192,18 +193,70 @@ final class DashboardController extends BaseController
     return $stats;
   }
 
-  private function getOperationStats(): array
+  private function getOperationStats(?array $user = null): array
   {
     $stats = $this->baseStats();
 
     $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
     $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
     $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
+    $stats['pending_schedule_operation_approvals'] = $this->countPendingScheduleOperationApprovals($user);
     $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted');
     $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved');
     $stats['for_treasury_release'] = $this->countPayrollRunsByStatus('bu_head_approved');
 
     return $stats;
+  }
+
+  private function userBuildingIds(?array $user): array
+  {
+    $ids = is_array($user['building_ids'] ?? null) ? $user['building_ids'] : [];
+    if (empty($ids)) {
+      $singleBuildingId = (int)($user['building_id'] ?? 0);
+      $ids = $singleBuildingId > 0 ? [$singleBuildingId] : [];
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    sort($ids);
+
+    return $ids;
+  }
+
+  private function countPendingScheduleOperationApprovals(?array $user): int
+  {
+    $buildingIds = $this->userBuildingIds($user);
+    if (empty($buildingIds)) {
+      return 0;
+    }
+
+    $placeholders = implode(',', array_fill(0, count($buildingIds), '?'));
+
+    return $this->count(
+      "
+      SELECT COUNT(DISTINCT aa.id)
+      FROM attendance_approvals aa
+      JOIN agencies a ON a.id = aa.agency_id
+      WHERE aa.status = 'agency_submitted'
+        AND aa.operation_approved_at IS NULL
+        AND (
+          a.building_id IN ($placeholders)
+          OR EXISTS (
+            SELECT 1
+            FROM agency_buildings ab_scope
+            WHERE ab_scope.agency_id = aa.agency_id
+              AND ab_scope.building_id IN ($placeholders)
+          )
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM employee_schedules es
+          WHERE es.agency_id = aa.agency_id
+            AND es.work_date BETWEEN aa.period_start AND aa.period_end
+            AND (aa.building_id = 0 OR es.building_id = aa.building_id)
+        )
+      ",
+      array_merge($buildingIds, $buildingIds)
+    );
   }
 
   private function getFinanceStats(): array

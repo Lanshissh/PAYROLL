@@ -7,6 +7,7 @@ $u = Auth::user();
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
 $employeeId = $employeeId ?? null;
+$selectedScheduleBuildingId = (int)($selectedScheduleBuildingId ?? 0);
 $selectedEmployeeName = $selectedEmployeeName ?? 'All employees';
 $from = trim((string)($from ?? ''));
 $to = trim((string)($to ?? ''));
@@ -184,6 +185,19 @@ $employeePhotoUrl = static function (?string $photoPath, ?string $label, ?string
   return $employeeAvatarDataUri($label, $seed);
 };
 
+$buildingNamesById = [];
+$rememberBuildingName = static function ($id, $name) use (&$buildingNamesById): void {
+  $buildingId = (int)$id;
+  $buildingName = trim((string)$name);
+  if ($buildingId > 0 && $buildingName !== '') {
+    $buildingNamesById[$buildingId] = $buildingName;
+  }
+};
+
+foreach (array_merge((array)$schedules, (array)$viewerSchedules, (array)$scheduleApprovalPeriods) as $buildingSourceRow) {
+  $rememberBuildingName($buildingSourceRow['building_id'] ?? 0, $buildingSourceRow['building_name'] ?? '');
+}
+
 $schedulePcFromValues = [];
 $schedulePcToValues = [];
 $displayedScheduleEmployeeIds = [];
@@ -219,6 +233,10 @@ foreach ($agencies as $agencyRow) {
 
   $groupBuildingName = trim((string)($agencyRow['building_name'] ?? ''));
   $groupBuildingId = (int)($agencyRow['building_id'] ?? 0);
+  if (!empty($agencyId) && $groupAgencyId === (int)$agencyId && $selectedScheduleBuildingId > 0) {
+    $groupBuildingId = $selectedScheduleBuildingId;
+    $groupBuildingName = (string)($buildingNamesById[$selectedScheduleBuildingId] ?? $groupBuildingName);
+  }
   $groupAgencyName = (string)($agencyRow['name'] ?? 'Agency');
   if ($groupBuildingName !== '') {
     $groupAgencyName .= ' (' . $groupBuildingName . ')';
@@ -231,6 +249,9 @@ foreach ($agencies as $agencyRow) {
     'building_name' => $groupBuildingName,
     'rows' => [],
     'employee_groups' => [],
+    'row_building_ids' => [],
+    'row_building_names' => [],
+    'row_building_counts' => [],
     'summary' => [
       'total_rows' => 0,
       'total_employees' => 0,
@@ -249,6 +270,10 @@ foreach ($viewerSchedules as $scheduleRow) {
   if (!isset($scheduleAgencyGroups[$groupAgencyId])) {
     $groupBuildingName = trim((string)($scheduleRow['building_name'] ?? ''));
     $groupBuildingId = (int)($scheduleRow['building_id'] ?? 0);
+    if (!empty($agencyId) && $groupAgencyId === (int)$agencyId && $selectedScheduleBuildingId > 0) {
+      $groupBuildingId = $selectedScheduleBuildingId;
+      $groupBuildingName = (string)($buildingNamesById[$selectedScheduleBuildingId] ?? $groupBuildingName);
+    }
     $groupAgencyName = (string)($scheduleRow['agency_name'] ?? 'Agency');
     if ($groupBuildingName !== '') {
       $groupAgencyName .= ' (' . $groupBuildingName . ')';
@@ -261,6 +286,9 @@ foreach ($viewerSchedules as $scheduleRow) {
       'building_name' => $groupBuildingName,
       'rows' => [],
       'employee_groups' => [],
+      'row_building_ids' => [],
+      'row_building_names' => [],
+      'row_building_counts' => [],
       'summary' => [
         'total_rows' => 0,
         'total_employees' => 0,
@@ -270,8 +298,19 @@ foreach ($viewerSchedules as $scheduleRow) {
     ];
   }
 
-  if ((int)($scheduleAgencyGroups[$groupAgencyId]['building_id'] ?? 0) <= 0 && (int)($scheduleRow['building_id'] ?? 0) > 0) {
-    $scheduleAgencyGroups[$groupAgencyId]['building_id'] = (int)$scheduleRow['building_id'];
+  $rowBuildingId = (int)($scheduleRow['building_id'] ?? 0);
+  $rowBuildingName = trim((string)($scheduleRow['building_name'] ?? ''));
+  if ($rowBuildingId > 0) {
+    $scheduleAgencyGroups[$groupAgencyId]['row_building_ids'][$rowBuildingId] = true;
+    $scheduleAgencyGroups[$groupAgencyId]['row_building_counts'][$rowBuildingId] =
+      (int)($scheduleAgencyGroups[$groupAgencyId]['row_building_counts'][$rowBuildingId] ?? 0) + 1;
+    if ($rowBuildingName !== '') {
+      $scheduleAgencyGroups[$groupAgencyId]['row_building_names'][$rowBuildingId] = $rowBuildingName;
+    }
+  }
+
+  if ((int)($scheduleAgencyGroups[$groupAgencyId]['building_id'] ?? 0) <= 0 && $rowBuildingId > 0) {
+    $scheduleAgencyGroups[$groupAgencyId]['building_id'] = $rowBuildingId;
   }
 
   $scheduleAgencyGroups[$groupAgencyId]['rows'][] = $scheduleRow;
@@ -368,6 +407,27 @@ foreach ($scheduleAgencyGroups as &$agencyGroup) {
     : ((count($pcFromKeys) > 1 || count($pcToKeys) > 1)
       ? 'Multiple PC periods'
       : $fmtPcPeriod($pcFromKeys[0] ?? '', $pcToKeys[0] ?? ''));
+
+  $groupAgencyId = (int)($agencyGroup['agency_id'] ?? 0);
+  $rowBuildingIds = array_keys((array)($agencyGroup['row_building_ids'] ?? []));
+  $rowBuildingIds = array_values(array_filter(array_map('intval', $rowBuildingIds), static fn(int $id): bool => $id > 0));
+  if (!empty($agencyId) && $groupAgencyId === (int)$agencyId && $selectedScheduleBuildingId > 0) {
+    $agencyGroup['building_id'] = $selectedScheduleBuildingId;
+    $agencyGroup['building_name'] = (string)(
+      $buildingNamesById[$selectedScheduleBuildingId]
+      ?? ($agencyGroup['row_building_names'][$selectedScheduleBuildingId] ?? ($agencyGroup['building_name'] ?? ''))
+    );
+  } elseif (count($rowBuildingIds) === 1) {
+    $onlyRowBuildingId = (int)$rowBuildingIds[0];
+    $agencyGroup['building_id'] = $onlyRowBuildingId;
+    $agencyGroup['building_name'] = (string)(
+      $agencyGroup['row_building_names'][$onlyRowBuildingId]
+      ?? ($buildingNamesById[$onlyRowBuildingId] ?? ($agencyGroup['building_name'] ?? ''))
+    );
+  } elseif (count($rowBuildingIds) > 1) {
+    $agencyGroup['building_id'] = 0;
+    $agencyGroup['building_name'] = 'Multiple buildings';
+  }
 
   if ((int)($agencyGroup['summary']['total_rows'] ?? 0) <= 0) {
     $agencyGroup['workflow_label'] = 'No Schedules';
@@ -922,6 +982,14 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     font-size:13px;
     line-height:1.15;
     white-space:nowrap;
+  }
+
+  .schedule-browser-building-picker{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:8px;
+    flex-wrap:wrap;
   }
 
   .schedule-browser-review{
@@ -2093,6 +2161,36 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               $modalWorkflowBadgeClass = $hasScheduleDateRange ? 'success' : 'muted';
               $detailTemplateId = 'scheduleAgencyTemplate-' . $modalAgencyId;
               $isCurrentModalAgency = !empty($agencyId) && $modalAgencyId === (int)$agencyId;
+              $hasReviewableBuildingScope = $modalBuildingId > 0;
+              $buildingChoiceLinks = [];
+              $rowBuildingIds = array_keys((array)($agencyGroup['row_building_ids'] ?? []));
+              $rowBuildingIds = array_values(array_filter(array_map('intval', $rowBuildingIds), static fn(int $id): bool => $id > 0));
+              sort($rowBuildingIds);
+              foreach ($rowBuildingIds as $choiceBuildingId) {
+                $choiceQuery = [
+                  'agency_id' => $modalAgencyId,
+                  'building_id' => $choiceBuildingId,
+                ];
+                if ($from !== '') {
+                  $choiceQuery['from'] = $from;
+                }
+                if ($to !== '') {
+                  $choiceQuery['to'] = $to;
+                }
+                $choiceName = trim((string)(
+                  $agencyGroup['row_building_names'][$choiceBuildingId]
+                  ?? ($buildingNamesById[$choiceBuildingId] ?? '')
+                ));
+                if ($choiceName === '') {
+                  $choiceName = 'Building #' . $choiceBuildingId;
+                }
+                $choiceRows = (int)($agencyGroup['row_building_counts'][$choiceBuildingId] ?? 0);
+                $buildingChoiceLinks[] = [
+                  'href' => Response::url($scheduleFilterPath) . '?' . http_build_query($choiceQuery),
+                  'label' => $choiceName,
+                  'rows' => $choiceRows,
+                ];
+              }
             ?>
             <div
               class="schedule-browser-item"
@@ -2121,7 +2219,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               </div>
 
               <div class="schedule-browser-item-actions">
-                <?php if ($isCurrentModalAgency && $canSubmitApproval): ?>
+                <?php if ($isCurrentModalAgency && $hasReviewableBuildingScope && $canSubmitApproval): ?>
                   <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit this imported period to BU Operation?">
                     <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                     <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
@@ -2133,7 +2231,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   </form>
                 <?php endif; ?>
 
-                <?php if ($isCurrentModalAgency && $canApproveApproval): ?>
+                <?php if ($isCurrentModalAgency && $hasReviewableBuildingScope && $canApproveApproval): ?>
                   <button
                     class="btn primary"
                     type="button"
@@ -2151,7 +2249,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   >Approve as BU Operation</button>
                 <?php endif; ?>
 
-                <?php if ($isCurrentModalAgency && $canFinalApproveApproval): ?>
+                <?php if ($isCurrentModalAgency && $hasReviewableBuildingScope && $canFinalApproveApproval): ?>
                   <button
                     class="btn primary"
                     type="button"
@@ -2169,7 +2267,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   >Final Approve as BU Head</button>
                 <?php endif; ?>
 
-                <?php if ($isCurrentModalAgency && $canRejectApproval): ?>
+                <?php if ($isCurrentModalAgency && $hasReviewableBuildingScope && $canRejectApproval): ?>
                   <button
                     class="btn danger"
                     type="button"
@@ -2185,6 +2283,23 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     data-review-submit-label="Reject / Return to Draft"
                     data-review-tone="danger"
                   >Reject / Return to Draft</button>
+                <?php endif; ?>
+
+                <?php if ($isCurrentModalAgency && !$hasReviewableBuildingScope && $hasScheduleDateRange && (int)($modalSummary['total_rows'] ?? 0) > 0 && ($canSubmitApprovalRole || $canOperationApprovalRole || $canBuHeadFinalApprovalRole)): ?>
+                  <?php if (!empty($buildingChoiceLinks)): ?>
+                    <div class="schedule-browser-building-picker" aria-label="Select building to review">
+                      <?php foreach ($buildingChoiceLinks as $buildingChoice): ?>
+                        <a class="btn" href="<?= e((string)$buildingChoice['href']) ?>">
+                          <?= e((string)$buildingChoice['label']) ?>
+                          <?php if ((int)$buildingChoice['rows'] > 0): ?>
+                            (<?= e((string)$buildingChoice['rows']) ?>)
+                          <?php endif; ?>
+                        </a>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php else: ?>
+                    <span class="tk-badge muted">Select one building to review</span>
+                  <?php endif; ?>
                 <?php endif; ?>
 
                 <button
