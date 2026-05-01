@@ -366,6 +366,12 @@ final class TimesheetService
                 }
 
                 if ($validationStatus === 'valid') {
+                    [$workedMinutes, $rawMinutesOT] = self::capDutyMinutes($rawRegularWorked, $rawMinutesOT);
+                    $rawMinutesWorked = $workedMinutes + $rawMinutesOT;
+                    $minutesND = min($minutesND, $rawMinutesWorked);
+                }
+
+                if ($validationStatus === 'valid') {
                     AttendanceLog::markIds($eligibleLogIds, 'valid', null, $scheduledBuildingId);
                 } else {
                     AttendanceLog::markIds($eligibleLogIds, $validationStatus, $validationReason, $scheduledBuildingId);
@@ -815,6 +821,28 @@ final class TimesheetService
         }
 
         return $minutes;
+    }
+
+    private static function capDutyMinutes(int $regularMinutes, int $overtimeMinutes): array
+    {
+        $regularMinutes = max(0, $regularMinutes);
+        $overtimeMinutes = max(0, $overtimeMinutes);
+        $maxDutyMinutes = self::maxDutyMinutes();
+
+        if ($maxDutyMinutes <= 0) {
+            return [$regularMinutes, $overtimeMinutes];
+        }
+
+        $regularMinutes = min($regularMinutes, $maxDutyMinutes);
+        $overtimeMinutes = min($overtimeMinutes, max(0, $maxDutyMinutes - $regularMinutes));
+
+        return [$regularMinutes, $overtimeMinutes];
+    }
+
+    private static function maxDutyMinutes(): int
+    {
+        $hours = (float)Config::get('payroll.period.max_duty_hours', 16);
+        return $hours > 0 ? (int)round($hours * 60) : 0;
     }
 
     private static function sumIntervalMinutes(array $presenceIntervals): int

@@ -191,6 +191,8 @@ final class PayrollCalculator {
         $utMinutes = max(0, (int)($t['minutes_ut'] ?? 0));
         $otMinutes = max(0, (int)($t['minutes_ot'] ?? 0));
         $ndMinutes = max(0, (int)($t['minutes_nd'] ?? 0));
+        [$worked, $otMinutes] = self::capDutyMinutes($worked, $otMinutes);
+        $ndMinutes = min($ndMinutes, $worked);
 
         if ($worked <= 0 && $lateMinutes <= 0 && $utMinutes <= 0 && $otMinutes <= 0 && $ndMinutes <= 0) {
           continue;
@@ -378,6 +380,27 @@ final class PayrollCalculator {
     }
 
     return max(0.0, $hourlyRate * ($minutes / 60.0) * $multiplier);
+  }
+
+  private static function capDutyMinutes(int $workedMinutes, int $otMinutes): array {
+    $workedMinutes = max(0, $workedMinutes);
+    $otMinutes = min(max(0, $otMinutes), $workedMinutes);
+    $maxDutyMinutes = self::maxDutyMinutes();
+
+    if ($maxDutyMinutes <= 0 || $workedMinutes <= $maxDutyMinutes) {
+      return [$workedMinutes, $otMinutes];
+    }
+
+    $baseMinutes = max(0, $workedMinutes - $otMinutes);
+    $baseMinutes = min($baseMinutes, $maxDutyMinutes);
+    $otMinutes = min($otMinutes, max(0, $maxDutyMinutes - $baseMinutes));
+
+    return [$baseMinutes + $otMinutes, $otMinutes];
+  }
+
+  private static function maxDutyMinutes(): int {
+    $hours = (float)Config::get('payroll.period.max_duty_hours', 16);
+    return $hours > 0 ? (int)round($hours * 60) : 0;
   }
 
   private static function extractDate(array $t): ?string {

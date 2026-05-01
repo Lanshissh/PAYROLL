@@ -24,6 +24,7 @@ return [
   'period' => [
     'regular_hours'          => 104,
     'semimonthly_day_factor' => 12,
+    'max_duty_hours'         => 16,
   ],
 
   'rounding' => [

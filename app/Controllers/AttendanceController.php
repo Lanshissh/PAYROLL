@@ -916,23 +916,36 @@ final class AttendanceController extends BaseController {
     }
 
     $effectiveWorkDate = $this->normalizeImportDateValue($workDate) ?? $workDate;
+    $firstDutyIn = $this->normalizeImportTimeValue($_POST['first_duty_in'] ?? null);
+    $firstDutyOut = $this->normalizeImportTimeValue($_POST['first_duty_out'] ?? null);
+    $secondDutyIn = $this->normalizeImportTimeValue($_POST['second_duty_in'] ?? null);
+    $secondDutyOut = $this->normalizeImportTimeValue($_POST['second_duty_out'] ?? null);
     $overtimeIn = $this->normalizeImportTimeValue($_POST['overtime_in'] ?? null);
     $overtimeOut = $this->normalizeImportTimeValue($_POST['overtime_out'] ?? null);
 
-    $newId = EmployeeSchedule::create([
+    $payload = [
       'agency_id' => $agencyId,
       'building_id' => $buildingId > 0 ? $buildingId : null,
       'employee_id' => $employeeId,
       'pc_from' => $pcFrom !== '' ? $pcFrom : null,
       'pc_to' => $pcTo !== '' ? $pcTo : null,
       'work_date' => $effectiveWorkDate,
-      'first_duty_in' => $_POST['first_duty_in'] ?? null,
-      'first_duty_out' => $_POST['first_duty_out'] ?? null,
-      'second_duty_in' => $_POST['second_duty_in'] ?? null,
-      'second_duty_out' => $_POST['second_duty_out'] ?? null,
+      'first_duty_in' => $firstDutyIn,
+      'first_duty_out' => $firstDutyOut,
+      'second_duty_in' => $secondDutyIn,
+      'second_duty_out' => $secondDutyOut,
       'overtime_in' => $overtimeIn,
       'overtime_out' => $overtimeOut,
-    ]);
+    ];
+
+    $limitError = $this->dutyScheduleLimitError($effectiveWorkDate, $payload);
+    if ($limitError !== null) {
+      flash_set('error', $limitError);
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($effectiveWorkDate).'&to='.urlencode($effectiveWorkDate));
+      return;
+    }
+
+    $newId = EmployeeSchedule::create($payload);
 
     $otRequestId = OvertimeRequest::syncFromScheduleImport(
       $employeeId,
@@ -1225,7 +1238,17 @@ final class AttendanceController extends BaseController {
                   $payload['pc_from'] = $payload['pc_from'] ?? ($existing['pc_from'] ?? null);
                   $payload['pc_to'] = $payload['pc_to'] ?? ($existing['pc_to'] ?? null);
               }
+          }
 
+          $limitError = $this->dutyScheduleLimitError($workDate, $payload);
+          if ($limitError !== null) {
+              $skippedReasons[] = "Row {$lineNo}: {$limitError}";
+              $errors[] = "Row {$lineNo}: {$limitError}";
+              $skipped++;
+              continue;
+          }
+
+          if ($existing) {
               EmployeeSchedule::update((int)$existing['id'], $payload);
               $updated++;
           } else {
@@ -1589,23 +1612,36 @@ final class AttendanceController extends BaseController {
       return;
     }
 
+    $firstDutyIn = $this->normalizeImportTimeValue($_POST['first_duty_in'] ?? ($row['first_duty_in'] ?? null));
+    $firstDutyOut = $this->normalizeImportTimeValue($_POST['first_duty_out'] ?? ($row['first_duty_out'] ?? null));
+    $secondDutyIn = $this->normalizeImportTimeValue($_POST['second_duty_in'] ?? ($row['second_duty_in'] ?? null));
+    $secondDutyOut = $this->normalizeImportTimeValue($_POST['second_duty_out'] ?? ($row['second_duty_out'] ?? null));
     $overtimeIn = $this->normalizeImportTimeValue($_POST['overtime_in'] ?? ($row['overtime_in'] ?? null));
     $overtimeOut = $this->normalizeImportTimeValue($_POST['overtime_out'] ?? ($row['overtime_out'] ?? null));
 
-    EmployeeSchedule::update($id, [
+    $payload = [
       'agency_id' => $newAgencyId,
       'building_id' => $buildingId > 0 ? $buildingId : null,
       'employee_id' => $employeeId,
       'pc_from' => $pcFromNorm,
       'pc_to' => $pcToNorm,
       'work_date' => $workDateNorm,
-      'first_duty_in' => $_POST['first_duty_in'] ?? ($row['first_duty_in'] ?? null),
-      'first_duty_out' => $_POST['first_duty_out'] ?? ($row['first_duty_out'] ?? null),
-      'second_duty_in' => $_POST['second_duty_in'] ?? ($row['second_duty_in'] ?? null),
-      'second_duty_out' => $_POST['second_duty_out'] ?? ($row['second_duty_out'] ?? null),
+      'first_duty_in' => $firstDutyIn,
+      'first_duty_out' => $firstDutyOut,
+      'second_duty_in' => $secondDutyIn,
+      'second_duty_out' => $secondDutyOut,
       'overtime_in' => $overtimeIn,
       'overtime_out' => $overtimeOut,
-    ]);
+    ];
+
+    $limitError = $this->dutyScheduleLimitError($workDateNorm, $payload);
+    if ($limitError !== null) {
+      flash_set('error', $limitError);
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId).'&from='.urlencode($workDateNorm).'&to='.urlencode($workDateNorm));
+      return;
+    }
+
+    EmployeeSchedule::update($id, $payload);
 
     $scheduleScopeChanged = $oldEmployeeId !== $employeeId
       || $oldAgencyId !== $newAgencyId
@@ -2417,6 +2453,74 @@ final class AttendanceController extends BaseController {
       'start' => $startTs,
       'end' => $endTs,
     ];
+  }
+
+  private function dutyScheduleLimitError(string $workDate, array $schedule): ?string {
+    $maxDutyMinutes = $this->maxDutyMinutes();
+    if ($maxDutyMinutes <= 0) {
+      return null;
+    }
+
+    $dutyMinutes = $this->dutyScheduleMinutes($workDate, $schedule);
+    if ($dutyMinutes <= $maxDutyMinutes) {
+      return null;
+    }
+
+    return 'Duty schedule cannot exceed ' . $this->maxDutyHoursLabel() . ' hours per day.';
+  }
+
+  private function dutyScheduleMinutes(string $workDate, array $schedule): int {
+    $workDate = $this->normalizeImportDateValue($workDate) ?? $workDate;
+    $firstIn = $this->normalizeImportTimeValue($schedule['first_duty_in'] ?? null);
+    $firstOut = $this->normalizeImportTimeValue($schedule['first_duty_out'] ?? null);
+    $secondIn = $this->normalizeImportTimeValue($schedule['second_duty_in'] ?? null);
+    $secondOut = $this->normalizeImportTimeValue($schedule['second_duty_out'] ?? null);
+    $overtimeIn = $this->normalizeImportTimeValue($schedule['overtime_in'] ?? null);
+    $overtimeOut = $this->normalizeImportTimeValue($schedule['overtime_out'] ?? null);
+
+    $minutes = 0;
+    if ($firstIn !== null && $firstOut === null && $secondIn === null && $secondOut !== null) {
+      $minutes += $this->dutySegmentMinutes($workDate, $firstIn, $secondOut);
+    } else {
+      $minutes += $this->dutySegmentMinutes($workDate, $firstIn, $firstOut);
+      $minutes += $this->dutySegmentMinutes($workDate, $secondIn, $secondOut);
+    }
+
+    $minutes += $this->dutySegmentMinutes($workDate, $overtimeIn, $overtimeOut);
+
+    return $minutes;
+  }
+
+  private function dutySegmentMinutes(string $workDate, ?string $startTime, ?string $endTime): int {
+    if ($startTime === null || $endTime === null) {
+      return 0;
+    }
+
+    $startTs = strtotime($workDate . ' ' . $startTime . ':00');
+    $endTs = strtotime($workDate . ' ' . $endTime . ':00');
+    if ($startTs === false || $endTs === false) {
+      return 0;
+    }
+
+    if ($endTs <= $startTs) {
+      $endTs = strtotime('+1 day', $endTs);
+    }
+
+    if ($endTs === false || $endTs <= $startTs) {
+      return 0;
+    }
+
+    return max(0, (int)round(($endTs - $startTs) / 60));
+  }
+
+  private function maxDutyMinutes(): int {
+    $hours = (float)Config::get('payroll.period.max_duty_hours', 16);
+    return $hours > 0 ? (int)round($hours * 60) : 0;
+  }
+
+  private function maxDutyHoursLabel(): string {
+    $hours = (float)Config::get('payroll.period.max_duty_hours', 16);
+    return rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
   }
 
   private function attendanceCandidateScheduleDates(string $workDate): array {
