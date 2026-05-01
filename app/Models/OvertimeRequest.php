@@ -80,6 +80,15 @@ final class OvertimeRequest extends BaseModel {
       $approvedMinutes = (int)($existing['approved_minutes'] ?? 0);
 
       if ($minutesOt !== $approvedMinutes) {
+        if ($approvedMinutes > $minutesOt) {
+          $up = $pdo->prepare("UPDATE overtime_requests
+            SET minutes_ot=?, approved_minutes=?, needs_recheck=0, updated_at=NOW()
+            WHERE timesheet_id=?");
+          $up->execute([$minutesOt, $minutesOt, $timesheetId]);
+          Timesheet::syncApprovedOvertime($timesheetId, $minutesOt);
+          return;
+        }
+
         $up = $pdo->prepare("UPDATE overtime_requests
           SET minutes_ot=?, status='pending_bu_head', needs_recheck=1, updated_at=NOW()
           WHERE timesheet_id=?");

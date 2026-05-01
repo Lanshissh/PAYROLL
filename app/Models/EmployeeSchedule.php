@@ -1,6 +1,8 @@
 <?php
 namespace App\Models;
 
+use App\Core\Config;
+
 final class EmployeeSchedule extends BaseModel {
   private static bool $relieverColumnsReady = false;
 
@@ -210,6 +212,23 @@ final class EmployeeSchedule extends BaseModel {
       return 0;
     }
 
+    $remainingDutyMinutes = self::remainingDutyMinutesForOvertime($workDate, $existing);
+    if ($remainingDutyMinutes <= 0) {
+      return 0;
+    }
+
+    $overtimeMinutes = self::scheduleSegmentMinutes($workDate, $overtimeIn, $overtimeOut);
+    if ($overtimeMinutes <= 0) {
+      return 0;
+    }
+
+    if ($overtimeMinutes > $remainingDutyMinutes) {
+      $overtimeOut = self::addMinutesToTime($overtimeIn, $remainingDutyMinutes);
+      if ($overtimeOut === null || $overtimeOut === $overtimeIn) {
+        return 0;
+      }
+    }
+
     $effectiveAgencyId = $agencyId > 0
       ? $agencyId
       : (int)($existing['agency_id'] ?? ($ctx['agency_id'] ?? 0));
@@ -264,6 +283,60 @@ final class EmployeeSchedule extends BaseModel {
 
     $row = self::findByEmployeeDate($employeeId, $workDate);
     return (int)($row['id'] ?? 0);
+  }
+
+  private static function remainingDutyMinutesForOvertime(string $workDate, ?array $schedule): int {
+    $maxDutyMinutes = self::maxDutyMinutes();
+    if ($maxDutyMinutes <= 0) {
+      return PHP_INT_MAX;
+    }
+
+    return max(0, $maxDutyMinutes - self::regularDutyMinutes($workDate, $schedule));
+  }
+
+  private static function regularDutyMinutes(string $workDate, ?array $schedule): int {
+    if (!$schedule) {
+      return 0;
+    }
+
+    $firstIn = self::normalizeTimeOrNull($schedule['first_duty_in'] ?? null);
+    $firstOut = self::normalizeTimeOrNull($schedule['first_duty_out'] ?? null);
+    $secondIn = self::normalizeTimeOrNull($schedule['second_duty_in'] ?? null);
+    $secondOut = self::normalizeTimeOrNull($schedule['second_duty_out'] ?? null);
+
+    if ($firstIn !== null && $firstOut === null && $secondIn === null && $secondOut !== null) {
+      return self::scheduleSegmentMinutes($workDate, $firstIn, $secondOut);
+    }
+
+    return self::scheduleSegmentMinutes($workDate, $firstIn, $firstOut)
+      + self::scheduleSegmentMinutes($workDate, $secondIn, $secondOut);
+  }
+
+  private static function scheduleSegmentMinutes(string $workDate, ?string $startTime, ?string $endTime): int {
+    if ($startTime === null || $endTime === null) {
+      return 0;
+    }
+
+    $startTs = strtotime($workDate . ' ' . $startTime . ':00');
+    $endTs = strtotime($workDate . ' ' . $endTime . ':00');
+    if ($startTs === false || $endTs === false) {
+      return 0;
+    }
+
+    if ($endTs <= $startTs) {
+      $endTs = strtotime('+1 day', $endTs);
+    }
+
+    if ($endTs === false || $endTs <= $startTs) {
+      return 0;
+    }
+
+    return max(0, (int)round(($endTs - $startTs) / 60));
+  }
+
+  private static function maxDutyMinutes(): int {
+    $hours = (float)Config::get('payroll.period.max_duty_hours', 16);
+    return $hours > 0 ? (int)round($hours * 60) : 0;
   }
 
   public static function create(array $data): int {

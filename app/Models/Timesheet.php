@@ -1,6 +1,8 @@
 <?php
 namespace App\Models;
 
+use App\Core\Config;
+
 final class Timesheet extends BaseModel {
   private static bool $validationColumnsReady = false;
 
@@ -302,6 +304,7 @@ final class Timesheet extends BaseModel {
     }
 
     $approvedMinutes = max(0, $approvedMinutes);
+    $requestedApprovedMinutes = $approvedMinutes;
     $rawWorked = max(0, (int)($row['raw_minutes_worked'] ?? $row['minutes_worked'] ?? 0));
     $rawOt = max(0, (int)($row['raw_minutes_ot'] ?? $row['minutes_ot'] ?? 0));
 
@@ -310,6 +313,12 @@ final class Timesheet extends BaseModel {
     }
 
     $baseWorked = max(0, $rawWorked - $rawOt);
+    $maxDutyMinutes = self::maxDutyMinutes();
+    if ($maxDutyMinutes > 0) {
+      $baseWorked = min($baseWorked, $maxDutyMinutes);
+      $approvedMinutes = min($approvedMinutes, max(0, $maxDutyMinutes - $baseWorked));
+    }
+
     $newWorked = $baseWorked + $approvedMinutes;
     $pendingReason = 'Overtime captured and waiting BU Head approval.';
 
@@ -317,7 +326,7 @@ final class Timesheet extends BaseModel {
     $reason = $row['validation_reason'] ?? null;
 
     if ($rawOt > 0) {
-      if ($approvedMinutes > 0) {
+      if ($approvedMinutes > 0 || $requestedApprovedMinutes > 0) {
         $status = 'valid';
         if ((string)$reason === $pendingReason) {
           $reason = null;
@@ -342,5 +351,10 @@ final class Timesheet extends BaseModel {
       $reason,
       $timesheetId,
     ]);
+  }
+
+  private static function maxDutyMinutes(): int {
+    $hours = (float)Config::get('payroll.period.max_duty_hours', 16);
+    return $hours > 0 ? (int)round($hours * 60) : 0;
   }
 }
