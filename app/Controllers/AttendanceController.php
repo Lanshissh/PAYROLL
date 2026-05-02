@@ -21,6 +21,9 @@ use App\Models\Timesheet;
 use App\Models\OvertimeRequest;
 use App\Services\TimesheetService;
 use App\Services\ZK\ZKEnrollmentPushService;
+use App\Services\ZK\ZKSdkSmsService;
+use App\Services\ZK\ZKSdkUserAccessService;
+use App\Services\ZK\ZKSdkUserDisplayService;
 use App\Services\ZK\ZKService;
 
 final class AttendanceController extends BaseController {
@@ -178,6 +181,16 @@ final class AttendanceController extends BaseController {
       'unmapped' => 0,
       'no_schedule_rejected' => 0,
       'wrong_building_rejected' => 0,
+      'wrong_building_lcd_alerts' => 0,
+      'wrong_building_lcd_failures' => 0,
+      'wrong_building_sms_preloaded' => 0,
+      'wrong_building_sms_failures' => 0,
+      'wrong_building_access_blocked' => 0,
+      'wrong_building_access_restored' => 0,
+      'wrong_building_access_failures' => 0,
+      'wrong_building_name_overrides' => 0,
+      'wrong_building_name_restores' => 0,
+      'wrong_building_name_failures' => 0,
       'enrollment_push_attempted' => 0,
       'enrollment_push_skipped' => 0,
       'enrollment_push_failed' => 0,
@@ -241,6 +254,22 @@ final class AttendanceController extends BaseController {
           $stats['enrollment_push_skipped']++;
         }
 
+        $smsPreload = $this->preloadWrongBuildingPersonalSmsForDevice($device, $userId);
+        $stats['wrong_building_sms_preloaded'] += (int)($smsPreload['preloaded'] ?? 0);
+        $stats['wrong_building_sms_failures'] += (int)($smsPreload['failed'] ?? 0);
+        $accessBlocks = $this->applyWrongBuildingDeviceAccessBlocksForDevice(
+          $device,
+          $userId,
+          ($push['status'] ?? '') === 'pushed'
+        );
+        $stats['wrong_building_access_blocked'] += (int)($accessBlocks['blocked'] ?? 0);
+        $stats['wrong_building_access_restored'] += (int)($accessBlocks['restored'] ?? 0);
+        $stats['wrong_building_access_failures'] += (int)($accessBlocks['failed'] ?? 0);
+        $nameWarnings = $this->applyWrongBuildingDeviceNameWarningsForDevice($device, $userId);
+        $stats['wrong_building_name_overrides'] += (int)($nameWarnings['overridden'] ?? 0);
+        $stats['wrong_building_name_restores'] += (int)($nameWarnings['restored'] ?? 0);
+        $stats['wrong_building_name_failures'] += (int)($nameWarnings['failed'] ?? 0);
+
         $sync = $this->importAttendanceDeviceLogs(
           $deviceId,
           $ip,
@@ -258,13 +287,14 @@ final class AttendanceController extends BaseController {
         $stats['unmapped'] += (int)$sync['unmapped'];
         $stats['no_schedule_rejected'] += (int)($sync['no_schedule_rejected'] ?? 0);
         $stats['wrong_building_rejected'] += (int)($sync['wrong_building_rejected'] ?? 0);
-        $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows(
-          is_array($sync['affected_rows'] ?? null) ? $sync['affected_rows'] : [],
-          $userId
-        );
+        $affectedRows = is_array($sync['affected_rows'] ?? null) ? $sync['affected_rows'] : [];
+        $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows($affectedRows, $userId);
         $stats['timesheet_agencies'] += (int)($timesheetSync['agencies'] ?? 0);
         $stats['timesheet_employees'] += (int)($timesheetSync['employees'] ?? 0);
         $stats['timesheets_generated'] += (int)($timesheetSync['generated'] ?? 0);
+        $lcdAlert = $this->showWrongBuildingLcdAlertForDevice($device, $affectedRows, $userId);
+        $stats['wrong_building_lcd_alerts'] += (int)($lcdAlert['shown'] ?? 0);
+        $stats['wrong_building_lcd_failures'] += (int)($lcdAlert['failed'] ?? 0);
 
         $results[] = [
           'device_id' => $deviceId,
@@ -277,10 +307,20 @@ final class AttendanceController extends BaseController {
           'unmapped' => (int)$sync['unmapped'],
           'no_schedule_rejected' => (int)($sync['no_schedule_rejected'] ?? 0),
           'wrong_building_rejected' => (int)($sync['wrong_building_rejected'] ?? 0),
+          'wrong_building_sms_preloaded' => (int)($smsPreload['preloaded'] ?? 0),
+          'wrong_building_sms_failures' => (int)($smsPreload['failed'] ?? 0),
+          'wrong_building_access_blocked' => (int)($accessBlocks['blocked'] ?? 0),
+          'wrong_building_access_restored' => (int)($accessBlocks['restored'] ?? 0),
+          'wrong_building_access_failures' => (int)($accessBlocks['failed'] ?? 0),
+          'wrong_building_name_overrides' => (int)($nameWarnings['overridden'] ?? 0),
+          'wrong_building_name_restores' => (int)($nameWarnings['restored'] ?? 0),
+          'wrong_building_name_failures' => (int)($nameWarnings['failed'] ?? 0),
           'enrollment_push_status' => (string)($push['status'] ?? 'skipped'),
           'enrollment_push_replicated' => (int)($push['replicated_writes'] ?? 0),
           'enrollment_push_device_failures' => (int)($push['device_failures'] ?? 0),
           'timesheets_generated' => (int)($timesheetSync['generated'] ?? 0),
+          'wrong_building_lcd_alerts' => (int)($lcdAlert['shown'] ?? 0),
+          'wrong_building_lcd_failures' => (int)($lcdAlert['failed'] ?? 0),
           'latest_log_time' => $sync['latest_log_time'],
         ];
 
@@ -1856,6 +1896,27 @@ final class AttendanceController extends BaseController {
       }
     }
 
+    $smsPreload = is_array($device)
+      ? $this->preloadWrongBuildingPersonalSmsForDevice($device, (int)Auth::id())
+      : [
+        'preloaded' => 0,
+        'failed' => 0,
+      ];
+    $accessBlocks = is_array($device)
+      ? $this->applyWrongBuildingDeviceAccessBlocksForDevice($device, (int)Auth::id(), true)
+      : [
+        'blocked' => 0,
+        'restored' => 0,
+        'failed' => 0,
+      ];
+    $nameWarnings = is_array($device)
+      ? $this->applyWrongBuildingDeviceNameWarningsForDevice($device, (int)Auth::id())
+      : [
+        'overridden' => 0,
+        'restored' => 0,
+        'failed' => 0,
+      ];
+
     try {
       $result = $this->importAttendanceDeviceLogs(
         $deviceId,
@@ -1882,14 +1943,34 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows(
-      is_array($result['affected_rows'] ?? null) ? $result['affected_rows'] : [],
-      (int)Auth::id()
-    );
+    $affectedRows = is_array($result['affected_rows'] ?? null) ? $result['affected_rows'] : [];
+    $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows($affectedRows, (int)Auth::id());
+    $lcdAlert = is_array($device) ? $this->showWrongBuildingLcdAlertForDevice($device, $affectedRows, (int)Auth::id()) : [
+      'shown' => 0,
+      'failed' => 0,
+    ];
 
     $message = (string)$result['message'];
     if ((int)($timesheetSync['generated'] ?? 0) > 0) {
       $message .= ' Realtime timesheets refreshed: ' . (int)$timesheetSync['generated'] . '.';
+    }
+    if ((int)($lcdAlert['shown'] ?? 0) > 0) {
+      $message .= ' Wrong-building warning sent to the K40 screen.';
+    }
+    if ((int)($smsPreload['preloaded'] ?? 0) > 0) {
+      $message .= ' Wrong-building Personal SMS preloaded: ' . (int)$smsPreload['preloaded'] . '.';
+    }
+    if ((int)($accessBlocks['blocked'] ?? 0) > 0) {
+      $message .= ' K40 wrong-building/no-duty fingerprint templates removed: ' . (int)$accessBlocks['blocked'] . '.';
+    }
+    if ((int)($accessBlocks['restored'] ?? 0) > 0) {
+      $message .= ' K40 fingerprint templates restored: ' . (int)$accessBlocks['restored'] . '.';
+    }
+    if ((int)($nameWarnings['overridden'] ?? 0) > 0) {
+      $message .= ' Device warning names applied: ' . (int)$nameWarnings['overridden'] . '.';
+    }
+    if ((int)($nameWarnings['restored'] ?? 0) > 0) {
+      $message .= ' Device names restored: ' . (int)$nameWarnings['restored'] . '.';
     }
 
     flash_set('success', $message);
@@ -2157,6 +2238,1092 @@ final class AttendanceController extends BaseController {
     }
 
     return $summary;
+  }
+
+  private function preloadWrongBuildingPersonalSmsForDevice(array $device, int $userId = 0): array {
+    $deviceId = (int)($device['id'] ?? 0);
+    $deviceBuildingId = (int)($device['building_id'] ?? 0);
+    if ($deviceId <= 0 || $deviceBuildingId <= 0) {
+      return [
+        'preloaded' => 0,
+        'failed' => 0,
+      ];
+    }
+
+    $interval = $this->wrongBuildingSmsPreloadIntervalSeconds();
+    if ($this->wrongBuildingSmsPreloadRecentlyChecked($deviceId, $interval)) {
+      return [
+        'preloaded' => 0,
+        'failed' => 0,
+      ];
+    }
+
+    $this->rememberWrongBuildingSmsPreloadChecked($deviceId);
+
+    $candidates = $this->wrongBuildingSmsCandidatesForDevice($deviceId, $deviceBuildingId);
+    if ($candidates === []) {
+      return [
+        'preloaded' => 0,
+        'failed' => 0,
+      ];
+    }
+
+    $preloaded = 0;
+    $failed = 0;
+    foreach ($candidates as $candidate) {
+      $employeeId = (int)($candidate['employee_id'] ?? 0);
+      $deviceUserId = trim((string)($candidate['biometrics_uid'] ?? ''));
+      $scheduledBuilding = trim((string)($candidate['scheduled_building_name'] ?? ''));
+      if ($employeeId <= 0 || $deviceUserId === '') {
+        continue;
+      }
+
+      $content = $this->wrongBuildingSmsContent($scheduledBuilding);
+      $messageKey = sha1($deviceId . '|' . $employeeId . '|' . $deviceUserId . '|' . $content);
+      if ($this->wrongBuildingPersonalSmsAlreadySent($deviceId, $employeeId, $messageKey, $this->wrongBuildingSmsRefreshSeconds())) {
+        continue;
+      }
+
+      try {
+        $result = $this->writeWrongBuildingPersonalSms(
+          $device,
+          $deviceUserId,
+          $employeeId,
+          $scheduledBuilding,
+          'schedule_preload'
+        );
+        $this->rememberWrongBuildingPersonalSms(
+          $deviceId,
+          $employeeId,
+          $messageKey,
+          $deviceUserId,
+          (int)($result['sms_id'] ?? 0)
+        );
+        $preloaded++;
+
+        AuditLog::log(
+          $userId,
+          'Attendance Wrong Building Personal SMS Preloaded',
+          "Device ID: {$deviceId}\nEmployee ID: {$employeeId}\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nSMS ID: " . (int)($result['sms_id'] ?? 0)
+        );
+      } catch (\Throwable $e) {
+        $failed++;
+        $errorMessage = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
+        AuditLog::log(
+          $userId,
+          'Attendance Wrong Building Personal SMS Preload Failed',
+          "Device ID: {$deviceId}\nEmployee ID: {$employeeId}\nDevice User ID: {$deviceUserId}\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nError: " . $errorMessage
+        );
+
+        if (str_contains($errorMessage, 'connect_net') || str_contains($errorMessage, 'create_object')) {
+          break;
+        }
+      }
+    }
+
+    return [
+      'preloaded' => $preloaded,
+      'failed' => $failed,
+    ];
+  }
+
+  private function applyWrongBuildingDeviceAccessBlocksForDevice(array $device, int $userId = 0, bool $forceReapply = false): array {
+    $deviceId = (int)($device['id'] ?? 0);
+    $deviceBuildingId = (int)($device['building_id'] ?? 0);
+    $summary = [
+      'blocked' => 0,
+      'restored' => 0,
+      'failed' => 0,
+    ];
+
+    if ($deviceId <= 0 || $deviceBuildingId <= 0) {
+      return $summary;
+    }
+
+    $statePath = $this->wrongBuildingAccessBlockStatePath($deviceId);
+    $state = $this->readWrongBuildingAccessBlockState($statePath);
+    $blocked = is_array($state['blocked'] ?? null) ? $state['blocked'] : [];
+    $desired = [];
+    $now = time();
+    $lastReappliedAt = (int)($state['last_reapplied_at'] ?? 0);
+    $forceReapply = $forceReapply
+      || $lastReappliedAt <= 0
+      || ($now - $lastReappliedAt) >= $this->wrongBuildingAccessBlockReapplySeconds();
+
+    if ($this->wrongBuildingAccessBlocksEnabled()) {
+      foreach ($this->wrongBuildingNameWarningCandidatesForDevice(
+        $deviceId,
+        $deviceBuildingId,
+        $this->wrongBuildingAccessBlocksIncludeNoDuty()
+      ) as $candidate) {
+        $deviceUserId = trim((string)($candidate['biometrics_uid'] ?? ''));
+        if ($deviceUserId === '') {
+          continue;
+        }
+
+        $desired[$deviceUserId] = $candidate;
+      }
+    }
+
+    foreach ($desired as $deviceUserId => $candidate) {
+      $existing = is_array($blocked[$deviceUserId] ?? null) ? $blocked[$deviceUserId] : [];
+      $reason = (string)($candidate['reason'] ?? 'blocked');
+      if (
+        !$forceReapply
+        && trim((string)($existing['reason'] ?? '')) === $reason
+        && trim((string)($existing['template_backup_path'] ?? '')) !== ''
+      ) {
+        continue;
+      }
+
+      try {
+        $backupPath = trim((string)($existing['template_backup_path'] ?? ''));
+        if ($backupPath === '') {
+          $backupPath = (string)$this->wrongBuildingTemplateBackupPath($deviceId, $deviceUserId);
+        }
+
+        if ($backupPath === '') {
+          throw new \RuntimeException('Unable to resolve template backup path.');
+        }
+
+        $result = ZKSdkUserAccessService::blockTemplates($device, $deviceUserId, $backupPath);
+
+        $blocked[$deviceUserId] = [
+          'employee_id' => (int)($candidate['employee_id'] ?? 0),
+          'employee_no' => (string)($candidate['employee_no'] ?? ''),
+          'template_backup_path' => $backupPath,
+          'templates' => (int)($result['templates'] ?? 0),
+          'deleted' => (int)($result['deleted'] ?? 0),
+          'reason' => $reason,
+          'scheduled_building_name' => (string)($candidate['scheduled_building_name'] ?? ''),
+          'updated_at' => $now,
+        ];
+        $deletedTemplates = (int)($result['deleted'] ?? 0);
+        $foundTemplates = (int)($result['templates'] ?? 0);
+        if ($deletedTemplates > 0) {
+          $summary['blocked'] += $deletedTemplates;
+        } elseif ($foundTemplates > 0) {
+          $summary['blocked']++;
+        }
+
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Fingerprint Templates Blocked',
+          "Device ID: {$deviceId}\nEmployee ID: " . (int)($candidate['employee_id'] ?? 0) . "\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nReason: {$reason}\nScheduled Building: " . (string)($candidate['scheduled_building_name'] ?? '-') . "\nTemplates Found: " . (int)($result['templates'] ?? 0) . "\nTemplates Deleted: " . (int)($result['deleted'] ?? 0) . "\nBackup: {$backupPath}"
+        );
+      } catch (\Throwable $e) {
+        $summary['failed']++;
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Fingerprint Template Block Failed',
+          "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nReason: {$reason}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+        );
+      }
+    }
+
+    foreach ($blocked as $deviceUserId => $block) {
+      $deviceUserId = trim((string)$deviceUserId);
+      if ($deviceUserId === '' || isset($desired[$deviceUserId])) {
+        continue;
+      }
+
+      try {
+        $backupPath = trim((string)($block['template_backup_path'] ?? ''));
+        if ($backupPath === '') {
+          $backupPath = (string)$this->wrongBuildingTemplateBackupPath($deviceId, $deviceUserId);
+        }
+
+        if ($backupPath === '') {
+          throw new \RuntimeException('Unable to resolve template backup path.');
+        }
+
+        $result = ZKSdkUserAccessService::restoreTemplates($device, $deviceUserId, $backupPath);
+        unset($blocked[$deviceUserId]);
+        $restoredTemplates = (int)($result['restored'] ?? 0);
+        if ($restoredTemplates > 0) {
+          $summary['restored'] += $restoredTemplates;
+        } else {
+          $summary['restored']++;
+        }
+
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Fingerprint Templates Restored',
+          "Device ID: {$deviceId}\nEmployee ID: " . (int)($block['employee_id'] ?? 0) . "\nDevice User ID: {$deviceUserId}\nTemplates Restored: " . (int)($result['restored'] ?? 0) . "\nPrevious Reason: " . (string)($block['reason'] ?? '-') . "\nBackup: {$backupPath}"
+        );
+      } catch (\Throwable $e) {
+        $summary['failed']++;
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Fingerprint Template Restore Failed',
+          "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+        );
+      }
+    }
+
+    $this->writeWrongBuildingAccessBlockState($statePath, [
+      'device_id' => $deviceId,
+      'updated_at' => $now,
+      'last_reapplied_at' => $forceReapply ? $now : $lastReappliedAt,
+      'blocked' => $blocked,
+    ]);
+
+    return $summary;
+  }
+
+  private function applyWrongBuildingDeviceNameWarningsForDevice(array $device, int $userId = 0): array {
+    $deviceId = (int)($device['id'] ?? 0);
+    $deviceBuildingId = (int)($device['building_id'] ?? 0);
+    $summary = [
+      'overridden' => 0,
+      'restored' => 0,
+      'failed' => 0,
+    ];
+
+    if ($deviceId <= 0 || $deviceBuildingId <= 0) {
+      return $summary;
+    }
+
+    $statePath = $this->wrongBuildingNameWarningStatePath($deviceId);
+    $state = $this->readWrongBuildingNameWarningState($statePath);
+    $overrides = is_array($state['overrides'] ?? null) ? $state['overrides'] : [];
+    $desired = [];
+
+    if ($this->wrongBuildingWarningNamesEnabled()) {
+      foreach ($this->wrongBuildingNameWarningCandidatesForDevice($deviceId, $deviceBuildingId) as $candidate) {
+        $deviceUserId = trim((string)($candidate['biometrics_uid'] ?? ''));
+        $displayName = trim((string)($candidate['display_name'] ?? ''));
+        if ($deviceUserId === '' || $displayName === '') {
+          continue;
+        }
+
+        $desired[$deviceUserId] = $candidate;
+      }
+    }
+
+    foreach ($desired as $deviceUserId => $candidate) {
+      $displayName = $this->formatK40DisplayName((string)($candidate['display_name'] ?? ''));
+      if ($displayName === '') {
+        continue;
+      }
+
+      $existing = is_array($overrides[$deviceUserId] ?? null) ? $overrides[$deviceUserId] : [];
+      if (
+        trim((string)($existing['display_name'] ?? '')) === $displayName
+        && trim((string)($existing['original_name'] ?? '')) !== ''
+      ) {
+        continue;
+      }
+
+      $originalName = $this->formatK40DisplayName((string)($existing['original_name'] ?? ''));
+      if ($originalName === '') {
+        $originalName = $this->formatK40DisplayName((string)($candidate['original_name'] ?? ''));
+      }
+
+      try {
+        $result = ZKSdkUserDisplayService::setDisplayName($device, $deviceUserId, $displayName);
+        if ($originalName === '') {
+          $originalName = $this->formatK40DisplayName((string)($result['original_name'] ?? ''));
+        }
+        if ($originalName === '' || $originalName === $displayName) {
+          $originalName = $this->formatK40DisplayName((string)($candidate['original_name'] ?? $deviceUserId));
+        }
+
+        $overrides[$deviceUserId] = [
+          'employee_id' => (int)($candidate['employee_id'] ?? 0),
+          'employee_no' => (string)($candidate['employee_no'] ?? ''),
+          'original_name' => $originalName !== '' ? $originalName : $deviceUserId,
+          'display_name' => $displayName,
+          'reason' => (string)($candidate['reason'] ?? 'warning'),
+          'scheduled_building_name' => (string)($candidate['scheduled_building_name'] ?? ''),
+          'updated_at' => time(),
+        ];
+        $summary['overridden']++;
+
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Warning Name Applied',
+          "Device ID: {$deviceId}\nEmployee ID: " . (int)($candidate['employee_id'] ?? 0) . "\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nWarning Name: {$displayName}\nOriginal Name: " . ($originalName !== '' ? $originalName : '-') . "\nReason: " . (string)($candidate['reason'] ?? 'warning') . "\nScheduled Building: " . (string)($candidate['scheduled_building_name'] ?? '-')
+        );
+      } catch (\Throwable $e) {
+        $summary['failed']++;
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Warning Name Failed',
+          "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nWarning Name: {$displayName}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+        );
+      }
+    }
+
+    foreach ($overrides as $deviceUserId => $override) {
+      $deviceUserId = trim((string)$deviceUserId);
+      if ($deviceUserId === '' || isset($desired[$deviceUserId])) {
+        continue;
+      }
+
+      $originalName = $this->formatK40DisplayName((string)($override['original_name'] ?? ''));
+      if ($originalName === '') {
+        $originalName = $deviceUserId;
+      }
+
+      try {
+        ZKSdkUserDisplayService::setDisplayName($device, $deviceUserId, $originalName);
+        unset($overrides[$deviceUserId]);
+        $summary['restored']++;
+
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Name Restored',
+          "Device ID: {$deviceId}\nEmployee ID: " . (int)($override['employee_id'] ?? 0) . "\nDevice User ID: {$deviceUserId}\nRestored Name: {$originalName}\nPrevious Warning: " . (string)($override['display_name'] ?? '-')
+        );
+      } catch (\Throwable $e) {
+        $summary['failed']++;
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Name Restore Failed',
+          "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nRestored Name: {$originalName}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+        );
+      }
+    }
+
+    $this->writeWrongBuildingNameWarningState($statePath, [
+      'device_id' => $deviceId,
+      'updated_at' => time(),
+      'overrides' => $overrides,
+    ]);
+
+    return $summary;
+  }
+
+  private function wrongBuildingNameWarningCandidatesForDevice(int $deviceId, int $deviceBuildingId, ?bool $includeNoDuty = null): array {
+    if ($deviceId <= 0 || $deviceBuildingId <= 0) {
+      return [];
+    }
+
+    $includeNoDuty = $includeNoDuty ?? $this->wrongBuildingWarningNamesIncludeNoDuty();
+
+    $from = date('Y-m-d', strtotime('-1 day'));
+    $to = date('Y-m-d', strtotime('+1 day'));
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        eb.employee_id,
+        eb.biometrics_uid,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        es.work_date,
+        es.building_id AS scheduled_building_id,
+        es.first_duty_in,
+        es.first_duty_out,
+        es.second_duty_in,
+        es.second_duty_out,
+        es.overtime_in,
+        es.overtime_out,
+        b.name AS scheduled_building_name
+      FROM employee_biometrics eb
+      JOIN employees e ON e.id = eb.employee_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = eb.employee_id
+       AND es.work_date BETWEEN ? AND ?
+       AND (
+          (es.first_duty_in IS NOT NULL AND es.first_duty_out IS NOT NULL)
+          OR (es.second_duty_in IS NOT NULL AND es.second_duty_out IS NOT NULL)
+          OR (es.overtime_in IS NOT NULL AND es.overtime_out IS NOT NULL)
+       )
+      LEFT JOIN buildings b ON b.id = es.building_id
+      WHERE eb.device_id = ?
+        AND eb.is_active = 1
+        AND e.status = 'active'
+      ORDER BY e.last_name ASC, e.first_name ASC, es.work_date ASC
+      LIMIT 1000
+    ");
+    $st->execute([$from, $to, $deviceId]);
+
+    $attendanceCfg = Config::get('payroll.attendance', []);
+    $beforeMinutes = max(240, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
+    $afterMinutes = max(240, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
+    $now = time();
+    $employees = [];
+
+    foreach ($st->fetchAll() as $row) {
+      $employeeId = (int)($row['employee_id'] ?? 0);
+      $deviceUserId = trim((string)($row['biometrics_uid'] ?? ''));
+      if ($employeeId <= 0 || $deviceUserId === '') {
+        continue;
+      }
+
+      if (!isset($employees[$employeeId])) {
+        $employees[$employeeId] = [
+          'employee_id' => $employeeId,
+          'biometrics_uid' => $deviceUserId,
+          'employee_no' => (string)($row['employee_no'] ?? ''),
+          'first_name' => (string)($row['first_name'] ?? ''),
+          'last_name' => (string)($row['last_name'] ?? ''),
+          'schedules' => [],
+        ];
+      }
+
+      if (trim((string)($row['work_date'] ?? '')) !== '') {
+        $employees[$employeeId]['schedules'][] = $row;
+      }
+    }
+
+    $candidates = [];
+    foreach ($employees as $employee) {
+      $matchingSchedules = [];
+      foreach ($employee['schedules'] as $schedule) {
+        $window = $this->attendanceScheduleWindow($schedule, $beforeMinutes, $afterMinutes);
+        if ($window === null) {
+          continue;
+        }
+
+        if ($now >= (int)$window['start'] && $now <= (int)$window['end']) {
+          $matchingSchedules[] = $schedule;
+        }
+      }
+
+      $originalName = $this->employeeDeviceDisplayName($employee);
+
+      if ($matchingSchedules === []) {
+        if ($includeNoDuty) {
+          $candidates[] = array_merge($employee, [
+            'display_name' => 'NO DUTY',
+            'original_name' => $originalName,
+            'reason' => 'no_duty',
+            'scheduled_building_name' => '',
+          ]);
+        }
+        continue;
+      }
+
+      $allowedHere = false;
+      $scheduledBuildingName = '';
+      foreach ($matchingSchedules as $schedule) {
+        $scheduledBuildingId = (int)($schedule['scheduled_building_id'] ?? 0);
+        if ($scheduledBuildingId <= 0 || $scheduledBuildingId === $deviceBuildingId) {
+          $allowedHere = true;
+          break;
+        }
+
+        if ($scheduledBuildingName === '') {
+          $scheduledBuildingName = trim((string)($schedule['scheduled_building_name'] ?? ''));
+        }
+      }
+
+      if ($allowedHere) {
+        continue;
+      }
+
+      $candidates[] = array_merge($employee, [
+        'display_name' => 'WRONG BLDG',
+        'original_name' => $originalName,
+        'reason' => 'wrong_building',
+        'scheduled_building_name' => $scheduledBuildingName,
+      ]);
+    }
+
+    return $candidates;
+  }
+
+  private function employeeDeviceDisplayName(array $employee): string {
+    $name = trim((string)($employee['first_name'] ?? '') . ' ' . (string)($employee['last_name'] ?? ''));
+    if ($name === '') {
+      $name = trim((string)($employee['employee_no'] ?? ''));
+    }
+    if ($name === '') {
+      $name = trim((string)($employee['biometrics_uid'] ?? ''));
+    }
+
+    return $this->formatK40DisplayName($name);
+  }
+
+  private function formatK40DisplayName(string $name): string {
+    $name = preg_replace('/[^\x20-\x7E]/', '', trim($name)) ?? '';
+    $name = str_replace(['"', '%', '!', '^'], '', $name);
+    $name = preg_replace('/\s+/', ' ', $name) ?? '';
+
+    return substr($name, 0, 24);
+  }
+
+  private function wrongBuildingWarningNamesIncludeNoDuty(): bool {
+    return filter_var($_ENV['ZK_WARNING_NAME_NO_DUTY'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+  }
+
+  private function wrongBuildingWarningNamesEnabled(): bool {
+    return filter_var($_ENV['ZK_WARNING_NAME_WARNINGS'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+  }
+
+  private function wrongBuildingAccessBlocksEnabled(): bool {
+    return filter_var($_ENV['ZK_WRONG_BUILDING_BLOCK_ACCESS'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+  }
+
+  private function wrongBuildingAccessBlocksIncludeNoDuty(): bool {
+    return filter_var($_ENV['ZK_NO_DUTY_BLOCK_ACCESS'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+  }
+
+  private function wrongBuildingAccessBlockReapplySeconds(): int {
+    $seconds = (int)($_ENV['ZK_WRONG_BUILDING_BLOCK_REAPPLY_SECONDS'] ?? 120);
+    if ($seconds < 30) {
+      return 30;
+    }
+
+    if ($seconds > 1800) {
+      return 1800;
+    }
+
+    return $seconds;
+  }
+
+  private function wrongBuildingNameWarningStatePath(int $deviceId): ?string {
+    $dir = $this->wrongBuildingRealtimeStateDir();
+    return $dir !== null ? $dir . '/wrong_building_name_device_' . $deviceId . '.json' : null;
+  }
+
+  private function wrongBuildingAccessBlockStatePath(int $deviceId): ?string {
+    $dir = $this->wrongBuildingRealtimeStateDir();
+    return $dir !== null ? $dir . '/wrong_building_access_device_' . $deviceId . '.json' : null;
+  }
+
+  private function wrongBuildingTemplateBackupPath(int $deviceId, string $deviceUserId): ?string {
+    $dir = $this->wrongBuildingRealtimeStateDir();
+    if ($dir === null || $deviceId <= 0) {
+      return null;
+    }
+
+    $safeUserId = preg_replace('/[^a-z0-9_\\-]/i', '_', trim($deviceUserId)) ?: '';
+    if ($safeUserId === '') {
+      return null;
+    }
+
+    return $dir . '/wrong_building_template_device_' . $deviceId . '_user_' . $safeUserId . '.json';
+  }
+
+  private function readWrongBuildingAccessBlockState(?string $path): array {
+    if ($path === null || !is_file($path)) {
+      return [];
+    }
+
+    $raw = @file_get_contents($path);
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+
+    return is_array($decoded) ? $decoded : [];
+  }
+
+  private function writeWrongBuildingAccessBlockState(?string $path, array $state): void {
+    if ($path === null) {
+      return;
+    }
+
+    @file_put_contents($path, json_encode($state, JSON_UNESCAPED_SLASHES));
+  }
+
+  private function readWrongBuildingNameWarningState(?string $path): array {
+    if ($path === null || !is_file($path)) {
+      return [];
+    }
+
+    $raw = @file_get_contents($path);
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+
+    return is_array($decoded) ? $decoded : [];
+  }
+
+  private function writeWrongBuildingNameWarningState(?string $path, array $state): void {
+    if ($path === null) {
+      return;
+    }
+
+    @file_put_contents($path, json_encode($state, JSON_UNESCAPED_SLASHES));
+  }
+
+  private function wrongBuildingSmsCandidatesForDevice(int $deviceId, int $deviceBuildingId): array {
+    $from = date('Y-m-d', strtotime('-1 day'));
+    $to = date('Y-m-d', strtotime('+1 day'));
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        eb.employee_id,
+        eb.biometrics_uid,
+        e.employee_no,
+        es.work_date,
+        es.building_id AS scheduled_building_id,
+        es.first_duty_in,
+        es.first_duty_out,
+        es.second_duty_in,
+        es.second_duty_out,
+        es.overtime_in,
+        es.overtime_out,
+        b.name AS scheduled_building_name
+      FROM employee_biometrics eb
+      JOIN employees e ON e.id = eb.employee_id
+      JOIN employee_schedules es ON es.employee_id = eb.employee_id
+      LEFT JOIN buildings b ON b.id = es.building_id
+      WHERE eb.device_id = ?
+        AND eb.is_active = 1
+        AND e.status = 'active'
+        AND es.work_date BETWEEN ? AND ?
+        AND es.building_id IS NOT NULL
+        AND es.building_id > 0
+        AND es.building_id <> ?
+        AND (
+          (es.first_duty_in IS NOT NULL AND es.first_duty_out IS NOT NULL)
+          OR (es.second_duty_in IS NOT NULL AND es.second_duty_out IS NOT NULL)
+          OR (es.overtime_in IS NOT NULL AND es.overtime_out IS NOT NULL)
+        )
+      ORDER BY es.work_date ASC, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in) ASC, eb.employee_id ASC
+      LIMIT 100
+    ");
+    $st->execute([$deviceId, $from, $to, $deviceBuildingId]);
+
+    $attendanceCfg = Config::get('payroll.attendance', []);
+    $beforeMinutes = max(240, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
+    $afterMinutes = max(240, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
+    $now = time();
+    $candidates = [];
+
+    foreach ($st->fetchAll() as $row) {
+      $employeeId = (int)($row['employee_id'] ?? 0);
+      if ($employeeId <= 0 || isset($candidates[$employeeId])) {
+        continue;
+      }
+
+      $window = $this->attendanceScheduleWindow($row, $beforeMinutes, $afterMinutes);
+      if ($window === null || $now < (int)$window['start'] || $now > (int)$window['end']) {
+        continue;
+      }
+
+      $candidates[$employeeId] = $row;
+      if (count($candidates) >= 25) {
+        break;
+      }
+    }
+
+    return array_values($candidates);
+  }
+
+  private function showWrongBuildingLcdAlertForDevice(array $device, array $affectedRows, int $userId = 0): array {
+    $deviceId = (int)($device['id'] ?? 0);
+    if ($deviceId <= 0) {
+      return [
+        'shown' => 0,
+        'failed' => 0,
+      ];
+    }
+
+    $log = $this->latestWrongBuildingLogForLcdAlert($deviceId, $affectedRows);
+    if (!$log) {
+      return [
+        'shown' => 0,
+        'failed' => 0,
+      ];
+    }
+
+    $logId = (int)($log['id'] ?? 0);
+    if ($this->wrongBuildingLcdAlertAlreadySent($deviceId, $logId)) {
+      return [
+        'shown' => 0,
+        'failed' => 0,
+        'log_id' => $logId,
+      ];
+    }
+
+    $scheduledBuilding = trim((string)($log['scheduled_building_name'] ?? ''));
+    $deviceBuilding = trim((string)($log['device_building_name'] ?? ''));
+    $employeeNo = trim((string)($log['employee_no'] ?? ''));
+    $lines = ['WRONG BUILDING'];
+    $goToLine = $scheduledBuilding !== '' ? 'GO TO ' . strtoupper($scheduledBuilding) : 'CHECK SCHEDULE';
+    $lines[] = $goToLine;
+
+    try {
+      $smsResult = $this->writeWrongBuildingPersonalSms(
+        $device,
+        trim((string)($log['biometrics_uid'] ?? '')),
+        (int)($log['employee_id'] ?? 0),
+        $scheduledBuilding,
+        'wrong_building_log'
+      );
+      $this->rememberWrongBuildingLcdAlert($deviceId, $logId);
+
+      AuditLog::log(
+        $userId,
+        'Attendance Wrong Building Personal SMS Alert',
+        "Device ID: {$deviceId}\nDevice Building: " . ($deviceBuilding !== '' ? $deviceBuilding : '-') . "\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nEmployee No: " . ($employeeNo !== '' ? $employeeNo : '-') . "\nDevice User ID: " . trim((string)($log['biometrics_uid'] ?? '')) . "\nSMS ID: " . (int)($smsResult['sms_id'] ?? 0) . "\nLog ID: " . (int)($log['id'] ?? 0)
+      );
+
+      return [
+        'shown' => 1,
+        'failed' => 0,
+        'log_id' => $logId,
+      ];
+    } catch (\Throwable $smsError) {
+      AuditLog::log(
+        $userId,
+        'Attendance Wrong Building Personal SMS Alert Failed',
+        "Device ID: {$deviceId}\nLog ID: {$logId}\nError: " . ($smsError->getMessage() !== '' ? $smsError->getMessage() : get_class($smsError))
+      );
+    }
+
+    try {
+      ZKService::writeLcdMessage($device, $lines);
+      $this->rememberWrongBuildingLcdAlert($deviceId, $logId);
+
+      AuditLog::log(
+        $userId,
+        'Attendance Wrong Building LCD Alert',
+        "Device ID: {$deviceId}\nDevice Building: " . ($deviceBuilding !== '' ? $deviceBuilding : '-') . "\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nEmployee No: " . ($employeeNo !== '' ? $employeeNo : '-') . "\nLog ID: " . (int)($log['id'] ?? 0)
+      );
+
+      return [
+        'shown' => 1,
+        'failed' => 0,
+        'log_id' => $logId,
+      ];
+    } catch (\Throwable $e) {
+      AuditLog::log(
+        $userId,
+        'Attendance Wrong Building LCD Alert Failed',
+        "Device ID: {$deviceId}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+      );
+
+      return [
+        'shown' => 0,
+        'failed' => 1,
+        'log_id' => $logId,
+      ];
+    }
+  }
+
+  private function latestWrongBuildingLogForLcdAlert(int $deviceId, array $affectedRows): ?array {
+    $employeeIds = [];
+    $dates = [];
+
+    foreach ($affectedRows as $row) {
+      if (!is_array($row)) {
+        continue;
+      }
+
+      $employeeId = (int)($row['employee_id'] ?? 0);
+      $workDate = trim((string)($row['work_date'] ?? ''));
+      if ($employeeId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate)) {
+        continue;
+      }
+
+      $employeeIds[$employeeId] = $employeeId;
+      foreach ($this->attendanceCandidateScheduleDates($workDate) as $candidateDate) {
+        $dates[$candidateDate] = $candidateDate;
+      }
+    }
+
+    if ($deviceId <= 0) {
+      return null;
+    }
+
+    if (empty($employeeIds) || empty($dates)) {
+      $st = DB::pdo()->prepare("
+        SELECT
+          al.id,
+          al.employee_id,
+          al.log_time,
+          al.biometrics_uid,
+          al.validation_reason,
+          e.employee_no,
+          e.first_name,
+          e.last_name,
+          sbuild.name AS scheduled_building_name,
+          COALESCE(dbuild.name, bdbuild.name) AS device_building_name
+        FROM attendance_logs al
+        LEFT JOIN employees e ON e.id = al.employee_id
+        LEFT JOIN buildings sbuild ON sbuild.id = al.scheduled_building_id
+        LEFT JOIN buildings dbuild ON dbuild.id = al.device_building_id
+        LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+        LEFT JOIN buildings bdbuild ON bdbuild.id = bd.building_id
+        WHERE al.device_id = ?
+          AND al.validation_status = 'wrong_building'
+          AND al.created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)
+        ORDER BY al.log_time DESC, al.id DESC
+        LIMIT 1
+      ");
+      $st->execute([$deviceId]);
+      $row = $st->fetch();
+
+      return $row ?: null;
+    }
+
+    $employeePlaceholders = implode(',', array_fill(0, count($employeeIds), '?'));
+    $datePlaceholders = implode(',', array_fill(0, count($dates), '?'));
+    $params = array_merge([$deviceId], array_values($employeeIds), array_values($dates));
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        al.id,
+        al.employee_id,
+        al.log_time,
+        al.biometrics_uid,
+        al.validation_reason,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        sbuild.name AS scheduled_building_name,
+        COALESCE(dbuild.name, bdbuild.name) AS device_building_name
+      FROM attendance_logs al
+      LEFT JOIN employees e ON e.id = al.employee_id
+      LEFT JOIN buildings sbuild ON sbuild.id = al.scheduled_building_id
+      LEFT JOIN buildings dbuild ON dbuild.id = al.device_building_id
+      LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+      LEFT JOIN buildings bdbuild ON bdbuild.id = bd.building_id
+      WHERE al.device_id = ?
+        AND al.employee_id IN ($employeePlaceholders)
+        AND DATE(al.log_time) IN ($datePlaceholders)
+        AND al.validation_status = 'wrong_building'
+        AND al.created_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+      ORDER BY al.log_time DESC, al.id DESC
+      LIMIT 1
+    ");
+    $st->execute($params);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
+  private function writeWrongBuildingPersonalSms(
+    array $device,
+    string $deviceUserId,
+    int $employeeId,
+    string $scheduledBuilding,
+    string $source
+  ): array {
+    $deviceId = (int)($device['id'] ?? 0);
+    $seedId = $employeeId > 0 ? $employeeId : max(1, (int)abs(crc32($deviceUserId . '|' . $source)));
+
+    return ZKSdkSmsService::writePersonalSms(
+      $device,
+      $deviceUserId,
+      $this->wrongBuildingSmsContent($scheduledBuilding),
+      [
+        'sms_id' => $this->wrongBuildingSmsId($deviceId, $seedId),
+        'valid_minutes' => $this->wrongBuildingSmsValidMinutes(),
+        'start_time' => $this->wrongBuildingSmsStartTime(),
+      ]
+    );
+  }
+
+  private function wrongBuildingSmsContent(string $scheduledBuilding): string {
+    $scheduledBuilding = preg_replace('/\s+/', ' ', trim($scheduledBuilding)) ?? '';
+    $goTo = $scheduledBuilding !== '' ? 'GO TO ' . strtoupper($scheduledBuilding) : 'CHECK YOUR SCHEDULE';
+
+    return 'YOU ARE IN THE WRONG BUILDING' . "\n" . $goTo;
+  }
+
+  private function wrongBuildingSmsId(int $deviceId, int $employeeId): int {
+    $hash = abs((int)crc32($deviceId . '|' . $employeeId));
+    return 2000 + ($hash % 60000);
+  }
+
+  private function wrongBuildingSmsValidMinutes(): int {
+    $minutes = (int)($_ENV['ZK_WRONG_BUILDING_SMS_VALID_MINUTES'] ?? 30);
+    if ($minutes < 1) {
+      return 1;
+    }
+
+    if ($minutes > 65535) {
+      return 65535;
+    }
+
+    return $minutes;
+  }
+
+  private function wrongBuildingSmsStartTime(): string {
+    $offsetMinutes = (int)($_ENV['ZK_WRONG_BUILDING_SMS_START_OFFSET_MINUTES'] ?? 10);
+    if ($offsetMinutes < 0) {
+      $offsetMinutes = 0;
+    } elseif ($offsetMinutes > 1440) {
+      $offsetMinutes = 1440;
+    }
+
+    return date('Y-m-d H:i:s', time() - ($offsetMinutes * 60));
+  }
+
+  private function wrongBuildingSmsRefreshSeconds(): int {
+    $seconds = (int)($_ENV['ZK_WRONG_BUILDING_SMS_REFRESH_SECONDS'] ?? 240);
+    if ($seconds < 30) {
+      return 30;
+    }
+
+    if ($seconds > 3600) {
+      return 3600;
+    }
+
+    return $seconds;
+  }
+
+  private function wrongBuildingSmsPreloadIntervalSeconds(): int {
+    $seconds = (int)($_ENV['ZK_WRONG_BUILDING_SMS_PRELOAD_INTERVAL'] ?? 300);
+    if ($seconds < 60) {
+      return 60;
+    }
+
+    if ($seconds > 3600) {
+      return 3600;
+    }
+
+    return $seconds;
+  }
+
+  private function wrongBuildingSmsPreloadRecentlyChecked(int $deviceId, int $interval): bool {
+    if ($deviceId <= 0) {
+      return false;
+    }
+
+    $path = $this->wrongBuildingSmsPreloadStatePath($deviceId);
+    if ($path === null || !is_file($path)) {
+      return false;
+    }
+
+    $raw = @file_get_contents($path);
+    $state = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($state)) {
+      return false;
+    }
+
+    $checkedAt = (int)($state['last_checked_at'] ?? 0);
+    return $checkedAt > 0 && (time() - $checkedAt) < $interval;
+  }
+
+  private function rememberWrongBuildingSmsPreloadChecked(int $deviceId): void {
+    $path = $this->wrongBuildingSmsPreloadStatePath($deviceId);
+    if ($path === null) {
+      return;
+    }
+
+    @file_put_contents($path, json_encode([
+      'last_checked_at' => time(),
+    ], JSON_UNESCAPED_SLASHES));
+  }
+
+  private function wrongBuildingPersonalSmsAlreadySent(int $deviceId, int $employeeId, string $messageKey, int $ttlSeconds): bool {
+    if ($deviceId <= 0 || $employeeId <= 0 || $messageKey === '') {
+      return false;
+    }
+
+    $path = $this->wrongBuildingPersonalSmsStatePath($deviceId);
+    if ($path === null || !is_file($path)) {
+      return false;
+    }
+
+    $raw = @file_get_contents($path);
+    $state = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($state)) {
+      return false;
+    }
+
+    $employeeState = is_array($state['employees'][$employeeId] ?? null) ? $state['employees'][$employeeId] : null;
+    if ($employeeState === null || (string)($employeeState['message_key'] ?? '') !== $messageKey) {
+      return false;
+    }
+
+    $sentAt = (int)($employeeState['sent_at'] ?? 0);
+    return $sentAt > 0 && (time() - $sentAt) < $ttlSeconds;
+  }
+
+  private function rememberWrongBuildingPersonalSms(
+    int $deviceId,
+    int $employeeId,
+    string $messageKey,
+    string $deviceUserId = '',
+    int $smsId = 0
+  ): void {
+    if ($deviceId <= 0 || $employeeId <= 0 || $messageKey === '') {
+      return;
+    }
+
+    $path = $this->wrongBuildingPersonalSmsStatePath($deviceId);
+    if ($path === null) {
+      return;
+    }
+
+    $state = [];
+    if (is_file($path)) {
+      $raw = @file_get_contents($path);
+      $decoded = is_string($raw) ? json_decode($raw, true) : null;
+      if (is_array($decoded)) {
+        $state = $decoded;
+      }
+    }
+
+    if (!isset($state['employees']) || !is_array($state['employees'])) {
+      $state['employees'] = [];
+    }
+
+    $state['employees'][$employeeId] = [
+      'message_key' => $messageKey,
+      'device_user_id' => $deviceUserId,
+      'sms_id' => $smsId,
+      'sent_at' => time(),
+    ];
+
+    @file_put_contents($path, json_encode($state, JSON_UNESCAPED_SLASHES));
+  }
+
+  private function wrongBuildingSmsPreloadStatePath(int $deviceId): ?string {
+    $dir = $this->wrongBuildingRealtimeStateDir();
+    return $dir !== null ? $dir . '/wrong_building_sms_preload_device_' . $deviceId . '.json' : null;
+  }
+
+  private function wrongBuildingPersonalSmsStatePath(int $deviceId): ?string {
+    $dir = $this->wrongBuildingRealtimeStateDir();
+    return $dir !== null ? $dir . '/wrong_building_sms_device_' . $deviceId . '.json' : null;
+  }
+
+  private function wrongBuildingLcdAlertAlreadySent(int $deviceId, int $logId): bool {
+    if ($deviceId <= 0 || $logId <= 0) {
+      return false;
+    }
+
+    $path = $this->wrongBuildingLcdAlertStatePath($deviceId);
+    if ($path === null || !is_file($path)) {
+      return false;
+    }
+
+    $raw = @file_get_contents($path);
+    $state = is_string($raw) ? json_decode($raw, true) : null;
+
+    if (!is_array($state) || (int)($state['last_log_id'] ?? 0) !== $logId) {
+      return false;
+    }
+
+    $sentAt = (int)($state['sent_at'] ?? 0);
+    return $sentAt > 0 && (time() - $sentAt) < 300;
+  }
+
+  private function rememberWrongBuildingLcdAlert(int $deviceId, int $logId): void {
+    if ($deviceId <= 0 || $logId <= 0) {
+      return;
+    }
+
+    $path = $this->wrongBuildingLcdAlertStatePath($deviceId);
+    if ($path === null) {
+      return;
+    }
+
+    @file_put_contents($path, json_encode([
+      'last_log_id' => $logId,
+      'sent_at' => time(),
+    ], JSON_UNESCAPED_SLASHES));
+  }
+
+  private function wrongBuildingLcdAlertStatePath(int $deviceId): ?string {
+    $dir = $this->wrongBuildingRealtimeStateDir();
+    return $dir !== null ? $dir . '/wrong_building_lcd_device_' . $deviceId . '.json' : null;
+  }
+
+  private function wrongBuildingRealtimeStateDir(): ?string {
+    $dir = dirname(__DIR__) . '/storage/realtime_sync';
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+      return null;
+    }
+
+    return $dir;
   }
 
   // Keep biometric imports aligned with the schedule source of truth before raw logs are accepted.
@@ -2900,6 +4067,10 @@ final class AttendanceController extends BaseController {
     $rejectedSummary = $this->attendanceRealtimeRejectedSummary($stats);
     $pushSummary = $this->attendanceRealtimeEnrollmentPushSummary($stats);
     $timesheetSummary = $this->attendanceRealtimeTimesheetSummary($stats);
+    $lcdSummary = $this->attendanceRealtimeLcdAlertSummary($stats);
+    $smsSummary = $this->attendanceRealtimeSmsPreloadSummary($stats);
+    $accessSummary = $this->attendanceRealtimeAccessBlockSummary($stats);
+    $nameSummary = $this->attendanceRealtimeNameWarningSummary($stats);
 
     if ((int)$stats['devices'] <= 0) {
       return 'Realtime sync waiting for an active saved biometrics device.';
@@ -2916,6 +4087,18 @@ final class AttendanceController extends BaseController {
       if ($timesheetSummary !== '') {
         $message .= '. ' . $timesheetSummary;
       }
+      if ($lcdSummary !== '') {
+        $message .= '. ' . $lcdSummary;
+      }
+      if ($smsSummary !== '') {
+        $message .= '. ' . $smsSummary;
+      }
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
       return $message . ' at ' . $checkedAt . '.';
     }
 
@@ -2930,6 +4113,18 @@ final class AttendanceController extends BaseController {
       if ($timesheetSummary !== '') {
         $message .= '. ' . $timesheetSummary;
       }
+      if ($lcdSummary !== '') {
+        $message .= '. ' . $lcdSummary;
+      }
+      if ($smsSummary !== '') {
+        $message .= '. ' . $smsSummary;
+      }
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
       return $message . ' at ' . $checkedAt . '.';
     }
 
@@ -2941,6 +4136,18 @@ final class AttendanceController extends BaseController {
       if ($timesheetSummary !== '') {
         $message .= '. ' . $timesheetSummary;
       }
+      if ($lcdSummary !== '') {
+        $message .= '. ' . $lcdSummary;
+      }
+      if ($smsSummary !== '') {
+        $message .= '. ' . $smsSummary;
+      }
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
       return $message . ' at ' . $checkedAt . '.';
     }
 
@@ -2949,11 +4156,73 @@ final class AttendanceController extends BaseController {
       if ($pushSummary !== '') {
         $message .= '. ' . $pushSummary;
       }
+      if ($lcdSummary !== '') {
+        $message .= '. ' . $lcdSummary;
+      }
+      if ($smsSummary !== '') {
+        $message .= '. ' . $smsSummary;
+      }
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
       return $message . ' at ' . $checkedAt . '.';
     }
 
     if ($pushSummary !== '') {
-      return $pushSummary . ' at ' . $checkedAt . '.';
+      $message = $pushSummary;
+      if ($lcdSummary !== '') {
+        $message .= '. ' . $lcdSummary;
+      }
+      if ($smsSummary !== '') {
+        $message .= '. ' . $smsSummary;
+      }
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
+      return $message . ' at ' . $checkedAt . '.';
+    }
+
+    if ($lcdSummary !== '') {
+      $message = $lcdSummary;
+      if ($smsSummary !== '') {
+        $message .= '. ' . $smsSummary;
+      }
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
+      return $message . ' at ' . $checkedAt . '.';
+    }
+
+    if ($smsSummary !== '') {
+      $message = $smsSummary;
+      if ($accessSummary !== '') {
+        $message .= '. ' . $accessSummary;
+      }
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
+      return $message . ' at ' . $checkedAt . '.';
+    }
+
+    if ($accessSummary !== '') {
+      $message = $accessSummary;
+      if ($nameSummary !== '') {
+        $message .= '. ' . $nameSummary;
+      }
+      return $message . ' at ' . $checkedAt . '.';
+    }
+
+    if ($nameSummary !== '') {
+      return $nameSummary . ' at ' . $checkedAt . '.';
     }
 
     if ((int)$stats['attempted'] > 0 && (int)$stats['failed'] >= (int)$stats['attempted']) {
@@ -3008,6 +4277,78 @@ final class AttendanceController extends BaseController {
     $agencies = (int)($stats['timesheet_agencies'] ?? 0);
     return 'Realtime refreshed ' . $generated . ' timesheet row(s)'
       . ($agencies > 0 ? ' across ' . $agencies . ' agenc' . ($agencies === 1 ? 'y' : 'ies') : '');
+  }
+
+  private function attendanceRealtimeLcdAlertSummary(array $stats): string {
+    $shown = (int)($stats['wrong_building_lcd_alerts'] ?? 0);
+    $failed = (int)($stats['wrong_building_lcd_failures'] ?? 0);
+
+    if ($shown > 0) {
+      return 'Sent ' . $shown . ' wrong-building K40 screen alert(s)';
+    }
+
+    if ($failed > 0) {
+      return 'Could not send wrong-building K40 screen alert';
+    }
+
+    return '';
+  }
+
+  private function attendanceRealtimeSmsPreloadSummary(array $stats): string {
+    $preloaded = (int)($stats['wrong_building_sms_preloaded'] ?? 0);
+    $failed = (int)($stats['wrong_building_sms_failures'] ?? 0);
+
+    if ($preloaded > 0) {
+      return 'Preloaded ' . $preloaded . ' wrong-building Personal SMS alert(s)';
+    }
+
+    if ($failed > 0) {
+      return 'Could not preload wrong-building Personal SMS alert';
+    }
+
+    return '';
+  }
+
+  private function attendanceRealtimeAccessBlockSummary(array $stats): string {
+    $blocked = (int)($stats['wrong_building_access_blocked'] ?? 0);
+    $restored = (int)($stats['wrong_building_access_restored'] ?? 0);
+    $failed = (int)($stats['wrong_building_access_failures'] ?? 0);
+    $parts = [];
+
+    if ($blocked > 0) {
+      $parts[] = 'removed ' . $blocked . ' wrong-building/no-duty K40 fingerprint template(s)';
+    }
+
+    if ($restored > 0) {
+      $parts[] = 'restored ' . $restored . ' K40 fingerprint template(s)';
+    }
+
+    if ($failed > 0) {
+      $parts[] = 'could not update ' . $failed . ' K40 fingerprint template action(s)';
+    }
+
+    return implode(', ', $parts);
+  }
+
+  private function attendanceRealtimeNameWarningSummary(array $stats): string {
+    $overridden = (int)($stats['wrong_building_name_overrides'] ?? 0);
+    $restored = (int)($stats['wrong_building_name_restores'] ?? 0);
+    $failed = (int)($stats['wrong_building_name_failures'] ?? 0);
+    $parts = [];
+
+    if ($overridden > 0) {
+      $parts[] = 'applied ' . $overridden . ' K40 warning name(s)';
+    }
+
+    if ($restored > 0) {
+      $parts[] = 'restored ' . $restored . ' K40 name(s)';
+    }
+
+    if ($failed > 0) {
+      $parts[] = 'could not update ' . $failed . ' K40 warning name(s)';
+    }
+
+    return implode(', ', $parts);
   }
 
   private function buildAttendanceIndexDataWithFilters(array $u, string $from, string $to, ?int $agencyId, ?int $buildingId = null): array {
@@ -5188,14 +6529,12 @@ final class AttendanceController extends BaseController {
     $st->execute($params);
 
     $periods = [];
-    $coveredPeriodsByScope = [];
-    $coveredSpecificPeriodsByAgency = [];
     foreach ($st->fetchAll() as $row) {
       $agencyId = (int)($row['agency_id'] ?? 0);
       $rawApprovalBuildingId = (int)($row['building_id'] ?? 0);
       $buildingId = $rawApprovalBuildingId > 0
         ? $rawApprovalBuildingId
-        : ($selectedBuildingId > 0 ? $selectedBuildingId : (int)($row['approval_building_id'] ?? 0));
+        : ($selectedBuildingId > 0 ? $selectedBuildingId : 0);
       $periodStart = trim((string)($row['period_start'] ?? ''));
       $periodEnd = trim((string)($row['period_end'] ?? ''));
 
@@ -5231,37 +6570,12 @@ final class AttendanceController extends BaseController {
         if ($building) {
           $row['building_name'] = (string)($building['name'] ?? $row['building_name'] ?? '');
         }
+      } elseif ($rawApprovalBuildingId <= 0 && $selectedBuildingId <= 0) {
+        $row['building_name'] = 'All buildings';
       }
 
       $key = $agencyId . '|' . $buildingId . '|' . $periodStart . '|' . $periodEnd;
       if (isset($periods[$key])) {
-        continue;
-      }
-
-      if ($rawApprovalBuildingId <= 0) {
-        $isCoveredByScopedPeriod = false;
-        foreach (($coveredSpecificPeriodsByAgency[$agencyId] ?? []) as $coveredPeriod) {
-          if ($coveredPeriod['from'] <= $periodEnd && $coveredPeriod['to'] >= $periodStart) {
-            $isCoveredByScopedPeriod = true;
-            break;
-          }
-        }
-
-        if ($isCoveredByScopedPeriod) {
-          continue;
-        }
-      }
-
-      $scopeKey = $agencyId . '|' . $buildingId;
-      $isCoveredByNewerPeriod = false;
-      foreach (($coveredPeriodsByScope[$scopeKey] ?? []) as $coveredPeriod) {
-        if ($coveredPeriod['from'] <= $periodEnd && $coveredPeriod['to'] >= $periodStart) {
-          $isCoveredByNewerPeriod = true;
-          break;
-        }
-      }
-
-      if ($isCoveredByNewerPeriod) {
         continue;
       }
 
@@ -5273,16 +6587,6 @@ final class AttendanceController extends BaseController {
       $row['schedule_rows'] = $scheduleRows;
       $row['schedule_employees'] = (int)($scheduleSummary['total_employees'] ?? 0);
       $periods[$key] = $row;
-      $coveredPeriodsByScope[$scopeKey][] = [
-        'from' => $periodStart,
-        'to' => $periodEnd,
-      ];
-      if ($rawApprovalBuildingId > 0) {
-        $coveredSpecificPeriodsByAgency[$agencyId][] = [
-          'from' => $periodStart,
-          'to' => $periodEnd,
-        ];
-      }
     }
 
     return array_values($periods);

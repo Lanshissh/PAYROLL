@@ -583,6 +583,54 @@ final class ZKService
         ];
     }
 
+    public static function writeLcdMessage(array $device, array $lines): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+        $written = 0;
+
+        try {
+            if (!method_exists($client, 'writeLCD')) {
+                throw new \RuntimeException('This ZKTeco connection library does not support writing LCD messages.');
+            }
+
+            if (method_exists($client, 'clearLCD')) {
+                try {
+                    $client->clearLCD();
+                } catch (\Throwable $ignored) {
+                }
+            }
+
+            foreach (array_values($lines) as $rank => $line) {
+                $text = self::formatLcdLine((string)$line);
+                if ($text === '') {
+                    continue;
+                }
+
+                $result = $client->writeLCD($rank, $text);
+                if ($result === false) {
+                    throw new \RuntimeException('The device rejected the LCD message command.');
+                }
+
+                $written++;
+            }
+        } finally {
+            self::disconnectClient($client);
+        }
+
+        return [
+            'lines_written' => $written,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
+    }
+
     public static function clearDeviceAdmin(array $device): array
     {
         $ip = trim((string)($device['ip_address'] ?? ''));
@@ -613,6 +661,16 @@ final class ZKService
             'library_class' => $clientMeta['library_class'] ?? '',
             'connection_mode' => $clientMeta['connection_mode'] ?? '',
         ];
+    }
+
+    private static function formatLcdLine(string $line): string
+    {
+        $line = preg_replace('/\s+/', ' ', trim($line)) ?? '';
+        if ($line === '') {
+            return '';
+        }
+
+        return substr($line, 0, 32);
     }
 
     public static function lockDeviceAdmin(array $device, string $adminUserId = 'ADM-001', string $password = ''): array
