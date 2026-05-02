@@ -2116,15 +2116,17 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 }
                 $periodStage = strtolower(trim((string)($approvalPeriod['workflow_stage'] ?? 'draft')));
                 $periodLabelText = (string)($approvalPeriod['workflow_label'] ?? 'Draft');
-                $periodQuery = [
-                  'agency_id' => $periodAgencyId,
-                  'from' => $periodFrom,
-                  'to' => $periodTo,
-                ];
-                if ($periodBuildingId > 0) {
-                  $periodQuery['building_id'] = $periodBuildingId;
+                $periodDetailTemplateId = 'scheduleAgencyTemplate-' . $periodAgencyId;
+                $periodSubtitleParts = [];
+                if ($periodFrom !== '' && $periodTo !== '') {
+                  $periodSubtitleParts[] = 'Period: ' . $fmtDate($periodFrom) . ' to ' . $fmtDate($periodTo);
                 }
-                $periodHref = Response::url($scheduleFilterPath) . '?' . http_build_query($periodQuery);
+                if ($periodBuildingName !== '') {
+                  $periodSubtitleParts[] = 'Building: ' . $periodBuildingName;
+                }
+                $periodDetailSubtitle = $periodSubtitleParts !== []
+                  ? implode(' | ', $periodSubtitleParts)
+                  : 'Selected schedule period.';
               ?>
               <div
                 class="schedule-browser-period-item"
@@ -2141,7 +2143,18 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   </div>
                 </div>
                 <div class="schedule-browser-item-actions">
-                  <a class="btn primary" href="<?= e($periodHref) ?>">Open Period</a>
+                  <button
+                    class="btn primary"
+                    type="button"
+                    data-open-modal="scheduleAgencyDetailModal"
+                    data-detail-template="<?= e($periodDetailTemplateId) ?>"
+                    data-detail-title="<?= e($periodTitle) ?>"
+                    data-detail-subtitle="<?= e($periodDetailSubtitle) ?>"
+                    data-detail-period-from="<?= e($periodFrom) ?>"
+                    data-detail-period-to="<?= e($periodTo) ?>"
+                    data-detail-building-id="<?= e((string)$periodBuildingId) ?>"
+                    data-detail-building-name="<?= e($periodBuildingName) ?>"
+                  >View Schedule</button>
                 </div>
               </div>
             <?php endforeach; ?>
@@ -2450,12 +2463,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
             <div class="timekeeping-mini-stat">
               <div class="small">Employees</div>
-              <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)(($agencyGroup['summary']['total_employees'] ?? 0))) ?></div>
+              <div class="timekeeping-mini-stat-value" data-schedule-summary="employees" style="font-size:16px;"><?= e((string)(($agencyGroup['summary']['total_employees'] ?? 0))) ?></div>
             </div>
 
             <div class="timekeeping-mini-stat">
               <div class="small">Schedule Rows</div>
-              <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)(($agencyGroup['summary']['total_rows'] ?? 0))) ?></div>
+              <div class="timekeeping-mini-stat-value" data-schedule-summary="rows" style="font-size:16px;"><?= e((string)(($agencyGroup['summary']['total_rows'] ?? 0))) ?></div>
             </div>
 
             <div class="timekeeping-mini-stat">
@@ -2541,7 +2554,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                           $relieverContact
                         ));
                       ?>
-                      <tr data-filter-row="<?= e($rowFilterText) ?>">
+                      <tr
+                        data-filter-row="<?= e($rowFilterText) ?>"
+                        data-schedule-date="<?= e((string)($row['work_date'] ?? '')) ?>"
+                        data-schedule-building-id="<?= e((string)((int)($row['building_id'] ?? 0))) ?>"
+                      >
                         <td data-label="Date">
                           <?= e($fmtDate((string)($row['work_date'] ?? ''))) ?>
                           <?php if ($relieverName !== ''): ?>
@@ -3043,7 +3060,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 
   var scheduleDetailFilters = {
-    employee: ''
+    employee: '',
+    periodFrom: '',
+    periodTo: '',
+    buildingId: '',
+    buildingName: ''
   };
 
   var scheduleBrowserStatusFilter = {
@@ -3132,6 +3153,16 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     if((scheduleDetailFilters.employee || '').trim() !== ''){
       parts.push('Employee: ' + scheduleDetailFilters.employee.trim());
+    }
+
+    if((scheduleDetailFilters.periodFrom || '').trim() !== '' || (scheduleDetailFilters.periodTo || '').trim() !== ''){
+      var fromLabel = (scheduleDetailFilters.periodFrom || '').trim();
+      var toLabel = (scheduleDetailFilters.periodTo || '').trim();
+      parts.push('Period: ' + (fromLabel !== '' ? fromLabel : 'start') + ' to ' + (toLabel !== '' ? toLabel : 'end'));
+    }
+
+    if((scheduleDetailFilters.buildingId || '').trim() !== '' && (scheduleDetailFilters.buildingId || '').trim() !== '0'){
+      parts.push('Building: ' + ((scheduleDetailFilters.buildingName || '').trim() || ('#' + scheduleDetailFilters.buildingId.trim())));
     }
 
     if(summaryEl){
@@ -3237,6 +3268,10 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     }
 
     scheduleDetailFilters.employee = '';
+    scheduleDetailFilters.periodFrom = trigger.getAttribute('data-detail-period-from') || '';
+    scheduleDetailFilters.periodTo = trigger.getAttribute('data-detail-period-to') || '';
+    scheduleDetailFilters.buildingId = trigger.getAttribute('data-detail-building-id') || '';
+    scheduleDetailFilters.buildingName = trigger.getAttribute('data-detail-building-name') || '';
     refreshScheduleFilterState();
     syncScheduleFilterModalFields();
     applyScheduleDetailFilter();
@@ -3247,7 +3282,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     if(!body) return;
 
     var employeeQuery = (scheduleDetailFilters.employee || '').trim().toLowerCase();
+    var periodFrom = (scheduleDetailFilters.periodFrom || '').trim();
+    var periodTo = (scheduleDetailFilters.periodTo || '').trim();
+    var buildingId = (scheduleDetailFilters.buildingId || '').trim();
     var blocks = body.querySelectorAll('.schedule-detail-group');
+    var visibleEmployeeCount = 0;
+    var visibleScheduleRows = 0;
 
     blocks.forEach(function(block){
       var blockEmployee = (block.getAttribute('data-employee-name') || '').trim().toLowerCase();
@@ -3257,18 +3297,31 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       var visibleRows = 0;
 
       rows.forEach(function(row){
-        var rowMatches = employeeMatches;
+        var rowDate = (row.getAttribute('data-schedule-date') || '').trim();
+        var rowBuildingId = (row.getAttribute('data-schedule-building-id') || '').trim();
+        var dateMatches = (periodFrom === '' || rowDate >= periodFrom) && (periodTo === '' || rowDate <= periodTo);
+        var buildingMatches = buildingId === '' || buildingId === '0' || rowBuildingId === buildingId;
+        var rowMatches = employeeMatches && dateMatches && buildingMatches;
         row.style.display = rowMatches ? '' : 'none';
-        if(rowMatches) visibleRows++;
+        if(rowMatches){
+          visibleRows++;
+          visibleScheduleRows++;
+        }
       });
 
       var shouldShowBlock = employeeMatches && visibleRows > 0;
       block.style.display = shouldShowBlock ? '' : 'none';
+      if(shouldShowBlock) visibleEmployeeCount++;
 
       if(emptyState){
         emptyState.style.display = employeeMatches && visibleRows === 0 ? '' : 'none';
       }
     });
+
+    var rowsSummary = body.querySelector('[data-schedule-summary="rows"]');
+    var employeesSummary = body.querySelector('[data-schedule-summary="employees"]');
+    if(rowsSummary) rowsSummary.textContent = String(visibleScheduleRows);
+    if(employeesSummary) employeesSummary.textContent = String(visibleEmployeeCount);
   }
 
   var createEmployeeSelect = document.getElementById('tk_employee_id');

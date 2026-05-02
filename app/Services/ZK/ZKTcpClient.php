@@ -23,6 +23,8 @@ final class ZKTcpClient
     private const CMD_STARTVERIFY = 60;
     private const CMD_STARTENROLL = 61;
     private const CMD_CANCELCAPTURE = 62;
+    private const CMD_WRITE_LCD = 66;
+    private const CMD_CLEAR_LCD = 67;
     private const CMD_REFRESHDATA = 1013;
     private const CMD_GET_TIME = 201;
     private const CMD_SET_TIME = 202;
@@ -363,6 +365,20 @@ final class ZKTcpClient
     public function cancelCapture()
     {
         return $this->execCommand(self::CMD_CANCELCAPTURE) !== false;
+    }
+
+    public function writeLCD($rank, $text)
+    {
+        $rank = max(0, (int)$rank);
+        $text = substr((string)$text, 0, 80);
+        $payload = chr($rank % 256) . chr($rank >> 8) . chr(0) . ' ' . $text;
+
+        return $this->execCommand(self::CMD_WRITE_LCD, $payload) !== false;
+    }
+
+    public function clearLCD()
+    {
+        return $this->execCommand(self::CMD_CLEAR_LCD) !== false;
     }
 
     public function refreshData()
