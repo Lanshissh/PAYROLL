@@ -886,9 +886,10 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     if(e.target.id !== 'enroll_employee_id') return;
 
     var selected = e.target.options[e.target.selectedIndex];
+    var savedUid = selected ? (selected.getAttribute('data-biometrics_uid') || '') : '';
+
     var userId = document.getElementById('enroll_user_id');
     var uid = document.getElementById('enroll_uid');
-    var savedUid = selected ? (selected.getAttribute('data-biometrics_uid') || '') : '';
 
     if(userId && selected) {
       userId.value = /^\d+$/.test(savedUid) ? savedUid : '';

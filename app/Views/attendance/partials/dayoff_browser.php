@@ -149,7 +149,7 @@ if ($totalRequests <= 0) {
   </div>
 
   <div class="approval-browser-dashboard">
-    <a class="approval-browser-dashboard-card is-pending" href="<?= e($buildDayoffStatusUrl('pending')) ?>" onclick="return openDayoffViewerModal('pending', 'Pending Requests')">
+    <a class="approval-browser-dashboard-card is-pending<?= is_role('bu_head', 'admin') && $pendingCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildDayoffStatusUrl('pending')) ?>" onclick="return openDayoffViewerModal('pending', 'Pending Requests')">
       <div class="small">Pending Requests</div>
       <div class="approval-browser-dashboard-value"><?= e((string)$pendingCount) ?></div>
       <div class="small">Requests already filed and waiting for BU Head review.</div>

@@ -155,7 +155,7 @@ if ($totalRequests <= 0) {
       <div class="small">Requests that still need Agency submission before BU Head can review them.</div>
     </a>
 
-    <a class="ot-browser-dashboard-card is-review" href="<?= e($buildOvertimeStatusUrl('pending_bu_head')) ?>" onclick="return openOtViewerModal('pending_bu_head', 'Waiting for BU Head')">
+    <a class="ot-browser-dashboard-card is-review<?= is_role('bu_head', 'admin') && $pendingBuHeadCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildOvertimeStatusUrl('pending_bu_head')) ?>" onclick="return openOtViewerModal('pending_bu_head', 'Waiting for BU Head')">
       <div class="small">Waiting for BU Head</div>
       <div class="ot-browser-dashboard-value"><?= e((string)$pendingBuHeadCount) ?></div>
       <div class="small">Requests already routed and waiting for BU Head approval or decline.</div>

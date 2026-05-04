@@ -306,6 +306,10 @@ final class TimesheetService
 
                 $timeIn = $logTimes[0] ?? null;
                 $timeOut = !empty($logTimes) ? $logTimes[count($logTimes) - 1] : null;
+                $hasOpenRegularShift = self::hasOpenRegularShiftInProgress($logTimes, $regularSegments);
+                if ($hasOpenRegularShift) {
+                    $timeOut = null;
+                }
                 if ($timeIn !== null && $timeOut !== null && strtotime($timeOut) < strtotime($timeIn)) {
                     $timeOut = $timeIn;
                 }
@@ -327,6 +331,9 @@ final class TimesheetService
                         $presenceIntervals,
                         $regularSegments
                     );
+                    if ($hasOpenRegularShift) {
+                        $minutesUT = 0;
+                    }
                     $rawMinutesOT = self::computeOvertimeMinutes(
                         $presenceIntervals,
                         $regularSegments,
@@ -760,10 +767,44 @@ final class TimesheetService
             return [];
         }
 
+        $start = min($candidates);
+        $end = max($candidates);
+        $lastSegmentEnd = max(array_column($segments, 'end'));
+        $now = time();
+
+        if ((count($candidates) % 2) === 1 && $now > $end && $now < $lastSegmentEnd) {
+            $end = $now;
+        }
+
         return [[
-            'start' => min($candidates),
-            'end' => max($candidates),
+            'start' => $start,
+            'end' => $end,
         ]];
+    }
+
+    private static function hasOpenRegularShiftInProgress(array $logTimes, array $regularSegments): bool
+    {
+        if (empty($logTimes) || empty($regularSegments) || (count($logTimes) % 2) === 0) {
+            return false;
+        }
+
+        $timestamps = [];
+        foreach ($logTimes as $logTime) {
+            $ts = strtotime((string)$logTime);
+            if ($ts !== false) {
+                $timestamps[] = $ts;
+            }
+        }
+
+        if (empty($timestamps)) {
+            return false;
+        }
+
+        $lastPunch = max($timestamps);
+        $lastRegularEnd = max(array_column($regularSegments, 'end'));
+        $now = time();
+
+        return $lastPunch <= $now && $now < $lastRegularEnd;
     }
 
     private static function computeRegularMetrics(array $presenceIntervals, array $regularSegments): array

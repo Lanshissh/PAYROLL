@@ -104,7 +104,7 @@ $workforce_open = $att_open || $timekeeping_open || $overtime_open;
 
 $canManageEmployees = in_array($role, ['admin','agency','operation','finance','bu_head'], true);
 $canSeeBuildings = $role === 'admin';
-$canSeeBiometrics = in_array($role, ['admin','operation'], true);
+$canSeeBiometrics = $role === 'admin';
 $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = in_array($role, ['admin','operation','finance'], true);
@@ -2121,7 +2121,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeBiometrics || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
+        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
           <div class="navgrp-title">Management</div>
 
           <?php if ($canManageEmployees): ?>
@@ -2153,14 +2153,6 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
               <span class="ico"><?= icon_svg('building') ?></span>
               <span class="lbl">Buildings</span>
               <span class="tip">Buildings</span>
-            </a>
-          <?php endif; ?>
-
-          <?php if ($canSeeBiometrics): ?>
-            <a class="navitem <?= nav_active('/biometrics', $path) ?>" href="<?= e(Response::url('/biometrics')) ?>">
-              <span class="ico"><?= icon_svg('fingerprint') ?></span>
-              <span class="lbl">Biometrics Devices</span>
-              <span class="tip">Biometrics Devices</span>
             </a>
           <?php endif; ?>
 
@@ -2277,6 +2269,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
         <?php if (function_exists('is_role') && is_role('admin')): ?>
           <div class="navgrp-title">Admin</div>
+          <?php if ($canSeeBiometrics): ?>
+            <a class="navitem <?= nav_active('/biometrics', $path) ?>" href="<?= e(Response::url('/biometrics')) ?>">
+              <span class="ico"><?= icon_svg('fingerprint') ?></span>
+              <span class="lbl">Biometrics Devices</span>
+              <span class="tip">Biometrics Devices</span>
+            </a>
+          <?php endif; ?>
           <a class="navitem <?= nav_active('/users', $path) ?>" href="<?= e(Response::url('/users')) ?>">
             <span class="ico"><?= icon_svg('users') ?></span>
             <span class="lbl">Users</span>
