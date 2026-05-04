@@ -127,6 +127,28 @@ function Write-Backup([string] $Path, [string] $EnrollNumber, $Profile, $Templat
   $backup | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $Path -Encoding UTF8
 }
 
+function Set-UserEnabled([string] $EnrollNumber, $Profile, [bool] $Enabled) {
+  try {
+    $ok = $zk.SSR_EnableUser($machineNumber, $EnrollNumber, $Enabled)
+    if ($ok) {
+      return $true
+    }
+  } catch {}
+
+  try {
+    return [bool] $zk.SSR_SetUserInfo(
+      $machineNumber,
+      $EnrollNumber,
+      [string] $Profile.name,
+      [string] $Profile.password,
+      [int] $Profile.privilege,
+      $Enabled
+    )
+  } catch {
+    return $false
+  }
+}
+
 try {
   if ([string]::IsNullOrWhiteSpace($Ip)) {
     Fail 'args' 'Device IP is required.'
@@ -173,31 +195,12 @@ try {
       Write-Backup $BackupPath $UserId $profile @()
     }
 
+    $disableOk = Set-UserEnabled $UserId $profile $false
     $deleted = 0
-    foreach ($template in $templates) {
-      $finger = [int] $template.finger
-      $deleteOk = $false
-      try {
-        $deleteOk = $zk.SSR_DelUserTmp($machineNumber, $UserId, $finger)
-      } catch {
-        $deleteOk = $false
-      }
-
-      if (-not $deleteOk) {
-        try {
-          $deleteOk = $zk.DeleteEnrollData($machineNumber, [int] $UserId, $machineNumber, $finger)
-        } catch {
-          $deleteOk = $false
-        }
-      }
-
-      if ($deleteOk) {
-        $deleted++
-      }
-    }
 
     [void] $zk.RefreshData($machineNumber)
-    Write-Output ('OK|action=block|user_id=' + (Escape-Field $UserId) + '|name=' + (Escape-Field $profile.name) + '|enabled=' + (Bool-Text ([bool] $profile.enabled)) + '|profile_ok=1|templates=' + $templates.Count + '|deleted=' + $deleted + '|restored=0')
+
+    Write-Output ('OK|action=block|user_id=' + (Escape-Field $UserId) + '|name=' + (Escape-Field $profile.name) + '|enabled=0|profile_ok=' + (Bool-Text ([bool] $disableOk)) + '|templates=' + $templates.Count + '|deleted=' + $deleted + '|restored=0')
     exit 0
   }
 

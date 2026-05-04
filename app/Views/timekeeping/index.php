@@ -796,6 +796,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 
   .schedule-browser-dashboard-card{
+    position:relative;
     display:grid;
     gap:6px;
     width:100%;
@@ -809,6 +810,30 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     font:inherit;
     text-align:left;
     transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+  }
+
+  .schedule-browser-dashboard-card.has-alert{
+    padding-right:48px;
+  }
+
+  .schedule-browser-dashboard-card.has-alert::after{
+    content:"!";
+    position:absolute;
+    top:10px;
+    right:12px;
+    width:24px;
+    height:24px;
+    border-radius:999px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color:#ffffff;
+    border:2px solid #ffffff;
+    font-size:14px;
+    font-weight:900;
+    line-height:1;
+    box-shadow:0 10px 22px rgba(37, 99, 235, 0.24);
   }
 
   .schedule-browser-dashboard-card:hover{
@@ -921,7 +946,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
   .schedule-browser-period-item{
     display:grid;
-    grid-template-columns:1fr auto;
+    grid-template-columns:minmax(0, 1fr) auto;
     gap:14px;
     align-items:center;
     padding:16px;
@@ -929,6 +954,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     border-radius:16px;
     background:linear-gradient(135deg, #ecfdf3 0%, #ffffff 100%);
     box-shadow:0 12px 28px rgba(15, 23, 42, 0.05);
+  }
+
+  .schedule-browser-period-item .schedule-browser-item-actions{
+    align-self:stretch;
+    align-content:center;
   }
 
   .schedule-browser-item{
@@ -945,6 +975,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   .schedule-browser-item-head{
     display:grid;
     gap:8px;
+    min-width:0;
   }
 
   .schedule-browser-item-title{
@@ -965,7 +996,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     align-items:center;
     justify-content:flex-end;
     gap:8px;
-    flex-wrap:nowrap;
+    flex-wrap:wrap;
+    min-width:0;
     padding-top:14px;
     border-top:1px solid var(--line);
   }
@@ -973,15 +1005,17 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   .schedule-browser-item-actions form{
     margin:0;
     display:flex;
+    min-width:0;
   }
 
   .schedule-browser-item-actions .btn{
     min-height:40px;
     min-width:auto;
+    max-width:100%;
     padding:0 14px;
     font-size:13px;
     line-height:1.15;
-    white-space:nowrap;
+    white-space:normal;
   }
 
   .schedule-browser-building-picker{
@@ -990,6 +1024,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     justify-content:flex-end;
     gap:8px;
     flex-wrap:wrap;
+    min-width:0;
   }
 
   .schedule-browser-review{
@@ -1063,6 +1098,79 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
   .employee-detail-copy .small{
     line-height:1.5;
+  }
+
+  .schedule-employee-picker{
+    display:grid;
+    gap:12px;
+  }
+
+  .schedule-employee-picker-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+
+  .schedule-employee-picker-title{
+    font-size:17px;
+    font-weight:900;
+    color:#0f172a;
+    line-height:1.3;
+  }
+
+  .schedule-employee-list{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));
+    gap:10px;
+  }
+
+  .schedule-employee-choice{
+    width:100%;
+    min-height:84px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:12px;
+    border:1px solid #dbe5f2;
+    border-radius:16px;
+    background:#fff;
+    color:#0f172a;
+    text-align:left;
+    cursor:pointer;
+    box-shadow:0 12px 26px rgba(15, 23, 42, 0.05);
+    transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+
+  .schedule-employee-choice:hover,
+  .schedule-employee-choice:focus-visible{
+    border-color:#93c5fd;
+    box-shadow:0 18px 32px rgba(37, 99, 235, 0.12);
+    transform:translateY(-1px);
+    outline:none;
+  }
+
+  .schedule-employee-choice.is-selected{
+    border-color:#0f3cc9;
+    background:#eff6ff;
+  }
+
+  .schedule-employee-choice-copy{
+    display:grid;
+    gap:4px;
+    min-width:0;
+  }
+
+  .schedule-employee-choice-name{
+    font-weight:900;
+    line-height:1.25;
+  }
+
+  .schedule-employee-choice-meta{
+    font-size:12px;
+    line-height:1.35;
+    color:#465b78;
   }
 
   .employee-preview-card{
@@ -1227,6 +1335,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   .schedule-detail-group{
     display:grid;
     gap:12px;
+  }
+
+  .schedule-detail-group[hidden],
+  .schedule-employee-picker[hidden]{
+    display:none !important;
   }
 
   .schedule-detail-no-match{
@@ -1454,7 +1567,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 
   #scheduleBrowserModal .modal{
-    width:min(1720px, calc(100vw - 24px));
+    width:min(1320px, calc(100vw - 32px)) !important;
+    max-width:none;
+    overflow-x:hidden;
+  }
+
+  #scheduleBrowserModal .modal-body{
+    overflow-x:hidden;
   }
 
   #bulkImportScheduleModal .modal{
@@ -1729,10 +1848,14 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     }
 
     .schedule-browser-surface,
-    .schedule-browser-period-item,
     .schedule-browser-item,
     .schedule-browser-dashboard{
       grid-template-columns:1fr;
+    }
+
+    .schedule-browser-period-item{
+      grid-template-columns:minmax(0, 1fr);
+      align-items:stretch;
     }
 
     .schedule-detail-filter{
@@ -1741,8 +1864,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     .schedule-browser-item-actions{
       justify-content:flex-start;
-      overflow-x:auto;
+      overflow-x:visible;
       padding-bottom:2px;
+    }
+
+    .schedule-browser-period-item .schedule-browser-item-actions{
+      justify-content:flex-start;
     }
   }
 
@@ -1764,6 +1891,10 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     .modal{
       width:100%;
       border-radius:16px;
+    }
+
+    #scheduleBrowserModal .modal{
+      width:calc(100vw - 16px) !important;
     }
 
     .modal-header,
@@ -1806,7 +1937,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 </style>
 
-<div class="timekeeping-page">
+<div
+  id="schedulingPage"
+  class="timekeeping-page"
+  data-scheduling-live-stream-url="<?= e(Response::url($scheduleFilterPath . '/stream')) ?>"
+  data-scheduling-live-interval="12000"
+>
   <div class="modal-overlay scheduling-filter-modal" id="schedulingFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="schedulingFilterTitle" data-modal-static="false">
     <div class="modal" tabindex="-1">
       <div class="modal-header">
@@ -1963,118 +2099,121 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     </div>
   <?php endif; ?>
 
-  <div class="card">
-    <div class="timekeeping-section-title">
-      <div>
-        <h2 style="margin:0 0 6px;">Agency Schedule Viewer</h2>
-        <div class="small">Use one button to open the agency list, then view the employee schedules under the selected agency in a modal.</div>
+  <div id="scheduleBrowserLiveSection">
+    <div class="card">
+      <div class="timekeeping-section-title">
+        <div>
+          <h2 style="margin:0 0 6px;">Agency Schedule Viewer</h2>
+          <div class="small">Use one button to open the agency list, then view the employee schedules under the selected agency in a modal.</div>
+          <div class="small" id="schedulingLiveStatusText" style="margin-top:4px;">Scheduling live updates are active.</div>
+        </div>
+        <span class="tk-badge primary"><?= e((string)count($scheduleAgencyGroups)) ?> Agencies</span>
       </div>
-      <span class="tk-badge primary"><?= e((string)count($scheduleAgencyGroups)) ?> Agencies</span>
-    </div>
 
-    <div class="schedule-browser-card">
-      <div class="schedule-browser-surface">
-        <div class="schedule-browser-copy">
-          <div>
-            <div class="small">Current Agency Context</div>
-            <strong style="font-size:20px; line-height:1.2;"><?= e($selectedAgencyName) ?></strong>
+      <div class="schedule-browser-card">
+        <div class="schedule-browser-surface">
+          <div class="schedule-browser-copy">
+            <div>
+              <div class="small">Current Agency Context</div>
+              <strong style="font-size:20px; line-height:1.2;"><?= e($selectedAgencyName) ?></strong>
+            </div>
+
+            <div class="schedule-browser-meta">
+              <span class="tk-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
+              <span class="tk-badge"><?= e('PC Period: ' . $displayedSchedulePcPeriodLabel) ?></span>
+              <span class="tk-badge"><?= e((string)$displayedScheduleSummary['total_rows']) ?> Schedule Rows</span>
+              <span class="tk-badge primary"><?= e((string)$displayedScheduleSummary['total_employees']) ?> Employees</span>
+            </div>
           </div>
 
-          <div class="schedule-browser-meta">
-            <span class="tk-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
-            <span class="tk-badge"><?= e('PC Period: ' . $displayedSchedulePcPeriodLabel) ?></span>
-            <span class="tk-badge"><?= e((string)$displayedScheduleSummary['total_rows']) ?> Schedule Rows</span>
-            <span class="tk-badge primary"><?= e((string)$displayedScheduleSummary['total_employees']) ?> Employees</span>
+          <button
+            class="schedule-browser-open"
+            type="button"
+            data-open-modal="scheduleBrowserModal"
+            <?= empty($agencies) ? 'disabled' : '' ?>
+          >Open Agency Schedule Viewer</button>
+        </div>
+
+        <div class="schedule-browser-dashboard">
+          <button
+            class="schedule-browser-dashboard-card is-draft"
+            type="button"
+            data-open-modal="scheduleBrowserModal"
+            data-schedule-status-filter="draft"
+            data-schedule-status-label="New Uploads / Drafts"
+          >
+            <div class="small">New Uploads / Drafts</div>
+            <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['draft'] ?? 0)) ?></div>
+            <div class="small">Agency periods with uploaded schedule rows that still need submission.</div>
+          </button>
+
+          <button
+            class="schedule-browser-dashboard-card is-submitted<?= $canOperationApprovalRole && (int)($scheduleViewerStatusCounts['submitted'] ?? 0) > 0 ? ' has-alert' : '' ?>"
+            type="button"
+            data-open-modal="scheduleBrowserModal"
+            data-schedule-status-filter="agency_submitted"
+            data-schedule-status-label="Waiting for BU Operation"
+          >
+            <div class="small">Waiting for BU Operation</div>
+            <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['submitted'] ?? 0)) ?></div>
+            <div class="small">Submitted schedule periods that still need BU Operation review.</div>
+          </button>
+
+          <button
+            class="schedule-browser-dashboard-card is-operation<?= $canBuHeadFinalApprovalRole && (int)($scheduleViewerStatusCounts['operation_approved'] ?? 0) > 0 ? ' has-alert' : '' ?>"
+            type="button"
+            data-open-modal="scheduleBrowserModal"
+            data-schedule-status-filter="operation_approved"
+            data-schedule-status-label="Waiting for BU Head"
+          >
+            <div class="small">Waiting for BU Head</div>
+            <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['operation_approved'] ?? 0)) ?></div>
+            <div class="small">Periods already approved by BU Operation and now waiting for BU Head.</div>
+          </button>
+
+          <button
+            class="schedule-browser-dashboard-card is-approved"
+            type="button"
+            data-open-modal="scheduleBrowserModal"
+            data-schedule-status-filter="bu_head_approved"
+            data-schedule-status-label="Approved Periods"
+          >
+            <div class="small">Approved Periods</div>
+            <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['approved'] ?? 0)) ?></div>
+            <div class="small">Agency schedule periods already cleared and ready for payroll preparation.</div>
+          </button>
+        </div>
+
+        <?php if ($scheduleViewerReminder !== null): ?>
+          <div class="schedule-browser-reminder is-<?= e((string)($scheduleViewerReminder['tone'] ?? 'draft')) ?>">
+            <div class="small">Reminder Dashboard</div>
+            <strong><?= e((string)($scheduleViewerReminder['title'] ?? 'Schedule reminder')) ?></strong>
+            <div class="small"><?= e((string)($scheduleViewerReminder['body'] ?? '')) ?></div>
           </div>
-        </div>
-
-        <button
-          class="schedule-browser-open"
-          type="button"
-          data-open-modal="scheduleBrowserModal"
-          <?= empty($agencies) ? 'disabled' : '' ?>
-        >Open Agency Schedule Viewer</button>
-      </div>
-
-      <div class="schedule-browser-dashboard">
-        <button
-          class="schedule-browser-dashboard-card is-draft"
-          type="button"
-          data-open-modal="scheduleBrowserModal"
-          data-schedule-status-filter="draft"
-          data-schedule-status-label="New Uploads / Drafts"
-        >
-          <div class="small">New Uploads / Drafts</div>
-          <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['draft'] ?? 0)) ?></div>
-          <div class="small">Agency periods with uploaded schedule rows that still need submission.</div>
-        </button>
-
-        <button
-          class="schedule-browser-dashboard-card is-submitted"
-          type="button"
-          data-open-modal="scheduleBrowserModal"
-          data-schedule-status-filter="agency_submitted"
-          data-schedule-status-label="Waiting for BU Operation"
-        >
-          <div class="small">Waiting for BU Operation</div>
-          <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['submitted'] ?? 0)) ?></div>
-          <div class="small">Submitted schedule periods that still need BU Operation review.</div>
-        </button>
-
-        <button
-          class="schedule-browser-dashboard-card is-operation"
-          type="button"
-          data-open-modal="scheduleBrowserModal"
-          data-schedule-status-filter="operation_approved"
-          data-schedule-status-label="Waiting for BU Head"
-        >
-          <div class="small">Waiting for BU Head</div>
-          <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['operation_approved'] ?? 0)) ?></div>
-          <div class="small">Periods already approved by BU Operation and now waiting for BU Head.</div>
-        </button>
-
-        <button
-          class="schedule-browser-dashboard-card is-approved"
-          type="button"
-          data-open-modal="scheduleBrowserModal"
-          data-schedule-status-filter="bu_head_approved"
-          data-schedule-status-label="Approved Periods"
-        >
-          <div class="small">Approved Periods</div>
-          <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['approved'] ?? 0)) ?></div>
-          <div class="small">Agency schedule periods already cleared and ready for payroll preparation.</div>
-        </button>
-      </div>
-
-      <?php if ($scheduleViewerReminder !== null): ?>
-        <div class="schedule-browser-reminder is-<?= e((string)($scheduleViewerReminder['tone'] ?? 'draft')) ?>">
-          <div class="small">Reminder Dashboard</div>
-          <strong><?= e((string)($scheduleViewerReminder['title'] ?? 'Schedule reminder')) ?></strong>
-          <div class="small"><?= e((string)($scheduleViewerReminder['body'] ?? '')) ?></div>
-        </div>
-      <?php endif; ?>
-
-      <?php if (empty($agencies)): ?>
-        <div class="field-hint">No agencies are available for this account yet.</div>
-      <?php elseif ($needsAgencySelection): ?>
-        <div class="field-hint">Open the agency viewer first, then choose which agency schedule period you want to load.</div>
-      <?php elseif (empty($schedules)): ?>
-        <div class="timekeeping-empty">
-          <div style="font-weight:800; margin-bottom:6px;">No schedules found</div>
-          <?php if ($employeeId): ?>
-            <div class="small">No schedule records were found for <?= e($selectedEmployeeName) ?> within the selected date range.</div>
-          <?php else: ?>
-            <div class="small">No schedule records were found for the selected agency and date range.</div>
-          <?php endif; ?>
-        </div>
-      <?php else: ?>
-        <div class="field-hint">
-          Open the viewer to see the agency list first, then click <strong>View</strong> to inspect the employee schedules for the loaded agency.
-        </div>
-        <?php if ($hasMixedSchedulePcPeriod): ?>
-          <div class="field-hint">Some schedule rows use different PC dates, so the viewer keeps the detail grouped by employee inside the agency view.</div>
         <?php endif; ?>
-      <?php endif; ?>
+
+        <?php if (empty($agencies)): ?>
+          <div class="field-hint">No agencies are available for this account yet.</div>
+        <?php elseif ($needsAgencySelection): ?>
+          <div class="field-hint">Open the agency viewer first, then choose which agency schedule period you want to load.</div>
+        <?php elseif (empty($schedules)): ?>
+          <div class="timekeeping-empty">
+            <div style="font-weight:800; margin-bottom:6px;">No schedules found</div>
+            <?php if ($employeeId): ?>
+              <div class="small">No schedule records were found for <?= e($selectedEmployeeName) ?> within the selected date range.</div>
+            <?php else: ?>
+              <div class="small">No schedule records were found for the selected agency and date range.</div>
+            <?php endif; ?>
+          </div>
+        <?php else: ?>
+          <div class="field-hint">
+            Open the viewer to see the agency list first, then click <strong>View</strong> to inspect the employee schedules for the loaded agency.
+          </div>
+          <?php if ($hasMixedSchedulePcPeriod): ?>
+            <div class="field-hint">Some schedule rows use different PC dates, so the viewer keeps the detail grouped by employee inside the agency view.</div>
+          <?php endif; ?>
+        <?php endif; ?>
+      </div>
     </div>
   </div>
 
@@ -2090,7 +2229,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <div class="modal-body">
+    <div class="modal-body" id="scheduleBrowserModalBody">
       <?php if (!empty($scheduleAgencyGroups)): ?>
         <div class="schedule-browser-filter-state" id="scheduleBrowserStatusFilterState">
           <div>
@@ -2110,6 +2249,41 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 $periodTo = trim((string)($approvalPeriod['period_end'] ?? ''));
                 $periodAgencyName = trim((string)($approvalPeriod['agency_name'] ?? 'Agency'));
                 $periodBuildingName = trim((string)($approvalPeriod['building_name'] ?? ''));
+                $periodBuildingChoices = [];
+                if ($periodAgencyId > 0 && $periodFrom !== '' && $periodTo !== '') {
+                  foreach ($viewerSchedules as $periodScheduleRow) {
+                    $rowAgencyId = (int)($periodScheduleRow['agency_id'] ?? 0);
+                    $rowBuildingId = (int)($periodScheduleRow['building_id'] ?? 0);
+                    $rowWorkDate = trim((string)($periodScheduleRow['work_date'] ?? ''));
+                    if ($rowAgencyId !== $periodAgencyId || $rowBuildingId <= 0 || $rowWorkDate === '') {
+                      continue;
+                    }
+                    if ($rowWorkDate < $periodFrom || $rowWorkDate > $periodTo) {
+                      continue;
+                    }
+
+                    if (!isset($periodBuildingChoices[$rowBuildingId])) {
+                      $choiceName = trim((string)($periodScheduleRow['building_name'] ?? ''));
+                      if ($choiceName === '') {
+                        $choiceName = (string)($buildingNamesById[$rowBuildingId] ?? ('Building #' . $rowBuildingId));
+                      }
+                      $periodBuildingChoices[$rowBuildingId] = [
+                        'id' => $rowBuildingId,
+                        'name' => $choiceName,
+                        'rows' => 0,
+                      ];
+                    }
+                    $periodBuildingChoices[$rowBuildingId]['rows']++;
+                  }
+                  ksort($periodBuildingChoices);
+                }
+                if ($periodBuildingId <= 0 && count($periodBuildingChoices) === 1) {
+                  $onlyPeriodBuilding = reset($periodBuildingChoices);
+                  if (is_array($onlyPeriodBuilding)) {
+                    $periodBuildingId = (int)($onlyPeriodBuilding['id'] ?? 0);
+                    $periodBuildingName = trim((string)($onlyPeriodBuilding['name'] ?? $periodBuildingName));
+                  }
+                }
                 $periodTitle = $periodAgencyName !== '' ? $periodAgencyName : 'Agency';
                 if ($periodBuildingName !== '') {
                   $periodTitle .= ' (' . $periodBuildingName . ')';
@@ -2117,6 +2291,31 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 $periodStage = strtolower(trim((string)($approvalPeriod['workflow_stage'] ?? 'draft')));
                 $periodLabelText = (string)($approvalPeriod['workflow_label'] ?? 'Draft');
                 $periodDetailTemplateId = 'scheduleAgencyTemplate-' . $periodAgencyId;
+                $canSubmitPeriodApproval = $canSubmitApprovalRole
+                  && $periodStage === 'draft'
+                  && $periodAgencyId > 0
+                  && $periodFrom !== ''
+                  && $periodTo !== '';
+                $canApprovePeriodApproval = $canOperationApprovalRole
+                  && $periodStage === 'agency_submitted'
+                  && $periodAgencyId > 0
+                  && $periodBuildingId > 0
+                  && $periodFrom !== ''
+                  && $periodTo !== '';
+                $canFinalApprovePeriodApproval = $canBuHeadFinalApprovalRole
+                  && $periodStage === 'operation_approved'
+                  && $periodAgencyId > 0
+                  && $periodBuildingId > 0
+                  && $periodFrom !== ''
+                  && $periodTo !== '';
+                $canRejectPeriodApproval = $periodAgencyId > 0
+                  && $periodBuildingId > 0
+                  && $periodFrom !== ''
+                  && $periodTo !== ''
+                  && (
+                    ($canOperationApprovalRole && $periodStage === 'agency_submitted') ||
+                    ($canBuHeadFinalApprovalRole && $periodStage === 'operation_approved')
+                  );
                 $periodSubtitleParts = [];
                 if ($periodFrom !== '' && $periodTo !== '') {
                   $periodSubtitleParts[] = 'Period: ' . $fmtDate($periodFrom) . ' to ' . $fmtDate($periodTo);
@@ -2143,6 +2342,103 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   </div>
                 </div>
                 <div class="schedule-browser-item-actions">
+                  <?php if ($canSubmitPeriodApproval && $periodBuildingId > 0): ?>
+                    <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit this imported period to BU Operation?">
+                      <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                      <input type="hidden" name="agency_id" value="<?= e((string)$periodAgencyId) ?>">
+                      <input type="hidden" name="building_id" value="<?= e((string)$periodBuildingId) ?>">
+                      <input type="hidden" name="from" value="<?= e($periodFrom) ?>">
+                      <input type="hidden" name="to" value="<?= e($periodTo) ?>">
+                      <input type="hidden" name="return_to" value="timekeeping">
+                      <button class="btn primary" type="submit">Submit for Approval</button>
+                    </form>
+                  <?php elseif ($canSubmitPeriodApproval && !empty($periodBuildingChoices)): ?>
+                    <div class="schedule-browser-building-picker" aria-label="Select building to submit">
+                      <?php foreach ($periodBuildingChoices as $periodBuildingChoice): ?>
+                        <?php
+                          $choiceBuildingId = (int)($periodBuildingChoice['id'] ?? 0);
+                          $choiceBuildingName = trim((string)($periodBuildingChoice['name'] ?? ''));
+                          $choiceRows = (int)($periodBuildingChoice['rows'] ?? 0);
+                          if ($choiceBuildingId <= 0) {
+                            continue;
+                          }
+                          if ($choiceBuildingName === '') {
+                            $choiceBuildingName = 'Building #' . $choiceBuildingId;
+                          }
+                          $choiceButtonLabel = 'Submit ' . $choiceBuildingName;
+                          if ($choiceRows > 0) {
+                            $choiceButtonLabel .= ' (' . $choiceRows . ')';
+                          }
+                        ?>
+                        <form method="post" action="<?= e(Response::url('/attendance/submit')) ?>" data-confirm="Submit this imported period to BU Operation?">
+                          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                          <input type="hidden" name="agency_id" value="<?= e((string)$periodAgencyId) ?>">
+                          <input type="hidden" name="building_id" value="<?= e((string)$choiceBuildingId) ?>">
+                          <input type="hidden" name="from" value="<?= e($periodFrom) ?>">
+                          <input type="hidden" name="to" value="<?= e($periodTo) ?>">
+                          <input type="hidden" name="return_to" value="timekeeping">
+                          <button class="btn primary" type="submit"><?= e($choiceButtonLabel) ?></button>
+                        </form>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php elseif ($canSubmitPeriodApproval): ?>
+                    <span class="tk-badge muted">Select one building to submit</span>
+                  <?php endif; ?>
+
+                  <?php if ($canApprovePeriodApproval): ?>
+                    <button
+                      class="btn primary"
+                      type="button"
+                      data-open-modal="scheduleReviewRemarksModal"
+                      data-review-action="<?= e(Response::url('/attendance/operation-approve')) ?>"
+                      data-review-agency-id="<?= e((string)$periodAgencyId) ?>"
+                      data-review-building-id="<?= e((string)$periodBuildingId) ?>"
+                      data-review-from="<?= e($periodFrom) ?>"
+                      data-review-to="<?= e($periodTo) ?>"
+                      data-review-title="Approve Schedule Period"
+                      data-review-subtitle="Add approval remarks before sending this schedule period forward."
+                      data-review-placeholder="Add approval remarks, minimum 5 words."
+                      data-review-submit-label="Approve as BU Operation"
+                      data-review-tone="primary"
+                    >Approve as BU Operation</button>
+                  <?php endif; ?>
+
+                  <?php if ($canFinalApprovePeriodApproval): ?>
+                    <button
+                      class="btn primary"
+                      type="button"
+                      data-open-modal="scheduleReviewRemarksModal"
+                      data-review-action="<?= e(Response::url('/attendance/bu-head-approve')) ?>"
+                      data-review-agency-id="<?= e((string)$periodAgencyId) ?>"
+                      data-review-building-id="<?= e((string)$periodBuildingId) ?>"
+                      data-review-from="<?= e($periodFrom) ?>"
+                      data-review-to="<?= e($periodTo) ?>"
+                      data-review-title="Final Approve Schedule Period"
+                      data-review-subtitle="Add final approval remarks before clearing this period for payroll."
+                      data-review-placeholder="Add approval remarks, minimum 5 words."
+                      data-review-submit-label="Final Approve as BU Head"
+                      data-review-tone="primary"
+                    >Final Approve as BU Head</button>
+                  <?php endif; ?>
+
+                  <?php if ($canRejectPeriodApproval): ?>
+                    <button
+                      class="btn danger"
+                      type="button"
+                      data-open-modal="scheduleReviewRemarksModal"
+                      data-review-action="<?= e(Response::url('/attendance/bu-head-reject')) ?>"
+                      data-review-agency-id="<?= e((string)$periodAgencyId) ?>"
+                      data-review-building-id="<?= e((string)$periodBuildingId) ?>"
+                      data-review-from="<?= e($periodFrom) ?>"
+                      data-review-to="<?= e($periodTo) ?>"
+                      data-review-title="Reject Schedule Period"
+                      data-review-subtitle="Add rejection remarks before returning this schedule period to draft."
+                      data-review-placeholder="Add rejection remarks, minimum 5 words."
+                      data-review-submit-label="Reject / Return to Draft"
+                      data-review-tone="danger"
+                    >Reject / Return to Draft</button>
+                  <?php endif; ?>
+
                   <button
                     class="btn primary"
                     type="button"
@@ -2444,7 +2740,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   </div>
 </div>
 
-<div hidden aria-hidden="true">
+<div hidden aria-hidden="true" id="scheduleTemplatesLive">
   <?php foreach ($scheduleAgencyGroups as $agencyGroup): ?>
     <?php
       $detailTemplateId = 'scheduleAgencyTemplate-' . (int)($agencyGroup['agency_id'] ?? 0);
@@ -2479,6 +2775,56 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             <div class="timekeeping-mini-stat">
               <div class="small">PC To</div>
               <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)($agencyGroup['pc_to_label'] ?? '-')) ?></div>
+            </div>
+          </div>
+
+          <div class="schedule-employee-picker" data-schedule-employee-picker>
+            <div class="schedule-employee-picker-head">
+              <div>
+                <div class="small">Employees</div>
+                <div class="schedule-employee-picker-title"><?= e((string)($agencyGroup['agency_name'] ?? 'Agency')) ?></div>
+              </div>
+              <span class="tk-badge primary"><?= e((string)(($agencyGroup['summary']['total_employees'] ?? 0))) ?> Employees</span>
+            </div>
+
+            <div class="schedule-employee-list">
+              <?php foreach (($agencyGroup['employee_groups'] ?? []) as $pickerGroup): ?>
+                <?php
+                  $pickerPcPeriodLabel = (string)($pickerGroup['pc_period_label'] ?? 'No PC period yet');
+                  $pickerAvatarSrc = $employeePhotoUrl(
+                    (string)($pickerGroup['photo_path'] ?? ''),
+                    (string)($pickerGroup['employee_name'] ?? ''),
+                    (string)($pickerGroup['employee_id'] ?? '')
+                  );
+                  $pickerPosition = trim((string)($pickerGroup['position'] ?? ''));
+                  $pickerMetaParts = [];
+                  if (!empty($pickerGroup['employee_no'])) {
+                    $pickerMetaParts[] = 'Employee No: ' . (string)$pickerGroup['employee_no'];
+                  }
+                  if ($pickerPosition !== '') {
+                    $pickerMetaParts[] = 'Position: ' . $pickerPosition;
+                  }
+                  if (!empty($pickerGroup['building_name'])) {
+                    $pickerMetaParts[] = 'Building: ' . (string)$pickerGroup['building_name'];
+                  }
+                  $pickerMetaParts[] = 'PC Period: ' . $pickerPcPeriodLabel;
+                ?>
+                <button
+                  class="schedule-employee-choice"
+                  type="button"
+                  data-schedule-employee-select="<?= e((string)($pickerGroup['employee_name'] ?? '')) ?>"
+                >
+                  <img
+                    class="employee-avatar"
+                    src="<?= e($pickerAvatarSrc) ?>"
+                    alt="<?= e((string)($pickerGroup['employee_name'] ?? 'Employee')) ?> photo"
+                  >
+                  <span class="schedule-employee-choice-copy">
+                    <span class="schedule-employee-choice-name"><?= e((string)($pickerGroup['employee_name'] ?? 'Unknown employee')) ?></span>
+                    <span class="schedule-employee-choice-meta"><?= e(implode(' | ', $pickerMetaParts)) ?></span>
+                  </span>
+                </button>
+              <?php endforeach; ?>
             </div>
           </div>
 
@@ -2522,6 +2868,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     | PC Period: <?= e($detailPcPeriodLabel) ?>
                   </div>
                 </div>
+                <button class="btn" type="button" data-schedule-employee-list>Choose Another Employee</button>
               </div>
 
               <div class="schedule-detail-table-wrap">
@@ -3260,6 +3607,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     if(subtitle) subtitle.textContent = trigger.getAttribute('data-detail-subtitle') || 'Selected agency schedule rows.';
 
     if(body){
+      body.setAttribute('data-active-template-id', templateId || '');
       if(template && 'innerHTML' in template){
         body.innerHTML = template.innerHTML;
       } else {
@@ -3285,9 +3633,14 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     var periodFrom = (scheduleDetailFilters.periodFrom || '').trim();
     var periodTo = (scheduleDetailFilters.periodTo || '').trim();
     var buildingId = (scheduleDetailFilters.buildingId || '').trim();
+    var picker = body.querySelector('[data-schedule-employee-picker]');
+    var choices = picker ? picker.querySelectorAll('[data-schedule-employee-select]') : [];
     var blocks = body.querySelectorAll('.schedule-detail-group');
     var visibleEmployeeCount = 0;
     var visibleScheduleRows = 0;
+    var availableEmployeeCount = 0;
+    var availableScheduleRows = 0;
+    var availableEmployees = Object.create(null);
 
     blocks.forEach(function(block){
       var blockEmployee = (block.getAttribute('data-employee-name') || '').trim().toLowerCase();
@@ -3295,13 +3648,19 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       var emptyState = block.querySelector('.schedule-detail-no-match');
       var employeeMatches = employeeQuery === '' || blockEmployee === employeeQuery;
       var visibleRows = 0;
+      var availableRows = 0;
 
       rows.forEach(function(row){
         var rowDate = (row.getAttribute('data-schedule-date') || '').trim();
         var rowBuildingId = (row.getAttribute('data-schedule-building-id') || '').trim();
         var dateMatches = (periodFrom === '' || rowDate >= periodFrom) && (periodTo === '' || rowDate <= periodTo);
         var buildingMatches = buildingId === '' || buildingId === '0' || rowBuildingId === buildingId;
-        var rowMatches = employeeMatches && dateMatches && buildingMatches;
+        var availableMatch = dateMatches && buildingMatches;
+        var rowMatches = employeeQuery !== '' && employeeMatches && availableMatch;
+        if(availableMatch){
+          availableRows++;
+          availableScheduleRows++;
+        }
         row.style.display = rowMatches ? '' : 'none';
         if(rowMatches){
           visibleRows++;
@@ -3309,19 +3668,37 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         }
       });
 
-      var shouldShowBlock = employeeMatches && visibleRows > 0;
+      if(availableRows > 0 && blockEmployee !== '' && !availableEmployees[blockEmployee]){
+        availableEmployees[blockEmployee] = true;
+        availableEmployeeCount++;
+      }
+
+      var shouldShowBlock = employeeQuery !== '' && employeeMatches && visibleRows > 0;
+      block.hidden = !shouldShowBlock;
       block.style.display = shouldShowBlock ? '' : 'none';
       if(shouldShowBlock) visibleEmployeeCount++;
 
       if(emptyState){
-        emptyState.style.display = employeeMatches && visibleRows === 0 ? '' : 'none';
+        emptyState.style.display = employeeQuery !== '' && employeeMatches && visibleRows === 0 ? '' : 'none';
       }
+    });
+
+    if(picker){
+      picker.hidden = employeeQuery !== '';
+    }
+
+    choices.forEach(function(choice){
+      var choiceEmployee = (choice.getAttribute('data-schedule-employee-select') || '').trim().toLowerCase();
+      var shouldShowChoice = choiceEmployee !== '' && !!availableEmployees[choiceEmployee];
+      choice.hidden = !shouldShowChoice;
+      choice.style.display = shouldShowChoice ? '' : 'none';
+      choice.classList.toggle('is-selected', employeeQuery !== '' && choiceEmployee === employeeQuery);
     });
 
     var rowsSummary = body.querySelector('[data-schedule-summary="rows"]');
     var employeesSummary = body.querySelector('[data-schedule-summary="employees"]');
-    if(rowsSummary) rowsSummary.textContent = String(visibleScheduleRows);
-    if(employeesSummary) employeesSummary.textContent = String(visibleEmployeeCount);
+    if(rowsSummary) rowsSummary.textContent = String(employeeQuery !== '' ? visibleScheduleRows : availableScheduleRows);
+    if(employeesSummary) employeesSummary.textContent = String(employeeQuery !== '' ? visibleEmployeeCount : availableEmployeeCount);
   }
 
   var createEmployeeSelect = document.getElementById('tk_employee_id');
@@ -3376,6 +3753,235 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     });
   }
 
+  function setSchedulingLiveStatus(text){
+    var status = document.getElementById('schedulingLiveStatusText');
+    if(status && text){
+      status.textContent = text;
+    }
+  }
+
+  function replaceElementById(doc, id){
+    var next = doc.getElementById(id);
+    var current = document.getElementById(id);
+    if(next && current){
+      current.replaceWith(next);
+      return true;
+    }
+    return false;
+  }
+
+  function replaceInnerById(doc, id){
+    var next = doc.getElementById(id);
+    var current = document.getElementById(id);
+    if(next && current){
+      current.innerHTML = next.innerHTML;
+      return true;
+    }
+    return false;
+  }
+
+  function refreshActiveScheduleDetail(){
+    var detailModal = document.getElementById('scheduleAgencyDetailModal');
+    var body = document.getElementById('scheduleAgencyDetailBody');
+    if(!detailModal || !body || !detailModal.classList.contains('is-open')) return;
+
+    var templateId = body.getAttribute('data-active-template-id') || '';
+    if(templateId === '') return;
+
+    var template = document.getElementById(templateId);
+    if(!template || !('innerHTML' in template)) return;
+
+    var scrollParent = body.closest('.modal-body');
+    var scrollTop = scrollParent ? scrollParent.scrollTop : 0;
+    body.innerHTML = template.innerHTML;
+    body.setAttribute('data-active-template-id', templateId);
+    refreshScheduleFilterState();
+    syncScheduleFilterModalFields();
+    applyScheduleDetailFilter();
+    if(scrollParent){
+      scrollParent.scrollTop = scrollTop;
+    }
+  }
+
+  (function(){
+    var page = document.getElementById('schedulingPage');
+    if(!page || !window.fetch || !window.DOMParser || !window.URL) return;
+
+    var streamUrl = page.getAttribute('data-scheduling-live-stream-url') || '';
+    var interval = parseInt(page.getAttribute('data-scheduling-live-interval') || '12000', 10);
+    if(!Number.isFinite(interval) || interval < 5000){
+      interval = 12000;
+    }
+
+    var pollTimerId = 0;
+    var fallbackTimerId = 0;
+    var streamSource = null;
+    var isRefreshing = false;
+    var hasFirstStreamPayload = false;
+    var lastSchedulingSignature = '';
+
+    function buildUrl(baseUrl){
+      var url = new URL(baseUrl, window.location.origin);
+      var current = new URL(window.location.href);
+      current.searchParams.forEach(function(value, key){
+        url.searchParams.set(key, value);
+      });
+      url.searchParams.set('_ts', String(Date.now()));
+      return url.toString();
+    }
+
+    function buildPageRefreshUrl(){
+      var url = new URL(window.location.href);
+      url.searchParams.set('_live', String(Date.now()));
+      return url.toString();
+    }
+
+    function refreshSchedulingSections(statusText){
+      if(isRefreshing){
+        return Promise.resolve(false);
+      }
+
+      isRefreshing = true;
+      setSchedulingLiveStatus('Refreshing scheduling...');
+
+      return fetch(buildPageRefreshUrl(), {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: {
+          'Accept': 'text/html',
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      })
+        .then(function(response){
+          if(!response.ok){
+            throw new Error('Scheduling refresh failed with status ' + response.status);
+          }
+          return response.text();
+        })
+        .then(function(html){
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          replaceElementById(doc, 'scheduleBrowserLiveSection');
+          replaceInnerById(doc, 'scheduleBrowserModalBody');
+          replaceElementById(doc, 'scheduleTemplatesLive');
+          applyScheduleBrowserStatusFilter();
+          refreshActiveScheduleDetail();
+          syncScheduleFilterModalFields();
+          setSchedulingLiveStatus(statusText || ('Scheduling updated at ' + new Date().toLocaleTimeString() + '.'));
+          return true;
+        })
+        .catch(function(){
+          setSchedulingLiveStatus('Live scheduling update unavailable. Retrying...');
+          return false;
+        })
+        .finally(function(){
+          isRefreshing = false;
+        });
+    }
+
+    function schedulePoll(delay){
+      window.clearTimeout(pollTimerId);
+      pollTimerId = window.setTimeout(function(){
+        if(document.hidden){
+          schedulePoll(interval);
+          return;
+        }
+
+        refreshSchedulingSections().finally(function(){
+          schedulePoll(interval);
+        });
+      }, delay);
+    }
+
+    function startPolling(immediate){
+      if(streamSource){
+        streamSource.close();
+        streamSource = null;
+      }
+      window.clearTimeout(fallbackTimerId);
+      schedulePoll(immediate ? 0 : interval);
+    }
+
+    function handleStreamPayload(payload){
+      window.clearTimeout(fallbackTimerId);
+
+      if(!payload || typeof payload !== 'object'){
+        return;
+      }
+
+      var signature = payload.meta && payload.meta.signature ? String(payload.meta.signature) : '';
+      if(!hasFirstStreamPayload){
+        hasFirstStreamPayload = true;
+        lastSchedulingSignature = signature;
+        setSchedulingLiveStatus('Scheduling live updates are active.');
+        return;
+      }
+
+      if(signature !== '' && signature === lastSchedulingSignature){
+        setSchedulingLiveStatus('Scheduling live updates are active.');
+        return;
+      }
+
+      refreshSchedulingSections(payload.live_status_text || '').then(function(refreshed){
+        if(refreshed && signature !== ''){
+          lastSchedulingSignature = signature;
+        }
+      });
+    }
+
+    function connectStream(){
+      if(!streamUrl || !('EventSource' in window)){
+        startPolling(true);
+        return;
+      }
+
+      var source;
+      try {
+        source = new EventSource(buildUrl(streamUrl));
+      } catch(error) {
+        startPolling(true);
+        return;
+      }
+
+      streamSource = source;
+      fallbackTimerId = window.setTimeout(function(){
+        if(!hasFirstStreamPayload){
+          source.close();
+          startPolling(true);
+        }
+      }, 8000);
+
+      source.addEventListener('scheduling', function(event){
+        try {
+          handleStreamPayload(JSON.parse(event.data || '{}'));
+        } catch(error) {}
+      });
+
+      source.onerror = function(){
+        if(hasFirstStreamPayload){
+          setSchedulingLiveStatus('Scheduling stream reconnecting...');
+        }
+      };
+    }
+
+    document.addEventListener('visibilitychange', function(){
+      if(!document.hidden && pollTimerId){
+        schedulePoll(0);
+      }
+    });
+
+    window.addEventListener('beforeunload', function(){
+      if(streamSource){
+        streamSource.close();
+        streamSource = null;
+      }
+      window.clearTimeout(pollTimerId);
+      window.clearTimeout(fallbackTimerId);
+    });
+
+    connectStream();
+  })();
+
   document.addEventListener('submit', function(e){
     var form = e.target;
     if(form && form.hasAttribute('data-confirm')){
@@ -3385,6 +3991,41 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   });
 
   document.addEventListener('click', function(e){
+    var employeeChoice = e.target.closest('[data-schedule-employee-select]');
+    if(employeeChoice){
+      scheduleDetailFilters.employee = (employeeChoice.getAttribute('data-schedule-employee-select') || '').trim();
+      refreshScheduleFilterState();
+      syncScheduleFilterModalFields();
+      applyScheduleDetailFilter();
+
+      var body = document.getElementById('scheduleAgencyDetailBody');
+      var selectedGroup = body ? body.querySelector('.schedule-detail-group:not([hidden])') : null;
+      if(selectedGroup && typeof selectedGroup.scrollIntoView === 'function'){
+        selectedGroup.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+      return;
+    }
+
+    var employeeListButton = e.target.closest('[data-schedule-employee-list]');
+    if(employeeListButton){
+      scheduleDetailFilters.employee = '';
+      refreshScheduleFilterState();
+      syncScheduleFilterModalFields();
+      applyScheduleDetailFilter();
+
+      var picker = document.querySelector('#scheduleAgencyDetailBody [data-schedule-employee-picker]');
+      if(picker && typeof picker.scrollIntoView === 'function'){
+        picker.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+      return;
+    }
+
+    var browserStatusClear = e.target.closest('#scheduleBrowserStatusFilterClear');
+    if(browserStatusClear){
+      setScheduleBrowserStatusFilter('', '');
+      return;
+    }
+
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
       if(openBtn.hasAttribute('disabled')) return;

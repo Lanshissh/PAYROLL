@@ -203,6 +203,7 @@ final class App {
     $this->router->post('/attendance/review-reliever', fn() => $attendance->reviewReliever());
 
     $this->router->get('/timekeeping', fn() => $attendance->scheduling());
+    $this->router->get('/timekeeping/stream', fn() => $attendance->schedulingStream());
     $this->router->post('/timekeeping/store', fn() => $attendance->storeScheduling());
     $this->router->post('/timekeeping/import', fn() => $attendance->importScheduling());
     $this->router->post('/timekeeping/update', fn() => $attendance->updateScheduling());
@@ -216,6 +217,7 @@ final class App {
     $this->router->post('/timekeeping/review-overtime', fn() => $attendance->reviewOvertime());
 
     $this->router->get('/scheduling', fn() => $attendance->scheduling());
+    $this->router->get('/scheduling/stream', fn() => $attendance->schedulingStream());
     $this->router->post('/scheduling/store', fn() => $attendance->storeScheduling());
     $this->router->post('/scheduling/import', fn() => $attendance->importScheduling());
     $this->router->post('/scheduling/update', fn() => $attendance->updateScheduling());

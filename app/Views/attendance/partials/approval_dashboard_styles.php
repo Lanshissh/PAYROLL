@@ -171,10 +171,35 @@
 
 .approval-mini-stat,
 .approval-browser-dashboard-card {
+  position: relative;
   padding: 18px;
   border: 1px solid rgba(15, 23, 42, .08);
   border-radius: 18px;
   background: rgba(255, 255, 255, .78);
+}
+
+.approval-browser-dashboard-card.has-alert {
+  padding-right: 52px;
+}
+
+.approval-browser-dashboard-card.has-alert::after {
+  content: "!";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.24);
 }
 
 a.approval-browser-dashboard-card {

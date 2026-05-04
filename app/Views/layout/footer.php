@@ -15,7 +15,7 @@ if ($path !== '/' && str_ends_with($path, '/')) $path = rtrim($path, '/');
 $isAuthPage = in_array($path, ['/login', '/register', '/forgot-password', '/change-password'], true);
 $user = Auth::user();
 $role = strtolower(trim((string)($user['role'] ?? '')));
-$canRunBiometricsHeartbeat = !$isAuthPage && in_array($role, ['admin', 'operation'], true);
+$canRunBiometricsHeartbeat = !$isAuthPage && $role === 'admin';
 $canRunAttendanceHeartbeat = !$isAuthPage && $path !== '/attendance' && in_array($role, ['admin', 'operation'], true);
 $appJsPath = __DIR__ . '/../../../public/assets/app.js';
 $appJsVersion = is_file($appJsPath) ? (string)filemtime($appJsPath) : '1';

@@ -1,6 +1,8 @@
 <?php
 namespace App\Models;
 
+use App\Core\Config;
+
 final class AttendanceLog extends BaseModel {
   private static bool $validationColumnsReady = false;
 
@@ -146,6 +148,9 @@ final class AttendanceLog extends BaseModel {
     Agency::ensureBuildingPivotTable();
 
     $pdo = self::pdo();
+    $attendanceCfg = Config::get('payroll.attendance', []);
+    $inWindowBeforeMinutes = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
+    $outWindowAfterMinutes = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
 
     if ($agencyId) {
       $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
@@ -191,12 +196,12 @@ final class AttendanceLog extends BaseModel {
               AND (
                 (
                   es.id IS NOT NULL
-                  AND daylog.log_time >= TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in))
-                  AND daylog.log_time <= CASE
+                  AND daylog.log_time >= DATE_SUB(TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+                  AND daylog.log_time <= DATE_ADD(CASE
                     WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
                       THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
                     ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
-                  END
+                  END, INTERVAL {$outWindowAfterMinutes} MINUTE)
                 )
                 OR (
                   es.id IS NULL
@@ -223,12 +228,12 @@ final class AttendanceLog extends BaseModel {
             WHERE es2.employee_id = COALESCE(e.id, em.id)
               AND COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in) IS NOT NULL
               AND COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) IS NOT NULL
-              AND al.log_time >= TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in))
-              AND al.log_time <= CASE
+              AND al.log_time >= DATE_SUB(TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+              AND al.log_time <= DATE_ADD(CASE
                 WHEN COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) <= COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)
                   THEN TIMESTAMP(DATE_ADD(es2.work_date, INTERVAL 1 DAY), COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
                 ELSE TIMESTAMP(es2.work_date, COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
-              END
+              END, INTERVAL {$outWindowAfterMinutes} MINUTE)
             ORDER BY es2.work_date DESC, es2.id DESC
             LIMIT 1
           )
@@ -302,12 +307,12 @@ final class AttendanceLog extends BaseModel {
               AND (
                 (
                   es.id IS NOT NULL
-                  AND daylog.log_time >= TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in))
-                  AND daylog.log_time <= CASE
+                  AND daylog.log_time >= DATE_SUB(TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+                  AND daylog.log_time <= DATE_ADD(CASE
                     WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
                       THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
                     ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
-                  END
+                  END, INTERVAL {$outWindowAfterMinutes} MINUTE)
                 )
                 OR (
                   es.id IS NULL
@@ -334,12 +339,12 @@ final class AttendanceLog extends BaseModel {
             WHERE es2.employee_id = COALESCE(e.id, em.id)
               AND COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in) IS NOT NULL
               AND COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) IS NOT NULL
-              AND al.log_time >= TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in))
-              AND al.log_time <= CASE
+              AND al.log_time >= DATE_SUB(TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+              AND al.log_time <= DATE_ADD(CASE
                 WHEN COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) <= COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)
                   THEN TIMESTAMP(DATE_ADD(es2.work_date, INTERVAL 1 DAY), COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
                 ELSE TIMESTAMP(es2.work_date, COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
-              END
+              END, INTERVAL {$outWindowAfterMinutes} MINUTE)
             ORDER BY es2.work_date DESC, es2.id DESC
             LIMIT 1
           )
@@ -393,12 +398,12 @@ final class AttendanceLog extends BaseModel {
             AND (
               (
                 es.id IS NOT NULL
-                AND daylog.log_time >= TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in))
-                AND daylog.log_time <= CASE
+                AND daylog.log_time >= DATE_SUB(TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+                AND daylog.log_time <= DATE_ADD(CASE
                   WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
                     THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
                   ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
-                END
+                END, INTERVAL {$outWindowAfterMinutes} MINUTE)
               )
               OR (
                 es.id IS NULL
@@ -425,12 +430,12 @@ final class AttendanceLog extends BaseModel {
           WHERE es2.employee_id = COALESCE(e.id, em.id)
             AND COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in) IS NOT NULL
             AND COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) IS NOT NULL
-            AND al.log_time >= TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in))
-            AND al.log_time <= CASE
+            AND al.log_time >= DATE_SUB(TIMESTAMP(es2.work_date, COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+            AND al.log_time <= DATE_ADD(CASE
               WHEN COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out) <= COALESCE(es2.first_duty_in, es2.second_duty_in, es2.overtime_in)
                 THEN TIMESTAMP(DATE_ADD(es2.work_date, INTERVAL 1 DAY), COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
               ELSE TIMESTAMP(es2.work_date, COALESCE(es2.overtime_out, es2.second_duty_out, es2.first_duty_out))
-            END
+            END, INTERVAL {$outWindowAfterMinutes} MINUTE)
           ORDER BY es2.work_date DESC, es2.id DESC
           LIMIT 1
         )

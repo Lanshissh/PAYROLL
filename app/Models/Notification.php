@@ -62,7 +62,10 @@ final class Notification extends BaseModel {
     ");
     $st->execute([(int)$userId, $archived ? 1 : 0]);
 
-    return $st->fetchAll() ?: [];
+    return array_map(
+      static fn(array $row): array => self::normalizeRow($row),
+      $st->fetchAll() ?: []
+    );
   }
 
   public static function latestForUser(int $userId, bool $archived = false): ?array {
@@ -115,7 +118,12 @@ final class Notification extends BaseModel {
     $title = trim((string)($data['title'] ?? 'Notification'));
     $message = trim((string)($data['message'] ?? ''));
     $type = trim((string)($data['type'] ?? 'general'));
-    $linkUrl = trim((string)($data['link_url'] ?? ''));
+    $linkUrl = self::normalizeLinkUrlForNotification([
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => trim((string)($data['link_url'] ?? '')),
+    ]);
 
     $sql = "
       INSERT INTO notifications (
@@ -360,6 +368,87 @@ final class Notification extends BaseModel {
     }
 
     return false;
+  }
+
+  private static function normalizeRow(array $row): array {
+    $row['link_url'] = self::normalizeLinkUrlForNotification($row);
+    return $row;
+  }
+
+  private static function normalizeLinkUrlForNotification(array $notification): string {
+    $linkUrl = trim((string)($notification['link_url'] ?? ''));
+    if ($linkUrl === '') {
+      return $linkUrl;
+    }
+
+    $parts = parse_url($linkUrl);
+    if (!is_array($parts)) {
+      return $linkUrl;
+    }
+
+    $path = (string)($parts['path'] ?? '');
+    if ($path === '') {
+      return $linkUrl;
+    }
+
+    $normalizedPath = $path;
+    if (self::isSchedulePeriodNotification($notification)) {
+      if ($path === 'attendance') {
+        $normalizedPath = 'timekeeping';
+      } elseif ($path === '/attendance' || str_ends_with($path, '/attendance')) {
+        $normalizedPath = preg_replace('#/attendance$#', '/timekeeping', $path) ?: $path;
+      }
+    }
+
+    $stripQuery = self::shouldStripNotificationQuery($normalizedPath);
+
+    $prefix = '';
+    if (!empty($parts['scheme']) && !empty($parts['host'])) {
+      $prefix = $parts['scheme'] . '://' . $parts['host'];
+      if (!empty($parts['port'])) {
+        $prefix .= ':' . (string)$parts['port'];
+      }
+    }
+
+    $query = !$stripQuery && isset($parts['query']) && (string)$parts['query'] !== ''
+      ? '?' . (string)$parts['query']
+      : '';
+    $fragment = isset($parts['fragment']) && (string)$parts['fragment'] !== ''
+      ? '#' . (string)$parts['fragment']
+      : '';
+
+    return $prefix . $normalizedPath . $query . $fragment;
+  }
+
+  private static function shouldStripNotificationQuery(string $path): bool {
+    $path = '/' . trim($path, '/');
+    $filterListPaths = [
+      '/attendance',
+      '/timekeeping',
+      '/attendance/overtime',
+      '/attendance/dayoff',
+      '/attendance/reliever',
+      '/employees',
+      '/employees/schedule',
+      '/payroll',
+      '/calendar',
+    ];
+
+    foreach ($filterListPaths as $filterPath) {
+      if ($path === $filterPath || str_ends_with($path, $filterPath)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private static function isSchedulePeriodNotification(array $notification): bool {
+    $title = strtolower(trim((string)($notification['title'] ?? '')));
+    $message = strtolower(trim((string)($notification['message'] ?? '')));
+
+    return str_contains($title, 'schedule period')
+      || str_contains($message, 'schedule period');
   }
 
   private static function ensureTable(): void {

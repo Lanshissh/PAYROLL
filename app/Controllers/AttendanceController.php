@@ -19,9 +19,9 @@ use App\Models\Notification;
 use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
 use App\Models\OvertimeRequest;
+use App\Models\User;
 use App\Services\TimesheetService;
 use App\Services\ZK\ZKEnrollmentPushService;
-use App\Services\ZK\ZKSdkSmsService;
 use App\Services\ZK\ZKSdkUserAccessService;
 use App\Services\ZK\ZKSdkUserDisplayService;
 use App\Services\ZK\ZKService;
@@ -183,8 +183,6 @@ final class AttendanceController extends BaseController {
       'wrong_building_rejected' => 0,
       'wrong_building_lcd_alerts' => 0,
       'wrong_building_lcd_failures' => 0,
-      'wrong_building_sms_preloaded' => 0,
-      'wrong_building_sms_failures' => 0,
       'wrong_building_access_blocked' => 0,
       'wrong_building_access_restored' => 0,
       'wrong_building_access_failures' => 0,
@@ -254,9 +252,6 @@ final class AttendanceController extends BaseController {
           $stats['enrollment_push_skipped']++;
         }
 
-        $smsPreload = $this->preloadWrongBuildingPersonalSmsForDevice($device, $userId);
-        $stats['wrong_building_sms_preloaded'] += (int)($smsPreload['preloaded'] ?? 0);
-        $stats['wrong_building_sms_failures'] += (int)($smsPreload['failed'] ?? 0);
         $accessBlocks = $this->applyWrongBuildingDeviceAccessBlocksForDevice(
           $device,
           $userId,
@@ -307,8 +302,6 @@ final class AttendanceController extends BaseController {
           'unmapped' => (int)$sync['unmapped'],
           'no_schedule_rejected' => (int)($sync['no_schedule_rejected'] ?? 0),
           'wrong_building_rejected' => (int)($sync['wrong_building_rejected'] ?? 0),
-          'wrong_building_sms_preloaded' => (int)($smsPreload['preloaded'] ?? 0),
-          'wrong_building_sms_failures' => (int)($smsPreload['failed'] ?? 0),
           'wrong_building_access_blocked' => (int)($accessBlocks['blocked'] ?? 0),
           'wrong_building_access_restored' => (int)($accessBlocks['restored'] ?? 0),
           'wrong_building_access_failures' => (int)($accessBlocks['failed'] ?? 0),
@@ -896,6 +889,178 @@ final class AttendanceController extends BaseController {
     ]);
   }
 
+  public function schedulingStream(): void {
+    $this->ensureAttendanceApprovalColumns();
+    Auth::requireRole('admin', 'agency', 'operation', 'bu_head');
+
+    $user = Auth::user();
+    $input = $_GET;
+
+    $this->streamLiveEvent(
+      'scheduling',
+      fn() => $this->schedulingLiveState($user, $input),
+      fn() => [
+        'ok' => true,
+        'live_status_text' => 'Scheduling updated at ' . date('M d, Y h:i:s A') . '.',
+        'refreshed_at' => date(DATE_ATOM),
+      ]
+    );
+  }
+
+  private function schedulingLiveState(array $user, array $input): array {
+    $agencies = $this->agenciesForUser($user);
+    $agencyIds = array_values(array_unique(array_filter(
+      array_map(static fn(array $agency): int => (int)($agency['id'] ?? 0), $agencies),
+      static fn(int $agencyId): bool => $agencyId > 0
+    )));
+
+    $requestedAgencyId = (int)($input['agency_id'] ?? 0);
+    if (($user['role'] ?? '') === 'agency') {
+      $requestedAgencyId = (int)($user['agency_id'] ?? 0);
+    }
+
+    if ($requestedAgencyId > 0) {
+      if (!$this->canAccessAgency($user, $requestedAgencyId)) {
+        return [
+          'forbidden' => 1,
+          'ts' => time(),
+        ];
+      }
+
+      $agencyIds = [$requestedAgencyId];
+    }
+
+    if ($agencyIds === []) {
+      return [
+        'agencies' => 0,
+        'schedule_rows' => 0,
+        'approvals' => 0,
+      ];
+    }
+
+    $from = trim((string)($input['from'] ?? ''));
+    $to = trim((string)($input['to'] ?? ''));
+    if ($from !== '' && $to !== '' && $from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    $buildingId = (int)($input['building_id'] ?? 0);
+    if ($buildingId > 0 && $requestedAgencyId > 0 && !$this->canReviewAgencyBuilding($user, $requestedAgencyId, $buildingId)) {
+      $buildingId = 0;
+    }
+
+    $agencyPlaceholders = implode(',', array_fill(0, count($agencyIds), '?'));
+    $scheduleParams = $agencyIds;
+    $scheduleSql = "
+      SELECT
+        COUNT(*) AS total_rows,
+        COUNT(DISTINCT employee_id) AS total_employees,
+        COALESCE(MAX(UNIX_TIMESTAMP(COALESCE(updated_at, created_at))), 0) AS latest_ts,
+        COALESCE(SUM(CRC32(CONCAT_WS('|',
+          id,
+          agency_id,
+          COALESCE(building_id, ''),
+          employee_id,
+          work_date,
+          COALESCE(pc_from, ''),
+          COALESCE(pc_to, ''),
+          COALESCE(first_duty_in, ''),
+          COALESCE(first_duty_out, ''),
+          COALESCE(second_duty_in, ''),
+          COALESCE(second_duty_out, ''),
+          COALESCE(overtime_in, ''),
+          COALESCE(overtime_out, ''),
+          COALESCE(updated_at, ''),
+          COALESCE(created_at, '')
+        ))), 0) AS content_sig
+      FROM employee_schedules
+      WHERE agency_id IN ($agencyPlaceholders)
+    ";
+
+    if ($from !== '') {
+      $scheduleSql .= " AND work_date >= ? ";
+      $scheduleParams[] = $from;
+    }
+
+    if ($to !== '') {
+      $scheduleSql .= " AND work_date <= ? ";
+      $scheduleParams[] = $to;
+    }
+
+    if ($buildingId > 0) {
+      $scheduleSql .= " AND building_id = ? ";
+      $scheduleParams[] = $buildingId;
+    }
+
+    $scheduleStmt = DB::pdo()->prepare($scheduleSql);
+    $scheduleStmt->execute($scheduleParams);
+    $scheduleState = $scheduleStmt->fetch() ?: [];
+
+    $approvalParams = $agencyIds;
+    $approvalSql = "
+      SELECT
+        COUNT(*) AS total_rows,
+        COALESCE(SUM(CASE WHEN status = 'agency_submitted' AND operation_approved_at IS NULL THEN 1 ELSE 0 END), 0) AS submitted_count,
+        COALESCE(SUM(CASE WHEN status = 'agency_submitted' AND operation_approved_at IS NOT NULL AND bu_head_approved_at IS NULL THEN 1 ELSE 0 END), 0) AS operation_count,
+        COALESCE(SUM(CASE WHEN status = 'bu_head_approved' OR bu_head_approved_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS approved_count,
+        COALESCE(MAX(UNIX_TIMESTAMP(COALESCE(updated_at, bu_head_approved_at, operation_approved_at, submitted_at, generated_at, created_at))), 0) AS latest_ts,
+        COALESCE(SUM(CRC32(CONCAT_WS('|',
+          id,
+          agency_id,
+          COALESCE(building_id, ''),
+          period_start,
+          period_end,
+          status,
+          COALESCE(generated_at, ''),
+          COALESCE(submitted_at, ''),
+          COALESCE(operation_approved_at, ''),
+          COALESCE(bu_head_approved_at, ''),
+          COALESCE(updated_at, ''),
+          COALESCE(created_at, '')
+        ))), 0) AS content_sig
+      FROM attendance_approvals
+      WHERE agency_id IN ($agencyPlaceholders)
+    ";
+
+    if ($from !== '' && $to !== '') {
+      $approvalSql .= " AND period_start <= ? AND period_end >= ? ";
+      $approvalParams[] = $to;
+      $approvalParams[] = $from;
+    } elseif ($from !== '') {
+      $approvalSql .= " AND period_end >= ? ";
+      $approvalParams[] = $from;
+    } elseif ($to !== '') {
+      $approvalSql .= " AND period_start <= ? ";
+      $approvalParams[] = $to;
+    }
+
+    if ($buildingId > 0) {
+      $approvalSql .= " AND (building_id = 0 OR building_id = ?) ";
+      $approvalParams[] = $buildingId;
+    }
+
+    $approvalStmt = DB::pdo()->prepare($approvalSql);
+    $approvalStmt->execute($approvalParams);
+    $approvalState = $approvalStmt->fetch() ?: [];
+
+    return [
+      'agency_ids' => $agencyIds,
+      'from' => $from,
+      'to' => $to,
+      'building_id' => $buildingId,
+      'schedule_rows' => (int)($scheduleState['total_rows'] ?? 0),
+      'schedule_employees' => (int)($scheduleState['total_employees'] ?? 0),
+      'schedule_latest_ts' => (int)($scheduleState['latest_ts'] ?? 0),
+      'schedule_content_sig' => (string)($scheduleState['content_sig'] ?? '0'),
+      'approval_rows' => (int)($approvalState['total_rows'] ?? 0),
+      'submitted_count' => (int)($approvalState['submitted_count'] ?? 0),
+      'operation_count' => (int)($approvalState['operation_count'] ?? 0),
+      'approved_count' => (int)($approvalState['approved_count'] ?? 0),
+      'approval_latest_ts' => (int)($approvalState['latest_ts'] ?? 0),
+      'approval_content_sig' => (string)($approvalState['content_sig'] ?? '0'),
+    ];
+  }
+
   /**
    * Create new daily schedule row
    */
@@ -1074,6 +1239,7 @@ final class AttendanceController extends BaseController {
       $firstImportedOtWorkDate = null;
       $lastImportedOtWorkDate = null;
       $importedOtAgencyId = 0;
+      $importedScheduleBuildingIds = [];
       $otProcessedDetails = [];
       $resetApprovalCount = 0;
       $approvedDayOffSwapsApplied = 0;
@@ -1296,6 +1462,10 @@ final class AttendanceController extends BaseController {
               $created++;
           }
 
+          if (($scheduleBuildingId ?? 0) > 0) {
+              $importedScheduleBuildingIds[(int)$scheduleBuildingId] = (int)$scheduleBuildingId;
+          }
+
           // Keep imported OT rows in sync with the latest schedule template.
           $otRequestId = OvertimeRequest::syncFromScheduleImport(
               $employeeId,
@@ -1353,12 +1523,25 @@ final class AttendanceController extends BaseController {
       }
 
       if ($agencyIdFilter !== null && $agencyIdFilter > 0 && $firstWorkDate !== null && $lastWorkDate !== null && ($created > 0 || $updated > 0)) {
-          $resetApprovalCount = $this->resetOverlappingScheduleApprovalPeriods(
-              $agencyIdFilter,
-              $firstWorkDate,
-              $lastWorkDate,
-              (int)Auth::id()
-          );
+          $resetBuildingIds = array_values($importedScheduleBuildingIds);
+          if ($resetBuildingIds === []) {
+              $resetApprovalCount = $this->resetOverlappingScheduleApprovalPeriods(
+                  $agencyIdFilter,
+                  $firstWorkDate,
+                  $lastWorkDate,
+                  (int)Auth::id()
+              );
+          } else {
+              foreach ($resetBuildingIds as $resetBuildingId) {
+                  $resetApprovalCount += $this->resetOverlappingScheduleApprovalPeriods(
+                      $agencyIdFilter,
+                      $firstWorkDate,
+                      $lastWorkDate,
+                      (int)Auth::id(),
+                      (int)$resetBuildingId
+                  );
+              }
+          }
       }
 
       $auditDesc .= "\nApproval Periods Reset: {$resetApprovalCount}";
@@ -1373,7 +1556,21 @@ final class AttendanceController extends BaseController {
       }
 
       if ($agencyIdFilter !== null && $agencyIdFilter > 0 && $firstWorkDate !== null && $lastWorkDate !== null && ($created > 0 || $updated > 0)) {
-          $this->upsertAttendanceApprovalGenerated($agencyIdFilter, $firstWorkDate, $lastWorkDate, (int)Auth::id(), true);
+          $approvalBuildingIds = array_values($importedScheduleBuildingIds);
+          if ($approvalBuildingIds === []) {
+              $this->upsertAttendanceApprovalGenerated($agencyIdFilter, $firstWorkDate, $lastWorkDate, (int)Auth::id(), true);
+          } else {
+              foreach ($approvalBuildingIds as $approvalBuildingId) {
+                  $this->upsertAttendanceApprovalGenerated(
+                      $agencyIdFilter,
+                      $firstWorkDate,
+                      $lastWorkDate,
+                      (int)Auth::id(),
+                      true,
+                      (int)$approvalBuildingId
+                  );
+              }
+          }
       }
 
       if ($overtimeApprovalCount > 0 && $importedOtAgencyId > 0) {
@@ -1896,12 +2093,6 @@ final class AttendanceController extends BaseController {
       }
     }
 
-    $smsPreload = is_array($device)
-      ? $this->preloadWrongBuildingPersonalSmsForDevice($device, (int)Auth::id())
-      : [
-        'preloaded' => 0,
-        'failed' => 0,
-      ];
     $accessBlocks = is_array($device)
       ? $this->applyWrongBuildingDeviceAccessBlocksForDevice($device, (int)Auth::id(), true)
       : [
@@ -1957,14 +2148,11 @@ final class AttendanceController extends BaseController {
     if ((int)($lcdAlert['shown'] ?? 0) > 0) {
       $message .= ' Wrong-building warning sent to the K40 screen.';
     }
-    if ((int)($smsPreload['preloaded'] ?? 0) > 0) {
-      $message .= ' Wrong-building Personal SMS preloaded: ' . (int)$smsPreload['preloaded'] . '.';
-    }
     if ((int)($accessBlocks['blocked'] ?? 0) > 0) {
-      $message .= ' K40 wrong-building/no-duty fingerprint templates removed: ' . (int)$accessBlocks['blocked'] . '.';
+      $message .= ' K40 wrong-building/no-duty access blocked: ' . (int)$accessBlocks['blocked'] . '.';
     }
     if ((int)($accessBlocks['restored'] ?? 0) > 0) {
-      $message .= ' K40 fingerprint templates restored: ' . (int)$accessBlocks['restored'] . '.';
+      $message .= ' K40 access restored: ' . (int)$accessBlocks['restored'] . '.';
     }
     if ((int)($nameWarnings['overridden'] ?? 0) > 0) {
       $message .= ' Device warning names applied: ' . (int)$nameWarnings['overridden'] . '.';
@@ -2240,93 +2428,6 @@ final class AttendanceController extends BaseController {
     return $summary;
   }
 
-  private function preloadWrongBuildingPersonalSmsForDevice(array $device, int $userId = 0): array {
-    $deviceId = (int)($device['id'] ?? 0);
-    $deviceBuildingId = (int)($device['building_id'] ?? 0);
-    if ($deviceId <= 0 || $deviceBuildingId <= 0) {
-      return [
-        'preloaded' => 0,
-        'failed' => 0,
-      ];
-    }
-
-    $interval = $this->wrongBuildingSmsPreloadIntervalSeconds();
-    if ($this->wrongBuildingSmsPreloadRecentlyChecked($deviceId, $interval)) {
-      return [
-        'preloaded' => 0,
-        'failed' => 0,
-      ];
-    }
-
-    $this->rememberWrongBuildingSmsPreloadChecked($deviceId);
-
-    $candidates = $this->wrongBuildingSmsCandidatesForDevice($deviceId, $deviceBuildingId);
-    if ($candidates === []) {
-      return [
-        'preloaded' => 0,
-        'failed' => 0,
-      ];
-    }
-
-    $preloaded = 0;
-    $failed = 0;
-    foreach ($candidates as $candidate) {
-      $employeeId = (int)($candidate['employee_id'] ?? 0);
-      $deviceUserId = trim((string)($candidate['biometrics_uid'] ?? ''));
-      $scheduledBuilding = trim((string)($candidate['scheduled_building_name'] ?? ''));
-      if ($employeeId <= 0 || $deviceUserId === '') {
-        continue;
-      }
-
-      $content = $this->wrongBuildingSmsContent($scheduledBuilding);
-      $messageKey = sha1($deviceId . '|' . $employeeId . '|' . $deviceUserId . '|' . $content);
-      if ($this->wrongBuildingPersonalSmsAlreadySent($deviceId, $employeeId, $messageKey, $this->wrongBuildingSmsRefreshSeconds())) {
-        continue;
-      }
-
-      try {
-        $result = $this->writeWrongBuildingPersonalSms(
-          $device,
-          $deviceUserId,
-          $employeeId,
-          $scheduledBuilding,
-          'schedule_preload'
-        );
-        $this->rememberWrongBuildingPersonalSms(
-          $deviceId,
-          $employeeId,
-          $messageKey,
-          $deviceUserId,
-          (int)($result['sms_id'] ?? 0)
-        );
-        $preloaded++;
-
-        AuditLog::log(
-          $userId,
-          'Attendance Wrong Building Personal SMS Preloaded',
-          "Device ID: {$deviceId}\nEmployee ID: {$employeeId}\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nSMS ID: " . (int)($result['sms_id'] ?? 0)
-        );
-      } catch (\Throwable $e) {
-        $failed++;
-        $errorMessage = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
-        AuditLog::log(
-          $userId,
-          'Attendance Wrong Building Personal SMS Preload Failed',
-          "Device ID: {$deviceId}\nEmployee ID: {$employeeId}\nDevice User ID: {$deviceUserId}\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nError: " . $errorMessage
-        );
-
-        if (str_contains($errorMessage, 'connect_net') || str_contains($errorMessage, 'create_object')) {
-          break;
-        }
-      }
-    }
-
-    return [
-      'preloaded' => $preloaded,
-      'failed' => $failed,
-    ];
-  }
-
   private function applyWrongBuildingDeviceAccessBlocksForDevice(array $device, int $userId = 0, bool $forceReapply = false): array {
     $deviceId = (int)($device['id'] ?? 0);
     $deviceBuildingId = (int)($device['building_id'] ?? 0);
@@ -2394,6 +2495,8 @@ final class AttendanceController extends BaseController {
           'template_backup_path' => $backupPath,
           'templates' => (int)($result['templates'] ?? 0),
           'deleted' => (int)($result['deleted'] ?? 0),
+          'enabled' => !empty($result['enabled']),
+          'profile_ok' => !empty($result['profile_ok']),
           'reason' => $reason,
           'scheduled_building_name' => (string)($candidate['scheduled_building_name'] ?? ''),
           'updated_at' => $now,
@@ -2404,18 +2507,20 @@ final class AttendanceController extends BaseController {
           $summary['blocked'] += $deletedTemplates;
         } elseif ($foundTemplates > 0) {
           $summary['blocked']++;
+        } elseif (!empty($result['profile_ok'])) {
+          $summary['blocked']++;
         }
 
         AuditLog::log(
           $userId,
-          'Attendance K40 Fingerprint Templates Blocked',
-          "Device ID: {$deviceId}\nEmployee ID: " . (int)($candidate['employee_id'] ?? 0) . "\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nReason: {$reason}\nScheduled Building: " . (string)($candidate['scheduled_building_name'] ?? '-') . "\nTemplates Found: " . (int)($result['templates'] ?? 0) . "\nTemplates Deleted: " . (int)($result['deleted'] ?? 0) . "\nBackup: {$backupPath}"
+          'Attendance K40 Access Blocked',
+          "Device ID: {$deviceId}\nEmployee ID: " . (int)($candidate['employee_id'] ?? 0) . "\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nReason: {$reason}\nScheduled Building: " . (string)($candidate['scheduled_building_name'] ?? '-') . "\nProfile Disabled: " . (!empty($result['profile_ok']) ? 'yes' : 'no') . "\nTemplate Backups: " . (int)($result['templates'] ?? 0) . "\nTemplates Deleted: " . (int)($result['deleted'] ?? 0) . "\nBackup: {$backupPath}"
         );
       } catch (\Throwable $e) {
         $summary['failed']++;
         AuditLog::log(
           $userId,
-          'Attendance K40 Fingerprint Template Block Failed',
+          'Attendance K40 Access Block Failed',
           "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nReason: {$reason}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
         );
       }
@@ -2448,23 +2553,28 @@ final class AttendanceController extends BaseController {
 
         AuditLog::log(
           $userId,
-          'Attendance K40 Fingerprint Templates Restored',
+          'Attendance K40 Access Restored',
           "Device ID: {$deviceId}\nEmployee ID: " . (int)($block['employee_id'] ?? 0) . "\nDevice User ID: {$deviceUserId}\nTemplates Restored: " . (int)($result['restored'] ?? 0) . "\nPrevious Reason: " . (string)($block['reason'] ?? '-') . "\nBackup: {$backupPath}"
         );
       } catch (\Throwable $e) {
         $summary['failed']++;
         AuditLog::log(
           $userId,
-          'Attendance K40 Fingerprint Template Restore Failed',
+          'Attendance K40 Access Restore Failed',
           "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
         );
       }
     }
 
+    // Failed offline pushes should retry on the next sync, not wait for the reapply interval.
+    $lastSuccessfulReapplyAt = $forceReapply && (int)$summary['failed'] === 0
+      ? $now
+      : $lastReappliedAt;
+
     $this->writeWrongBuildingAccessBlockState($statePath, [
       'device_id' => $deviceId,
       'updated_at' => $now,
-      'last_reapplied_at' => $forceReapply ? $now : $lastReappliedAt,
+      'last_reapplied_at' => $lastSuccessfulReapplyAt,
       'blocked' => $blocked,
     ]);
 
@@ -2488,6 +2598,7 @@ final class AttendanceController extends BaseController {
     $state = $this->readWrongBuildingNameWarningState($statePath);
     $overrides = is_array($state['overrides'] ?? null) ? $state['overrides'] : [];
     $desired = [];
+    $now = time();
 
     if ($this->wrongBuildingWarningNamesEnabled()) {
       foreach ($this->wrongBuildingNameWarningCandidatesForDevice($deviceId, $deviceBuildingId) as $candidate) {
@@ -2508,9 +2619,12 @@ final class AttendanceController extends BaseController {
       }
 
       $existing = is_array($overrides[$deviceUserId] ?? null) ? $overrides[$deviceUserId] : [];
+      $lastUpdatedAt = (int)($existing['updated_at'] ?? 0);
+      $reapplyDue = $lastUpdatedAt <= 0 || ($now - $lastUpdatedAt) >= $this->wrongBuildingNameWarningReapplySeconds();
       if (
         trim((string)($existing['display_name'] ?? '')) === $displayName
         && trim((string)($existing['original_name'] ?? '')) !== ''
+        && !$reapplyDue
       ) {
         continue;
       }
@@ -2536,7 +2650,7 @@ final class AttendanceController extends BaseController {
           'display_name' => $displayName,
           'reason' => (string)($candidate['reason'] ?? 'warning'),
           'scheduled_building_name' => (string)($candidate['scheduled_building_name'] ?? ''),
-          'updated_at' => time(),
+          'updated_at' => $now,
         ];
         $summary['overridden']++;
 
@@ -2588,7 +2702,7 @@ final class AttendanceController extends BaseController {
 
     $this->writeWrongBuildingNameWarningState($statePath, [
       'device_id' => $deviceId,
-      'updated_at' => time(),
+      'updated_at' => $now,
       'overrides' => $overrides,
     ]);
 
@@ -2630,6 +2744,7 @@ final class AttendanceController extends BaseController {
           (es.first_duty_in IS NOT NULL AND es.first_duty_out IS NOT NULL)
           OR (es.second_duty_in IS NOT NULL AND es.second_duty_out IS NOT NULL)
           OR (es.overtime_in IS NOT NULL AND es.overtime_out IS NOT NULL)
+          OR (es.first_duty_in IS NOT NULL AND es.second_duty_out IS NOT NULL)
        )
       LEFT JOIN buildings b ON b.id = es.building_id
       WHERE eb.device_id = ?
@@ -2640,9 +2755,8 @@ final class AttendanceController extends BaseController {
     ");
     $st->execute([$from, $to, $deviceId]);
 
-    $attendanceCfg = Config::get('payroll.attendance', []);
-    $beforeMinutes = max(240, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
-    $afterMinutes = max(240, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
+    $beforeMinutes = $this->biometricDutyAccessBeforeMinutes();
+    $afterMinutes = $this->biometricDutyAccessAfterMinutes();
     $now = time();
     $employees = [];
 
@@ -2688,7 +2802,7 @@ final class AttendanceController extends BaseController {
       if ($matchingSchedules === []) {
         if ($includeNoDuty) {
           $candidates[] = array_merge($employee, [
-            'display_name' => 'NO DUTY',
+            'display_name' => $this->wrongBuildingBlockedDisplayName('no_duty'),
             'original_name' => $originalName,
             'reason' => 'no_duty',
             'scheduled_building_name' => '',
@@ -2716,7 +2830,7 @@ final class AttendanceController extends BaseController {
       }
 
       $candidates[] = array_merge($employee, [
-        'display_name' => 'WRONG BLDG',
+        'display_name' => $this->wrongBuildingBlockedDisplayName('wrong_building'),
         'original_name' => $originalName,
         'reason' => 'wrong_building',
         'scheduled_building_name' => $scheduledBuildingName,
@@ -2746,12 +2860,39 @@ final class AttendanceController extends BaseController {
     return substr($name, 0, 24);
   }
 
+  private function wrongBuildingBlockedDisplayName(string $reason): string {
+    $envKey = $reason === 'no_duty'
+      ? 'ZK_NO_DUTY_DISPLAY_NAME'
+      : 'ZK_WRONG_BUILDING_DISPLAY_NAME';
+    $fallback = $reason === 'no_duty'
+      ? 'NO DUTY'
+      : 'NO BUILDING';
+
+    $name = trim((string)($_ENV[$envKey] ?? $fallback));
+    $name = $this->formatK40DisplayName($name);
+
+    return $name !== '' ? $name : $fallback;
+  }
+
   private function wrongBuildingWarningNamesIncludeNoDuty(): bool {
     return filter_var($_ENV['ZK_WARNING_NAME_NO_DUTY'] ?? '1', FILTER_VALIDATE_BOOLEAN);
   }
 
   private function wrongBuildingWarningNamesEnabled(): bool {
-    return filter_var($_ENV['ZK_WARNING_NAME_WARNINGS'] ?? '0', FILTER_VALIDATE_BOOLEAN);
+    return filter_var($_ENV['ZK_WARNING_NAME_WARNINGS'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+  }
+
+  private function wrongBuildingNameWarningReapplySeconds(): int {
+    $seconds = (int)($_ENV['ZK_WARNING_NAME_REAPPLY_SECONDS'] ?? 120);
+    if ($seconds < 30) {
+      return 30;
+    }
+
+    if ($seconds > 1800) {
+      return 1800;
+    }
+
+    return $seconds;
   }
 
   private function wrongBuildingAccessBlocksEnabled(): bool {
@@ -2773,6 +2914,33 @@ final class AttendanceController extends BaseController {
     }
 
     return $seconds;
+  }
+
+  private function biometricDutyAccessBeforeMinutes(): int {
+    $minutes = (int)($_ENV['ZK_DUTY_ACCESS_BEFORE_MINUTES'] ?? 20);
+    if ($minutes < 0) {
+      return 0;
+    }
+
+    if ($minutes > 240) {
+      return 240;
+    }
+
+    return $minutes;
+  }
+
+  private function biometricDutyAccessAfterMinutes(): int {
+    // Device access should follow the live duty window, not the wider attendance review grace period.
+    $minutes = (int)($_ENV['ZK_DUTY_ACCESS_AFTER_MINUTES'] ?? 0);
+    if ($minutes < 0) {
+      return 0;
+    }
+
+    if ($minutes > 720) {
+      return 720;
+    }
+
+    return $minutes;
   }
 
   private function wrongBuildingNameWarningStatePath(int $deviceId): ?string {
@@ -2837,71 +3005,6 @@ final class AttendanceController extends BaseController {
     @file_put_contents($path, json_encode($state, JSON_UNESCAPED_SLASHES));
   }
 
-  private function wrongBuildingSmsCandidatesForDevice(int $deviceId, int $deviceBuildingId): array {
-    $from = date('Y-m-d', strtotime('-1 day'));
-    $to = date('Y-m-d', strtotime('+1 day'));
-
-    $st = DB::pdo()->prepare("
-      SELECT
-        eb.employee_id,
-        eb.biometrics_uid,
-        e.employee_no,
-        es.work_date,
-        es.building_id AS scheduled_building_id,
-        es.first_duty_in,
-        es.first_duty_out,
-        es.second_duty_in,
-        es.second_duty_out,
-        es.overtime_in,
-        es.overtime_out,
-        b.name AS scheduled_building_name
-      FROM employee_biometrics eb
-      JOIN employees e ON e.id = eb.employee_id
-      JOIN employee_schedules es ON es.employee_id = eb.employee_id
-      LEFT JOIN buildings b ON b.id = es.building_id
-      WHERE eb.device_id = ?
-        AND eb.is_active = 1
-        AND e.status = 'active'
-        AND es.work_date BETWEEN ? AND ?
-        AND es.building_id IS NOT NULL
-        AND es.building_id > 0
-        AND es.building_id <> ?
-        AND (
-          (es.first_duty_in IS NOT NULL AND es.first_duty_out IS NOT NULL)
-          OR (es.second_duty_in IS NOT NULL AND es.second_duty_out IS NOT NULL)
-          OR (es.overtime_in IS NOT NULL AND es.overtime_out IS NOT NULL)
-        )
-      ORDER BY es.work_date ASC, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in) ASC, eb.employee_id ASC
-      LIMIT 100
-    ");
-    $st->execute([$deviceId, $from, $to, $deviceBuildingId]);
-
-    $attendanceCfg = Config::get('payroll.attendance', []);
-    $beforeMinutes = max(240, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
-    $afterMinutes = max(240, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
-    $now = time();
-    $candidates = [];
-
-    foreach ($st->fetchAll() as $row) {
-      $employeeId = (int)($row['employee_id'] ?? 0);
-      if ($employeeId <= 0 || isset($candidates[$employeeId])) {
-        continue;
-      }
-
-      $window = $this->attendanceScheduleWindow($row, $beforeMinutes, $afterMinutes);
-      if ($window === null || $now < (int)$window['start'] || $now > (int)$window['end']) {
-        continue;
-      }
-
-      $candidates[$employeeId] = $row;
-      if (count($candidates) >= 25) {
-        break;
-      }
-    }
-
-    return array_values($candidates);
-  }
-
   private function showWrongBuildingLcdAlertForDevice(array $device, array $affectedRows, int $userId = 0): array {
     $deviceId = (int)($device['id'] ?? 0);
     if ($deviceId <= 0) {
@@ -2934,35 +3037,6 @@ final class AttendanceController extends BaseController {
     $lines = ['WRONG BUILDING'];
     $goToLine = $scheduledBuilding !== '' ? 'GO TO ' . strtoupper($scheduledBuilding) : 'CHECK SCHEDULE';
     $lines[] = $goToLine;
-
-    try {
-      $smsResult = $this->writeWrongBuildingPersonalSms(
-        $device,
-        trim((string)($log['biometrics_uid'] ?? '')),
-        (int)($log['employee_id'] ?? 0),
-        $scheduledBuilding,
-        'wrong_building_log'
-      );
-      $this->rememberWrongBuildingLcdAlert($deviceId, $logId);
-
-      AuditLog::log(
-        $userId,
-        'Attendance Wrong Building Personal SMS Alert',
-        "Device ID: {$deviceId}\nDevice Building: " . ($deviceBuilding !== '' ? $deviceBuilding : '-') . "\nScheduled Building: " . ($scheduledBuilding !== '' ? $scheduledBuilding : '-') . "\nEmployee No: " . ($employeeNo !== '' ? $employeeNo : '-') . "\nDevice User ID: " . trim((string)($log['biometrics_uid'] ?? '')) . "\nSMS ID: " . (int)($smsResult['sms_id'] ?? 0) . "\nLog ID: " . (int)($log['id'] ?? 0)
-      );
-
-      return [
-        'shown' => 1,
-        'failed' => 0,
-        'log_id' => $logId,
-      ];
-    } catch (\Throwable $smsError) {
-      AuditLog::log(
-        $userId,
-        'Attendance Wrong Building Personal SMS Alert Failed',
-        "Device ID: {$deviceId}\nLog ID: {$logId}\nError: " . ($smsError->getMessage() !== '' ? $smsError->getMessage() : get_class($smsError))
-      );
-    }
 
     try {
       ZKService::writeLcdMessage($device, $lines);
@@ -3084,195 +3158,6 @@ final class AttendanceController extends BaseController {
     $row = $st->fetch();
 
     return $row ?: null;
-  }
-
-  private function writeWrongBuildingPersonalSms(
-    array $device,
-    string $deviceUserId,
-    int $employeeId,
-    string $scheduledBuilding,
-    string $source
-  ): array {
-    $deviceId = (int)($device['id'] ?? 0);
-    $seedId = $employeeId > 0 ? $employeeId : max(1, (int)abs(crc32($deviceUserId . '|' . $source)));
-
-    return ZKSdkSmsService::writePersonalSms(
-      $device,
-      $deviceUserId,
-      $this->wrongBuildingSmsContent($scheduledBuilding),
-      [
-        'sms_id' => $this->wrongBuildingSmsId($deviceId, $seedId),
-        'valid_minutes' => $this->wrongBuildingSmsValidMinutes(),
-        'start_time' => $this->wrongBuildingSmsStartTime(),
-      ]
-    );
-  }
-
-  private function wrongBuildingSmsContent(string $scheduledBuilding): string {
-    $scheduledBuilding = preg_replace('/\s+/', ' ', trim($scheduledBuilding)) ?? '';
-    $goTo = $scheduledBuilding !== '' ? 'GO TO ' . strtoupper($scheduledBuilding) : 'CHECK YOUR SCHEDULE';
-
-    return 'YOU ARE IN THE WRONG BUILDING' . "\n" . $goTo;
-  }
-
-  private function wrongBuildingSmsId(int $deviceId, int $employeeId): int {
-    $hash = abs((int)crc32($deviceId . '|' . $employeeId));
-    return 2000 + ($hash % 60000);
-  }
-
-  private function wrongBuildingSmsValidMinutes(): int {
-    $minutes = (int)($_ENV['ZK_WRONG_BUILDING_SMS_VALID_MINUTES'] ?? 30);
-    if ($minutes < 1) {
-      return 1;
-    }
-
-    if ($minutes > 65535) {
-      return 65535;
-    }
-
-    return $minutes;
-  }
-
-  private function wrongBuildingSmsStartTime(): string {
-    $offsetMinutes = (int)($_ENV['ZK_WRONG_BUILDING_SMS_START_OFFSET_MINUTES'] ?? 10);
-    if ($offsetMinutes < 0) {
-      $offsetMinutes = 0;
-    } elseif ($offsetMinutes > 1440) {
-      $offsetMinutes = 1440;
-    }
-
-    return date('Y-m-d H:i:s', time() - ($offsetMinutes * 60));
-  }
-
-  private function wrongBuildingSmsRefreshSeconds(): int {
-    $seconds = (int)($_ENV['ZK_WRONG_BUILDING_SMS_REFRESH_SECONDS'] ?? 240);
-    if ($seconds < 30) {
-      return 30;
-    }
-
-    if ($seconds > 3600) {
-      return 3600;
-    }
-
-    return $seconds;
-  }
-
-  private function wrongBuildingSmsPreloadIntervalSeconds(): int {
-    $seconds = (int)($_ENV['ZK_WRONG_BUILDING_SMS_PRELOAD_INTERVAL'] ?? 300);
-    if ($seconds < 60) {
-      return 60;
-    }
-
-    if ($seconds > 3600) {
-      return 3600;
-    }
-
-    return $seconds;
-  }
-
-  private function wrongBuildingSmsPreloadRecentlyChecked(int $deviceId, int $interval): bool {
-    if ($deviceId <= 0) {
-      return false;
-    }
-
-    $path = $this->wrongBuildingSmsPreloadStatePath($deviceId);
-    if ($path === null || !is_file($path)) {
-      return false;
-    }
-
-    $raw = @file_get_contents($path);
-    $state = is_string($raw) ? json_decode($raw, true) : null;
-    if (!is_array($state)) {
-      return false;
-    }
-
-    $checkedAt = (int)($state['last_checked_at'] ?? 0);
-    return $checkedAt > 0 && (time() - $checkedAt) < $interval;
-  }
-
-  private function rememberWrongBuildingSmsPreloadChecked(int $deviceId): void {
-    $path = $this->wrongBuildingSmsPreloadStatePath($deviceId);
-    if ($path === null) {
-      return;
-    }
-
-    @file_put_contents($path, json_encode([
-      'last_checked_at' => time(),
-    ], JSON_UNESCAPED_SLASHES));
-  }
-
-  private function wrongBuildingPersonalSmsAlreadySent(int $deviceId, int $employeeId, string $messageKey, int $ttlSeconds): bool {
-    if ($deviceId <= 0 || $employeeId <= 0 || $messageKey === '') {
-      return false;
-    }
-
-    $path = $this->wrongBuildingPersonalSmsStatePath($deviceId);
-    if ($path === null || !is_file($path)) {
-      return false;
-    }
-
-    $raw = @file_get_contents($path);
-    $state = is_string($raw) ? json_decode($raw, true) : null;
-    if (!is_array($state)) {
-      return false;
-    }
-
-    $employeeState = is_array($state['employees'][$employeeId] ?? null) ? $state['employees'][$employeeId] : null;
-    if ($employeeState === null || (string)($employeeState['message_key'] ?? '') !== $messageKey) {
-      return false;
-    }
-
-    $sentAt = (int)($employeeState['sent_at'] ?? 0);
-    return $sentAt > 0 && (time() - $sentAt) < $ttlSeconds;
-  }
-
-  private function rememberWrongBuildingPersonalSms(
-    int $deviceId,
-    int $employeeId,
-    string $messageKey,
-    string $deviceUserId = '',
-    int $smsId = 0
-  ): void {
-    if ($deviceId <= 0 || $employeeId <= 0 || $messageKey === '') {
-      return;
-    }
-
-    $path = $this->wrongBuildingPersonalSmsStatePath($deviceId);
-    if ($path === null) {
-      return;
-    }
-
-    $state = [];
-    if (is_file($path)) {
-      $raw = @file_get_contents($path);
-      $decoded = is_string($raw) ? json_decode($raw, true) : null;
-      if (is_array($decoded)) {
-        $state = $decoded;
-      }
-    }
-
-    if (!isset($state['employees']) || !is_array($state['employees'])) {
-      $state['employees'] = [];
-    }
-
-    $state['employees'][$employeeId] = [
-      'message_key' => $messageKey,
-      'device_user_id' => $deviceUserId,
-      'sms_id' => $smsId,
-      'sent_at' => time(),
-    ];
-
-    @file_put_contents($path, json_encode($state, JSON_UNESCAPED_SLASHES));
-  }
-
-  private function wrongBuildingSmsPreloadStatePath(int $deviceId): ?string {
-    $dir = $this->wrongBuildingRealtimeStateDir();
-    return $dir !== null ? $dir . '/wrong_building_sms_preload_device_' . $deviceId . '.json' : null;
-  }
-
-  private function wrongBuildingPersonalSmsStatePath(int $deviceId): ?string {
-    $dir = $this->wrongBuildingRealtimeStateDir();
-    return $dir !== null ? $dir . '/wrong_building_sms_device_' . $deviceId . '.json' : null;
   }
 
   private function wrongBuildingLcdAlertAlreadySent(int $deviceId, int $logId): bool {
@@ -3403,8 +3288,9 @@ final class AttendanceController extends BaseController {
       $directSchedules = $workDate !== ''
         ? ($schedulesByEmployee[$employeeId][$workDate] ?? [])
         : [];
+      $matchedDirectSchedules = $this->attendanceSchedulesMatchingLogTime($logTs, $directSchedules);
 
-      if (!empty($directSchedules) && $this->attendanceSchedulesAllowDeviceBuilding($directSchedules, $deviceBuildingId)) {
+      if (!empty($matchedDirectSchedules) && $this->attendanceSchedulesAllowDeviceBuilding($matchedDirectSchedules, $deviceBuildingId)) {
         $acceptedRows[] = $row;
         continue;
       }
@@ -3471,6 +3357,7 @@ final class AttendanceController extends BaseController {
           (first_duty_in IS NOT NULL AND first_duty_out IS NOT NULL)
           OR (second_duty_in IS NOT NULL AND second_duty_out IS NOT NULL)
           OR (overtime_in IS NOT NULL AND overtime_out IS NOT NULL)
+          OR (first_duty_in IS NOT NULL AND second_duty_out IS NOT NULL)
         )
     ");
     $st->execute($params);
@@ -3567,14 +3454,33 @@ final class AttendanceController extends BaseController {
       return null;
     }
 
-    $segments = [];
+    $regularSegments = [];
+    $firstIn = (string)($schedule['first_duty_in'] ?? '');
+    $firstOut = (string)($schedule['first_duty_out'] ?? '');
+    $secondIn = (string)($schedule['second_duty_in'] ?? '');
+    $secondOut = (string)($schedule['second_duty_out'] ?? '');
+    $usesSplitOvernightDuty = trim($firstIn) !== ''
+      && trim($firstOut) === ''
+      && trim($secondIn) === ''
+      && trim($secondOut) !== '';
+
+    if ($usesSplitOvernightDuty) {
+      $segment = $this->attendanceScheduleSegment($workDate, $firstIn, $secondOut);
+      if ($segment !== null) {
+        $regularSegments[] = $segment;
+      }
+    }
+
     $pairs = [
       ['first_duty_in', 'first_duty_out'],
       ['second_duty_in', 'second_duty_out'],
-      ['overtime_in', 'overtime_out'],
     ];
 
     foreach ($pairs as $pair) {
+      if ($usesSplitOvernightDuty && in_array($pair[0], ['first_duty_in', 'second_duty_in'], true)) {
+        continue;
+      }
+
       $segment = $this->attendanceScheduleSegment(
         $workDate,
         (string)($schedule[$pair[0]] ?? ''),
@@ -3582,8 +3488,37 @@ final class AttendanceController extends BaseController {
       );
 
       if ($segment !== null) {
-        $segments[] = $segment;
+        $regularSegments[] = $segment;
       }
+    }
+
+    $segments = $regularSegments;
+    $overtimeSegment = $this->attendanceScheduleSegment(
+      $workDate,
+      (string)($schedule['overtime_in'] ?? ''),
+      (string)($schedule['overtime_out'] ?? '')
+    );
+
+    if ($overtimeSegment !== null) {
+      if (!empty($regularSegments)) {
+        usort($regularSegments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+        $firstRegularStart = (int)($regularSegments[0]['start'] ?? 0);
+        $lastRegularEnd = max(array_map(static fn(array $row): int => (int)($row['end'] ?? 0), $regularSegments));
+        $dayEnd = strtotime($workDate . ' 23:59:59');
+
+        if (
+          $firstRegularStart > 0
+          && $lastRegularEnd > 0
+          && $dayEnd !== false
+          && $lastRegularEnd > $dayEnd
+          && (int)$overtimeSegment['start'] < $firstRegularStart
+        ) {
+          $overtimeSegment['start'] += 86400;
+          $overtimeSegment['end'] += 86400;
+        }
+      }
+
+      $segments[] = $overtimeSegment;
     }
 
     if (empty($segments)) {
@@ -3830,7 +3765,7 @@ final class AttendanceController extends BaseController {
         );
       }
 
-      $this->finishAttendanceRealtimeTask($gate, true);
+      $this->finishAttendanceRealtimeTask($gate, $failed <= 0 && $deviceFailures <= 0);
 
       return [
         'status' => 'pushed',
@@ -3923,6 +3858,7 @@ final class AttendanceController extends BaseController {
     }
 
     $lastSyncAt = 0;
+    $lastStatus = '';
     if (is_file($statePath)) {
       $raw = @file_get_contents($statePath);
       $state = is_string($raw) ? json_decode($raw, true) : null;
@@ -3931,11 +3867,12 @@ final class AttendanceController extends BaseController {
           (int)($state['last_started_at'] ?? 0),
           (int)($state['last_finished_at'] ?? 0)
         );
+        $lastStatus = strtolower(trim((string)($state['last_status'] ?? '')));
       }
     }
 
     $elapsed = $lastSyncAt > 0 ? ($startedAt - $lastSyncAt) : $interval;
-    if ($lastSyncAt > 0 && $elapsed < $interval) {
+    if ($lastSyncAt > 0 && $elapsed < $interval && $lastStatus !== 'failed') {
       @flock($lock, LOCK_UN);
       @fclose($lock);
 
@@ -4068,7 +4005,6 @@ final class AttendanceController extends BaseController {
     $pushSummary = $this->attendanceRealtimeEnrollmentPushSummary($stats);
     $timesheetSummary = $this->attendanceRealtimeTimesheetSummary($stats);
     $lcdSummary = $this->attendanceRealtimeLcdAlertSummary($stats);
-    $smsSummary = $this->attendanceRealtimeSmsPreloadSummary($stats);
     $accessSummary = $this->attendanceRealtimeAccessBlockSummary($stats);
     $nameSummary = $this->attendanceRealtimeNameWarningSummary($stats);
 
@@ -4089,9 +4025,6 @@ final class AttendanceController extends BaseController {
       }
       if ($lcdSummary !== '') {
         $message .= '. ' . $lcdSummary;
-      }
-      if ($smsSummary !== '') {
-        $message .= '. ' . $smsSummary;
       }
       if ($accessSummary !== '') {
         $message .= '. ' . $accessSummary;
@@ -4116,9 +4049,6 @@ final class AttendanceController extends BaseController {
       if ($lcdSummary !== '') {
         $message .= '. ' . $lcdSummary;
       }
-      if ($smsSummary !== '') {
-        $message .= '. ' . $smsSummary;
-      }
       if ($accessSummary !== '') {
         $message .= '. ' . $accessSummary;
       }
@@ -4139,9 +4069,6 @@ final class AttendanceController extends BaseController {
       if ($lcdSummary !== '') {
         $message .= '. ' . $lcdSummary;
       }
-      if ($smsSummary !== '') {
-        $message .= '. ' . $smsSummary;
-      }
       if ($accessSummary !== '') {
         $message .= '. ' . $accessSummary;
       }
@@ -4159,9 +4086,6 @@ final class AttendanceController extends BaseController {
       if ($lcdSummary !== '') {
         $message .= '. ' . $lcdSummary;
       }
-      if ($smsSummary !== '') {
-        $message .= '. ' . $smsSummary;
-      }
       if ($accessSummary !== '') {
         $message .= '. ' . $accessSummary;
       }
@@ -4176,9 +4100,6 @@ final class AttendanceController extends BaseController {
       if ($lcdSummary !== '') {
         $message .= '. ' . $lcdSummary;
       }
-      if ($smsSummary !== '') {
-        $message .= '. ' . $smsSummary;
-      }
       if ($accessSummary !== '') {
         $message .= '. ' . $accessSummary;
       }
@@ -4190,20 +4111,6 @@ final class AttendanceController extends BaseController {
 
     if ($lcdSummary !== '') {
       $message = $lcdSummary;
-      if ($smsSummary !== '') {
-        $message .= '. ' . $smsSummary;
-      }
-      if ($accessSummary !== '') {
-        $message .= '. ' . $accessSummary;
-      }
-      if ($nameSummary !== '') {
-        $message .= '. ' . $nameSummary;
-      }
-      return $message . ' at ' . $checkedAt . '.';
-    }
-
-    if ($smsSummary !== '') {
-      $message = $smsSummary;
       if ($accessSummary !== '') {
         $message .= '. ' . $accessSummary;
       }
@@ -4294,21 +4201,6 @@ final class AttendanceController extends BaseController {
     return '';
   }
 
-  private function attendanceRealtimeSmsPreloadSummary(array $stats): string {
-    $preloaded = (int)($stats['wrong_building_sms_preloaded'] ?? 0);
-    $failed = (int)($stats['wrong_building_sms_failures'] ?? 0);
-
-    if ($preloaded > 0) {
-      return 'Preloaded ' . $preloaded . ' wrong-building Personal SMS alert(s)';
-    }
-
-    if ($failed > 0) {
-      return 'Could not preload wrong-building Personal SMS alert';
-    }
-
-    return '';
-  }
-
   private function attendanceRealtimeAccessBlockSummary(array $stats): string {
     $blocked = (int)($stats['wrong_building_access_blocked'] ?? 0);
     $restored = (int)($stats['wrong_building_access_restored'] ?? 0);
@@ -4316,15 +4208,15 @@ final class AttendanceController extends BaseController {
     $parts = [];
 
     if ($blocked > 0) {
-      $parts[] = 'removed ' . $blocked . ' wrong-building/no-duty K40 fingerprint template(s)';
+      $parts[] = 'blocked ' . $blocked . ' wrong-building/no-duty K40 user(s)';
     }
 
     if ($restored > 0) {
-      $parts[] = 'restored ' . $restored . ' K40 fingerprint template(s)';
+      $parts[] = 'restored ' . $restored . ' K40 user access record(s)';
     }
 
     if ($failed > 0) {
-      $parts[] = 'could not update ' . $failed . ' K40 fingerprint template action(s)';
+      $parts[] = 'could not update ' . $failed . ' K40 access action(s)';
     }
 
     return implode(', ', $parts);
@@ -4490,12 +4382,17 @@ final class AttendanceController extends BaseController {
       "Agency ID: {$agencyId}\nBuilding ID: " . ($buildingId > 0 ? (string)$buildingId : 'ALL') . "\nRange: {$from} to {$to}\nTimesheets: {$timesheetCount}\nSchedule Rows: {$scheduleCount}"
     );
 
+    $notificationTitle = $useTwoStepWorkflow ? 'Schedule Period Submitted' : 'Attendance Submitted';
+    $notificationMessage = $useTwoStepWorkflow
+      ? "Agency #{$agencyId}, building #{$buildingId}, schedule period {$from} to {$to} was submitted for BU Operation review."
+      : "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was submitted for review.";
+
     $this->pushWorkflowNotification(
       $this->notificationRecipients($agencyId, ['agency'], ['admin', 'operation'], [(int)Auth::id()]),
       'attendance_submitted',
-      'Attendance Submitted',
-      "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was submitted for review.",
-      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      $notificationTitle,
+      $notificationMessage,
+      $this->attendanceWorkflowNotificationPath($useTwoStepWorkflow ? '/timekeeping' : '/attendance', $agencyId, $from, $to, $buildingId)
     );
 
     flash_set('success', 'Attendance submitted by agency to BU Operation for approval.');
@@ -4567,7 +4464,7 @@ final class AttendanceController extends BaseController {
         'attendance_operation_approved',
         'Schedule Period Approved by BU Operation',
         "Agency #{$agencyId}, building #{$buildingId}, schedule period {$from} to {$to} was approved by BU Operation and forwarded to BU Head.",
-        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+        $this->attendanceWorkflowNotificationPath('/timekeeping', $agencyId, $from, $to, $buildingId)
       );
 
       flash_set('success', 'Schedule period approved by BU Operation and forwarded to BU Head for final approval.');
@@ -4685,7 +4582,7 @@ final class AttendanceController extends BaseController {
       'attendance_final_approved',
       'Schedule Period Final Approved',
       "Agency #{$agencyId}, building #{$buildingId}, schedule period {$from} to {$to} was fully approved by BU Head.",
-      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      $this->attendanceWorkflowNotificationPath('/timekeeping', $agencyId, $from, $to, $buildingId)
     );
 
     $message = 'Schedule period fully approved by BU Head and ready for payroll preparation.';
@@ -4774,7 +4671,7 @@ final class AttendanceController extends BaseController {
         'attendance_rejected',
         'Schedule Period Rejected',
         "Agency #{$agencyId}, building #{$buildingId}, schedule period {$from} to {$to} was rejected by BU Head and returned to draft.",
-        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+        $this->attendanceWorkflowNotificationPath('/timekeeping', $agencyId, $from, $to, $buildingId)
       );
 
       flash_set('success', 'Schedule period rejected by BU Head and returned to draft for agency correction.');
@@ -4792,7 +4689,7 @@ final class AttendanceController extends BaseController {
         'attendance_rejected',
         'Schedule Period Rejected',
         "Agency #{$agencyId}, building #{$buildingId}, schedule period {$from} to {$to} was rejected by BU Operation and returned to draft.",
-        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+        $this->attendanceWorkflowNotificationPath('/timekeeping', $agencyId, $from, $to, $buildingId)
       );
 
       flash_set('success', 'Schedule period rejected by BU Operation and returned to draft for agency correction.');
@@ -6135,6 +6032,23 @@ final class AttendanceController extends BaseController {
     $ids = $user['building_ids'] ?? [];
 
     if (!is_array($ids) || empty($ids)) {
+      $csv = trim((string)($user['building_ids_csv'] ?? ''));
+      $ids = $csv !== '' ? explode(',', $csv) : [];
+    }
+
+    $userId = (int)($user['id'] ?? 0);
+    if ($userId > 0) {
+      try {
+        $storedBuildingIds = User::buildingIds($userId);
+        if (!empty($storedBuildingIds)) {
+          $ids = array_merge((array)$ids, $storedBuildingIds);
+        }
+      } catch (\Throwable $e) {
+        // Keep the session/fallback building scope if the optional pivot table is unavailable.
+      }
+    }
+
+    if (!is_array($ids) || empty($ids)) {
       $single = (int)($user['building_id'] ?? 0);
       $ids = $single > 0 ? [$single] : [];
     }
@@ -6586,6 +6500,90 @@ final class AttendanceController extends BaseController {
       $row['workflow_label'] = $this->attendanceWorkflowLabel($row, true);
       $row['schedule_rows'] = $scheduleRows;
       $row['schedule_employees'] = (int)($scheduleSummary['total_employees'] ?? 0);
+      $periods[$key] = $row;
+    }
+
+    $scheduleParams = $agencyIds;
+    $scheduleBuildingSql = '';
+    if (!empty($buildingIds)) {
+      $scheduleBuildingPlaceholders = implode(',', array_fill(0, count($buildingIds), '?'));
+      $scheduleBuildingSql = " AND es.building_id IN ($scheduleBuildingPlaceholders)";
+      $scheduleParams = array_merge($scheduleParams, $buildingIds);
+    }
+
+    $scheduleSt = DB::pdo()->prepare("
+      SELECT
+        es.agency_id,
+        es.building_id,
+        a.name AS agency_name,
+        b.name AS building_name,
+        CASE
+          WHEN es.pc_from IS NULL OR es.pc_from = '' THEN MIN(es.work_date)
+          ELSE es.pc_from
+        END AS period_start,
+        CASE
+          WHEN es.pc_to IS NULL OR es.pc_to = '' THEN MAX(es.work_date)
+          ELSE es.pc_to
+        END AS period_end,
+        COUNT(*) AS schedule_rows,
+        COUNT(DISTINCT es.employee_id) AS schedule_employees
+      FROM employee_schedules es
+      JOIN agencies a ON a.id = es.agency_id
+      LEFT JOIN buildings b ON b.id = es.building_id
+      WHERE es.agency_id IN ($agencyPlaceholders)
+        {$scheduleBuildingSql}
+      GROUP BY es.agency_id, es.building_id, es.pc_from, es.pc_to
+      ORDER BY
+        period_end DESC,
+        period_start DESC,
+        es.building_id ASC
+    ");
+    $scheduleSt->execute($scheduleParams);
+
+    foreach ($scheduleSt->fetchAll() as $row) {
+      $agencyId = (int)($row['agency_id'] ?? 0);
+      $buildingId = (int)($row['building_id'] ?? 0);
+      $periodStart = trim((string)($row['period_start'] ?? ''));
+      $periodEnd = trim((string)($row['period_end'] ?? ''));
+      $scheduleRows = (int)($row['schedule_rows'] ?? 0);
+
+      if ($agencyId <= 0 || $periodStart === '' || $periodEnd === '' || $scheduleRows <= 0) {
+        continue;
+      }
+
+      if ($periodStart > $periodEnd) {
+        [$periodStart, $periodEnd] = [$periodEnd, $periodStart];
+      }
+
+      if ($buildingId > 0) {
+        if (!$this->canReviewAgencyBuilding($user, $agencyId, $buildingId)) {
+          continue;
+        }
+      } elseif (!$this->canAccessAgency($user, $agencyId)) {
+        continue;
+      }
+
+      $key = $agencyId . '|' . $buildingId . '|' . $periodStart . '|' . $periodEnd;
+      if (isset($periods[$key])) {
+        continue;
+      }
+
+      $row['id'] = 0;
+      $row['period_start'] = $periodStart;
+      $row['period_end'] = $periodEnd;
+      $row['status'] = 'draft';
+      $row['generated_by'] = null;
+      $row['generated_at'] = null;
+      $row['submitted_by'] = null;
+      $row['submitted_at'] = null;
+      $row['operation_approved_by'] = null;
+      $row['operation_approved_at'] = null;
+      $row['bu_head_approved_by'] = null;
+      $row['bu_head_approved_at'] = null;
+      $row['workflow_stage'] = 'draft';
+      $row['workflow_label'] = $this->attendanceWorkflowLabel($row, true);
+      $row['schedule_rows'] = $scheduleRows;
+      $row['schedule_employees'] = (int)($row['schedule_employees'] ?? 0);
       $periods[$key] = $row;
     }
 
@@ -7698,7 +7696,11 @@ final class AttendanceController extends BaseController {
 
   private function attendanceWorkflowRedirectPath(int $agencyId, string $from, string $to, ?int $buildingId = null): string {
     $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
-    $basePath = $returnTo === 'timekeeping' ? '/timekeeping' : '/attendance';
+    if ($returnTo === 'timekeeping') {
+      return '/timekeeping';
+    }
+
+    $basePath = '/attendance';
     $buildingId = $buildingId ?? (int)($_POST['building_id'] ?? 0);
 
     $path = $basePath
@@ -7709,6 +7711,23 @@ final class AttendanceController extends BaseController {
     if ($buildingId > 0) {
       $path .= '&building_id=' . urlencode((string)$buildingId);
     }
+
+    return $path;
+  }
+
+  private function attendanceWorkflowNotificationPath(string $basePath, int $agencyId, string $from, string $to, ?int $buildingId = null): string {
+    $basePath = '/' . trim($basePath, '/');
+    if (!in_array($basePath, ['/attendance', '/timekeeping'], true)) {
+      $basePath = '/attendance';
+    }
+
+    $path = $basePath . '?agency_id=' . urlencode((string)$agencyId);
+
+    if (($buildingId ?? 0) > 0) {
+      $path .= '&building_id=' . urlencode((string)((int)$buildingId));
+    }
+
+    $path .= '&from=' . urlencode($from) . '&to=' . urlencode($to);
 
     return $path;
   }

@@ -102,10 +102,22 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     ];
   };
 
-  $segments = array_values(array_filter([
-    $buildSegment($logDate, $log['sched_first_duty_in'] ?? null, $log['sched_first_duty_out'] ?? null, '1st duty'),
-    $buildSegment($logDate, $log['sched_second_duty_in'] ?? null, $log['sched_second_duty_out'] ?? null, '2nd duty'),
-  ]));
+  $firstIn = trim((string)($log['sched_first_duty_in'] ?? ''));
+  $firstOut = trim((string)($log['sched_first_duty_out'] ?? ''));
+  $secondIn = trim((string)($log['sched_second_duty_in'] ?? ''));
+  $secondOut = trim((string)($log['sched_second_duty_out'] ?? ''));
+  $usesSplitOvernightDuty = $firstIn !== '' && $firstOut === '' && $secondIn === '' && $secondOut !== '';
+
+  if ($usesSplitOvernightDuty) {
+    $segments = array_values(array_filter([
+      $buildSegment($logDate, $firstIn, $secondOut, 'duty'),
+    ]));
+  } else {
+    $segments = array_values(array_filter([
+      $buildSegment($logDate, $firstIn, $firstOut, '1st duty'),
+      $buildSegment($logDate, $secondIn, $secondOut, '2nd duty'),
+    ]));
+  }
 
   if ($segments === []) {
     $dailyTimingNoteCache[$cacheKey] = null;
@@ -142,6 +154,9 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
   $attendanceCfg = Config::get('payroll.attendance', []);
   $beforeSeconds = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240)) * 60;
   $afterSeconds = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240)) * 60;
+  $hasOpenPunch = (count($logTimestamps) % 2) === 1;
+  $latestPunch = max($logTimestamps);
+  $nowTs = time();
   $notes = [];
 
   foreach ($segments as $index => $segment) {
@@ -175,7 +190,12 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
       $notes[] = 'Late for ' . $segment['label'] . ' ' . $fmtDuration((int) round(($segmentFirst - $segment['start']) / 60));
     }
 
-    if ($segmentLast < $segment['end']) {
+    $isOpenSegment = $hasOpenPunch
+      && $latestPunch === $segmentLast
+      && $nowTs > $segmentLast
+      && $nowTs < (int)$segment['end'];
+
+    if (!$isOpenSegment && $segmentLast < $segment['end']) {
       $remainingMinutes = (int) round(($segment['end'] - $segmentLast) / 60);
       if ($remainingMinutes > 0) {
         $notes[] = 'Left ' . $segment['label'] . ' early ' . $fmtDuration($remainingMinutes);
