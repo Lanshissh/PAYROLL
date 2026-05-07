@@ -10,10 +10,12 @@ use App\Models\Notification;
 use App\Models\PayrollApproval;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
+use App\Models\RelieverPostingRequest;
 use App\Models\TaxSetting;
 use App\Models\Timesheet;
 use App\Models\AuditLog;
 use App\Models\OvertimeRequest;
+use App\Services\CutoffPeriod;
 use App\Services\ExportService;
 use App\Services\PayrollCalculator;
 use App\Services\TimesheetService;
@@ -55,11 +57,12 @@ final class PayrollController extends BaseController {
       'agencies' => $agencies,
       'payrollBuildingOptions' => $this->payrollBuildingOptionsForAgencies($agencies),
       'readyPayrollAttendancePeriods' => $this->readyAttendancePeriodsForPayroll($u, $agencies),
+      'currentCutoffRange' => CutoffPeriod::currentRange(),
     ]);
   }
 
   public function analytics(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','finance','bu_head');
 
     $u = Auth::user();
     $selection = $this->analyticsSelectionContext($u);
@@ -116,7 +119,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportAnalyticsExcel(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','finance','bu_head');
 
     $exportContext = $this->analyticsExportContext(Auth::user());
     if ($exportContext === null) {
@@ -132,7 +135,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportAnalyticsPdf(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','finance','bu_head');
 
     $exportContext = $this->analyticsExportContext(Auth::user());
     if ($exportContext === null) {
@@ -155,13 +158,16 @@ final class PayrollController extends BaseController {
   }
 
   public function rates(): void {
-    Auth::requireRole('admin','finance');
+    Auth::requireRole('admin','finance','bu_head');
+
+    $this->ensureMultiplierRequestTable();
 
     $selectedId = (int)($_GET['id'] ?? 0);
 
     $profilesRaw = DB::pdo()->query("
       SELECT *
       FROM payroll_multiplier_profiles
+      WHERE is_active = 1
       ORDER BY name ASC
     ")->fetchAll();
 
@@ -180,6 +186,7 @@ final class PayrollController extends BaseController {
         SELECT *
         FROM payroll_multiplier_profiles
         WHERE id = ?
+          AND is_active = 1
         LIMIT 1
       ");
       $st->execute([$selectedId]);
@@ -190,12 +197,15 @@ final class PayrollController extends BaseController {
     $this->view('rate/index', [
       'title' => 'Payroll Rates',
       'rateProfiles' => $rateProfiles,
+      'rateRequests' => $this->multiplierRequests(),
       'rateSettings' => $rateSettings,
     ]);
   }
 
   public function saveRates(): void {
-    Auth::requireRole('admin','finance');
+    Auth::requireRole('finance');
+
+    $this->ensureMultiplierRequestTable();
 
     $id = (int)($_POST['id'] ?? 0);
     $name = trim((string)($_POST['name'] ?? ''));
@@ -238,115 +248,48 @@ final class PayrollController extends BaseController {
       $values[$field] = $num;
     }
 
-    $pdo = DB::pdo();
-
-    if ($id > 0) {
-      $duplicateCheck = $pdo->prepare("
-        SELECT id
-        FROM payroll_multiplier_profiles
-        WHERE name = ?
-          AND id <> ?
-        LIMIT 1
-      ");
-      $duplicateCheck->execute([$name, $id]);
-    } else {
-      $duplicateCheck = $pdo->prepare("
-        SELECT id
-        FROM payroll_multiplier_profiles
-        WHERE name = ?
-        LIMIT 1
-      ");
-      $duplicateCheck->execute([$name]);
+    if ($id > 0 && !$this->multiplierProfile($id)) {
+      flash_set('error', 'Multiplier profile was not found.');
+      $this->redirect('/rates');
+      return;
     }
 
-    if ($duplicateCheck->fetch()) {
+    if ($this->multiplierNameExists($name, $id)) {
       flash_set('error', 'Multiplier profile already exists.');
       $this->redirect('/rates');
       return;
     }
 
-    if ($id > 0) {
-      $stmt = $pdo->prepare("
-        UPDATE payroll_multiplier_profiles SET
-          name = ?,
-          description = ?,
-          regular = ?,
-          regular_ot = ?,
-          holiday = ?,
-          holiday_ot = ?,
-          special_holiday = ?,
-          special_holiday_ot = ?,
-          sunday = ?,
-          sunday_ot = ?,
-          ot_night_diff = ?,
-          updated_by = ?,
-          updated_at = NOW()
-        WHERE id = ?
-      ");
-      $stmt->execute([
-        $name,
-        $description !== '' ? $description : null,
-        $values['regular'],
-        $values['regular_ot'],
-        $values['holiday'],
-        $values['holiday_ot'],
-        $values['special_holiday'],
-        $values['special_holiday_ot'],
-        $values['sunday'],
-        $values['sunday_ot'],
-        $values['ot_night_diff'],
-        (int)Auth::id(),
-        $id,
-      ]);
-    } else {
-      $stmt = $pdo->prepare("
-        INSERT INTO payroll_multiplier_profiles (
-          name,
-          description,
-          regular,
-          regular_ot,
-          holiday,
-          holiday_ot,
-          special_holiday,
-          special_holiday_ot,
-          sunday,
-          sunday_ot,
-          ot_night_diff,
-          created_by,
-          updated_by,
-          created_at,
-          updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
-      ");
-      $stmt->execute([
-        $name,
-        $description !== '' ? $description : null,
-        $values['regular'],
-        $values['regular_ot'],
-        $values['holiday'],
-        $values['holiday_ot'],
-        $values['special_holiday'],
-        $values['special_holiday_ot'],
-        $values['sunday'],
-        $values['sunday_ot'],
-        $values['ot_night_diff'],
-        (int)Auth::id(),
-        (int)Auth::id(),
-      ]);
+    if ($this->hasPendingMultiplierRequest($id > 0 ? $id : null, $name)) {
+      flash_set('error', 'There is already a pending multiplier request for this profile or name.');
+      $this->redirect('/rates');
+      return;
     }
+
+    $action = $id > 0 ? 'update' : 'create';
+    $requestId = $this->createMultiplierRequest($id > 0 ? $id : null, $action, $name, $description, $values, (int)Auth::id());
 
     AuditLog::log(
       (int)Auth::id(),
-      'Payroll Multiplier Profile Saved',
-      "Name: {$name}\nDescription: {$description}\nRegular: {$values['regular']}\nRegular OT: {$values['regular_ot']}\nHoliday: {$values['holiday']}\nHoliday OT: {$values['holiday_ot']}\nSpecial Holiday: {$values['special_holiday']}\nSpecial Holiday OT: {$values['special_holiday_ot']}\nSunday: {$values['sunday']}\nSunday OT: {$values['sunday_ot']}\nNight Diff: {$values['ot_night_diff']}"
+      'Payroll Multiplier Profile Submitted',
+      "Action: {$action}\nName: {$name}\nDescription: {$description}\nRegular: {$values['regular']}\nRegular OT: {$values['regular_ot']}\nHoliday: {$values['holiday']}\nHoliday OT: {$values['holiday_ot']}\nSpecial Holiday: {$values['special_holiday']}\nSpecial Holiday OT: {$values['special_holiday_ot']}\nSunday: {$values['sunday']}\nSunday OT: {$values['sunday_ot']}\nNight Diff: {$values['ot_night_diff']}"
     );
 
-    flash_set('success', 'Multiplier profile saved successfully.');
+    $this->notifyMultiplierReviewers(
+      'payroll_rate_submitted',
+      'Payroll Rate Waiting for Approval',
+      "Finance submitted multiplier request #{$requestId}: {$name}.",
+      '/rates'
+    );
+
+    flash_set('success', 'Multiplier change submitted for BU Head approval.');
     $this->redirect('/rates');
   }
 
   public function deleteRate(): void {
-    Auth::requireRole('admin','finance');
+    Auth::requireRole('finance');
+
+    $this->ensureMultiplierRequestTable();
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -355,52 +298,539 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    $pdo = DB::pdo();
-
-    $profileStmt = $pdo->prepare("
-      SELECT id, name, description
-      FROM payroll_multiplier_profiles
-      WHERE id = ?
-      LIMIT 1
-    ");
-    $profileStmt->execute([$id]);
-    $profile = $profileStmt->fetch();
-
-    if (!is_array($profile)) {
+    $profile = $this->multiplierProfile($id);
+    if (!$profile) {
       flash_set('error', 'Multiplier profile was not found.');
       $this->redirect('/rates');
       return;
     }
 
-    $usageStmt = $pdo->prepare("
-      SELECT COUNT(*) AS total
-      FROM payroll_positions
-      WHERE multiplier_profile_id = ?
-    ");
-    $usageStmt->execute([$id]);
-    $usageTotal = (int)($usageStmt->fetch()['total'] ?? 0);
-
-    if ($usageTotal > 0) {
-      flash_set('error', 'Cannot delete this multiplier profile because it is assigned to existing positions / designations.');
+    if ($this->hasPendingMultiplierRequest($id, (string)($profile['name'] ?? ''))) {
+      flash_set('error', 'There is already a pending multiplier request for this profile.');
       $this->redirect('/rates');
       return;
     }
 
-    $deleteStmt = $pdo->prepare("
-      DELETE FROM payroll_multiplier_profiles
-      WHERE id = ?
-      LIMIT 1
-    ");
-    $deleteStmt->execute([$id]);
+    $values = [
+      'regular' => (float)($profile['regular'] ?? 0),
+      'regular_ot' => (float)($profile['regular_ot'] ?? 0),
+      'holiday' => (float)($profile['holiday'] ?? 0),
+      'holiday_ot' => (float)($profile['holiday_ot'] ?? 0),
+      'special_holiday' => (float)($profile['special_holiday'] ?? 0),
+      'special_holiday_ot' => (float)($profile['special_holiday_ot'] ?? 0),
+      'sunday' => (float)($profile['sunday'] ?? 0),
+      'sunday_ot' => (float)($profile['sunday_ot'] ?? 0),
+      'ot_night_diff' => (float)($profile['ot_night_diff'] ?? 0),
+    ];
+
+    $requestId = $this->createMultiplierRequest(
+      $id,
+      'inactive',
+      (string)($profile['name'] ?? ''),
+      (string)($profile['description'] ?? ''),
+      $values,
+      (int)Auth::id()
+    );
 
     AuditLog::log(
       (int)Auth::id(),
-      'Payroll Multiplier Profile Deleted',
+      'Payroll Multiplier Inactive Submitted',
       "Name: " . (string)($profile['name'] ?? '-') . "\nDescription: " . (string)($profile['description'] ?? '') . "\nMultiplier Profile ID: {$id}"
     );
 
-    flash_set('success', 'Multiplier profile deleted successfully.');
+    $this->notifyMultiplierReviewers(
+      'payroll_rate_inactive_submitted',
+      'Payroll Rate Inactive Waiting for Approval',
+      'Finance submitted multiplier inactive request #' . $requestId . ': ' . (string)($profile['name'] ?? 'Multiplier Profile') . '.',
+      '/rates'
+    );
+
+    flash_set('success', 'Multiplier inactive request submitted for BU Head approval.');
     $this->redirect('/rates');
+  }
+
+  public function approveRate(): void {
+    Auth::requireRole('bu_head');
+
+    $this->ensureMultiplierRequestTable();
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid multiplier approval request.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    try {
+      $request = $this->approveMultiplierRequest($id, (int)Auth::id());
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/rates');
+      return;
+    }
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Payroll Multiplier Profile Approved',
+      "Request ID: {$id}\nAction: " . (string)($request['action'] ?? '-') . "\nName: " . (string)($request['name'] ?? '-')
+    );
+
+    $this->notifyMultiplierSubmitter(
+      $request,
+      'payroll_rate_approved',
+      'Payroll Rate Approved',
+      'BU Head approved multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.'
+    );
+
+    flash_set('success', 'Multiplier change approved and applied.');
+    $this->redirect('/rates');
+  }
+
+  public function rejectRate(): void {
+    Auth::requireRole('bu_head');
+
+    $this->ensureMultiplierRequestTable();
+
+    $id = (int)($_POST['id'] ?? 0);
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+    if ($id <= 0) {
+      flash_set('error', 'Invalid multiplier approval request.');
+      $this->redirect('/rates');
+      return;
+    }
+
+    try {
+      $request = $this->rejectMultiplierRequest($id, (int)Auth::id(), $remarks);
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/rates');
+      return;
+    }
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Payroll Multiplier Profile Rejected',
+      "Request ID: {$id}\nAction: " . (string)($request['action'] ?? '-') . "\nName: " . (string)($request['name'] ?? '-') . "\nRemarks: {$remarks}"
+    );
+
+    $message = 'BU Head rejected multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.';
+    if ($remarks !== '') {
+      $message .= ' Remarks: ' . $remarks;
+    }
+
+    $this->notifyMultiplierSubmitter(
+      $request,
+      'payroll_rate_rejected',
+      'Payroll Rate Rejected',
+      $message
+    );
+
+    flash_set('success', 'Multiplier change rejected.');
+    $this->redirect('/rates');
+  }
+
+  private function notifyMultiplierReviewers(string $type, string $title, string $message, string $linkUrl): void {
+    $recipientIds = Notification::recipientIds([], null, ['bu_head'], [], [(int)Auth::id()]);
+
+    Notification::notifyUsers($recipientIds, [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
+  }
+
+  private function notifyMultiplierSubmitter(array $request, string $type, string $title, string $message): void {
+    $submittedBy = (int)($request['submitted_by'] ?? 0);
+    if ($submittedBy <= 0) {
+      return;
+    }
+
+    Notification::notifyUsers([$submittedBy], [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => '/rates',
+    ]);
+  }
+
+  private function ensureMultiplierRequestTable(): void {
+    static $ready = false;
+    if ($ready) {
+      return;
+    }
+
+    DB::pdo()->exec("
+      CREATE TABLE IF NOT EXISTS payroll_multiplier_profile_requests (
+        id int(11) NOT NULL AUTO_INCREMENT,
+        target_profile_id int(11) DEFAULT NULL,
+        action varchar(20) NOT NULL DEFAULT 'create',
+        name varchar(120) NOT NULL,
+        description varchar(255) DEFAULT NULL,
+        regular decimal(10,4) NOT NULL,
+        regular_ot decimal(10,4) NOT NULL,
+        holiday decimal(10,4) NOT NULL,
+        holiday_ot decimal(10,4) NOT NULL,
+        special_holiday decimal(10,4) NOT NULL,
+        special_holiday_ot decimal(10,4) NOT NULL,
+        sunday decimal(10,4) NOT NULL,
+        sunday_ot decimal(10,4) NOT NULL,
+        ot_night_diff decimal(10,4) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        submitted_by int(11) DEFAULT NULL,
+        submitted_at datetime NOT NULL DEFAULT current_timestamp(),
+        reviewed_by int(11) DEFAULT NULL,
+        reviewed_at datetime DEFAULT NULL,
+        remarks varchar(255) DEFAULT NULL,
+        created_at datetime NOT NULL DEFAULT current_timestamp(),
+        updated_at datetime DEFAULT NULL,
+        PRIMARY KEY (id),
+        KEY idx_pmpr_status (status),
+        KEY idx_pmpr_target (target_profile_id),
+        KEY idx_pmpr_submitted_by (submitted_by),
+        KEY idx_pmpr_reviewed_by (reviewed_by)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    ");
+
+    DB::pdo()->exec("
+      ALTER TABLE payroll_multiplier_profiles
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
+    ");
+
+    $ready = true;
+  }
+
+  private function multiplierRequests(): array {
+    $this->ensureMultiplierRequestTable();
+
+    $rows = DB::pdo()->query("
+      SELECT
+        r.*,
+        submitter.name AS submitted_by_name,
+        reviewer.name AS reviewed_by_name,
+        target.name AS target_name
+      FROM payroll_multiplier_profile_requests r
+      LEFT JOIN users submitter ON submitter.id = r.submitted_by
+      LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
+      LEFT JOIN payroll_multiplier_profiles target ON target.id = r.target_profile_id
+      ORDER BY
+        CASE r.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
+        r.id DESC
+    ")->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
+  private function multiplierProfile(int $id): ?array {
+    $st = DB::pdo()->prepare("
+      SELECT *
+      FROM payroll_multiplier_profiles
+      WHERE id = ?
+        AND is_active = 1
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+    $row = $st->fetch();
+
+    return is_array($row) ? $row : null;
+  }
+
+  private function multiplierNameExists(string $name, int $excludeId = 0): bool {
+    if ($excludeId > 0) {
+      $st = DB::pdo()->prepare("
+        SELECT id
+        FROM payroll_multiplier_profiles
+        WHERE name = ?
+          AND id <> ?
+          AND is_active = 1
+        LIMIT 1
+      ");
+      $st->execute([$name, $excludeId]);
+    } else {
+      $st = DB::pdo()->prepare("
+        SELECT id
+        FROM payroll_multiplier_profiles
+        WHERE name = ?
+          AND is_active = 1
+        LIMIT 1
+      ");
+      $st->execute([$name]);
+    }
+
+    return (bool)$st->fetch();
+  }
+
+  private function hasPendingMultiplierRequest(?int $targetId, string $name): bool {
+    $sql = "
+      SELECT id
+      FROM payroll_multiplier_profile_requests
+      WHERE status = 'pending'
+        AND (name = ?";
+    $params = [$name];
+
+    if ($targetId !== null && $targetId > 0) {
+      $sql .= " OR target_profile_id = ?";
+      $params[] = $targetId;
+    }
+
+    $sql .= ")
+      LIMIT 1
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    return (bool)$st->fetch();
+  }
+
+  private function createMultiplierRequest(?int $targetId, string $action, string $name, string $description, array $values, int $submittedBy): int {
+    $st = DB::pdo()->prepare("
+      INSERT INTO payroll_multiplier_profile_requests (
+        target_profile_id,
+        action,
+        name,
+        description,
+        regular,
+        regular_ot,
+        holiday,
+        holiday_ot,
+        special_holiday,
+        special_holiday_ot,
+        sunday,
+        sunday_ot,
+        ot_night_diff,
+        status,
+        submitted_by,
+        submitted_at,
+        created_at,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+    ");
+    $st->execute([
+      $targetId,
+      $action,
+      $name,
+      $description !== '' ? $description : null,
+      $values['regular'],
+      $values['regular_ot'],
+      $values['holiday'],
+      $values['holiday_ot'],
+      $values['special_holiday'],
+      $values['special_holiday_ot'],
+      $values['sunday'],
+      $values['sunday_ot'],
+      $values['ot_night_diff'],
+      $submittedBy,
+    ]);
+
+    return (int)DB::pdo()->lastInsertId();
+  }
+
+  private function multiplierUsageCount(int $id): int {
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
+    ");
+
+    $st = DB::pdo()->prepare("
+      SELECT COUNT(*) AS total
+      FROM payroll_positions
+      WHERE multiplier_profile_id = ?
+        AND is_active = 1
+    ");
+    $st->execute([$id]);
+
+    return (int)($st->fetch()['total'] ?? 0);
+  }
+
+  private function approveMultiplierRequest(int $id, int $reviewedBy): array {
+    $pdo = DB::pdo();
+    $pdo->beginTransaction();
+
+    try {
+      $st = $pdo->prepare("
+        SELECT *
+        FROM payroll_multiplier_profile_requests
+        WHERE id = ?
+        LIMIT 1
+        FOR UPDATE
+      ");
+      $st->execute([$id]);
+      $request = $st->fetch();
+
+      if (!is_array($request)) {
+        throw new RuntimeException('Multiplier approval request not found.');
+      }
+
+      if ((string)($request['status'] ?? '') !== 'pending') {
+        throw new RuntimeException('Only pending multiplier requests can be approved.');
+      }
+
+      $action = (string)($request['action'] ?? '');
+      $targetId = (int)($request['target_profile_id'] ?? 0);
+      $name = (string)($request['name'] ?? '');
+
+      if ($action === 'create') {
+        if ($this->multiplierNameExists($name)) {
+          throw new RuntimeException('Multiplier profile already exists.');
+        }
+
+        $apply = $pdo->prepare("
+          INSERT INTO payroll_multiplier_profiles (
+            name,
+            description,
+            regular,
+            regular_ot,
+            holiday,
+            holiday_ot,
+            special_holiday,
+            special_holiday_ot,
+            sunday,
+            sunday_ot,
+            ot_night_diff,
+            created_by,
+            updated_by,
+            created_at,
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+        ");
+        $apply->execute([
+          $request['name'],
+          $request['description'],
+          $request['regular'],
+          $request['regular_ot'],
+          $request['holiday'],
+          $request['holiday_ot'],
+          $request['special_holiday'],
+          $request['special_holiday_ot'],
+          $request['sunday'],
+          $request['sunday_ot'],
+          $request['ot_night_diff'],
+          $request['submitted_by'],
+          $reviewedBy,
+        ]);
+      } elseif ($action === 'update') {
+        if ($targetId <= 0 || !$this->multiplierProfile($targetId)) {
+          throw new RuntimeException('Target multiplier profile was not found.');
+        }
+
+        if ($this->multiplierNameExists($name, $targetId)) {
+          throw new RuntimeException('Multiplier profile already exists.');
+        }
+
+        $apply = $pdo->prepare("
+          UPDATE payroll_multiplier_profiles SET
+            name = ?,
+            description = ?,
+            regular = ?,
+            regular_ot = ?,
+            holiday = ?,
+            holiday_ot = ?,
+            special_holiday = ?,
+            special_holiday_ot = ?,
+            sunday = ?,
+            sunday_ot = ?,
+            ot_night_diff = ?,
+            updated_by = ?,
+            updated_at = NOW()
+          WHERE id = ?
+        ");
+        $apply->execute([
+          $request['name'],
+          $request['description'],
+          $request['regular'],
+          $request['regular_ot'],
+          $request['holiday'],
+          $request['holiday_ot'],
+          $request['special_holiday'],
+          $request['special_holiday_ot'],
+          $request['sunday'],
+          $request['sunday_ot'],
+          $request['ot_night_diff'],
+          $reviewedBy,
+          $targetId,
+        ]);
+      } elseif ($action === 'inactive' || $action === 'delete') {
+        if ($targetId <= 0 || !$this->multiplierProfile($targetId)) {
+          throw new RuntimeException('Target multiplier profile was not found.');
+        }
+
+        $apply = $pdo->prepare("
+          UPDATE payroll_multiplier_profiles
+          SET is_active = 0,
+              updated_by = ?,
+              updated_at = NOW()
+          WHERE id = ?
+          LIMIT 1
+        ");
+        $apply->execute([$reviewedBy, $targetId]);
+      } else {
+        throw new RuntimeException('Unsupported multiplier request action.');
+      }
+
+      $mark = $pdo->prepare("
+        UPDATE payroll_multiplier_profile_requests
+        SET status = 'approved',
+            reviewed_by = ?,
+            reviewed_at = NOW(),
+            updated_at = NOW()
+        WHERE id = ?
+      ");
+      $mark->execute([$reviewedBy, $id]);
+
+      $pdo->commit();
+      $request['status'] = 'approved';
+      return $request;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+
+      if ($e instanceof RuntimeException) {
+        throw $e;
+      }
+
+      throw new RuntimeException($e->getMessage(), 0, $e);
+    }
+  }
+
+  private function rejectMultiplierRequest(int $id, int $reviewedBy, string $remarks = ''): array {
+    $st = DB::pdo()->prepare("
+      SELECT *
+      FROM payroll_multiplier_profile_requests
+      WHERE id = ?
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+    $request = $st->fetch();
+
+    if (!is_array($request)) {
+      throw new RuntimeException('Multiplier approval request not found.');
+    }
+
+    if ((string)($request['status'] ?? '') !== 'pending') {
+      throw new RuntimeException('Only pending multiplier requests can be rejected.');
+    }
+
+    $update = DB::pdo()->prepare("
+      UPDATE payroll_multiplier_profile_requests
+      SET status = 'rejected',
+          reviewed_by = ?,
+          reviewed_at = NOW(),
+          remarks = ?,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
+    $update->execute([
+      $reviewedBy,
+      $remarks !== '' ? $remarks : null,
+      $id,
+    ]);
+
+    $request['status'] = 'rejected';
+    return $request;
   }
 
   public function create(): void {
@@ -413,10 +843,10 @@ final class PayrollController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = trim((string)($_POST['cutoff_start'] ?? ''));
-    $to   = trim((string)($_POST['cutoff_end'] ?? ''));
+    $from = CutoffPeriod::normalizeDate($_POST['cutoff_start'] ?? '');
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['cutoff_end'] ?? '');
 
-    if ($agencyId <= 0 || $buildingId <= 0 || $from === '' || $to === '') {
+    if ($agencyId <= 0 || $buildingId <= 0 || $from === null || $to === null) {
       flash_set('error','Please select agency, building, and cutoff dates.');
       $this->redirect('/payroll');
       return;
@@ -484,8 +914,8 @@ final class PayrollController extends BaseController {
       $items = PayrollCalculator::computeForAgency($agencyId, $from, $to, $buildingId);
       $items = $this->applyApprovedOvertime($items, $from, $to, $agencyId, $buildingId);
     } catch (RuntimeException $e) {
-      flash_set('error', $e->getMessage());
-      $this->redirect('/position');
+      flash_set('error', $e->getMessage() . ' Please ask BU Finance to update the Position / Designation setup before creating payroll.');
+      $this->redirect('/payroll');
       return;
     }
 
@@ -1275,13 +1705,15 @@ final class PayrollController extends BaseController {
     string $to,
     ?int $buildingId
   ): array {
+    RelieverPostingRequest::ensureRelieverEmployeeColumn();
+
     $employeeIds = $this->normalizeSourceEmployeeIds($employeeIds);
     if ($agencyId <= 0 || empty($employeeIds) || $from === '' || $to === '') {
       return [];
     }
 
     $placeholders = implode(',', array_fill(0, count($employeeIds), '?'));
-    $params = array_merge([$agencyId], $employeeIds, [$from, $to]);
+    $params = array_merge([$agencyId], $employeeIds, $employeeIds, [$from, $to]);
     $buildingFilter = '';
 
     if (($buildingId ?? 0) > 0) {
@@ -1297,15 +1729,21 @@ final class PayrollController extends BaseController {
         e.first_name,
         e.last_name,
         e.position,
+        re.employee_no AS reliever_employee_no,
+        CONCAT(TRIM(COALESCE(re.first_name, '')), ' ', TRIM(COALESCE(re.last_name, ''))) AS reliever_employee_name,
         b.name AS building_name
       FROM reliever_posting_requests rpr
       JOIN employees e ON e.id = rpr.employee_id
+      LEFT JOIN employees re ON re.id = rpr.reliever_employee_id
       LEFT JOIN employee_schedules es
         ON es.employee_id = rpr.employee_id
        AND es.work_date = rpr.duty_date
       LEFT JOIN buildings b ON b.id = es.building_id
       WHERE rpr.agency_id = ?
-        AND rpr.employee_id IN ({$placeholders})
+        AND (
+          rpr.employee_id IN ({$placeholders})
+          OR rpr.reliever_employee_id IN ({$placeholders})
+        )
         AND rpr.duty_date BETWEEN ? AND ?
         {$buildingFilter}
       ORDER BY rpr.duty_date ASC, e.last_name ASC, e.first_name ASC, rpr.id ASC

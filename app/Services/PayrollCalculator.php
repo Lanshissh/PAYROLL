@@ -180,6 +180,10 @@ final class PayrollCalculator {
       $sundayMinutes           = 0;
       $sundayOtMinutes         = 0;
       $nightDiffMinutes        = 0;
+      $regularNightDiffMinutes = 0;
+      $otNightDiffMinutes      = 0;
+      $nightDiffPay            = 0.0;
+      $nightDiffPremiumRate    = self::nightDiffPremiumRate($rates);
 
       foreach ($ts as $t) {
         if (!is_array($t)) {
@@ -206,7 +210,6 @@ final class PayrollCalculator {
         $late += $lateMinutes;
         $ut += $utMinutes;
         $ot += $otMinutes;
-        $nd += $ndMinutes;
 
         $holidayType = $t['holiday_type'] ?? null;
         if ($holidayType === '' || $holidayType === false) {
@@ -224,19 +227,37 @@ final class PayrollCalculator {
 
         $classifiedOtMinutes = min($worked, $otMinutes);
         $baseMinutes = max(0, $worked - $classifiedOtMinutes);
+        [$baseNightDiffMinutes, $classifiedOtNightDiffMinutes] = self::splitNightDiffMinutes(
+          $t,
+          $ndMinutes,
+          $baseMinutes,
+          $classifiedOtMinutes
+        );
+        $ndMinutes = $baseNightDiffMinutes + $classifiedOtNightDiffMinutes;
+        $nd += $ndMinutes;
+        $regularNightDiffMinutes += $baseNightDiffMinutes;
+        $otNightDiffMinutes += $classifiedOtNightDiffMinutes;
 
         if ($holidayType === 'regular') {
           $holidayMinutes += $baseMinutes;
           $holidayOtMinutes += $classifiedOtMinutes;
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['holiday'] * $nightDiffPremiumRate);
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['holiday_ot'] * $nightDiffPremiumRate);
         } elseif ($holidayType === 'special') {
           $specialHolidayMinutes += $baseMinutes;
           $specialHolidayOtMinutes += $classifiedOtMinutes;
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['special_holiday'] * $nightDiffPremiumRate);
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['special_holiday_ot'] * $nightDiffPremiumRate);
         } elseif ($isRestDay) {
           $sundayMinutes += $baseMinutes;
           $sundayOtMinutes += $classifiedOtMinutes;
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['sunday'] * $nightDiffPremiumRate);
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['sunday_ot'] * $nightDiffPremiumRate);
         } else {
           $regularMinutes += $baseMinutes;
           $regularOtMinutes += $classifiedOtMinutes;
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['regular'] * $nightDiffPremiumRate);
+          $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['regular_ot'] * $nightDiffPremiumRate);
         }
 
         $nightDiffMinutes += $ndMinutes;
@@ -251,7 +272,6 @@ final class PayrollCalculator {
       $specialHolidayOtPay = self::computeByMinutes($hourlyRate, $specialHolidayOtMinutes, (float)$rates['special_holiday_ot']);
       $sundayPay = self::computeByMinutes($hourlyRate, $sundayMinutes, (float)$rates['sunday']);
       $sundayOtPay = self::computeByMinutes($hourlyRate, $sundayOtMinutes, (float)$rates['sunday_ot']);
-      $nightDiffPay = self::computeByMinutes($hourlyRate, $nightDiffMinutes, (float)$rates['ot_night_diff']);
 
       $subtotalPay = max(0.0,
         $regularPay
@@ -315,6 +335,8 @@ final class PayrollCalculator {
         'sunday_minutes'                 => $sundayMinutes,
         'sunday_ot_minutes'              => $sundayOtMinutes,
         'night_diff_minutes'             => $nightDiffMinutes,
+        'regular_night_diff_minutes'     => $regularNightDiffMinutes,
+        'ot_night_diff_minutes'          => $otNightDiffMinutes,
 
         'regular_pay'                    => round($regularPay, 2),
         'regular_ot_pay'                 => round($regularOtPay, 2),
@@ -380,6 +402,40 @@ final class PayrollCalculator {
     }
 
     return max(0.0, $hourlyRate * ($minutes / 60.0) * $multiplier);
+  }
+
+  private static function splitNightDiffMinutes(array $timesheet, int $nightDiffMinutes, int $baseMinutes, int $otMinutes): array {
+    $nightDiffMinutes = max(0, $nightDiffMinutes);
+    $baseMinutes = max(0, $baseMinutes);
+    $otMinutes = max(0, $otMinutes);
+
+    if ($nightDiffMinutes <= 0) {
+      return [0, 0];
+    }
+
+    $regularNight = max(0, (int)($timesheet['minutes_regular_nd'] ?? 0));
+    $otNight = max(0, (int)($timesheet['minutes_ot_nd'] ?? 0));
+
+    if (($regularNight + $otNight) <= 0) {
+      $otNight = min($nightDiffMinutes, $otMinutes);
+      $regularNight = max(0, $nightDiffMinutes - $otNight);
+    }
+
+    $regularNight = min($regularNight, $baseMinutes, $nightDiffMinutes);
+    $remaining = max(0, $nightDiffMinutes - $regularNight);
+    $otNight = min($otNight, $otMinutes, $remaining);
+
+    return [$regularNight, $otNight];
+  }
+
+  private static function nightDiffPremiumRate(array $rates): float {
+    $rate = max(0.0, (float)($rates['ot_night_diff'] ?? 0));
+
+    if ($rate >= 1.0) {
+      return max(0.0, $rate - 1.0);
+    }
+
+    return $rate;
   }
 
   private static function capDutyMinutes(int $workedMinutes, int $otMinutes): array {

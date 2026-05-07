@@ -1,554 +1,788 @@
 <?php
 use App\Core\Response;
 
-$agencies = $agencies ?? [];
-$employees = $employees ?? [];
-$agencyId = $agencyId ?? null;
-$employeeId = $employeeId ?? null;
+/** @var array[] $agencies */
+$agencies         = is_array($agencies  ?? null) ? $agencies  : [];
+/** @var array[] $employees */
+$employees        = is_array($employees ?? null) ? $employees : [];
+$agencyId         = $agencyId         ?? null;
+$employeeId       = $employeeId       ?? null;
 $selectedEmployee = $selectedEmployee ?? null;
-$year = (int)($year ?? date('Y'));
-$month = (int)($month ?? date('n'));
-$monthLabel = $monthLabel ?? date('F Y');
-$weeks = $weeks ?? [];
-$segmentsByWeek = $segmentsByWeek ?? [];
-$dateEventMap = $dateEventMap ?? [];
-$prevYear = (int)($prevYear ?? $year);
-$prevMonth = (int)($prevMonth ?? max(1, $month - 1));
-$nextYear = (int)($nextYear ?? $year);
-$nextMonth = (int)($nextMonth ?? min(12, $month + 1));
+$year             = (int)($year  ?? date('Y'));
+$month            = (int)($month ?? date('n'));
+$monthLabel       = $monthLabel ?? date('F Y');
+$weeks            = $weeks            ?? [];
+$segmentsByWeek   = $segmentsByWeek   ?? [];
+$dateEventMap     = $dateEventMap     ?? [];
+$prevYear         = (int)($prevYear  ?? $year);
+$prevMonth        = (int)($prevMonth ?? max(1, $month - 1));
+$nextYear         = (int)($nextYear  ?? $year);
+$nextMonth        = (int)($nextMonth ?? min(12, $month + 1));
 
-$selectedAgencyId = ($agencyId !== null && (int)$agencyId > 0) ? (int)$agencyId : null;
+$selectedAgencyId   = ($agencyId   !== null && (int)$agencyId   > 0) ? (int)$agencyId   : null;
 $selectedEmployeeId = ($employeeId !== null && (int)$employeeId > 0) ? (int)$employeeId : null;
 
-$buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selectedEmployeeId = null): string {
-  $params = [
-    'year' => $y,
-    'month' => $m,
-  ];
-
-  if ($selectedAgencyId !== null && $selectedAgencyId > 0) {
-    $params['agency_id'] = $selectedAgencyId;
-  }
-
-  if ($selectedEmployeeId !== null && $selectedEmployeeId > 0) {
-    $params['employee_id'] = $selectedEmployeeId;
-  }
-
-  return Response::url('/calendar') . '?' . http_build_query($params);
+$buildUrl = function (int $y, int $m, ?int $aId = null, ?int $eId = null): string {
+  $p = ['year' => $y, 'month' => $m];
+  if ($aId !== null && $aId > 0) $p['agency_id']   = $aId;
+  if ($eId !== null && $eId > 0) $p['employee_id'] = $eId;
+  return Response::url('/calendar') . '?' . http_build_query($p);
 };
+
+$todayYear      = (int)date('Y');
+$todayMonth     = (int)date('n');
+$isCurrentMonth = ($year === $todayYear && $month === $todayMonth);
+$todayUrl       = $buildUrl($todayYear, $todayMonth, $selectedAgencyId, $selectedEmployeeId);
+
+/* event-variant → display label mapping */
+$variantLabels = [
+  'holiday-regular'  => 'Regular Holiday',
+  'holiday-special'  => 'Special Holiday',
+  'duty'             => 'Duty',
+  'dayoff'           => 'Day Off',
+  'overtime-pending' => 'New Overtime',
+  'reliever'         => 'Reliever',
+  'change-dayoff'    => 'Change Day-Off',
+];
 ?>
 <style>
-  .calendar-shell{
-    display:flex;
-    flex-direction:column;
-    gap:16px;
+/* ================================================================
+   CALENDAR v3 — modern, responsive, interactive
+   ================================================================ */
+
+/* Shell */
+.calv3{
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+
+/* ── Toolbar ── */
+.calv3-toolbar{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:14px 18px;
+  box-shadow:var(--shadow-card);
+}
+.calv3-toolbar-nav{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:1;
+  min-width:0;
+}
+.calv3-nav-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:38px;
+  height:38px;
+  border-radius:10px;
+  border:1px solid var(--border);
+  background:var(--bg-soft);
+  color:var(--text);
+  text-decoration:none;
+  flex:0 0 38px;
+  transition:background .13s, border-color .13s, color .13s;
+}
+.calv3-nav-btn:hover{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#fff;
+  text-decoration:none;
+}
+.calv3-month-wrap{
+  flex:1;
+  min-width:0;
+}
+.calv3-month-title{
+  margin:0;
+  font-size:22px;
+  font-weight:900;
+  color:var(--text);
+  line-height:1.1;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.calv3-month-sub{
+  font-size:12px;
+  color:var(--muted);
+  margin-top:2px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.calv3-today-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:12px;
+  font-weight:800;
+  color:var(--accent);
+  border:1px solid var(--accent-soft);
+  background:var(--accent-soft);
+  border-radius:8px;
+  padding:6px 12px;
+  text-decoration:none;
+  white-space:nowrap;
+  transition:background .13s, color .13s, border-color .13s;
+}
+.calv3-today-btn:hover{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#fff;
+  text-decoration:none;
+}
+
+/* ── Filter modal ── */
+.calv3-filter-modal .modal{
+  max-width:520px;
+  border-radius:20px;
+}
+.calv3-filter-modal .modal-body{
+  display:grid;
+  gap:14px;
+}
+.calv3-filter-actions{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  padding-top:4px;
+}
+
+/* ── Info note ── */
+.calv3-info{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:10px 14px;
+  background:rgba(0,47,170,.06);
+  border:1px solid rgba(0,47,170,.2);
+  border-radius:12px;
+  font-size:13px;
+  color:#1e40af;
+  line-height:1.5;
+}
+.calv3-info-icon{
+  flex:0 0 18px;
+  margin-top:1px;
+  opacity:.7;
+}
+
+/* ── Legend ── */
+.calv3-legend{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+.calv3-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:5px 10px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  background:var(--card);
+  border:1px solid var(--border);
+  color:var(--muted);
+  white-space:nowrap;
+  letter-spacing:.02em;
+}
+.calv3-chip-dot{
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  flex:0 0 8px;
+}
+
+/* ── Board ── */
+.calv3-board{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:20px;
+  overflow:hidden;
+  box-shadow:var(--shadow-card);
+}
+
+/* Day-of-week header */
+.calv3-head{
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  background:var(--bg-soft);
+  border-bottom:1px solid var(--border);
+}
+.calv3-head-cell{
+  padding:11px 6px;
+  text-align:center;
+  font-size:11px;
+  font-weight:800;
+  color:var(--muted);
+  letter-spacing:.07em;
+  text-transform:uppercase;
+  border-right:1px solid var(--border);
+  user-select:none;
+}
+.calv3-head-cell:last-child{ border-right:none; }
+.calv3-head-cell.is-weekend{ color:var(--accent); }
+
+/* Week row */
+.calv3-week{
+  position:relative;
+}
+.calv3-cells{
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+}
+
+/* Calendar cell */
+.calv3-cell{
+  min-height:130px;
+  padding:8px 6px 6px;
+  border-right:1px solid var(--border);
+  border-bottom:1px solid var(--border);
+  cursor:pointer;
+  transition:background .12s ease, box-shadow .12s ease;
+  position:relative;
+  outline:none;
+  box-shadow:inset 0 0 0 999px transparent;
+}
+.calv3-cell:last-child{ border-right:none; }
+.calv3-cell:hover{
+  background:rgba(0,47,170,.035);
+  box-shadow:inset 0 0 0 999px rgba(0,47,170,.025);
+}
+.calv3-cell:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:-2px;
+  z-index:1;
+}
+.calv3-cell.is-muted{
+  background:var(--bg-soft);
+}
+.calv3-cell.is-muted .calv3-day-num{
+  color:var(--muted) !important;
+  font-weight:500;
+}
+.calv3-cell.is-today{
+  background:rgba(0,47,170,.04);
+}
+.calv3-cell.is-weekend{
+  background:rgba(248,250,252,.8);
+}
+.calv3-cell.is-today.is-weekend{
+  background:rgba(0,47,170,.05);
+}
+/* Selected state */
+.calv3-cell.is-selected{
+  background:rgba(0,47,170,.09) !important;
+}
+
+/* Day number area */
+.calv3-day-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:3px;
+}
+.calv3-day-num{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:28px;
+  height:28px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:800;
+  color:var(--text);
+  line-height:1;
+  flex:0 0 28px;
+  transition:background .12s, color .12s;
+}
+.calv3-cell.is-today .calv3-day-num{
+  background:var(--accent);
+  color:#fff;
+}
+.calv3-event-count{
+  font-size:10px;
+  font-weight:800;
+  background:var(--accent-soft);
+  color:var(--accent);
+  border-radius:999px;
+  padding:2px 6px;
+  line-height:1.4;
+}
+
+/* Dot indicators (mobile only) */
+.calv3-dots{
+  display:none;
+  gap:3px;
+  flex-wrap:wrap;
+  margin-top:3px;
+}
+.calv3-dot-el{
+  width:5px;
+  height:5px;
+  border-radius:999px;
+}
+
+/* Event bars container */
+.calv3-bars{
+  position:absolute;
+  left:0;
+  right:0;
+  top:44px;
+  pointer-events:none;
+  padding:0 4px 4px;
+}
+.calv3-bar{
+  position:absolute;
+  height:24px;
+  display:flex;
+  align-items:center;
+  padding:0 9px;
+  border-radius:7px;
+  color:#fff;
+  font-size:11px;
+  font-weight:700;
+  line-height:1;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  pointer-events:auto;
+  cursor:pointer;
+  transition:filter .12s, box-shadow .12s;
+  box-shadow:0 1px 3px rgba(15,23,42,.15);
+}
+.calv3-bar:hover{
+  filter:brightness(1.08);
+  box-shadow:0 2px 8px rgba(15,23,42,.22);
+}
+
+/* Event colour palette */
+.ev-holiday-regular  { background:#15803d; }
+.ev-holiday-special  { background:#d97706; }
+.ev-duty             { background:#2563eb; }
+.ev-dayoff           { background:#64748b; }
+.ev-overtime-pending { background:#ea580c; }
+.ev-reliever         { background:#0891b2; }
+.ev-change-dayoff    { background:#be123c; }
+
+/* ── Day-detail drawer ── */
+.calv3-drawer-mask{
+  position:fixed;
+  inset:0;
+  background:rgba(15,23,42,.32);
+  display:none;
+  z-index:110;
+  backdrop-filter:blur(2px);
+}
+.calv3-drawer-mask.is-open{ display:block; }
+
+.calv3-drawer{
+  position:fixed;
+  right:0;
+  top:0;
+  bottom:0;
+  width:min(400px,100vw);
+  background:var(--card);
+  border-left:1px solid var(--border);
+  box-shadow:-10px 0 36px rgba(15,23,42,.14);
+  display:flex;
+  flex-direction:column;
+  z-index:111;
+  transform:translateX(100%);
+  transition:transform .24s cubic-bezier(.4,0,.2,1);
+}
+.calv3-drawer-mask.is-open .calv3-drawer{
+  transform:translateX(0);
+}
+
+.calv3-drawer-header{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  padding:18px 18px 12px;
+  border-bottom:1px solid var(--border);
+  flex:0 0 auto;
+}
+.calv3-drawer-hd-left{
+  flex:1;
+  min-width:0;
+}
+.calv3-drawer-title{
+  margin:0;
+  font-size:17px;
+  font-weight:900;
+  color:var(--text);
+}
+.calv3-drawer-sub{
+  font-size:12px;
+  color:var(--muted);
+  margin-top:4px;
+}
+.calv3-drawer-close{
+  width:32px;
+  height:32px;
+  border:none;
+  border-radius:9px;
+  background:var(--bg-soft);
+  color:var(--muted);
+  font-size:19px;
+  line-height:1;
+  cursor:pointer;
+  flex:0 0 32px;
+  transition:background .12s, color .12s;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.calv3-drawer-close:hover{
+  background:var(--border);
+  color:var(--text);
+}
+
+.calv3-drawer-body{
+  padding:14px 16px;
+  overflow-y:auto;
+  flex:1;
+  overscroll-behavior:contain;
+}
+
+/* Event cards in drawer */
+.calv3-ev-list{
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+.calv3-ev-card{
+  border-radius:13px;
+  border:1px solid var(--border);
+  border-left-width:4px;
+  padding:11px 13px;
+  background:var(--card);
+  transition:box-shadow .12s;
+}
+.calv3-ev-card:hover{
+  box-shadow:0 3px 10px rgba(15,23,42,.08);
+}
+.calv3-ev-badge{
+  display:inline-block;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  border-radius:999px;
+  padding:2px 8px;
+  margin-bottom:5px;
+  color:#fff;
+}
+.calv3-ev-title{
+  font-size:13px;
+  font-weight:800;
+  color:var(--text);
+  margin-bottom:3px;
+  line-height:1.3;
+}
+.calv3-ev-meta{
+  font-size:11px;
+  color:var(--muted);
+  line-height:1.55;
+}
+
+/* border-left colours */
+.calv3-ev-card.ev-holiday-regular  { border-left-color:#15803d; }
+.calv3-ev-card.ev-holiday-special  { border-left-color:#d97706; }
+.calv3-ev-card.ev-duty             { border-left-color:#2563eb; }
+.calv3-ev-card.ev-dayoff           { border-left-color:#64748b; }
+.calv3-ev-card.ev-overtime-pending { border-left-color:#ea580c; }
+.calv3-ev-card.ev-reliever         { border-left-color:#0891b2; }
+.calv3-ev-card.ev-change-dayoff    { border-left-color:#be123c; }
+
+.calv3-empty{
+  padding:28px 16px;
+  text-align:center;
+  color:var(--muted);
+  font-size:13px;
+  border:1.5px dashed var(--border);
+  border-radius:14px;
+}
+.calv3-empty-ico{ font-size:28px; margin-bottom:8px; }
+
+/* ================================================================
+   Responsive breakpoints
+   ================================================================ */
+@media (max-width: 900px){
+  .calv3-cell{ min-height:100px; }
+  .calv3-bar{ height:22px; font-size:10px; padding:0 7px; }
+  .calv3-bars{ top:40px; }
+}
+
+@media (max-width: 640px){
+  .calv3-month-title{ font-size:18px; }
+  .calv3-board{ border-radius:14px; }
+
+  /* Compact cells */
+  .calv3-cell{
+    min-height:56px;
+    padding:5px 3px 3px;
   }
-  .calendar-toolbar{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:12px;
-    flex-wrap:wrap;
-    background:#ffffff;
-    border:1px solid #dbe3ef;
-    border-radius:18px;
-    padding:16px 18px;
-  }
-  .calendar-toolbar-left,
-  .calendar-toolbar-right{
-    display:flex;
-    align-items:center;
-    gap:10px;
-    flex-wrap:wrap;
-  }
-  .calendar-title{
-    margin:0;
-    font-size:28px;
-    font-weight:800;
-    color:#0f172a;
-  }
-  .calendar-subtitle{
-    font-size:13px;
-    color:#64748b;
-  }
-  .calendar-nav{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    min-width:42px;
-    height:42px;
-    border-radius:12px;
-    border:1px solid #dbe3ef;
-    background:#fff;
-    color:#0f172a;
-    text-decoration:none;
-    font-weight:700;
-  }
-  .calendar-filter{
-    min-width:220px;
-  }
-  .calendar-filter-modal .modal{
-    max-width:560px;
-    border-radius:20px;
-  }
-  .calendar-filter-form{
-    display:grid;
-    gap:14px;
-  }
-  .calendar-filter-modal .modal-body{
-    display:grid;
-    gap:14px;
-  }
-  .calendar-filter-modal .calendar-filter{
-    min-width:0;
-    width:100%;
-  }
-  .calendar-filter-actions{
-    display:flex;
-    align-items:center;
-    gap:10px;
-    flex-wrap:wrap;
-    padding-top:4px;
-  }
-  .calendar-legend{
-    display:flex;
-    gap:10px;
-    flex-wrap:wrap;
-  }
-  .legend-chip{
-    display:inline-flex;
-    align-items:center;
-    gap:8px;
-    padding:8px 12px;
-    border-radius:999px;
-    font-size:12px;
-    font-weight:700;
-    background:#fff;
-    border:1px solid #dbe3ef;
-    color:#334155;
-  }
-  .legend-dot{
-    width:10px;
-    height:10px;
-    border-radius:999px;
-    flex:0 0 10px;
-  }
-  .calendar-board{
-    background:#ffffff;
-    border:1px solid #dbe3ef;
-    border-radius:22px;
-    overflow:hidden;
-  }
-  .calendar-grid{
-    display:grid;
-    grid-template-columns:repeat(7, minmax(0, 1fr));
-  }
-  .calendar-head{
-    background:#f8fafc;
-    border-bottom:1px solid #dbe3ef;
-  }
-  .calendar-head-cell{
-    padding:14px 10px;
-    text-align:center;
-    font-weight:800;
-    color:#0f172a;
-    border-right:1px solid #dbe3ef;
-  }
-  .calendar-head-cell:last-child{
-    border-right:none;
-  }
-  .calendar-week{
-    position:relative;
-    background:#fff;
-  }
-  .calendar-cells{
-    display:grid;
-    grid-template-columns:repeat(7, minmax(0, 1fr));
-  }
-  .calendar-cell{
-    min-height:170px;
-    padding:10px;
-    border-right:1px solid #e5e7eb;
-    border-bottom:1px solid #e5e7eb;
-    background:#fff;
-    cursor:pointer;
-    transition:background .15s ease;
-  }
-  .calendar-cell:hover{
-    background:#f8fbff;
-  }
-  .calendar-cell:last-child{
-    border-right:none;
-  }
-  .calendar-cell.muted{
-    background:#f8fafc;
-  }
-  .calendar-cell.today{
-    background:#f8fbff;
-  }
-  .calendar-day{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    margin-bottom:8px;
-    font-size:14px;
-    font-weight:800;
-    color:#0f172a;
-  }
-  .calendar-day.today-badge{
-    color:#2563eb;
-  }
-  .calendar-day-count{
+  .calv3-day-num{
+    width:24px;
+    height:24px;
     font-size:11px;
-    font-weight:700;
-    color:#64748b;
-    background:#eef2ff;
-    border-radius:999px;
-    padding:4px 8px;
   }
-  .calendar-bars{
-    position:absolute;
-    left:0;
+  .calv3-event-count{ display:none; }
+  .calv3-day-head{ justify-content:center; }
+
+  /* Hide bars; show dots instead */
+  .calv3-bars{ display:none; }
+  .calv3-dots{ display:flex; }
+
+  /* Drawer becomes bottom-sheet */
+  .calv3-drawer{
     right:0;
-    top:46px;
-    pointer-events:none;
-    padding:0 8px 8px 8px;
+    left:0;
+    top:auto;
+    bottom:0;
+    width:100%;
+    height:80dvh;
+    height:80vh;
+    border-left:none;
+    border-top:1px solid var(--border);
+    border-radius:20px 20px 0 0;
+    box-shadow:0 -8px 30px rgba(15,23,42,.2);
+    transform:translateY(100%);
   }
-  .calendar-bar{
-    position:absolute;
-    height:34px;
-    display:flex;
-    align-items:center;
-    padding:0 14px;
-    border-radius:14px;
-    color:#fff;
-    font-size:13px;
-    font-weight:800;
-    line-height:1;
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
-    box-shadow:0 1px 2px rgba(15,23,42,.08);
-    pointer-events:auto;
+  .calv3-drawer-mask.is-open .calv3-drawer{
+    transform:translateY(0);
   }
-  .event-holiday-regular{ background:#15803d; }
-  .event-holiday-special{ background:#f59e0b; }
-  .event-duty{ background:#2f6fe4; }
-  .event-dayoff{ background:#64748b; }
 
-  .calendar-layout{
+  /* Drag handle visual cue */
+  .calv3-drawer-header::before{
+    content:'';
     display:block;
-  }
-  .day-event-list{
-    display:flex;
-    flex-direction:column;
-    gap:10px;
-  }
-  .day-event-item{
-    border:1px solid #e5e7eb;
-    border-left-width:5px;
-    border-radius:16px;
-    padding:14px 16px;
-    background:#fff;
-    box-shadow:0 8px 18px rgba(15,23,42,.04);
-  }
-  .day-event-title{
-    font-size:15px;
-    font-weight:800;
-    color:#0f172a;
-    margin-bottom:6px;
-  }
-  .day-event-meta{
-    font-size:13px;
-    color:#64748b;
-  }
-  .day-event-item.event-holiday-regular{ border-left-color:#15803d; }
-  .day-event-item.event-holiday-special{ border-left-color:#f59e0b; }
-  .day-event-item.event-duty{ border-left-color:#2f6fe4; }
-  .day-event-item.event-dayoff{ border-left-color:#64748b; }
-
-  .selected-filter-note{
-    font-size:13px;
-    color:#334155;
-    background:#eff6ff;
-    border:1px solid #bfdbfe;
-    border-radius:12px;
-    padding:10px 12px;
-  }
-
-  .calendar-modal-overlay{
-    position:fixed;
-    inset:0;
-    background:rgba(15,23,42,.36);
-    display:none;
-    align-items:center;
-    justify-content:center;
-    padding:20px;
-    z-index:120;
-    backdrop-filter:blur(3px);
-    overflow-y:auto;
-    overscroll-behavior:contain;
-  }
-  .calendar-modal-overlay.is-open{
-    display:flex;
-  }
-  .calendar-modal{
-    width:min(100%, 430px);
-    max-height:calc(100vh - 40px);
-    background:#fff;
-    border:1px solid #dbe3ef;
-    border-radius:24px;
-    box-shadow:0 30px 70px rgba(15,23,42,.22);
-    overflow:hidden;
-    display:flex;
-    flex-direction:column;
-  }
-  .calendar-modal-overlay.is-open .calendar-modal{
-    animation:calendar-modal-pop .18s ease-out;
-  }
-  .calendar-modal.calendar-modal-static-bump{
-    animation:calendar-modal-static-bump .18s ease-out;
-  }
-  .calendar-modal-header{
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:12px;
-    padding:18px 18px 10px;
-  }
-  .calendar-modal-title{
-    margin:0;
-    font-size:20px;
-    font-weight:900;
-    color:#0f172a;
-  }
-  .calendar-modal-subtitle{
-    margin-top:6px;
-    font-size:13px;
-    color:#64748b;
-  }
-  .calendar-modal-close{
+    position:absolute;
+    top:10px;
+    left:50%;
+    transform:translateX(-50%);
     width:36px;
-    height:36px;
-    border:none;
-    border-radius:12px;
-    background:#f1f5f9;
-    color:#334155;
-    font-size:22px;
-    line-height:1;
-    cursor:pointer;
-    flex:0 0 auto;
+    height:4px;
+    border-radius:999px;
+    background:var(--border);
   }
-  .calendar-modal-body{
-    padding:0 18px 18px;
-    overflow-y:auto;
-  }
-  @keyframes calendar-modal-pop{
-    from{
-      opacity:.92;
-      transform:translateY(8px) scale(.985);
-    }
-    to{
-      opacity:1;
-      transform:translateY(0) scale(1);
-    }
-  }
-  @keyframes calendar-modal-static-bump{
-    0%{ transform:scale(1); }
-    40%{ transform:scale(.992); }
-    100%{ transform:scale(1); }
-  }
-  .calendar-modal-empty{
-    padding:16px;
-    border-radius:16px;
-    background:#f8fafc;
-    color:#64748b;
-    font-size:13px;
-    border:1px dashed #cbd5e1;
-  }
+  .calv3-drawer-header{ position:relative; }
+}
 
-  html[data-theme="dark"] .calendar-toolbar,
-  html[data-theme="dark"] .calendar-board,
-  html[data-theme="dark"] .calendar-filter-modal .modal,
-  html[data-theme="dark"] .calendar-modal{
-    border-color:#2b3546 !important;
-    background:#171e2a !important;
-    color:#e8edf5 !important;
-    box-shadow:none !important;
-  }
-
-  html[data-theme="dark"] .calendar-title,
-  html[data-theme="dark"] .calendar-modal-title,
-  html[data-theme="dark"] .day-event-title{
-    color:#f4f7fb !important;
-  }
-
-  html[data-theme="dark"] .calendar-subtitle,
-  html[data-theme="dark"] .calendar-modal-subtitle,
-  html[data-theme="dark"] .day-event-meta{
-    color:#9aa7b8 !important;
-  }
-
-  html[data-theme="dark"] .calendar-nav,
-  html[data-theme="dark"] .legend-chip,
-  html[data-theme="dark"] .calendar-modal-close{
-    border-color:#2b3546 !important;
-    background:#141b26 !important;
-    color:#e8edf5 !important;
-  }
-
-  html[data-theme="dark"] .calendar-nav:hover,
-  html[data-theme="dark"] .calendar-modal-close:hover{
-    border-color:rgba(93,183,255,.38) !important;
-    background:#1b2432 !important;
-    color:#bfdbfe !important;
-  }
-
-  html[data-theme="dark"] .selected-filter-note{
-    border-color:rgba(93,183,255,.34) !important;
-    background:rgba(93,183,255,.14) !important;
-    color:#dbeafe !important;
-  }
-
-  html[data-theme="dark"] .calendar-head{
-    border-color:#2b3546 !important;
-    background:#121824 !important;
-  }
-
-  html[data-theme="dark"] .calendar-head-cell{
-    border-color:#2b3546 !important;
-    color:#f4f7fb !important;
-  }
-
-  html[data-theme="dark"] .calendar-week{
-    background:#10131b !important;
-  }
-
-  html[data-theme="dark"] .calendar-cell{
-    border-color:#2b3546 !important;
-    background:#111823 !important;
-    color:#e8edf5 !important;
-  }
-
-  html[data-theme="dark"] .calendar-cell:hover,
-  html[data-theme="dark"] .calendar-cell.today{
-    background:#162133 !important;
-  }
-
-  html[data-theme="dark"] .calendar-cell.muted{
-    background:#0f151f !important;
-  }
-
-  html[data-theme="dark"] .calendar-day{
-    background:transparent !important;
-    color:#f4f7fb !important;
-  }
-
-  html[data-theme="dark"] .calendar-day.today-badge{
-    color:#8ecbff !important;
-  }
-
-  html[data-theme="dark"] .calendar-day-count{
-    background:#e8edf5 !important;
-    color:#101722 !important;
-  }
-
-  html[data-theme="dark"] .calendar-modal-overlay{
-    background:rgba(0,0,0,.68) !important;
-  }
-
-  html[data-theme="dark"] .calendar-modal-header,
-  html[data-theme="dark"] .calendar-modal-body{
-    border-color:#2b3546 !important;
-  }
-
-  html[data-theme="dark"] .day-event-item,
-  html[data-theme="dark"] .calendar-modal-empty{
-    border-color:#2b3546 !important;
-    background:#141b26 !important;
-    color:#9aa7b8 !important;
-    box-shadow:none !important;
-  }
-
-  @media (max-width: 1280px){
-  }
-
-  @media (max-width: 1100px){
-    .calendar-board{
-      overflow-x:auto;
-    }
-    .calendar-grid,
-    .calendar-cells{
-      min-width:980px;
-    }
-  }
+/* ================================================================
+   Dark mode
+   ================================================================ */
+html[data-theme="dark"] .calv3-toolbar,
+html[data-theme="dark"] .calv3-board{
+  background:#171e2a !important;
+  border-color:#2b3546 !important;
+}
+html[data-theme="dark"] .calv3-head{
+  background:#121824 !important;
+  border-color:#2b3546 !important;
+}
+html[data-theme="dark"] .calv3-head-cell{
+  color:#9aa7b8 !important;
+  border-color:#2b3546 !important;
+}
+html[data-theme="dark"] .calv3-head-cell.is-weekend{ color:#8ecbff !important; }
+html[data-theme="dark"] .calv3-cell{
+  background:#111823 !important;
+  border-color:#2b3546 !important;
+}
+html[data-theme="dark"] .calv3-cell:hover{
+  background:#162133 !important;
+  box-shadow:inset 0 0 0 999px rgba(93,183,255,.045);
+}
+html[data-theme="dark"] .calv3-cell.is-muted{ background:#0d1119 !important; }
+html[data-theme="dark"] .calv3-cell.is-today{ background:#122040 !important; }
+html[data-theme="dark"] .calv3-cell.is-weekend{ background:#0f141c !important; }
+html[data-theme="dark"] .calv3-cell.is-today.is-weekend{ background:#122040 !important; }
+html[data-theme="dark"] .calv3-cell.is-selected{ background:#183050 !important; }
+html[data-theme="dark"] .calv3-day-num{ color:#f4f7fb !important; }
+html[data-theme="dark"] .calv3-cell.is-today .calv3-day-num{ background:var(--accent) !important; color:#fff !important; }
+html[data-theme="dark"] .calv3-cell.is-muted .calv3-day-num{ color:#3d4d62 !important; }
+html[data-theme="dark"] .calv3-event-count{ background:rgba(93,183,255,.15) !important; color:#8ecbff !important; }
+html[data-theme="dark"] .calv3-month-title{ color:#f4f7fb !important; }
+html[data-theme="dark"] .calv3-month-sub{ color:#9aa7b8 !important; }
+html[data-theme="dark"] .calv3-nav-btn{
+  background:#141b26 !important;
+  border-color:#2b3546 !important;
+  color:#e8edf5 !important;
+}
+html[data-theme="dark"] .calv3-nav-btn:hover{
+  background:var(--accent) !important;
+  border-color:var(--accent) !important;
+  color:#fff !important;
+}
+html[data-theme="dark"] .calv3-today-btn{
+  background:rgba(93,183,255,.1) !important;
+  border-color:rgba(93,183,255,.3) !important;
+  color:#8ecbff !important;
+}
+html[data-theme="dark"] .calv3-today-btn:hover{
+  background:var(--accent) !important;
+  border-color:var(--accent) !important;
+  color:#fff !important;
+}
+html[data-theme="dark"] .calv3-chip{
+  background:#141b26 !important;
+  border-color:#2b3546 !important;
+  color:#9aa7b8 !important;
+}
+html[data-theme="dark"] .calv3-info{
+  background:rgba(93,183,255,.08) !important;
+  border-color:rgba(93,183,255,.25) !important;
+  color:#93c5fd !important;
+}
+html[data-theme="dark"] .calv3-drawer{
+  background:#171e2a !important;
+  border-color:#2b3546 !important;
+  box-shadow:-10px 0 36px rgba(0,0,0,.5) !important;
+}
+html[data-theme="dark"] .calv3-drawer-header{
+  border-color:#2b3546 !important;
+}
+html[data-theme="dark"] .calv3-drawer-title{ color:#f4f7fb !important; }
+html[data-theme="dark"] .calv3-drawer-sub{ color:#9aa7b8 !important; }
+html[data-theme="dark"] .calv3-drawer-close{
+  background:#141b26 !important;
+  color:#9aa7b8 !important;
+}
+html[data-theme="dark"] .calv3-drawer-close:hover{
+  background:#1e2d42 !important;
+  color:#e8edf5 !important;
+}
+html[data-theme="dark"] .calv3-drawer-mask{
+  background:rgba(0,0,0,.58) !important;
+}
+html[data-theme="dark"] .calv3-ev-card{
+  background:#141b26 !important;
+  border-color:#2b3546 !important;
+}
+html[data-theme="dark"] .calv3-ev-card:hover{
+  box-shadow:0 3px 10px rgba(0,0,0,.3) !important;
+}
+html[data-theme="dark"] .calv3-ev-title{ color:#f4f7fb !important; }
+html[data-theme="dark"] .calv3-ev-meta{ color:#9aa7b8 !important; }
+html[data-theme="dark"] .calv3-empty{
+  border-color:#2b3546 !important;
+  color:#9aa7b8 !important;
+}
 </style>
 
-<div class="calendar-shell">
-  <div class="calendar-toolbar">
-    <div class="calendar-toolbar-left">
-      <a class="calendar-nav" href="<?= e($buildUrl($prevYear, $prevMonth, $selectedAgencyId, $selectedEmployeeId)) ?>">&#10094;</a>
-      <div>
-        <h1 class="calendar-title"><?= e($monthLabel) ?></h1>
-        <div class="calendar-subtitle">
+<div class="calv3">
+
+  <!-- ── Toolbar ── -->
+  <div class="calv3-toolbar">
+    <div class="calv3-toolbar-nav">
+      <a
+        class="calv3-nav-btn"
+        href="<?= e($buildUrl($prevYear, $prevMonth, $selectedAgencyId, $selectedEmployeeId)) ?>"
+        aria-label="Previous month"
+        title="Previous month"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </a>
+      <div class="calv3-month-wrap">
+        <h1 class="calv3-month-title"><?= e($monthLabel) ?></h1>
+        <div class="calv3-month-sub">
           <?php if ($selectedEmployeeId && $selectedEmployee): ?>
-            Showing duties, day off, and holidays for <?= e(trim(($selectedEmployee['first_name'] ?? '') . ' ' . ($selectedEmployee['last_name'] ?? ''))) ?>
+            <?= e(trim(($selectedEmployee['first_name'] ?? '') . ' ' . ($selectedEmployee['last_name'] ?? ''))) ?> — schedule &amp; requests
           <?php else: ?>
-            Showing holidays only. Select an employee to view duty and day-off details.
+            Holidays &amp; team events · click any date for details
           <?php endif; ?>
         </div>
       </div>
-      <a class="calendar-nav" href="<?= e($buildUrl($nextYear, $nextMonth, $selectedAgencyId, $selectedEmployeeId)) ?>">&#10095;</a>
+      <a
+        class="calv3-nav-btn"
+        href="<?= e($buildUrl($nextYear, $nextMonth, $selectedAgencyId, $selectedEmployeeId)) ?>"
+        aria-label="Next month"
+        title="Next month"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </a>
     </div>
+
+    <?php if (!$isCurrentMonth): ?>
+      <a class="calv3-today-btn" href="<?= e($todayUrl) ?>" title="Jump to today">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l3 3"/></svg>
+        Today
+      </a>
+    <?php endif; ?>
   </div>
 
-  <div class="modal-overlay calendar-filter-modal" id="calendarFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="calendarFilterTitle" data-modal-static="false">
+  <!-- ── Filter modal (opened via header filter button) ── -->
+  <div
+    class="modal-overlay calv3-filter-modal"
+    id="calendarFilterModal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="calv3FilterTitle"
+    data-modal-static="false"
+  >
     <div class="modal" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="calendarFilterTitle">Filter Calendar</h3>
-          <div class="small" style="margin-top:4px; opacity:.8;">Choose an agency or employee to focus the calendar view.</div>
+          <h3 class="modal-title" id="calv3FilterTitle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:middle; margin-right:6px;"><path d="M4 5h16"/><path d="M7 12h10"/><path d="M10 19h4"/></svg>
+            Filter Calendar
+          </h3>
+          <div class="small" style="margin-top:4px; opacity:.75;">Focus the calendar on a specific agency or employee.</div>
         </div>
-        <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close filter">&times;</button>
       </div>
 
-      <form method="get" action="<?= e(Response::url('/calendar')) ?>" class="calendar-filter-form">
-        <div class="modal-body">
-          <input type="hidden" name="year" value="<?= e((string)$year) ?>">
+      <form method="get" action="<?= e(Response::url('/calendar')) ?>">
+        <div class="modal-body" style="display:grid; gap:14px;">
+          <input type="hidden" name="year"  value="<?= e((string)$year)  ?>">
           <input type="hidden" name="month" value="<?= e((string)$month) ?>">
 
           <div>
-            <label for="calendar_agency_filter">Agency</label>
-            <select class="input calendar-filter" name="agency_id" id="calendar_agency_filter">
+            <label for="calv3_agency_filter">Agency</label>
+            <select class="input" name="agency_id" id="calv3_agency_filter">
               <option value="">All accessible agencies</option>
-              <?php foreach ($agencies as $agency): ?>
-                <option value="<?= e((string)$agency['id']) ?>" <?= ((string)$selectedAgencyId === (string)$agency['id']) ? 'selected' : '' ?>>
-                  <?= e((string)$agency['name']) ?>
-                </option>
+              <?php foreach ($agencies as $ag): ?>
+                <option
+                  value="<?= e((string)$ag['id']) ?>"
+                  <?= ((string)$selectedAgencyId === (string)$ag['id']) ? 'selected' : '' ?>
+                ><?= e((string)$ag['name']) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
 
           <div>
-            <label for="calendar_employee_filter">Employee</label>
-            <select class="input calendar-filter" name="employee_id" id="calendar_employee_filter">
+            <label for="calv3_employee_filter">Employee</label>
+            <select class="input" name="employee_id" id="calv3_employee_filter">
               <option value="">All employees</option>
-              <?php foreach ($employees as $employee): ?>
+              <?php foreach ($employees as $emp): ?>
                 <option
-                  value="<?= e((string)$employee['id']) ?>"
-                  data-agency-id="<?= e((string)$employee['agency_id']) ?>"
-                  <?= ((string)$selectedEmployeeId === (string)$employee['id']) ? 'selected' : '' ?>
-                >
-                  <?= e((string)$employee['employee_name']) ?>
-                </option>
+                  value="<?= e((string)$emp['id']) ?>"
+                  data-agency-id="<?= e((string)$emp['agency_id']) ?>"
+                  <?= ((string)$selectedEmployeeId === (string)$emp['id']) ? 'selected' : '' ?>
+                ><?= e((string)$emp['employee_name']) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
 
-          <div class="calendar-filter-actions">
-            <button class="btn primary" type="submit">Apply Filter</button>
+          <div class="calv3-filter-actions">
+            <button class="btn primary" type="submit">Apply</button>
             <?php if ($selectedAgencyId !== null || $selectedEmployeeId !== null): ?>
-              <a class="btn" href="<?= e($buildUrl($year, $month, null, null)) ?>">Clear</a>
+              <a class="btn" href="<?= e($buildUrl($year, $month, null, null)) ?>">Clear filter</a>
             <?php endif; ?>
           </div>
         </div>
@@ -556,264 +790,352 @@ $buildUrl = function (int $y, int $m, ?int $selectedAgencyId = null, ?int $selec
     </div>
   </div>
 
+  <!-- ── Info note (no employee selected) ── -->
   <?php if (!$selectedEmployeeId): ?>
-    <div class="selected-filter-note">
-      Duty and Day Off are hidden until you select an employee. You can still click any date to see the full duty/day off details for that day.
+    <div class="calv3-info">
+      <svg class="calv3-info-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      <span>Select an employee via <strong>Filter</strong> to see duty bars, overtime, relievers, and day-off changes on the grid. Holidays are always visible.</span>
     </div>
   <?php endif; ?>
 
-  <div class="calendar-legend">
-    <span class="legend-chip"><span class="legend-dot" style="background:#2f6fe4;"></span> Duty</span>
-    <span class="legend-chip"><span class="legend-dot" style="background:#64748b;"></span> Day Off</span>
-    <span class="legend-chip"><span class="legend-dot" style="background:#15803d;"></span> Regular Holiday</span>
-    <span class="legend-chip"><span class="legend-dot" style="background:#f59e0b;"></span> Special Holiday</span>
+  <!-- ── Legend ── -->
+  <div class="calv3-legend">
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#2563eb;"></span>Duty</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#64748b;"></span>Day Off</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#ea580c;"></span>New OT</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#0891b2;"></span>Reliever</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#be123c;"></span>Change Day-Off</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#15803d;"></span>Regular Holiday</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#d97706;"></span>Special Holiday</span>
   </div>
 
-  <div class="calendar-layout">
-    <div class="calendar-board">
-      <div class="calendar-grid calendar-head">
-        <div class="calendar-head-cell">Sun</div>
-        <div class="calendar-head-cell">Mon</div>
-        <div class="calendar-head-cell">Tue</div>
-        <div class="calendar-head-cell">Wed</div>
-        <div class="calendar-head-cell">Thu</div>
-        <div class="calendar-head-cell">Fri</div>
-        <div class="calendar-head-cell">Sat</div>
-      </div>
+  <!-- ── Calendar board ── -->
+  <div class="calv3-board">
 
-      <?php foreach ($weeks as $weekIndex => $week): ?>
-        <?php
-          $weekSegments = $segmentsByWeek[$weekIndex] ?? [];
-          $barAreaHeight = max(170, 50 + (count($weekSegments) * 40));
-        ?>
-        <div class="calendar-week">
-          <div class="calendar-cells">
-            <?php foreach ($week as $cell): ?>
-              <?php
-                $cellClasses = ['calendar-cell'];
-                if (!$cell['isCurrentMonth']) {
-                  $cellClasses[] = 'muted';
+    <!-- Day-of-week header -->
+    <div class="calv3-head">
+      <div class="calv3-head-cell is-weekend">
+        <span class="d-none d-sm-inline">Sun</span><span class="d-sm-none">S</span>
+      </div>
+      <?php foreach (['Mon','Tue','Wed','Thu','Fri'] as $d): ?>
+        <div class="calv3-head-cell"><?= $d ?></div>
+      <?php endforeach; ?>
+      <div class="calv3-head-cell is-weekend">
+        <span class="d-none d-sm-inline">Sat</span><span class="d-sm-none">S</span>
+      </div>
+    </div>
+
+    <!-- Weeks -->
+    <?php foreach ($weeks as $weekIndex => $week): ?>
+      <?php
+        $weekSegs    = $segmentsByWeek[$weekIndex] ?? [];
+        $laneCount   = empty($weekSegs) ? 0 : (max(array_column($weekSegs, 'lane')) + 1);
+        $barAreaH    = $laneCount > 0 ? ($laneCount * 28 + 4) : 0;
+        $cellMinH    = max(130, 48 + $barAreaH + 8);
+      ?>
+      <div class="calv3-week">
+        <div class="calv3-cells">
+          <?php foreach ($week as $ci => $cell): ?>
+            <?php
+              $isWeekend   = ($ci === 0 || $ci === 6);
+              $cellDate    = (string)$cell['date'];
+              $evCount     = isset($dateEventMap[$cellDate]) ? count($dateEventMap[$cellDate]) : 0;
+              $cellCls     = 'calv3-cell js-calv3-cell';
+              if (!$cell['isCurrentMonth']) $cellCls .= ' is-muted';
+              if ($cell['isToday'])         $cellCls .= ' is-today';
+              if ($isWeekend)               $cellCls .= ' is-weekend';
+
+              /* Dot colours for mobile (up to 5) */
+              $dotColors = [];
+              if ($evCount > 0) {
+                $evColorMap = [
+                  'holiday-regular'  => '#15803d',
+                  'holiday-special'  => '#d97706',
+                  'duty'             => '#2563eb',
+                  'dayoff'           => '#64748b',
+                  'overtime-pending' => '#ea580c',
+                  'reliever'         => '#0891b2',
+                  'change-dayoff'    => '#be123c',
+                ];
+                $seen = [];
+                foreach ($dateEventMap[$cellDate] as $ev) {
+                  $v = $ev['variant'] ?? '';
+                  if (!isset($seen[$v]) && isset($evColorMap[$v])) {
+                    $seen[$v] = true;
+                    $dotColors[] = $evColorMap[$v];
+                    if (count($dotColors) >= 5) break;
+                  }
                 }
-                if ($cell['isToday']) {
-                  $cellClasses[] = 'today';
-                }
-                $cellDate = (string)$cell['date'];
-                $cellEventCount = isset($dateEventMap[$cellDate]) ? count($dateEventMap[$cellDate]) : 0;
-              ?>
-              <div
-                class="<?= e(implode(' ', $cellClasses)) ?> js-calendar-date"
-                style="min-height:<?= e((string)$barAreaHeight) ?>px;"
-                data-date="<?= e($cellDate) ?>"
-              >
-                <div class="calendar-day <?= $cell['isToday'] ? 'today-badge' : '' ?>">
-                  <span><?= e((string)$cell['day']) ?></span>
-                  <?php if ($cellEventCount > 0): ?>
-                    <span class="calendar-day-count"><?= e((string)$cellEventCount) ?></span>
+              }
+            ?>
+            <div
+              class="<?= e($cellCls) ?>"
+              style="min-height:<?= e((string)$cellMinH) ?>px;"
+              data-date="<?= e($cellDate) ?>"
+              tabindex="0"
+              role="button"
+              aria-label="<?= e(date('F j, Y', strtotime($cellDate))) ?><?= $evCount > 0 ? ', ' . $evCount . ' event' . ($evCount > 1 ? 's' : '') : '' ?>"
+            >
+              <div class="calv3-day-head">
+                <span class="calv3-day-num"><?= e((string)$cell['day']) ?></span>
+                <?php if ($evCount > 0): ?>
+                  <span class="calv3-event-count"><?= e((string)$evCount) ?></span>
+                <?php endif; ?>
+              </div>
+
+              <!-- Mobile dot indicators -->
+              <?php if (!empty($dotColors)): ?>
+                <div class="calv3-dots">
+                  <?php foreach ($dotColors as $dc): ?>
+                    <span class="calv3-dot-el" style="background:<?= e($dc) ?>;"></span>
+                  <?php endforeach; ?>
+                  <?php if ($evCount > count($dotColors)): ?>
+                    <span style="font-size:9px; color:var(--muted); font-weight:700; line-height:1; margin-top:1px;">+<?= e((string)($evCount - count($dotColors))) ?></span>
                   <?php endif; ?>
                 </div>
-              </div>
-            <?php endforeach; ?>
-          </div>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
 
-          <div class="calendar-bars" style="height:<?= e((string)max(0, count($weekSegments) * 40)) ?>px;">
-            <?php foreach ($weekSegments as $segment): ?>
+        <!-- Absolutely-positioned event bars -->
+        <?php if (!empty($weekSegs)): ?>
+          <div class="calv3-bars" style="height:<?= e((string)$barAreaH) ?>px;">
+            <?php foreach ($weekSegs as $seg): ?>
               <?php
-                $leftPercent = (($segment['start_col'] - 1) / 7) * 100;
-                $widthPercent = ($segment['span'] / 7) * 100;
-                $topPx = $segment['lane'] * 40;
+                $leftPct  = (($seg['start_col'] - 1) / 7) * 100;
+                $widthPct = ($seg['span'] / 7) * 100;
+                $topPx    = $seg['lane'] * 28;
+                $tooltip  = $seg['title'] . ($seg['meta'] !== '' ? ' (' . $seg['meta'] . ')' : '');
               ?>
               <div
-                class="calendar-bar event-<?= e($segment['variant']) ?>"
-                title="<?= e($segment['title']) ?><?= $segment['meta'] !== '' ? ' (' . e($segment['meta']) . ')' : '' ?>"
-                style="left:calc(<?= e((string)$leftPercent) ?>% + 8px); width:calc(<?= e((string)$widthPercent) ?>% - 16px); top:<?= e((string)$topPx) ?>px;"
-              >
-                <?= e($segment['title']) ?>
-              </div>
+                class="calv3-bar ev-<?= e($seg['variant']) ?>"
+                title="<?= e($tooltip) ?>"
+                style="left:calc(<?= e((string)$leftPct) ?>% + 5px);width:calc(<?= e((string)$widthPct) ?>% - 10px);top:<?= e((string)$topPx) ?>px;"
+                data-bar-date="<?= e((string)$week[$seg['start_col'] - 1]['date']) ?>"
+                tabindex="0"
+                role="button"
+                aria-label="<?= e($tooltip) ?>"
+              ><?= e($seg['title']) ?></div>
             <?php endforeach; ?>
           </div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-</div>
-
-<div class="calendar-modal-overlay" id="calendarDateModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="calendar-modal-title">
-  <div class="calendar-modal">
-    <div class="calendar-modal-header">
-      <div>
-        <h3 class="calendar-modal-title" id="calendar-modal-title">Date details</h3>
-        <div class="calendar-modal-subtitle" id="calendar-modal-subtitle">Click a day to view events.</div>
+        <?php endif; ?>
       </div>
-      <button class="calendar-modal-close" type="button" id="calendar-modal-close" aria-label="Close">&times;</button>
+    <?php endforeach; ?>
+
+  </div><!-- /.calv3-board -->
+</div><!-- /.calv3 -->
+
+<!-- ── Day detail drawer ── -->
+<div class="calv3-drawer-mask" id="calv3DrawerMask" aria-hidden="true">
+  <div
+    class="calv3-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="calv3DrawerTitle"
+    id="calv3Drawer"
+  >
+    <div class="calv3-drawer-header">
+      <div class="calv3-drawer-hd-left">
+        <h2 class="calv3-drawer-title" id="calv3DrawerTitle">Date details</h2>
+        <div class="calv3-drawer-sub" id="calv3DrawerSub">Click a date to view events.</div>
+      </div>
+      <button class="calv3-drawer-close" id="calv3DrawerClose" type="button" aria-label="Close">&times;</button>
     </div>
-    <div class="calendar-modal-body">
-      <div class="day-event-list" id="calendar-day-event-list"></div>
+    <div class="calv3-drawer-body">
+      <div class="calv3-ev-list" id="calv3EvList"></div>
     </div>
   </div>
 </div>
 
 <script>
-(function(){
+(function () {
+  'use strict';
+
+  /* ── Data from PHP ── */
   var dateEventMap = <?= json_encode($dateEventMap, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-  var dateButtons = document.querySelectorAll('.js-calendar-date');
-  var modalEl = document.getElementById('calendarDateModal');
-  var modalCloseBtn = document.getElementById('calendar-modal-close');
-  var titleEl = document.getElementById('calendar-modal-title');
-  var subtitleEl = document.getElementById('calendar-modal-subtitle');
-  var listEl = document.getElementById('calendar-day-event-list');
-  var agencyFilter = document.getElementById('calendar_agency_filter');
-  var employeeFilter = document.getElementById('calendar_employee_filter');
+  var variantLabels = <?= json_encode($variantLabels, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+
+  /* ── DOM refs ── */
+  var mask        = document.getElementById('calv3DrawerMask');
+  var drawer      = document.getElementById('calv3Drawer');
+  var closeBtn    = document.getElementById('calv3DrawerClose');
+  var titleEl     = document.getElementById('calv3DrawerTitle');
+  var subEl       = document.getElementById('calv3DrawerSub');
+  var listEl      = document.getElementById('calv3EvList');
+  var agencyFlt   = document.getElementById('calv3_agency_filter');
+  var employeeFlt = document.getElementById('calv3_employee_filter');
+
   var lastTrigger = null;
-  var modalPanel = modalEl ? modalEl.querySelector('.calendar-modal') : null;
+  var openDate    = null;
 
-  function bumpModal(){
-    if (!modalPanel) return;
-    modalPanel.classList.remove('calendar-modal-static-bump');
-    void modalPanel.offsetWidth;
-    modalPanel.classList.add('calendar-modal-static-bump');
-    setTimeout(function(){
-      modalPanel.classList.remove('calendar-modal-static-bump');
-    }, 220);
-  }
-
-  function escapeHtml(text){
+  /* ── Helpers ── */
+  function esc(text) {
     return String(text)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
   }
 
-  function formatDateLabel(dateText){
-    var date = new Date(dateText + 'T00:00:00');
-    if (isNaN(date.getTime())) {
-      return dateText;
-    }
-
-    return date.toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+  function fmtDate(str) {
+    var d = new Date(str + 'T00:00:00');
+    if (isNaN(d.getTime())) return str;
+    return d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   }
 
-  function openModal(){
-    if (!modalEl) return;
-    if (document.activeElement && !modalEl.contains(document.activeElement)) {
-      lastTrigger = document.activeElement;
-    }
-    modalEl.classList.add('is-open');
-    modalEl.setAttribute('aria-hidden', 'false');
+  /* ── Drawer open / close ── */
+  function openDrawer() {
+    if (!mask) return;
+    mask.classList.add('is-open');
+    mask.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
-    if (modalCloseBtn) {
-      setTimeout(function(){
-        modalCloseBtn.focus({ preventScroll: true });
-      }, 0);
-    }
+    if (closeBtn) setTimeout(function () { closeBtn.focus({ preventScroll: true }); }, 30);
   }
 
-  function closeModal(){
-    if (!modalEl) return; 
-    modalEl.classList.remove('is-open');
-    modalEl.setAttribute('aria-hidden', 'true');
+  function closeDrawer() {
+    if (!mask) return;
+    mask.classList.remove('is-open');
+    mask.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
+
+    /* deselect active cell */
+    if (openDate) {
+      var prevCell = document.querySelector('.js-calv3-cell[data-date="' + openDate + '"]');
+      if (prevCell) prevCell.classList.remove('is-selected');
+    }
+    openDate = null;
+
     if (lastTrigger && document.contains(lastTrigger) && typeof lastTrigger.focus === 'function') {
-      setTimeout(function(){
-        lastTrigger.focus({ preventScroll: true });
-      }, 0);
+      setTimeout(function () { lastTrigger.focus({ preventScroll: true }); }, 30);
     }
   }
 
-  function renderDateDetails(dateText){
-    var items = dateEventMap[dateText] || [];
+  /* ── Render event list for a date ── */
+  function renderDate(dateStr) {
+    var items = dateEventMap[dateStr] || [];
 
-    titleEl.textContent = formatDateLabel(dateText);
-    subtitleEl.textContent = items.length > 0
-      ? (items.length + ' event(s) found on this date.')
-      : 'No events found on this date.';
+    titleEl.textContent = fmtDate(dateStr);
+    subEl.textContent = items.length > 0
+      ? items.length + ' event' + (items.length > 1 ? 's' : '') + ' on this date'
+      : 'No events on this date';
 
     if (items.length === 0) {
-      listEl.innerHTML = '<div class="calendar-modal-empty">No holidays, duty, or day-off records for this date.</div>';
-      openModal();
+      listEl.innerHTML =
+        '<div class="calv3-empty">' +
+        '<div class="calv3-empty-ico">📅</div>' +
+        'No holidays, schedules, overtime, relievers, or day-off changes recorded for this date.' +
+        '</div>';
       return;
     }
 
     var html = '';
-    items.forEach(function(item){
-      html += ''
-        + '<div class="day-event-item event-' + escapeHtml(item.variant) + '">'
-        +   '<div class="day-event-title">' + escapeHtml(item.title) + '</div>'
-        +   '<div class="day-event-meta">' + escapeHtml(item.meta || '') + '</div>'
-        + '</div>';
+    items.forEach(function (item) {
+      var variant = item.variant || '';
+      var label   = variantLabels[variant] || variant;
+      var metaLines = (item.meta || '').split(' | ').filter(Boolean);
+      var metaHtml  = metaLines.map(function (l) { return '<span style="display:block;">' + esc(l) + '</span>'; }).join('');
+
+      html +=
+        '<div class="calv3-ev-card ev-' + esc(variant) + '">' +
+        '  <span class="calv3-ev-badge ev-' + esc(variant) + '">' + esc(label) + '</span>' +
+        '  <div class="calv3-ev-title">' + esc(item.title || '') + '</div>' +
+        (metaHtml ? '<div class="calv3-ev-meta">' + metaHtml + '</div>' : '') +
+        '</div>';
     });
 
     listEl.innerHTML = html;
-    openModal();
   }
 
-  dateButtons.forEach(function(btn){
-    btn.addEventListener('click', function(){
-      var dateText = btn.getAttribute('data-date') || '';
-      if (dateText !== '') {
-        renderDateDetails(dateText);
+  /* ── Open drawer for a specific date ── */
+  function showDate(dateStr, trigger) {
+    if (dateStr === '') return;
+
+    /* deselect previous */
+    if (openDate && openDate !== dateStr) {
+      var prev = document.querySelector('.js-calv3-cell[data-date="' + openDate + '"]');
+      if (prev) prev.classList.remove('is-selected');
+    }
+
+    /* select current */
+    var cell = document.querySelector('.js-calv3-cell[data-date="' + dateStr + '"]');
+    if (cell) cell.classList.add('is-selected');
+
+    openDate = dateStr;
+    renderDate(dateStr);
+
+    if (trigger && !mask.contains(trigger)) {
+      lastTrigger = trigger;
+    }
+
+    openDrawer();
+  }
+
+  /* ── Cell clicks ── */
+  document.querySelectorAll('.js-calv3-cell').forEach(function (cell) {
+    cell.addEventListener('click', function () {
+      showDate(cell.getAttribute('data-date') || '', cell);
+    });
+    cell.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        showDate(cell.getAttribute('data-date') || '', cell);
       }
     });
   });
 
-  if (dateButtons.length > 0) {
-    var firstToday = document.querySelector('.js-calendar-date.today');
-    if (firstToday) {
-      titleEl.textContent = formatDateLabel(firstToday.getAttribute('data-date') || '');
-    }
-  }
-
-  if (modalCloseBtn) {
-    modalCloseBtn.addEventListener('click', closeModal);
-  }
-
-  if (modalEl) {
-    modalEl.addEventListener('click', function(e){
-      if (e.target === modalEl) {
-        bumpModal();
+  /* ── Bar clicks (open drawer for that date) ── */
+  document.querySelectorAll('.calv3-bar').forEach(function (bar) {
+    bar.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var dateStr = bar.getAttribute('data-bar-date') || '';
+      showDate(dateStr, bar);
+    });
+    bar.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        var dateStr = bar.getAttribute('data-bar-date') || '';
+        showDate(dateStr, bar);
       }
+    });
+  });
+
+  /* ── Close controls ── */
+  if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+
+  if (mask) {
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask) closeDrawer();
     });
   }
 
-  document.addEventListener('keydown', function(e){
-    if (e.key === 'Escape' && modalEl && modalEl.classList.contains('is-open')) {
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && mask && mask.classList.contains('is-open')) {
       e.preventDefault();
-      bumpModal();
+      closeDrawer();
     }
   });
 
-  if (titleEl && !titleEl.textContent.trim()) {
-    titleEl.textContent = 'Date details';
+  /* ── Auto-highlight today on load ── */
+  var todayCell = document.querySelector('.js-calv3-cell.is-today');
+  if (todayCell) {
+    titleEl.textContent = fmtDate(todayCell.getAttribute('data-date') || '');
   }
 
-  if (agencyFilter && employeeFilter) {
-    agencyFilter.addEventListener('change', function(){
-      var selectedAgency = agencyFilter.value;
-
-      Array.prototype.forEach.call(employeeFilter.options, function(option, index){
-        if (index === 0) {
-          option.hidden = false;
-          return;
-        }
-
-        var optionAgencyId = option.getAttribute('data-agency-id') || '';
-        option.hidden = (selectedAgency !== '' && optionAgencyId !== selectedAgency);
+  /* ── Agency → employee filter dependency ── */
+  if (agencyFlt && employeeFlt) {
+    function syncEmployeeOptions() {
+      var selected = agencyFlt.value;
+      Array.prototype.forEach.call(employeeFlt.options, function (opt, i) {
+        if (i === 0) { opt.hidden = false; return; }
+        var optAgency = opt.getAttribute('data-agency-id') || '';
+        opt.hidden = (selected !== '' && optAgency !== selected);
       });
-
-      if (employeeFilter.selectedIndex > 0) {
-        var selectedOption = employeeFilter.options[employeeFilter.selectedIndex];
-        if (selectedOption.hidden) {
-          employeeFilter.value = '';
-        }
+      if (employeeFlt.selectedIndex > 0 && employeeFlt.options[employeeFlt.selectedIndex].hidden) {
+        employeeFlt.value = '';
       }
-    });
-
-    agencyFilter.dispatchEvent(new Event('change'));
+    }
+    agencyFlt.addEventListener('change', syncEmployeeOptions);
+    syncEmployeeOptions();
   }
 })();
 </script>

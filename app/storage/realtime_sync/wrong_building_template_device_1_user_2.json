@@ -1,10 +1,10 @@
 ﻿{
     "device_user_id":  "2",
-    "name":  "John Doe",
+    "name":  "NO DUTY",
     "password":  "",
     "privilege":  0,
-    "enabled":  true,
-    "backed_up_at":  "2026-05-04T12:06:18",
+    "enabled":  false,
+    "backed_up_at":  "2026-05-07T16:31:16",
     "templates":  [
                       {
                           "finger":  7,

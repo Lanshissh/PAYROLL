@@ -98,11 +98,13 @@ $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds
                   data-is_enrollment_device="<?= e((string)($device['is_enrollment_device'] ?? '0')) ?>"
                 >Control</button>
 
-                <form method="post" action="<?= e(Response::url('/buildings/biometrics/delete')) ?>" data-confirm="Delete biometrics device?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
-                  <button class="btn danger" type="submit">Delete</button>
-                </form>
+                <?php if ($isActive): ?>
+                  <form method="post" action="<?= e(Response::url('/buildings/biometrics/inactive')) ?>" data-confirm="Mark this biometrics device inactive?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
+                    <button class="btn danger" type="submit">Inactive</button>
+                  </form>
+                <?php endif; ?>
               </div>
             </td>
           </tr>

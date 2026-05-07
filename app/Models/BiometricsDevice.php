@@ -176,9 +176,19 @@ final class BiometricsDevice extends BaseModel {
   }
 
   public static function delete(int $id): void {
+    self::deactivate($id);
+  }
+
+  public static function deactivate(int $id): void {
     self::ensureEnrollmentColumn();
 
-    $st = self::pdo()->prepare("DELETE FROM biometrics_devices WHERE id = ?");
+    $st = self::pdo()->prepare("
+      UPDATE biometrics_devices
+      SET is_active = 0,
+          is_enrollment_device = 0,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
     $st->execute([$id]);
   }
 

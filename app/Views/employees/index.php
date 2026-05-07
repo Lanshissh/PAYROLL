@@ -579,10 +579,10 @@ if ($selectedAgencyId) {
               <?php endif; ?>
 
               <?php if ($isAdmin): ?>
-                <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Delete this employee/manpower record?">
+                <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this employee/manpower record inactive?">
                   <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                   <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
-                  <button class="btn danger" type="submit">Delete</button>
+                  <button class="btn danger" type="submit">Inactive</button>
                 </form>
               <?php endif; ?>
             <?php elseif ($canViewEmployeePayslips): ?>

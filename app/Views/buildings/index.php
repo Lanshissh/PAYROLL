@@ -305,10 +305,10 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
               data-name="<?= e($b['name']) ?>"
             >Edit</button>
 
-            <form method="post" action="<?= e(Response::url('/buildings/delete')) ?>" data-confirm="Delete building?">
+            <form method="post" action="<?= e(Response::url('/buildings/inactive')) ?>" data-confirm="Mark this building inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$b['id']) ?>">
-              <button class="btn danger tour-delete-btn" type="submit">Delete</button>
+              <button class="btn danger tour-delete-btn" type="submit">Inactive</button>
             </form>
           </td>
         </tr>
@@ -452,7 +452,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
 
   });
 
-  // confirm delete
+  // confirm inactive action
   document.addEventListener('submit', function(e){
     var form = e.target;
     if(form && form.hasAttribute('data-confirm')){
@@ -501,8 +501,8 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
         getTarget: function(){ return findFirst('.tour-edit-btn'); }
       },
       {
-        title: "Step 4: Delete a building",
-        text: "Click Delete to remove a building. If it’s linked to employees/records, reassign those first.",
+        title: "Step 4: Mark a building inactive",
+        text: "Click Inactive to remove a building from active selections without deleting its history.",
         getTarget: function(){ return findFirst('.tour-delete-btn'); }
       },
       {

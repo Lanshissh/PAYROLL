@@ -107,7 +107,7 @@ $canSeeBuildings = $role === 'admin';
 $canSeeBiometrics = $role === 'admin';
 $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
-$canSeeHolidays = in_array($role, ['admin','operation','finance'], true);
+$canSeeHolidays = $role === 'admin';
 $canSeeCalendar = in_array($role, ['admin','operation','agency','bu_head','finance'], true);
 $canSeeAttendance = in_array($role, ['admin','operation','agency','bu_head','finance'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operation','agency','bu_head'], true);
@@ -115,9 +115,10 @@ $canSeeOvertime = in_array($role, ['admin','agency','bu_head'], true);
 $canSeeDayoff = in_array($role, ['admin','agency','bu_head'], true);
 $canSeeReliever = in_array($role, ['admin','agency','bu_head'], true);
 $canSeePayroll = in_array($role, ['admin','operation','agency','finance','bu_head','treasury'], true);
-$canSeeRates = in_array($role, ['admin','finance'], true);
-$canSeeTaxes = in_array($role, ['admin','finance'], true);
-$canSeePosition = in_array($role, ['admin','agency'], true);
+$canSeePayrollAnalytics = in_array($role, ['admin','finance','bu_head'], true);
+$canSeeRates = in_array($role, ['admin','finance','bu_head'], true);
+$canSeeTaxes = in_array($role, ['admin','finance','bu_head'], true);
+$canSeePosition = $role === 'finance';
 $payroll_open = str_starts_with($path, '/payroll') && !str_starts_with($path, '/payroll/analytics');
 $payroll_analytics_open = $path === '/payroll/analytics';
 
@@ -456,6 +457,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     .app-flash-close:hover{ opacity:1; }
+    .app-flash[data-flash]{
+      animation:flash-in .3s ease-out;
+    }
+    @keyframes flash-in{
+      from{ opacity:0; transform:translateY(-8px); }
+      to{ opacity:1; transform:translateY(0); }
+    }
 
     @media (max-width: 768px){
       .live-notice-stack{
@@ -630,6 +638,16 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       transition: opacity .2s ease, transform .2s ease;
       font-weight:700;
       flex:0 0 auto;
+      display:flex;
+      align-items:center;
+      gap:8px;
+    }
+    .navgrp-title::after{
+      content:'';
+      flex:1;
+      height:1px;
+      background:rgba(255,255,255,.12);
+      border-radius:1px;
     }
 
     .sb.is-open .navgrp-title{
@@ -655,7 +673,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       user-select:none;
       position:relative;
       outline:none;
-      transition: background .14s ease, color .14s ease;
+      transition: background .14s ease, color .14s ease, transform .14s ease;
       flex:0 0 auto;
       cursor:pointer;
     }
@@ -663,6 +681,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     .navitem:hover{
       background: var(--sb-item-hover);
       border-color:rgba(255,255,255,.10);
+      transform:translateX(2px);
+    }
+    .navitem.active:hover{
+      transform:none;
     }
 
     .navitem:active{
@@ -673,7 +695,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       background: var(--sb-active-bg);
       color: var(--sb-active-text);
       border-color:rgba(255,255,255,.42);
-      box-shadow: 0 10px 22px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.08);
+      box-shadow:
+        inset 3px 0 0 #0f3cc9,
+        0 10px 22px rgba(0,0,0,.16),
+        0 1px 3px rgba(0,0,0,.08);
     }
 
     .navitem.active .ico{
@@ -735,7 +760,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       color:var(--sb-active-text);
     }
 
-    .tip{ display:none !important; }
+    .tip{ display:none; }
 
     .navdrop{
       flex:0 0 auto;
@@ -801,8 +826,64 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       border-top: 1px solid rgba(255,255,255,.10);
       display:flex;
       flex-direction:column;
-      gap:12px;
-      background:linear-gradient(180deg, rgba(255,255,255,0), rgba(4,18,73,.14));
+      gap:8px;
+      background:linear-gradient(180deg, rgba(255,255,255,0), rgba(4,18,73,.18));
+    }
+    .sb-user-card{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:8px 10px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.06);
+      overflow:hidden;
+    }
+    .sb-user-av{
+      width:32px;
+      height:32px;
+      border-radius:10px;
+      display:grid;
+      place-items:center;
+      background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(147,197,253,.18));
+      color:#f8fbff;
+      font-weight:800;
+      font-size:13px;
+      flex:0 0 32px;
+      font-family:'DM Mono',monospace;
+    }
+    .sb-user-copy{
+      min-width:0;
+      opacity:0;
+      transform:translateX(-6px);
+      transition:opacity .2s ease,transform .2s ease;
+      pointer-events:none;
+    }
+    .sb.is-open .sb-user-copy{
+      opacity:1;
+      transform:none;
+      pointer-events:auto;
+    }
+    .sb-user-name{
+      display:block;
+      font-size:12px;
+      font-weight:700;
+      color:#fff;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .sb-user-role{
+      display:block;
+      font-size:10px;
+      font-weight:600;
+      color:rgba(255,255,255,.6);
+      letter-spacing:.04em;
+      white-space:nowrap;
+    }
+    .sb:not(.is-open) .sb-user-card{
+      justify-content:center;
+      padding:8px;
     }
 
     .sidebar-inbox{
@@ -1038,10 +1119,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     .memenu .menu-action:hover,
     .memenu button:hover{
-      background:#dbeafe;
+      background:#f8fbff;
       border-color:#93c5fd;
-      color:#0a3186 !important;
-      -webkit-text-fill-color:#0a3186;
+      color:#0f3cc9 !important;
+      -webkit-text-fill-color:#0f3cc9;
       text-decoration:none;
     }
 
@@ -1049,7 +1130,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     .memenu .menu-action:hover svg *,
     .memenu button:hover svg,
     .memenu button:hover svg *{
-      stroke:#0a3186 !important;
+      stroke:#0f3cc9 !important;
     }
 
     .memenu .menu-action + .menu-action,
@@ -1137,10 +1218,23 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     html[data-theme="dark"] .memenu .menu-action:hover,
     html[data-theme="dark"] .memenu button:hover{
-      background:#1d4ed8;
-      border-color:#3b82f6;
-      color:#fff !important;
-      -webkit-text-fill-color:#fff;
+      background:#1b2432;
+      border-color:rgba(93,183,255,.38);
+      color:#ffffff !important;
+      -webkit-text-fill-color:#ffffff;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action:hover span,
+    html[data-theme="dark"] .memenu button:hover span{
+      color:#ffffff !important;
+      -webkit-text-fill-color:#ffffff !important;
+    }
+
+    html[data-theme="dark"] .memenu .menu-action:hover svg,
+    html[data-theme="dark"] .memenu .menu-action:hover svg *,
+    html[data-theme="dark"] .memenu button:hover svg,
+    html[data-theme="dark"] .memenu button:hover svg *{
+      stroke:#ffffff !important;
     }
 
     html[data-theme="dark"] .theme-state{
@@ -1172,11 +1266,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       backdrop-filter:none;
       -webkit-backdrop-filter:none;
       border:0;
-      border-radius:0 0 18px 18px;
-      padding:10px 18px;
+      border-radius:0 0 20px 20px;
+      padding:10px 20px;
       box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.08),
-        inset 0 -1px 0 rgba(255,255,255,.04);
+        inset 0 1px 0 rgba(255,255,255,.12),
+        inset 0 -1px 0 rgba(255,255,255,.06),
+        0 4px 20px rgba(0,34,138,.18),
+        0 1px 4px rgba(0,0,0,.10);
       z-index:80;
     }
 
@@ -1332,6 +1428,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       min-width:0;
       flex:1 1 auto;
       align-content:center;
+      padding:7px 12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,.10);
+      background:linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
     }
 
     .topbar-title-kicker{
@@ -1343,7 +1444,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       font-weight:800;
       letter-spacing:.14em;
       text-transform:uppercase;
-      color:rgba(255,255,255,.66);
+      color:rgba(255,255,255,.55);
     }
 
     .ptitle h1{
@@ -1714,6 +1815,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     html[data-theme="dark"] .topbar-title-kicker{
       color:rgba(255,255,255,.78);
+    }
+
+    html[data-theme="dark"] .topbar-title-panel{
+      background:linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.05));
+      border-color:rgba(255,255,255,.14);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
     }
 
     html[data-theme="dark"] .topbar::after{
@@ -2113,7 +2220,9 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close sidebar"></button>
     <aside class="sb" id="appSidebar" aria-label="Sidebar">
       <nav class="sb-nav" aria-label="Navigation">
-        <div class="navgrp-title">Main</div>
+        <?php if ($role === 'admin'): ?>
+          <div class="navgrp-title">Main</div>
+        <?php endif; ?>
 
         <a class="navitem <?= nav_active('/', $path) ?>" href="<?= e(Response::url('/')) ?>">
           <span class="ico"><?= icon_svg('home') ?></span>
@@ -2121,8 +2230,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeBuildings || $canSeeCompanies || $canSeeAgencies || $canSeeHolidays || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
-          <div class="navgrp-title">Management</div>
+        <?php if ($canManageEmployees || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
+          <?php if ($role === 'admin'): ?>
+            <div class="navgrp-title">Management</div>
+          <?php endif; ?>
 
           <?php if ($canManageEmployees): ?>
             <a class="navitem <?= (nav_active('/employees', $path) !== '' || nav_active('/manpower', $path) !== '') ? 'active' : '' ?>" href="<?= e(Response::url('/employees')) ?>">
@@ -2145,38 +2256,6 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   Manpower Approval
                 <?php endif; ?>
               </span>
-            </a>
-          <?php endif; ?>
-
-          <?php if ($canSeeBuildings): ?>
-            <a class="navitem <?= nav_active('/buildings', $path) ?>" href="<?= e(Response::url('/buildings')) ?>">
-              <span class="ico"><?= icon_svg('building') ?></span>
-              <span class="lbl">Buildings</span>
-              <span class="tip">Buildings</span>
-            </a>
-          <?php endif; ?>
-
-          <?php if ($canSeeCompanies): ?>
-            <a class="navitem <?= nav_active('/companies', $path) ?>" href="<?= e(Response::url('/companies')) ?>">
-              <span class="ico"><?= icon_svg('briefcase') ?></span>
-              <span class="lbl">Companies</span>
-              <span class="tip">Companies</span>
-            </a>
-          <?php endif; ?>
-
-          <?php if ($canSeeAgencies): ?>
-            <a class="navitem <?= nav_active('/agencies', $path) ?>" href="<?= e(Response::url('/agencies')) ?>">
-              <span class="ico"><?= icon_svg('briefcase') ?></span>
-              <span class="lbl">Agencies</span>
-              <span class="tip">Agencies</span>
-            </a>
-          <?php endif; ?>
-
-          <?php if ($canSeeHolidays): ?>
-            <a class="navitem <?= nav_active('/holidays', $path) ?>" href="<?= e(Response::url('/holidays')) ?>">
-              <span class="ico"><?= icon_svg('calendar') ?></span>
-              <span class="lbl">Holidays</span>
-              <span class="tip">Holidays</span>
             </a>
           <?php endif; ?>
 
@@ -2235,11 +2314,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
               </span>
             </a>
 
-            <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
-              <span class="ico"><?= icon_svg('chart') ?></span>
-              <span class="lbl">Analytics &amp; Reports</span>
-              <span class="tip">Analytics &amp; Reports</span>
-            </a>
+            <?php if ($canSeePayrollAnalytics): ?>
+              <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
+                <span class="ico"><?= icon_svg('chart') ?></span>
+                <span class="lbl">Analytics &amp; Reports</span>
+                <span class="tip">Analytics &amp; Reports</span>
+              </a>
+            <?php endif; ?>
           <?php endif; ?>
 
           <?php if ($canSeePosition): ?>
@@ -2269,6 +2350,38 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
         <?php if (function_exists('is_role') && is_role('admin')): ?>
           <div class="navgrp-title">Admin</div>
+          <?php if ($canSeeBuildings): ?>
+            <a class="navitem <?= nav_active('/buildings', $path) ?>" href="<?= e(Response::url('/buildings')) ?>">
+              <span class="ico"><?= icon_svg('building') ?></span>
+              <span class="lbl">Buildings</span>
+              <span class="tip">Buildings</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeCompanies): ?>
+            <a class="navitem <?= nav_active('/companies', $path) ?>" href="<?= e(Response::url('/companies')) ?>">
+              <span class="ico"><?= icon_svg('briefcase') ?></span>
+              <span class="lbl">Companies</span>
+              <span class="tip">Companies</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeAgencies): ?>
+            <a class="navitem <?= nav_active('/agencies', $path) ?>" href="<?= e(Response::url('/agencies')) ?>">
+              <span class="ico"><?= icon_svg('briefcase') ?></span>
+              <span class="lbl">Agencies</span>
+              <span class="tip">Agencies</span>
+            </a>
+          <?php endif; ?>
+
+          <?php if ($canSeeHolidays): ?>
+            <a class="navitem <?= nav_active('/holidays', $path) ?>" href="<?= e(Response::url('/holidays')) ?>">
+              <span class="ico"><?= icon_svg('calendar') ?></span>
+              <span class="lbl">Holidays</span>
+              <span class="tip">Holidays</span>
+            </a>
+          <?php endif; ?>
+
           <?php if ($canSeeBiometrics): ?>
             <a class="navitem <?= nav_active('/biometrics', $path) ?>" href="<?= e(Response::url('/biometrics')) ?>">
               <span class="ico"><?= icon_svg('fingerprint') ?></span>

@@ -16,10 +16,14 @@ use App\Models\Employee;
 use App\Models\EmployeeBiometric;
 use App\Models\EmployeeSchedule;
 use App\Models\Notification;
+use App\Models\PayrollItem;
+use App\Models\PayrollRun;
 use App\Models\RelieverPostingRequest;
 use App\Models\Timesheet;
 use App\Models\OvertimeRequest;
 use App\Models\User;
+use App\Services\PayrollCalculator;
+use App\Services\CutoffPeriod;
 use App\Services\TimesheetService;
 use App\Services\ZK\ZKEnrollmentPushService;
 use App\Services\ZK\ZKSdkUserAccessService;
@@ -36,11 +40,12 @@ final class AttendanceController extends BaseController {
 
     $u = Auth::user();
     $data = $this->buildAttendanceIndexData($u);
+    $currentCutoffRange = CutoffPeriod::currentRange();
     $attendanceFilterCount =
       (((($u['role'] ?? '') !== 'agency') && !empty($data['agencyId'])) ? 1 : 0) +
       (!empty($data['selectedBuildingId']) ? 1 : 0) +
-      (((string)($data['from'] ?? '') !== date('Y-m-01')) ? 1 : 0) +
-      (((string)($data['to'] ?? '') !== date('Y-m-d')) ? 1 : 0);
+      (((string)($data['from'] ?? '') !== $currentCutoffRange['from']) ? 1 : 0) +
+      (((string)($data['to'] ?? '') !== $currentCutoffRange['to']) ? 1 : 0);
     $data['title'] = 'Attendance';
     $data['headerFilter'] = [
       'modal' => 'attendanceFilterModal',
@@ -75,19 +80,12 @@ final class AttendanceController extends BaseController {
 
     $u = Auth::user();
     $actorUserId = (int)(Auth::id() ?? 0);
-    $from = trim((string)($_POST['from'] ?? date('Y-m-01')));
-    $to = trim((string)($_POST['to'] ?? date('Y-m-d')));
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
     $preferredDeviceId = (int)($_POST['biometric_device_id'] ?? 0);
-
-    if ($from === '') {
-      $from = date('Y-m-01');
-    }
-
-    if ($to === '') {
-      $to = date('Y-m-d');
-    }
 
     if ($agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
       Response::json([
@@ -345,8 +343,9 @@ final class AttendanceController extends BaseController {
     $buildingIds = $this->userBuildingIds($u);
     $selectedBuildingId = 0;
 
-    $from = $_GET['from'] ?? date('Y-m-01');
-    $to = $_GET['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_GET['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_GET['to'] ?? '') ?? $currentCutoffRange['to'];
 
     if (($u['role'] ?? '') === 'agency') {
       $agencyId = (int)($u['agency_id'] ?? 0);
@@ -726,12 +725,13 @@ final class AttendanceController extends BaseController {
       if ($matchingPendingApproval) {
         $pendingFrom = trim((string)($matchingPendingApproval['period_start'] ?? ''));
         $pendingTo = trim((string)($matchingPendingApproval['period_end'] ?? ''));
-        $pendingBuildingId = (int)($matchingPendingApproval['building_id'] ?? 0);
+        $pendingBuildingId = ($pendingFrom !== '' && $pendingTo !== '')
+          ? $this->autoSelectedAttendanceApprovalBuildingId($u, $agencyId, $pendingFrom, $pendingTo)
+          : 0;
 
         if (
           !$hasExplicitBuildingFilter
           && $pendingBuildingId > 0
-          && $this->canReviewAgencyBuilding($u, $agencyId, $pendingBuildingId)
         ) {
           $selectedScheduleBuildingId = $pendingBuildingId;
         }
@@ -748,9 +748,16 @@ final class AttendanceController extends BaseController {
     }
 
     if ($agencyId !== null && $agencyId > 0 && $selectedScheduleBuildingId <= 0) {
-      $selectedAccessibleBuildingIds = $this->accessibleAttendanceBuildingIdsForAgency($u, $agencyId);
-      if (count($selectedAccessibleBuildingIds) === 1) {
-        $selectedScheduleBuildingId = (int)$selectedAccessibleBuildingIds[0];
+      if ($isScheduleReviewer && $hasSelectedScheduleRange) {
+        $autoReviewBuildingId = $this->autoSelectedAttendanceApprovalBuildingId($u, $agencyId, $from, $to);
+        if ($autoReviewBuildingId > 0) {
+          $selectedScheduleBuildingId = $autoReviewBuildingId;
+        }
+      } elseif (!$isScheduleReviewer) {
+        $selectedAccessibleBuildingIds = $this->accessibleAttendanceBuildingIdsForAgency($u, $agencyId);
+        if (count($selectedAccessibleBuildingIds) === 1) {
+          $selectedScheduleBuildingId = (int)$selectedAccessibleBuildingIds[0];
+        }
       }
     }
 
@@ -785,11 +792,14 @@ final class AttendanceController extends BaseController {
         $viewerWorkflowLabels[$viewerAgencyId] = 'Select dates for workflow';
       }
     }
+    $scheduleApprovalBuildingFilter = $isScheduleReviewer
+      ? null
+      : ($selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
     $scheduleApprovalPeriods = $this->scheduleApprovalPeriodsForUser(
       $u,
       $agencies,
       $agencyId,
-      $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null
+      $scheduleApprovalBuildingFilter
     );
     $employees = [];
     $schedules = [];
@@ -810,9 +820,18 @@ final class AttendanceController extends BaseController {
     ];
 
     if ($agencyId !== null && $agencyId > 0) {
-      $selectedAccessibleBuildingIds = $this->accessibleAttendanceBuildingIdsForAgency($u, $agencyId);
-      if ($selectedScheduleBuildingId <= 0 && count($selectedAccessibleBuildingIds) === 1) {
-        $selectedScheduleBuildingId = (int)$selectedAccessibleBuildingIds[0];
+      if ($selectedScheduleBuildingId <= 0) {
+        if ($isScheduleReviewer && $hasSelectedScheduleRange) {
+          $autoReviewBuildingId = $this->autoSelectedAttendanceApprovalBuildingId($u, $agencyId, $from, $to);
+          if ($autoReviewBuildingId > 0) {
+            $selectedScheduleBuildingId = $autoReviewBuildingId;
+          }
+        } elseif (!$isScheduleReviewer) {
+          $selectedAccessibleBuildingIds = $this->accessibleAttendanceBuildingIdsForAgency($u, $agencyId);
+          if (count($selectedAccessibleBuildingIds) === 1) {
+            $selectedScheduleBuildingId = (int)$selectedAccessibleBuildingIds[0];
+          }
+        }
       }
 
       $employees = EmployeeSchedule::employeesForAgency($agencyId);
@@ -838,6 +857,18 @@ final class AttendanceController extends BaseController {
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
       if ($hasSelectedScheduleRange) {
         $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
+        if ($attendanceApproval === null && $selectedScheduleBuildingId <= 0) {
+          foreach ($scheduleApprovalPeriods as $approvalPeriod) {
+            if (
+              (int)($approvalPeriod['agency_id'] ?? 0) === $agencyId &&
+              (string)($approvalPeriod['period_start'] ?? '') === $from &&
+              (string)($approvalPeriod['period_end'] ?? '') === $to
+            ) {
+              $attendanceApproval = $approvalPeriod;
+              break;
+            }
+          }
+        }
         $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
       }
     } else {
@@ -938,6 +969,8 @@ final class AttendanceController extends BaseController {
       ];
     }
 
+    EmployeeSchedule::ensureSchema();
+
     $from = trim((string)($input['from'] ?? ''));
     $to = trim((string)($input['to'] ?? ''));
     if ($from !== '' && $to !== '' && $from > $to) {
@@ -970,6 +1003,7 @@ final class AttendanceController extends BaseController {
           COALESCE(second_duty_out, ''),
           COALESCE(overtime_in, ''),
           COALESCE(overtime_out, ''),
+          COALESCE(remarks, ''),
           COALESCE(updated_at, ''),
           COALESCE(created_at, '')
         ))), 0) AS content_sig
@@ -1101,39 +1135,54 @@ final class AttendanceController extends BaseController {
       exit;
     }
 
-    if ($pcFrom !== '' && $pcTo !== '') {
-      $pcFromNorm = $this->normalizeImportDateValue($pcFrom);
-      $pcToNorm = $this->normalizeImportDateValue($pcTo);
-      $workDateNorm = $this->normalizeImportDateValue($workDate);
+    $workDateNorm = CutoffPeriod::normalizeDate($workDate) ?? $this->normalizeImportDateValue($workDate);
+    $pcFromNorm = $pcFrom !== ''
+      ? (CutoffPeriod::normalizeDate($pcFrom) ?? $this->normalizeImportDateValue($pcFrom))
+      : null;
+    $pcToNorm = $pcTo !== ''
+      ? (CutoffPeriod::normalizeCutoffEndDate($pcTo) ?? $this->normalizeImportDateValue($pcTo))
+      : null;
 
-      if ($pcFromNorm && $pcToNorm && $workDateNorm && ($workDateNorm < $pcFromNorm || $workDateNorm > $pcToNorm)) {
-        flash_set('error', 'Date must be within PC From and PC To.');
-        $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
-        return;
-      }
-    }
-
-    $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
-    if ($existing) {
-      flash_set('error', 'A schedule already exists for this employee on the selected date.');
-      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($workDate).'&to='.urlencode($workDate));
+    if ($workDateNorm === null) {
+      flash_set('error', 'Date is invalid.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
       return;
     }
 
-    $effectiveWorkDate = $this->normalizeImportDateValue($workDate) ?? $workDate;
+    if (($pcFrom !== '' && $pcFromNorm === null) || ($pcTo !== '' && $pcToNorm === null)) {
+      flash_set('error', 'PC From and PC To must be valid calendar dates.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    if ($pcFromNorm !== null && $pcToNorm !== null && ($workDateNorm < $pcFromNorm || $workDateNorm > $pcToNorm)) {
+      flash_set('error', 'Date must be within PC From and PC To.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
+      return;
+    }
+
+    $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDateNorm);
+    if ($existing) {
+      flash_set('error', 'A schedule already exists for this employee on the selected date.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($workDateNorm).'&to='.urlencode($workDateNorm));
+      return;
+    }
+
+    $effectiveWorkDate = $workDateNorm;
     $firstDutyIn = $this->normalizeImportTimeValue($_POST['first_duty_in'] ?? null);
     $firstDutyOut = $this->normalizeImportTimeValue($_POST['first_duty_out'] ?? null);
     $secondDutyIn = $this->normalizeImportTimeValue($_POST['second_duty_in'] ?? null);
     $secondDutyOut = $this->normalizeImportTimeValue($_POST['second_duty_out'] ?? null);
     $overtimeIn = $this->normalizeImportTimeValue($_POST['overtime_in'] ?? null);
     $overtimeOut = $this->normalizeImportTimeValue($_POST['overtime_out'] ?? null);
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
 
     $payload = [
       'agency_id' => $agencyId,
       'building_id' => $buildingId > 0 ? $buildingId : null,
       'employee_id' => $employeeId,
-      'pc_from' => $pcFrom !== '' ? $pcFrom : null,
-      'pc_to' => $pcTo !== '' ? $pcTo : null,
+      'pc_from' => $pcFromNorm,
+      'pc_to' => $pcToNorm,
       'work_date' => $effectiveWorkDate,
       'first_duty_in' => $firstDutyIn,
       'first_duty_out' => $firstDutyOut,
@@ -1141,6 +1190,7 @@ final class AttendanceController extends BaseController {
       'second_duty_out' => $secondDutyOut,
       'overtime_in' => $overtimeIn,
       'overtime_out' => $overtimeOut,
+      'remarks' => $remarks,
     ];
 
     $limitError = $this->dutyScheduleLimitError($effectiveWorkDate, $payload);
@@ -1172,11 +1222,18 @@ final class AttendanceController extends BaseController {
       (int)Auth::id(),
       $buildingId > 0 ? $buildingId : null
     );
+    $biometricRefresh = $this->refreshBiometricDutyAccessForScheduleChange(
+      $agencyId,
+      [$buildingId],
+      $effectiveWorkDate,
+      $effectiveWorkDate,
+      (int)Auth::id()
+    );
 
     AuditLog::log(
       (int)Auth::id(),
       'Employee Scheduling Created',
-      "Schedule ID: {$newId}\nAgency ID: {$agencyId}\nBuilding ID: {$buildingId}\nEmployee ID: {$employeeId}\nWork Date: {$effectiveWorkDate}\nPC From: {$pcFrom}\nPC To: {$pcTo}\nSchedule OT Request ID: " . ($hasScheduleOtForReview ? $otRequestId : 0) . "\nApproval Periods Reset: {$resetApprovalCount}"
+      "Schedule ID: {$newId}\nAgency ID: {$agencyId}\nBuilding ID: {$buildingId}\nEmployee ID: {$employeeId}\nWork Date: {$effectiveWorkDate}\nPC From: {$pcFrom}\nPC To: {$pcTo}\nRemarks: " . ($remarks !== '' ? $remarks : '-') . "\nSchedule OT Request ID: " . ($hasScheduleOtForReview ? $otRequestId : 0) . "\nApproval Periods Reset: {$resetApprovalCount}\n" . $this->biometricDutyRefreshAuditSummary($biometricRefresh)
     );
 
     $message = 'Schedule created successfully.';
@@ -1186,6 +1243,7 @@ final class AttendanceController extends BaseController {
     if ($resetApprovalCount > 0) {
       $message .= ' Overlapping schedule approval periods were returned to draft.';
     }
+    $message .= $this->biometricDutyRefreshFlashMessage($biometricRefresh);
     flash_set('success', $message);
     $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($effectiveWorkDate).'&to='.urlencode($effectiveWorkDate));
   }
@@ -1358,9 +1416,10 @@ final class AttendanceController extends BaseController {
           $secondDutyOutCell = $this->getColumnValue($row, $colMap, 'out', 1);
           $overtimeInCell = $this->getColumnValue($row, $colMap, 'in', 2);
           $overtimeOutCell = $this->getColumnValue($row, $colMap, 'out', 2);
+          $remarksCell = $this->getColumnValue($row, $colMap, 'remarks');
 
           $pcFrom = $this->normalizeImportDateValue($pcFromCell);
-          $pcTo = $this->normalizeImportDateValue($pcToCell);
+          $pcTo = CutoffPeriod::normalizeCutoffEndDate($pcToCell) ?? $this->normalizeImportDateValue($pcToCell);
           $workDate = $this->normalizeImportDateValue($dateCell);
 
           if ($workDate === null) {
@@ -1409,6 +1468,7 @@ final class AttendanceController extends BaseController {
           $firstDutyOut = $this->normalizeImportTimeValue($firstDutyOutCell);
           $secondDutyIn = $this->normalizeImportTimeValue($secondDutyInCell);
           $secondDutyOut = $this->normalizeImportTimeValue($secondDutyOutCell);
+          $remarks = trim((string)($remarksCell ?? ''));
 
           $payload = [
               'agency_id' => $agencyId,
@@ -1423,6 +1483,7 @@ final class AttendanceController extends BaseController {
               'second_duty_out' => $secondDutyOut,
               'overtime_in' => $overtimeIn,
               'overtime_out' => $overtimeOut,
+              'remarks' => $remarks,
           ];
 
           $existing = EmployeeSchedule::findByEmployeeDate($employeeId, $workDate);
@@ -1443,6 +1504,9 @@ final class AttendanceController extends BaseController {
                   $payload['second_duty_out'] = $existing['second_duty_out'] ?? null;
                   $payload['pc_from'] = $payload['pc_from'] ?? ($existing['pc_from'] ?? null);
                   $payload['pc_to'] = $payload['pc_to'] ?? ($existing['pc_to'] ?? null);
+                  if ($remarks === '') {
+                      $payload['remarks'] = $existing['remarks'] ?? null;
+                  }
               }
           }
 
@@ -1546,6 +1610,14 @@ final class AttendanceController extends BaseController {
 
       $auditDesc .= "\nApproval Periods Reset: {$resetApprovalCount}";
       $auditDesc .= "\nApproved Day-Off Swaps Reapplied: {$approvedDayOffSwapsApplied}";
+      $biometricRefresh = $this->refreshBiometricDutyAccessForScheduleChange(
+          (int)($agencyIdFilter ?? 0),
+          array_values($importedScheduleBuildingIds),
+          $firstWorkDate,
+          $lastWorkDate,
+          (int)Auth::id()
+      );
+      $auditDesc .= "\n" . $this->biometricDutyRefreshAuditSummary($biometricRefresh);
 
       AuditLog::log((int)Auth::id(), 'Employee Scheduling Imported', $auditDesc);
 
@@ -1591,6 +1663,7 @@ final class AttendanceController extends BaseController {
           if ($approvedDayOffSwapsApplied > 0) {
               $message .= " Approved day-off swaps reapplied: {$approvedDayOffSwapsApplied}.";
           }
+          $message .= $this->biometricDutyRefreshFlashMessage($biometricRefresh);
       }
       if (!empty($warnings)) {
           $message .= " Warnings: " . count($warnings);
@@ -1706,6 +1779,7 @@ final class AttendanceController extends BaseController {
       'pc from' => null,
       'pc to' => null,
       'date' => null,
+      'remarks' => null,
       'in' => [],   // multiple 'In' columns
       'out' => [],  // multiple 'Out' columns
     ];
@@ -1726,6 +1800,8 @@ final class AttendanceController extends BaseController {
         $map['pc to'] = $idx;
       } elseif ($lower === 'date' || str_contains($lower, 'date')) {
         $map['date'] = $idx;
+      } elseif (str_contains($lower, 'remark') || str_contains($lower, 'note')) {
+        $map['remarks'] = $idx;
       } elseif ($lower === 'in' || str_starts_with($lower, 'in')) {
         $map['in'][] = $idx;
       } elseif ($lower === 'out' || str_starts_with($lower, 'out')) {
@@ -1740,6 +1816,7 @@ final class AttendanceController extends BaseController {
     if ($map['pc from'] === null) $map['pc from'] = 3;
     if ($map['pc to'] === null) $map['pc to'] = 4;
     if ($map['date'] === null) $map['date'] = 5;
+    if ($map['remarks'] === null) $map['remarks'] = 12;
     if (empty($map['in'])) $map['in'] = [6, 8, 10];
     if (empty($map['out'])) $map['out'] = [7, 9, 11];
 
@@ -1826,12 +1903,18 @@ final class AttendanceController extends BaseController {
     $pcFrom = trim((string)($_POST['pc_from'] ?? ($row['pc_from'] ?? '')));
     $pcTo = trim((string)($_POST['pc_to'] ?? ($row['pc_to'] ?? '')));
 
-    $pcFromNorm = $pcFrom !== '' ? $this->normalizeImportDateValue($pcFrom) : null;
-    $pcToNorm = $pcTo !== '' ? $this->normalizeImportDateValue($pcTo) : null;
-    $workDateNorm = $this->normalizeImportDateValue($workDate);
+    $pcFromNorm = $pcFrom !== '' ? (CutoffPeriod::normalizeDate($pcFrom) ?? $this->normalizeImportDateValue($pcFrom)) : null;
+    $pcToNorm = $pcTo !== '' ? (CutoffPeriod::normalizeCutoffEndDate($pcTo) ?? $this->normalizeImportDateValue($pcTo)) : null;
+    $workDateNorm = CutoffPeriod::normalizeDate($workDate) ?? $this->normalizeImportDateValue($workDate);
 
     if ($workDateNorm === null) {
       flash_set('error', 'Date is invalid.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId));
+      return;
+    }
+
+    if (($pcFrom !== '' && $pcFromNorm === null) || ($pcTo !== '' && $pcToNorm === null)) {
+      flash_set('error', 'PC From and PC To must be valid calendar dates.');
       $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId));
       return;
     }
@@ -1855,6 +1938,7 @@ final class AttendanceController extends BaseController {
     $secondDutyOut = $this->normalizeImportTimeValue($_POST['second_duty_out'] ?? ($row['second_duty_out'] ?? null));
     $overtimeIn = $this->normalizeImportTimeValue($_POST['overtime_in'] ?? ($row['overtime_in'] ?? null));
     $overtimeOut = $this->normalizeImportTimeValue($_POST['overtime_out'] ?? ($row['overtime_out'] ?? null));
+    $remarks = trim((string)($_POST['remarks'] ?? ($row['remarks'] ?? '')));
 
     $payload = [
       'agency_id' => $newAgencyId,
@@ -1869,6 +1953,7 @@ final class AttendanceController extends BaseController {
       'second_duty_out' => $secondDutyOut,
       'overtime_in' => $overtimeIn,
       'overtime_out' => $overtimeOut,
+      'remarks' => $remarks,
     ];
 
     $limitError = $this->dutyScheduleLimitError($workDateNorm, $payload);
@@ -1938,11 +2023,28 @@ final class AttendanceController extends BaseController {
         $buildingId > 0 ? $buildingId : null
       );
     }
+    $oldBiometricRefresh = $this->refreshBiometricDutyAccessForScheduleChange(
+      $oldAgencyId,
+      [$oldBuildingId],
+      $oldWorkDate,
+      $oldWorkDate,
+      (int)Auth::id()
+    );
+    $newBiometricRefresh = ($newAgencyId !== $oldAgencyId || $workDateNorm !== $oldWorkDate || $buildingId !== $oldBuildingId)
+      ? $this->refreshBiometricDutyAccessForScheduleChange(
+        $newAgencyId,
+        [$buildingId],
+        $workDateNorm,
+        $workDateNorm,
+        (int)Auth::id()
+      )
+      : $this->emptyBiometricDutyRefreshSummary();
+    $biometricRefresh = $this->mergeBiometricDutyRefreshSummaries($oldBiometricRefresh, $newBiometricRefresh);
 
     AuditLog::log(
       (int)Auth::id(),
       'Employee Scheduling Updated',
-      "Schedule ID: {$id}\nAgency ID: {$newAgencyId}\nBuilding ID: {$buildingId}\nEmployee ID: {$employeeId}\nWork Date: {$workDateNorm}\nPC From: " . ($pcFromNorm ?? '') . "\nPC To: " . ($pcToNorm ?? '') . "\nSchedule OT Request ID: " . ($otRequestId > 0 ? $otRequestId : 0) . "\nApproval Periods Reset: {$resetApprovalCount}"
+      "Schedule ID: {$id}\nAgency ID: {$newAgencyId}\nBuilding ID: {$buildingId}\nEmployee ID: {$employeeId}\nWork Date: {$workDateNorm}\nPC From: " . ($pcFromNorm ?? '') . "\nPC To: " . ($pcToNorm ?? '') . "\nRemarks: " . ($remarks !== '' ? $remarks : '-') . "\nSchedule OT Request ID: " . ($otRequestId > 0 ? $otRequestId : 0) . "\nApproval Periods Reset: {$resetApprovalCount}\n" . $this->biometricDutyRefreshAuditSummary($biometricRefresh)
     );
 
     $message = 'Schedule updated successfully.';
@@ -1954,12 +2056,13 @@ final class AttendanceController extends BaseController {
     if ($resetApprovalCount > 0) {
       $message .= ' Overlapping schedule approval periods were returned to draft.';
     }
+    $message .= $this->biometricDutyRefreshFlashMessage($biometricRefresh);
     flash_set('success', $message);
     $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId).'&from='.urlencode($workDateNorm).'&to='.urlencode($workDateNorm));
   }
 
   /**
-   * Delete schedule row
+   * Remove schedule row
    */
   public function deleteScheduling(): void {
     Auth::requireRole('admin', 'agency');
@@ -2010,20 +2113,28 @@ final class AttendanceController extends BaseController {
       (int)Auth::id(),
       (int)($row['building_id'] ?? 0) > 0 ? (int)($row['building_id'] ?? 0) : null
     );
+    $biometricRefresh = $this->refreshBiometricDutyAccessForScheduleChange(
+      $agencyId,
+      [(int)($row['building_id'] ?? 0)],
+      $workDate,
+      $workDate,
+      (int)Auth::id()
+    );
 
     AuditLog::log(
       (int)Auth::id(),
-      'Employee Scheduling Deleted',
-      "Schedule ID: {$id}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nWork Date: {$workDate}\nLinked Schedule OT Removed: " . ($linkedImportedOt ? 'yes' : 'no') . "\nApproval Periods Reset: {$resetApprovalCount}"
+      'Employee Scheduling Removed',
+      "Schedule ID: {$id}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nWork Date: {$workDate}\nLinked Schedule OT Removed: " . ($linkedImportedOt ? 'yes' : 'no') . "\nApproval Periods Reset: {$resetApprovalCount}\n" . $this->biometricDutyRefreshAuditSummary($biometricRefresh)
     );
 
-    $message = 'Schedule deleted successfully.';
+    $message = 'Schedule removed successfully.';
     if ($linkedImportedOt) {
       $message .= ' Linked schedule OT request was removed from the review queue.';
     }
     if ($resetApprovalCount > 0) {
       $message .= ' Overlapping schedule approval periods were returned to draft.';
     }
+    $message .= $this->biometricDutyRefreshFlashMessage($biometricRefresh);
     flash_set('success', $message);
     $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId).'&from='.urlencode($workDate).'&to='.urlencode($workDate));
   }
@@ -2035,8 +2146,9 @@ final class AttendanceController extends BaseController {
     $ip = trim((string)($_POST['device_ip'] ?? ''));
     $port = (int)($_POST['device_port'] ?? 4370);
 
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $agencyId = (int)($_POST['agency_id'] ?? 0);
 
     $redirect = '/attendance?from='.urlencode($from).'&to='.urlencode($to);
@@ -2426,6 +2538,158 @@ final class AttendanceController extends BaseController {
     }
 
     return $summary;
+  }
+
+  private function refreshBiometricDutyAccessForScheduleChange(
+    int $agencyId,
+    array $buildingIds,
+    ?string $from,
+    ?string $to,
+    int $userId
+  ): array {
+    $summary = $this->emptyBiometricDutyRefreshSummary();
+
+    if ($agencyId <= 0 || !$this->scheduleRangeTouchesBiometricDutyWindow($from, $to)) {
+      $summary['skipped']++;
+      return $summary;
+    }
+
+    $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), static function (int $id): bool {
+      return $id > 0;
+    })));
+
+    if ($buildingIds === []) {
+      $agency = Agency::find($agencyId);
+      $buildingIds = $agency ? Agency::assignedBuildingIds($agency) : [];
+    }
+
+    $seenDeviceIds = [];
+    foreach ($buildingIds as $buildingId) {
+      try {
+        $devices = BiometricsDevice::activeByBuilding((int)$buildingId);
+      } catch (\Throwable $e) {
+        $summary['failed']++;
+        AuditLog::log(
+          $userId,
+          'Attendance K40 Duty Refresh Failed',
+          "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+        );
+        continue;
+      }
+
+      foreach ($devices as $device) {
+        $deviceId = (int)($device['id'] ?? 0);
+        if ($deviceId <= 0 || isset($seenDeviceIds[$deviceId])) {
+          continue;
+        }
+        $seenDeviceIds[$deviceId] = true;
+
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP) || $port <= 0 || $port > 65535) {
+          $summary['skipped']++;
+          continue;
+        }
+
+        $summary['devices']++;
+        $accessBlocks = $this->applyWrongBuildingDeviceAccessBlocksForDevice($device, $userId, true);
+        $nameWarnings = $this->applyWrongBuildingDeviceNameWarningsForDevice($device, $userId);
+
+        $summary['blocked'] += (int)($accessBlocks['blocked'] ?? 0);
+        $summary['restored'] += (int)($accessBlocks['restored'] ?? 0);
+        $summary['failed'] += (int)($accessBlocks['failed'] ?? 0);
+        $summary['name_overridden'] += (int)($nameWarnings['overridden'] ?? 0);
+        $summary['name_restored'] += (int)($nameWarnings['restored'] ?? 0);
+        $summary['failed'] += (int)($nameWarnings['failed'] ?? 0);
+      }
+    }
+
+    return $summary;
+  }
+
+  private function emptyBiometricDutyRefreshSummary(): array {
+    return [
+      'devices' => 0,
+      'blocked' => 0,
+      'restored' => 0,
+      'name_overridden' => 0,
+      'name_restored' => 0,
+      'failed' => 0,
+      'skipped' => 0,
+    ];
+  }
+
+  private function mergeBiometricDutyRefreshSummaries(array ...$summaries): array {
+    $merged = $this->emptyBiometricDutyRefreshSummary();
+    foreach ($summaries as $summary) {
+      foreach ($merged as $key => $value) {
+        $merged[$key] = (int)$merged[$key] + (int)($summary[$key] ?? 0);
+      }
+    }
+
+    return $merged;
+  }
+
+  private function scheduleRangeTouchesBiometricDutyWindow(?string $from, ?string $to): bool {
+    $from = trim((string)$from);
+    $to = trim((string)$to);
+    if ($from === '' || $to === '') {
+      return true;
+    }
+
+    $fromTs = strtotime($from . ' 00:00:00');
+    $toTs = strtotime($to . ' 23:59:59');
+    if ($fromTs === false || $toTs === false) {
+      return true;
+    }
+
+    if ($fromTs > $toTs) {
+      [$fromTs, $toTs] = [$toTs, $fromTs];
+    }
+
+    $liveFromTs = strtotime(date('Y-m-d 00:00:00', strtotime('-1 day')));
+    $liveToTs = strtotime(date('Y-m-d 23:59:59', strtotime('+1 day')));
+
+    return $fromTs <= $liveToTs && $toTs >= $liveFromTs;
+  }
+
+  private function biometricDutyRefreshFlashMessage(array $summary): string {
+    $devices = (int)($summary['devices'] ?? 0);
+    if ($devices <= 0 && (int)($summary['failed'] ?? 0) <= 0) {
+      return '';
+    }
+
+    $parts = [];
+    if ($devices > 0) {
+      $parts[] = $devices . ' device(s) checked';
+    }
+    if ((int)($summary['restored'] ?? 0) > 0) {
+      $parts[] = (int)$summary['restored'] . ' access restored';
+    }
+    if ((int)($summary['name_restored'] ?? 0) > 0) {
+      $parts[] = (int)$summary['name_restored'] . ' name(s) restored';
+    }
+    if ((int)($summary['blocked'] ?? 0) > 0) {
+      $parts[] = (int)$summary['blocked'] . ' no-duty/wrong-building block(s) applied';
+    }
+    if ((int)($summary['name_overridden'] ?? 0) > 0) {
+      $parts[] = (int)$summary['name_overridden'] . ' warning name(s) applied';
+    }
+    if ((int)($summary['failed'] ?? 0) > 0) {
+      $parts[] = (int)$summary['failed'] . ' device action(s) failed';
+    }
+
+    return $parts !== [] ? ' K40 duty access refreshed: ' . implode(', ', $parts) . '.' : '';
+  }
+
+  private function biometricDutyRefreshAuditSummary(array $summary): string {
+    return "K40 Duty Devices Checked: " . (int)($summary['devices'] ?? 0)
+      . "\nK40 Duty Access Blocked: " . (int)($summary['blocked'] ?? 0)
+      . "\nK40 Duty Access Restored: " . (int)($summary['restored'] ?? 0)
+      . "\nK40 Warning Names Applied: " . (int)($summary['name_overridden'] ?? 0)
+      . "\nK40 Names Restored: " . (int)($summary['name_restored'] ?? 0)
+      . "\nK40 Duty Refresh Failed Actions: " . (int)($summary['failed'] ?? 0)
+      . "\nK40 Duty Refresh Skipped: " . (int)($summary['skipped'] ?? 0);
   }
 
   private function applyWrongBuildingDeviceAccessBlocksForDevice(array $device, int $userId = 0, bool $forceReapply = false): array {
@@ -4271,8 +4535,9 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
 
     if ($agencyId <= 0) {
       flash_set('error','Select agency.');
@@ -4316,8 +4581,9 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $redirect = $this->attendanceWorkflowRedirectPath($agencyId, $from, $to, $buildingId);
 
     if ($agencyId <= 0) {
@@ -4405,8 +4671,9 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $remarks = $this->normalizeDecisionRemarks((string)($_POST['remarks'] ?? ''));
     $redirect = $this->attendanceWorkflowRedirectPath($agencyId, $from, $to, $buildingId);
 
@@ -4509,8 +4776,9 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $remarks = $this->normalizeDecisionRemarks((string)($_POST['remarks'] ?? ''));
     $redirect = $this->attendanceWorkflowRedirectPath($agencyId, $from, $to, $buildingId);
 
@@ -4599,8 +4867,9 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-d');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $remarks = $this->normalizeDecisionRemarks((string)($_POST['remarks'] ?? ''));
     $redirect = $this->attendanceWorkflowRedirectPath($agencyId, $from, $to, $buildingId);
 
@@ -4762,8 +5031,9 @@ final class AttendanceController extends BaseController {
     Auth::requireRole('admin','bu_head');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
-    $from = $_POST['from'] ?? date('Y-m-01');
-    $to = $_POST['to'] ?? date('Y-m-t');
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_POST['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
 
     if ($agencyId <= 0) {
       flash_set('error','Select agency.');
@@ -5031,9 +5301,10 @@ final class AttendanceController extends BaseController {
       }
 
       OvertimeRequest::approve($id, (int)Auth::id(), $remarks);
+      $approvalSync = $this->syncApprovedOvertimeToAttendanceAndPayroll($row, (int)Auth::id());
 
       AuditLog::log((int)Auth::id(), 'Overtime Approved',
-        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nRemarks: {$remarks}"
+        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nAttendance Regenerated: " . (int)($approvalSync['timesheets_generated'] ?? 0) . "\nPayroll Runs Adjusted: " . (int)($approvalSync['payroll_runs_adjusted'] ?? 0) . "\nRemarks: {$remarks}"
       );
 
       $this->pushWorkflowNotification(
@@ -5044,7 +5315,7 @@ final class AttendanceController extends BaseController {
         '/attendance/overtime?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
-      flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.');
+      flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.' . $this->overtimeApprovalSyncFlashMessage($approvalSync));
       $redir = $buildOvertimeRedirect('approved');
     } else {
       if (!in_array($u['role'], ['bu_head','admin'], true)) {
@@ -5078,6 +5349,197 @@ final class AttendanceController extends BaseController {
     }
 
     $this->redirect($redir);
+  }
+
+  private function syncApprovedOvertimeToAttendanceAndPayroll(array $overtimeRow, int $actorId): array {
+    $agencyId = (int)($overtimeRow['agency_id'] ?? 0);
+    $workDate = trim((string)($overtimeRow['work_date'] ?? ''));
+    $summary = [
+      'timesheets_generated' => 0,
+      'overtime_synced' => 0,
+      'payroll_runs_adjusted' => 0,
+      'payroll_runs_released' => 0,
+      'errors' => 0,
+    ];
+
+    if ($agencyId <= 0 || $workDate === '') {
+      $summary['errors']++;
+      return $summary;
+    }
+
+    try {
+      $timesheetResult = TimesheetService::generateForAgency($agencyId, $workDate, $workDate);
+      $summary['timesheets_generated'] = (int)($timesheetResult['generated'] ?? 0);
+      $summary['overtime_synced'] = (int)($timesheetResult['overtime_synced'] ?? 0);
+    } catch (\Throwable $e) {
+      $summary['errors']++;
+      AuditLog::log(
+        $actorId,
+        'Approved Overtime Attendance Refresh Failed',
+        "OT ID: " . (int)($overtimeRow['id'] ?? 0) . "\nAgency ID: {$agencyId}\nDate: {$workDate}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+      );
+      return $summary;
+    }
+
+    try {
+      $buildingId = $this->overtimeApprovalBuildingId($overtimeRow);
+      $payrollSummary = $this->refreshOpenPayrollRunsForOvertime($agencyId, $buildingId, $workDate, $actorId);
+      foreach ($payrollSummary as $key => $value) {
+        $summary[$key] = (int)($summary[$key] ?? 0) + (int)$value;
+      }
+    } catch (\Throwable $e) {
+      $summary['errors']++;
+      AuditLog::log(
+        $actorId,
+        'Approved Overtime Payroll Refresh Failed',
+        "OT ID: " . (int)($overtimeRow['id'] ?? 0) . "\nAgency ID: {$agencyId}\nDate: {$workDate}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+      );
+    }
+
+    return $summary;
+  }
+
+  private function overtimeApprovalBuildingId(array $overtimeRow): int {
+    $timesheetId = (int)($overtimeRow['timesheet_id'] ?? 0);
+    if ($timesheetId > 0) {
+      $st = DB::pdo()->prepare("SELECT building_id FROM timesheets WHERE id = ? LIMIT 1");
+      $st->execute([$timesheetId]);
+      $buildingId = (int)($st->fetchColumn() ?: 0);
+      if ($buildingId > 0) {
+        return $buildingId;
+      }
+    }
+
+    $employeeId = (int)($overtimeRow['employee_id'] ?? 0);
+    $workDate = trim((string)($overtimeRow['work_date'] ?? ''));
+    if ($employeeId > 0 && $workDate !== '') {
+      $st = DB::pdo()->prepare("
+        SELECT building_id
+        FROM employee_schedules
+        WHERE employee_id = ?
+          AND work_date = ?
+        LIMIT 1
+      ");
+      $st->execute([$employeeId, $workDate]);
+      $buildingId = (int)($st->fetchColumn() ?: 0);
+      if ($buildingId > 0) {
+        return $buildingId;
+      }
+    }
+
+    return 0;
+  }
+
+  private function refreshOpenPayrollRunsForOvertime(int $agencyId, int $buildingId, string $workDate, int $actorId): array {
+    $summary = [
+      'payroll_runs_adjusted' => 0,
+      'payroll_runs_released' => 0,
+      'errors' => 0,
+    ];
+
+    if ($agencyId <= 0 || trim($workDate) === '') {
+      $summary['errors']++;
+      return $summary;
+    }
+
+    PayrollRun::ensureBuildingScopeSchema();
+
+    $releasedSql = "
+      SELECT COUNT(*)
+      FROM payroll_runs pr
+      WHERE pr.agency_id = ?
+        AND pr.cutoff_start <= ?
+        AND pr.cutoff_end >= ?
+        AND pr.status = 'treasury_released'
+    ";
+    $releasedParams = [$agencyId, $workDate, $workDate];
+    if ($buildingId > 0) {
+      $releasedSql .= " AND pr.building_id = ? ";
+      $releasedParams[] = $buildingId;
+    }
+    $releasedSt = DB::pdo()->prepare($releasedSql);
+    $releasedSt->execute($releasedParams);
+    $summary['payroll_runs_released'] = (int)($releasedSt->fetchColumn() ?: 0);
+
+    $sql = "
+      SELECT pr.*
+      FROM payroll_runs pr
+      WHERE pr.agency_id = ?
+        AND pr.cutoff_start <= ?
+        AND pr.cutoff_end >= ?
+        AND pr.status <> 'treasury_released'
+    ";
+    $params = [$agencyId, $workDate, $workDate];
+    if ($buildingId > 0) {
+      $sql .= " AND pr.building_id = ? ";
+      $params[] = $buildingId;
+    }
+    $sql .= " ORDER BY pr.id ASC ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    foreach ($st->fetchAll() as $run) {
+      $runId = (int)($run['id'] ?? 0);
+      $runBuildingId = (int)($run['building_id'] ?? 0);
+      $cutoffStart = trim((string)($run['cutoff_start'] ?? ''));
+      $cutoffEnd = trim((string)($run['cutoff_end'] ?? ''));
+
+      if ($runId <= 0 || $runBuildingId <= 0 || $cutoffStart === '' || $cutoffEnd === '') {
+        continue;
+      }
+
+      try {
+        $items = PayrollCalculator::computeForAgency($agencyId, $cutoffStart, $cutoffEnd, $runBuildingId);
+        if (empty($items)) {
+          continue;
+        }
+
+        PayrollItem::deleteByRun($runId);
+        PayrollItem::insertMany($runId, $items);
+
+        $update = DB::pdo()->prepare("UPDATE payroll_runs SET updated_at = NOW() WHERE id = ?");
+        $update->execute([$runId]);
+
+        $summary['payroll_runs_adjusted']++;
+        AuditLog::log(
+          $actorId,
+          'Payroll Auto-Adjusted After Overtime Approval',
+          "Run ID: {$runId}\nAgency ID: {$agencyId}\nBuilding ID: {$runBuildingId}\nCutoff: {$cutoffStart} to {$cutoffEnd}\nOvertime Date: {$workDate}\nStatus Kept: " . (string)($run['status'] ?? 'draft')
+        );
+      } catch (\Throwable $e) {
+        $summary['errors']++;
+        AuditLog::log(
+          $actorId,
+          'Payroll Auto-Adjust After Overtime Approval Failed',
+          "Run ID: {$runId}\nAgency ID: {$agencyId}\nBuilding ID: {$runBuildingId}\nCutoff: {$cutoffStart} to {$cutoffEnd}\nOvertime Date: {$workDate}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
+        );
+      }
+    }
+
+    return $summary;
+  }
+
+  private function overtimeApprovalSyncFlashMessage(array $summary): string {
+    $parts = [];
+
+    if ((int)($summary['timesheets_generated'] ?? 0) > 0 || (int)($summary['overtime_synced'] ?? 0) > 0) {
+      $parts[] = 'attendance was refreshed and marked valid for the approved OT';
+    }
+
+    if ((int)($summary['payroll_runs_adjusted'] ?? 0) > 0) {
+      $parts[] = (int)$summary['payroll_runs_adjusted'] . ' payroll voucher(s) adjusted';
+    }
+
+    if ((int)($summary['payroll_runs_released'] ?? 0) > 0) {
+      $parts[] = (int)$summary['payroll_runs_released'] . ' released payroll voucher(s) left unchanged';
+    }
+
+    if ((int)($summary['errors'] ?? 0) > 0) {
+      $parts[] = (int)$summary['errors'] . ' refresh issue(s) logged';
+    }
+
+    return $parts === [] ? '' : ' ' . ucfirst(implode('; ', $parts)) . '.';
   }
 
   private function buildOvertimeData(array $user, array $input = [], bool $runRealtimeSync = false): array {
@@ -5256,9 +5718,8 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $relieverEmployeeId = (int)($_POST['reliever_employee_id'] ?? 0);
     $dutyDate = trim((string)($_POST['duty_date'] ?? ''));
-    $relieverName = trim((string)($_POST['reliever_name'] ?? ''));
-    $relieverContact = trim((string)($_POST['reliever_contact'] ?? ''));
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     $status = $_POST['status'] ?? 'pending';
     $from = trim((string)($_POST['from'] ?? ''));
@@ -5320,14 +5781,14 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if ($relieverName === '') {
-      flash_set('error', 'Reliever name is required.');
+    if ($relieverEmployeeId <= 0) {
+      flash_set('error', 'Select reliever employee.');
       $this->redirect($buildRelieverRedirect());
       return;
     }
 
-    if ($relieverContact === '') {
-      flash_set('error', 'Reliever contact is required.');
+    if ($relieverEmployeeId === $employeeId) {
+      flash_set('error', 'Reliever employee must be different from the covered employee.');
       $this->redirect($buildRelieverRedirect());
       return;
     }
@@ -5339,6 +5800,26 @@ final class AttendanceController extends BaseController {
       return;
     }
 
+    $relieverEmployee = $this->findEmployeeForAgency($relieverEmployeeId, $agencyId);
+    if (!$relieverEmployee) {
+      flash_set('error', 'Reliever employee not found for this agency.');
+      $this->redirect($buildRelieverRedirect());
+      return;
+    }
+
+    if (EmployeeSchedule::hasAnySchedule($relieverEmployeeId, $dutyDate)) {
+      flash_set('error', 'Selected reliever employee already has a duty schedule on this date.');
+      $this->redirect($buildRelieverRedirect());
+      return;
+    }
+
+    $relieverName = trim((string)($relieverEmployee['employee_name'] ?? ''));
+    $relieverEmployeeNo = trim((string)($relieverEmployee['employee_no'] ?? ''));
+    if ($relieverName === '') {
+      $relieverName = $relieverEmployeeNo !== '' ? $relieverEmployeeNo : ('Employee #' . $relieverEmployeeId);
+    }
+    $relieverContact = $relieverEmployeeNo !== '' ? $relieverEmployeeNo : ('Employee ID ' . $relieverEmployeeId);
+
     if (!EmployeeSchedule::hasDutySchedule($employeeId, $dutyDate)) {
       flash_set('error', 'This employee has no scheduled duty on the selected date. Create or import the schedule first before filing a reliever request.');
       $this->redirect($buildRelieverRedirect());
@@ -5348,6 +5829,7 @@ final class AttendanceController extends BaseController {
     $newId = RelieverPostingRequest::createEmployeeRequest([
       'agency_id' => $agencyId,
       'employee_id' => $employeeId,
+      'reliever_employee_id' => $relieverEmployeeId,
       'duty_date' => $dutyDate,
       'reliever_name' => $relieverName,
       'reliever_contact' => $relieverContact,
@@ -5361,7 +5843,7 @@ final class AttendanceController extends BaseController {
     }
 
     AuditLog::log((int)Auth::id(), 'Reliever Posting Requested',
-      "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDuty Date: {$dutyDate}\nReliever Name: {$relieverName}\nReliever Contact: {$relieverContact}\nRemarks: {$remarks}"
+      "Request ID: {$newId}\nAgency ID: {$agencyId}\nEmployee ID: {$employeeId}\nEmployee: {$employee['employee_name']}\nDuty Date: {$dutyDate}\nReliever Employee ID: {$relieverEmployeeId}\nReliever Employee No: " . ($relieverEmployeeNo !== '' ? $relieverEmployeeNo : '-') . "\nReliever Name: {$relieverName}\nRemarks: {$remarks}"
     );
 
     $this->pushWorkflowNotification(
@@ -5445,6 +5927,27 @@ final class AttendanceController extends BaseController {
         return;
       }
 
+      $relieverEmployeeId = (int)($row['reliever_employee_id'] ?? 0);
+      if ($relieverEmployeeId > 0) {
+        if ($relieverEmployeeId === (int)$row['employee_id']) {
+          flash_set('error', 'Reliever employee must be different from the covered employee.');
+          $this->redirect($redir);
+          return;
+        }
+
+        if (!$this->findEmployeeForAgency($relieverEmployeeId, (int)$row['agency_id'])) {
+          flash_set('error', 'Reliever employee no longer belongs to this agency.');
+          $this->redirect($redir);
+          return;
+        }
+
+        if (EmployeeSchedule::hasAnySchedule($relieverEmployeeId, (string)($row['duty_date'] ?? ''))) {
+          flash_set('error', 'The selected reliever employee already has a duty schedule on this date.');
+          $this->redirect($redir);
+          return;
+        }
+      }
+
       if (method_exists(RelieverPostingRequest::class, 'approve')) {
         RelieverPostingRequest::approve($id, (int)Auth::id(), $remarks);
       }
@@ -5461,7 +5964,14 @@ final class AttendanceController extends BaseController {
         '/attendance/reliever?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
-      flash_set('success', 'Reliever posting request approved and timekeeping was updated.');
+      $biometricRefresh = $this->refreshBiometricDutyAccessForScheduleChange(
+        (int)($row['agency_id'] ?? 0),
+        [],
+        (string)($row['duty_date'] ?? ''),
+        (string)($row['duty_date'] ?? ''),
+        (int)Auth::id()
+      );
+      flash_set('success', 'Reliever posting request approved and timekeeping was updated.' . $this->biometricDutyRefreshFlashMessage($biometricRefresh));
     } else {
       if (method_exists(RelieverPostingRequest::class, 'decline')) {
         RelieverPostingRequest::decline($id, (int)Auth::id(), $remarks);
@@ -6004,7 +6514,16 @@ final class AttendanceController extends BaseController {
         '/attendance/dayoff?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
-      flash_set('success', 'Day-off swap request approved and the employee schedule was updated.');
+      $currentRestDate = trim((string)($row['current_rest_date'] ?? ''));
+      $effectiveDate = trim((string)($row['effective_date'] ?? ''));
+      $biometricRefresh = $this->refreshBiometricDutyAccessForScheduleChange(
+        (int)($row['agency_id'] ?? 0),
+        [],
+        $currentRestDate !== '' ? $currentRestDate : $effectiveDate,
+        $effectiveDate,
+        (int)Auth::id()
+      );
+      flash_set('success', 'Day-off swap request approved and the employee schedule was updated.' . $this->biometricDutyRefreshFlashMessage($biometricRefresh));
     } else {
       if (method_exists(ChangeDayOffRequest::class, 'decline')) {
         ChangeDayOffRequest::decline($id, (int)Auth::id(), $remarks);
@@ -7916,9 +8435,12 @@ final class AttendanceController extends BaseController {
           return null;
       }
 
-      // If it's already a string in Y-m-d format, return it.
-      if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-          return $value;
+      // If it's already a string in Y-m-d format, validate it strictly.
+      if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)) {
+          $year = (int)$m[1];
+          $month = (int)$m[2];
+          $day = (int)$m[3];
+          return checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
       }
 
       // Handle PhpSpreadsheet RichText or other objects that may be returned
@@ -7969,6 +8491,7 @@ final class AttendanceController extends BaseController {
               $p1 = (int)$parts[0];
               $p2 = (int)$parts[1];
               $p3 = (int)$parts[2];
+              $hasRecognizedYear = ($p1 >= 1900 && $p1 <= 2100) || ($p3 >= 1900 && $p3 <= 2100);
 
               // Case 1: yyyy-mm-dd (p1 has 4 digits)
               if ($p1 >= 1900 && $p1 <= 2100) {
@@ -7986,6 +8509,10 @@ final class AttendanceController extends BaseController {
                   if (checkdate($p2, $p1, $p3)) {
                       return sprintf('%04d-%02d-%02d', $p3, $p2, $p1);
                   }
+              }
+
+              if ($hasRecognizedYear) {
+                  return null;
               }
           }
       }

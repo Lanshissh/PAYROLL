@@ -5,9 +5,13 @@ use PDO;
 
 final class Agency extends BaseModel {
   private static bool $buildingPivotReady = false;
+  private static bool $contractColumnsReady = false;
+  private static bool $activeColumnReady = false;
 
   public static function all(): array {
     self::ensureBuildingPivotTable();
+    self::ensureContractColumns();
+    self::ensureActiveColumn();
 
     $rows = self::pdo()->query("
       SELECT
@@ -21,6 +25,7 @@ final class Agency extends BaseModel {
       LEFT JOIN agency_buildings ab ON ab.agency_id = a.id
       LEFT JOIN buildings b ON b.id = ab.building_id
       LEFT JOIN buildings pb ON pb.id = a.building_id
+      WHERE a.is_active = 1
       GROUP BY a.id
       ORDER BY a.id DESC
     ")->fetchAll();
@@ -30,6 +35,8 @@ final class Agency extends BaseModel {
 
   public static function find(int $id): ?array {
     self::ensureBuildingPivotTable();
+    self::ensureContractColumns();
+    self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("
       SELECT
@@ -55,18 +62,38 @@ final class Agency extends BaseModel {
 
   public static function create(array $data): int {
     self::ensureBuildingPivotTable();
+    self::ensureContractColumns();
+    self::ensureActiveColumn();
 
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
-    $st = self::pdo()->prepare("INSERT INTO agencies (agency_code, building_id, name, contact_person, contact_number, agency_rate, created_at) VALUES (?,?,?,?,?,?,NOW())");
+    $st = self::pdo()->prepare("
+      INSERT INTO agencies (
+        agency_code,
+        building_id,
+        name,
+        contact_person,
+        contact_number,
+        agency_rate,
+        contract_end_date,
+        contract_path,
+        contract_original_name,
+        created_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()
+      )
+    ");
     $st->execute([
       $data['agency_code'],
       $primaryBuildingId,
       $data['name'],
       $data['contact_person'],
       $data['contact_number'],
-      $data['agency_rate']
+      $data['agency_rate'],
+      $data['contract_end_date'] ?? null,
+      $data['contract_path'] ?? null,
+      $data['contract_original_name'] ?? null,
     ]);
 
     $agencyId = (int)self::pdo()->lastInsertId();
@@ -77,11 +104,27 @@ final class Agency extends BaseModel {
 
   public static function update(int $id, array $data): void {
     self::ensureBuildingPivotTable();
+    self::ensureContractColumns();
+    self::ensureActiveColumn();
 
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
 
-    $st = self::pdo()->prepare("UPDATE agencies SET agency_code=?, building_id=?, name=?, contact_person=?, contact_number=?, agency_rate=? WHERE id=?");
+    $st = self::pdo()->prepare("
+      UPDATE agencies
+      SET
+        agency_code = ?,
+        building_id = ?,
+        name = ?,
+        contact_person = ?,
+        contact_number = ?,
+        agency_rate = ?,
+        contract_end_date = ?,
+        contract_path = ?,
+        contract_original_name = ?,
+        updated_at = NOW()
+      WHERE id = ?
+    ");
     $st->execute([
       $data['agency_code'],
       $primaryBuildingId,
@@ -89,36 +132,50 @@ final class Agency extends BaseModel {
       $data['contact_person'],
       $data['contact_number'],
       $data['agency_rate'],
+      $data['contract_end_date'] ?? null,
+      $data['contract_path'] ?? null,
+      $data['contract_original_name'] ?? null,
       $id
     ]);
 
     self::syncBuildings($id, $buildingIds);
   }
 
+  public static function updateContract(int $id, ?string $contractPath, ?string $contractOriginalName, ?string $contractEndDate): void {
+    self::ensureContractColumns();
+    self::ensureActiveColumn();
+
+    $st = self::pdo()->prepare("
+      UPDATE agencies
+      SET
+        contract_path = ?,
+        contract_original_name = ?,
+        contract_end_date = ?,
+        updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([
+      $contractPath,
+      $contractOriginalName,
+      $contractEndDate,
+      $id,
+    ]);
+  }
+
   public static function delete(int $id): void {
-    self::ensureBuildingPivotTable();
+    self::deactivate($id);
+  }
 
-    $pdo = self::pdo();
-    $pdo->beginTransaction();
+  public static function deactivate(int $id): void {
+    self::ensureActiveColumn();
 
-    try {
-      $st = $pdo->prepare("DELETE FROM agency_buildings WHERE agency_id = ?");
-      $st->execute([$id]);
-
-      $st = $pdo->prepare("DELETE FROM agencies WHERE id = ?");
-      $st->execute([$id]);
-
-      $pdo->commit();
-    } catch (\Throwable $e) {
-      if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-      }
-      throw $e;
-    }
+    $st = self::pdo()->prepare("UPDATE agencies SET is_active = 0, updated_at = NOW() WHERE id = ?");
+    $st->execute([$id]);
   }
 
   public static function getBuildingIds(int $agencyId): array {
     self::ensureBuildingPivotTable();
+    self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("
       SELECT building_id
@@ -139,6 +196,7 @@ final class Agency extends BaseModel {
 
   public static function syncBuildings(int $agencyId, array $buildingIds): void {
     self::ensureBuildingPivotTable();
+    self::ensureActiveColumn();
 
     $normalized = self::normalizeBuildingIds($buildingIds);
     $primaryBuildingId = self::primaryBuildingId($normalized, null);
@@ -290,6 +348,53 @@ final class Agency extends BaseModel {
     });
 
     self::$buildingPivotReady = true;
+  }
+
+  public static function ensureContractColumns(): void {
+    if (self::$contractColumnsReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $columns = [];
+      $st = $pdo->query("SHOW COLUMNS FROM agencies");
+      foreach ($st->fetchAll() as $row) {
+        $field = (string)($row['Field'] ?? '');
+        if ($field !== '') {
+          $columns[$field] = true;
+        }
+      }
+
+      $definitions = [
+        'contract_end_date' => "ALTER TABLE agencies ADD COLUMN contract_end_date date DEFAULT NULL AFTER agency_rate",
+        'contract_path' => "ALTER TABLE agencies ADD COLUMN contract_path varchar(255) DEFAULT NULL AFTER contract_end_date",
+        'contract_original_name' => "ALTER TABLE agencies ADD COLUMN contract_original_name varchar(255) DEFAULT NULL AFTER contract_path",
+      ];
+
+      foreach ($definitions as $column => $sql) {
+        if (!isset($columns[$column])) {
+          $pdo->exec($sql);
+        }
+      }
+    });
+
+    self::$contractColumnsReady = true;
+  }
+
+  private static function ensureActiveColumn(): void {
+    if (self::$activeColumnReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $pdo->exec("
+        ALTER TABLE agencies
+        ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER agency_rate
+      ");
+      $pdo->exec("UPDATE agencies SET is_active = 1 WHERE is_active IS NULL");
+    });
+
+    self::$activeColumnReady = true;
   }
 
   private static function hydrateRows(array $rows): array {

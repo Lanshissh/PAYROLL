@@ -164,6 +164,10 @@ final class EmployeeSchedule extends BaseModel {
     return $row ?: null;
   }
 
+  public static function ensureSchema(): void {
+    self::ensureRelieverColumns();
+  }
+
   public static function applyApprovedOvertime(
     int $employeeId,
     int $agencyId,
@@ -340,6 +344,8 @@ final class EmployeeSchedule extends BaseModel {
   }
 
   public static function create(array $data): int {
+    self::ensureRelieverColumns();
+
     $d = self::normalizePayload($data);
 
     $st = self::pdo()->prepare("
@@ -356,10 +362,11 @@ final class EmployeeSchedule extends BaseModel {
         second_duty_out,
         overtime_in,
         overtime_out,
+        remarks,
         created_at,
         updated_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
       )
     ");
 
@@ -376,12 +383,15 @@ final class EmployeeSchedule extends BaseModel {
       $d['second_duty_out'],
       $d['overtime_in'],
       $d['overtime_out'],
+      $d['remarks'],
     ]);
 
     return (int) self::pdo()->lastInsertId();
   }
 
   public static function update(int $id, array $data): void {
+    self::ensureRelieverColumns();
+
     $d = self::normalizePayload($data);
 
     $st = self::pdo()->prepare("
@@ -399,6 +409,7 @@ final class EmployeeSchedule extends BaseModel {
         second_duty_out = ?,
         overtime_in = ?,
         overtime_out = ?,
+        remarks = ?,
         updated_at = NOW()
       WHERE id = ?
     ");
@@ -416,6 +427,7 @@ final class EmployeeSchedule extends BaseModel {
       $d['second_duty_out'],
       $d['overtime_in'],
       $d['overtime_out'],
+      $d['remarks'],
       $id,
     ]);
   }
@@ -513,10 +525,22 @@ final class EmployeeSchedule extends BaseModel {
     return (bool)$st->fetchColumn();
   }
 
+  public static function hasAnySchedule(int $employeeId, string $workDate): bool {
+    $employeeId = (int)$employeeId;
+    $workDate = self::normalizeDateOrNull($workDate);
+
+    if ($employeeId <= 0 || $workDate === null) {
+      return false;
+    }
+
+    return self::rowHasAnyScheduleData(self::findByEmployeeDate($employeeId, $workDate));
+  }
+
   public static function applyApprovedReliever(
     int $employeeId,
     int $agencyId,
     string $dutyDate,
+    int $relieverEmployeeId,
     string $relieverName,
     string $relieverContact,
     int $requestId
@@ -525,6 +549,7 @@ final class EmployeeSchedule extends BaseModel {
 
     $employeeId = (int)$employeeId;
     $agencyId = (int)$agencyId;
+    $relieverEmployeeId = (int)$relieverEmployeeId;
     $dutyDate = self::normalizeDateOrNull($dutyDate);
     $relieverName = trim($relieverName);
     $relieverContact = trim($relieverContact);
@@ -543,6 +568,7 @@ final class EmployeeSchedule extends BaseModel {
       UPDATE employee_schedules
       SET
         reliever_request_id = ?,
+        reliever_employee_id = ?,
         reliever_name = ?,
         reliever_contact = ?,
         reliever_approved_at = NOW(),
@@ -551,12 +577,134 @@ final class EmployeeSchedule extends BaseModel {
     ");
     $st->execute([
       $requestId > 0 ? $requestId : null,
+      $relieverEmployeeId > 0 ? $relieverEmployeeId : null,
       $relieverName,
       $relieverContact !== '' ? $relieverContact : null,
       (int)$existing['id'],
     ]);
 
+    self::applyRelieverScheduleForPayroll($existing, $relieverEmployeeId, $requestId);
+
     return (int)$existing['id'];
+  }
+
+  private static function applyRelieverScheduleForPayroll(array $coveredSchedule, int $relieverEmployeeId, int $requestId): int {
+    $relieverEmployeeId = (int)$relieverEmployeeId;
+    $coveredEmployeeId = (int)($coveredSchedule['employee_id'] ?? 0);
+    $agencyId = (int)($coveredSchedule['agency_id'] ?? 0);
+    $dutyDate = self::normalizeDateOrNull((string)($coveredSchedule['work_date'] ?? ''));
+
+    if ($relieverEmployeeId <= 0 || $coveredEmployeeId <= 0 || $relieverEmployeeId === $coveredEmployeeId || $agencyId <= 0 || $dutyDate === null) {
+      return 0;
+    }
+
+    $relieverContext = self::employeeScheduleContext($relieverEmployeeId);
+    if (!$relieverContext || (int)($relieverContext['agency_id'] ?? 0) !== $agencyId) {
+      return 0;
+    }
+
+    $existing = self::findByEmployeeDate($relieverEmployeeId, $dutyDate);
+    if ($existing && self::rowHasAnyScheduleData($existing)) {
+      return 0;
+    }
+
+    $values = [
+      'agency_id' => $agencyId,
+      'building_id' => !empty($coveredSchedule['building_id']) ? (int)$coveredSchedule['building_id'] : null,
+      'employee_id' => $relieverEmployeeId,
+      'pc_from' => self::normalizeDateOrNull((string)($coveredSchedule['pc_from'] ?? '')) ?? $dutyDate,
+      'pc_to' => self::normalizeDateOrNull((string)($coveredSchedule['pc_to'] ?? '')) ?? $dutyDate,
+      'work_date' => $dutyDate,
+      'first_duty_in' => self::normalizeTimeOrNull($coveredSchedule['first_duty_in'] ?? null),
+      'first_duty_out' => self::normalizeTimeOrNull($coveredSchedule['first_duty_out'] ?? null),
+      'second_duty_in' => self::normalizeTimeOrNull($coveredSchedule['second_duty_in'] ?? null),
+      'second_duty_out' => self::normalizeTimeOrNull($coveredSchedule['second_duty_out'] ?? null),
+      'overtime_in' => self::normalizeTimeOrNull($coveredSchedule['overtime_in'] ?? null),
+      'overtime_out' => self::normalizeTimeOrNull($coveredSchedule['overtime_out'] ?? null),
+      'reliever_request_id' => $requestId > 0 ? $requestId : null,
+      'reliever_employee_id' => $relieverEmployeeId,
+    ];
+
+    if ($existing) {
+      $st = self::pdo()->prepare("
+        UPDATE employee_schedules
+        SET
+          agency_id = ?,
+          building_id = ?,
+          pc_from = ?,
+          pc_to = ?,
+          first_duty_in = ?,
+          first_duty_out = ?,
+          second_duty_in = ?,
+          second_duty_out = ?,
+          overtime_in = ?,
+          overtime_out = ?,
+          reliever_request_id = ?,
+          reliever_employee_id = ?,
+          reliever_approved_at = NOW(),
+          updated_at = NOW()
+        WHERE id = ?
+      ");
+      $st->execute([
+        $values['agency_id'],
+        $values['building_id'],
+        $values['pc_from'],
+        $values['pc_to'],
+        $values['first_duty_in'],
+        $values['first_duty_out'],
+        $values['second_duty_in'],
+        $values['second_duty_out'],
+        $values['overtime_in'],
+        $values['overtime_out'],
+        $values['reliever_request_id'],
+        $values['reliever_employee_id'],
+        (int)$existing['id'],
+      ]);
+
+      return (int)$existing['id'];
+    }
+
+    $st = self::pdo()->prepare("
+      INSERT INTO employee_schedules (
+        agency_id,
+        building_id,
+        employee_id,
+        pc_from,
+        pc_to,
+        work_date,
+        first_duty_in,
+        first_duty_out,
+        second_duty_in,
+        second_duty_out,
+        overtime_in,
+        overtime_out,
+        reliever_request_id,
+        reliever_employee_id,
+        reliever_approved_at,
+        created_at,
+        updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW()
+      )
+    ");
+    $st->execute([
+      $values['agency_id'],
+      $values['building_id'],
+      $values['employee_id'],
+      $values['pc_from'],
+      $values['pc_to'],
+      $values['work_date'],
+      $values['first_duty_in'],
+      $values['first_duty_out'],
+      $values['second_duty_in'],
+      $values['second_duty_out'],
+      $values['overtime_in'],
+      $values['overtime_out'],
+      $values['reliever_request_id'],
+      $values['reliever_employee_id'],
+    ]);
+
+    return (int)self::pdo()->lastInsertId();
   }
 
   public static function applyApprovedDayOff(
@@ -806,7 +954,17 @@ final class EmployeeSchedule extends BaseModel {
       'second_duty_out' => self::normalizeTimeOrNull($data['second_duty_out'] ?? null),
       'overtime_in' => self::normalizeTimeOrNull($data['overtime_in'] ?? null),
       'overtime_out' => self::normalizeTimeOrNull($data['overtime_out'] ?? null),
+      'remarks' => self::nullableText($data['remarks'] ?? null),
     ];
+  }
+
+  private static function nullableText($value): ?string {
+    if ($value === null) {
+      return null;
+    }
+
+    $value = trim((string)$value);
+    return $value !== '' ? $value : null;
   }
 
   private static function nullableInt($value): ?int {
@@ -888,9 +1046,11 @@ final class EmployeeSchedule extends BaseModel {
     $pdo = self::pdo();
     $columns = [
       'reliever_request_id' => "ALTER TABLE employee_schedules ADD COLUMN reliever_request_id int(11) DEFAULT NULL AFTER overtime_out",
-      'reliever_name' => "ALTER TABLE employee_schedules ADD COLUMN reliever_name varchar(255) DEFAULT NULL AFTER reliever_request_id",
+      'reliever_employee_id' => "ALTER TABLE employee_schedules ADD COLUMN reliever_employee_id int(11) DEFAULT NULL AFTER reliever_request_id",
+      'reliever_name' => "ALTER TABLE employee_schedules ADD COLUMN reliever_name varchar(255) DEFAULT NULL AFTER reliever_employee_id",
       'reliever_contact' => "ALTER TABLE employee_schedules ADD COLUMN reliever_contact varchar(255) DEFAULT NULL AFTER reliever_name",
       'reliever_approved_at' => "ALTER TABLE employee_schedules ADD COLUMN reliever_approved_at datetime DEFAULT NULL AFTER reliever_contact",
+      'remarks' => "ALTER TABLE employee_schedules ADD COLUMN remarks text DEFAULT NULL AFTER reliever_approved_at",
     ];
 
     foreach ($columns as $column => $alterSql) {
@@ -915,6 +1075,27 @@ final class EmployeeSchedule extends BaseModel {
       'first_duty_out',
       'second_duty_in',
       'second_duty_out',
+    ] as $field) {
+      if (trim((string)($row[$field] ?? '')) !== '') {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private static function rowHasAnyScheduleData(?array $row): bool {
+    if (!$row) {
+      return false;
+    }
+
+    foreach ([
+      'first_duty_in',
+      'first_duty_out',
+      'second_duty_in',
+      'second_duty_out',
+      'overtime_in',
+      'overtime_out',
     ] as $field) {
       if (trim((string)($row[$field] ?? '')) !== '') {
         return true;

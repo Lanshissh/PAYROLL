@@ -8,7 +8,7 @@ use App\Models\Building;
 final class CompaniesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $companies = Company::all();
     $buildings = Building::all();
@@ -25,7 +25,7 @@ final class CompaniesController extends BaseController {
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $name = trim($_POST['name'] ?? '');
     $buildingIds = $_POST['building_ids'] ?? [];
@@ -64,7 +64,7 @@ final class CompaniesController extends BaseController {
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $id = (int)($_POST['id'] ?? 0);
     $name = trim($_POST['name'] ?? '');
@@ -113,7 +113,7 @@ final class CompaniesController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $id = (int)($_POST['id'] ?? 0);
 
@@ -128,14 +128,9 @@ final class CompaniesController extends BaseController {
       $this->redirect('/companies');
     }
 
-    if (Company::hasBuildings($id)) {
-      flash_set('error', 'Cannot delete a company that still has assigned buildings. Remove the building assignments first.');
-      $this->redirect('/companies');
-    }
+    Company::deactivate($id);
 
-    Company::delete($id);
-
-    flash_set('success', 'Deleted.');
+    flash_set('success', 'Company marked inactive.');
     $this->redirect('/companies');
   }
 }

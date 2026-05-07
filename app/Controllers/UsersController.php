@@ -328,7 +328,7 @@ final class UsersController extends BaseController {
       "Role: ".($user['role'] ?? '-')
     );
 
-    flash_set('success', $new === 1 ? 'User activated.' : 'User deactivated. It will be automatically deleted after 7 days if it stays inactive.');
+    flash_set('success', $new === 1 ? 'User activated.' : 'User deactivated and kept as inactive.');
     $this->redirect('/users');
   }
 

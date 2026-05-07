@@ -355,7 +355,13 @@ final class TimesheetService
 
                 $rawMinutesWorked = $rawRegularWorked + $rawMinutesOT;
                 $workedMinutes = $rawRegularWorked;
-                $minutesND = self::calcNightDiffMinutesForIntervals($presenceIntervals);
+                $regularNdIntervals = self::regularNightDiffPresenceIntervals($presenceIntervals, $regularSegments);
+                $overtimeNdIntervals = self::overtimeNightDiffPresenceIntervals($presenceIntervals, $regularSegments, $overtimeSegments);
+                $rawMinutesRegularND = self::calcNightDiffMinutesForIntervals($regularNdIntervals);
+                $rawMinutesOTND = self::calcNightDiffMinutesForIntervals($overtimeNdIntervals);
+                $minutesRegularND = $rawMinutesRegularND;
+                $minutesOTND = 0;
+                $minutesND = $minutesRegularND + $minutesOTND;
                 $validationStatus = 'valid';
                 $validationReason = null;
 
@@ -364,6 +370,10 @@ final class TimesheetService
                     $rawMinutesWorked = $rawObservedWorked;
                     $minutesLate = 0;
                     $minutesUT = 0;
+                    $rawMinutesRegularND = 0;
+                    $rawMinutesOTND = 0;
+                    $minutesRegularND = 0;
+                    $minutesOTND = 0;
                     $minutesND = 0;
                     [$validationStatus, $validationReason] = self::outsideScheduleValidationForLogs(
                         $eligibleLogs,
@@ -375,7 +385,9 @@ final class TimesheetService
                 if ($validationStatus === 'valid') {
                     [$workedMinutes, $rawMinutesOT] = self::capDutyMinutes($rawRegularWorked, $rawMinutesOT);
                     $rawMinutesWorked = $workedMinutes + $rawMinutesOT;
-                    $minutesND = min($minutesND, $rawMinutesWorked);
+                    $minutesRegularND = min($rawMinutesRegularND, $workedMinutes);
+                    $minutesOTND = 0;
+                    $minutesND = min($minutesRegularND + $minutesOTND, $rawMinutesWorked);
                 }
 
                 if ($validationStatus === 'valid') {
@@ -397,6 +409,10 @@ final class TimesheetService
                     'minutes_ot' => 0,
                     'raw_minutes_ot' => $rawMinutesOT,
                     'minutes_nd' => $minutesND,
+                    'minutes_regular_nd' => $minutesRegularND,
+                    'minutes_ot_nd' => $minutesOTND,
+                    'raw_minutes_regular_nd' => $rawMinutesRegularND,
+                    'raw_minutes_ot_nd' => $rawMinutesOTND,
                     'is_rest_day' => $isRestDay,
                     'holiday_type' => $holidayType,
                     'validation_status' => $validationStatus,
@@ -1005,6 +1021,64 @@ final class TimesheetService
         return $minutes;
     }
 
+    private static function regularNightDiffPresenceIntervals(array $presenceIntervals, array $regularSegments): array
+    {
+        return self::presenceSegmentOverlaps($presenceIntervals, $regularSegments);
+    }
+
+    private static function overtimeNightDiffPresenceIntervals(array $presenceIntervals, array $regularSegments, array $overtimeSegments): array
+    {
+        if (!empty($overtimeSegments)) {
+            return self::presenceSegmentOverlaps($presenceIntervals, $overtimeSegments);
+        }
+
+        if (empty($regularSegments)) {
+            return [];
+        }
+
+        $lastRegularEnd = max(array_column($regularSegments, 'end'));
+        $intervals = [];
+
+        foreach ($presenceIntervals as $interval) {
+            $start = max((int)($interval['start'] ?? 0), (int)$lastRegularEnd);
+            $end = (int)($interval['end'] ?? 0);
+            if ($end > $start) {
+                $intervals[] = [
+                    'start' => $start,
+                    'end' => $end,
+                ];
+            }
+        }
+
+        return $intervals;
+    }
+
+    private static function presenceSegmentOverlaps(array $presenceIntervals, array $segments): array
+    {
+        $intervals = [];
+
+        foreach ($segments as $segment) {
+            $segmentStart = (int)($segment['start'] ?? 0);
+            $segmentEnd = (int)($segment['end'] ?? 0);
+            if ($segmentEnd <= $segmentStart) {
+                continue;
+            }
+
+            foreach ($presenceIntervals as $presence) {
+                $start = max((int)($presence['start'] ?? 0), $segmentStart);
+                $end = min((int)($presence['end'] ?? 0), $segmentEnd);
+                if ($end > $start) {
+                    $intervals[] = [
+                        'start' => $start,
+                        'end' => $end,
+                    ];
+                }
+            }
+        }
+
+        return $intervals;
+    }
+
     private static function calcNightDiffMinutesForRange(int $inTs, int $outTs): int
     {
         $rate = Config::get('payroll.night_diff', []);
@@ -1016,20 +1090,23 @@ final class TimesheetService
         }
 
         $minutes = 0;
-        $step = 300;
+        $firstDay = strtotime(date('Y-m-d 00:00:00', $inTs) . ' -1 day');
+        $lastDay = strtotime(date('Y-m-d 00:00:00', $outTs));
 
-        for ($t = $inTs; $t < $outTs; $t += $step) {
-            $t2 = min($outTs, $t + $step);
-
-            $d = date('Y-m-d', $t);
+        for ($day = $firstDay; $day <= $lastDay; $day = strtotime('+1 day', $day)) {
+            $d = date('Y-m-d', $day);
             $ndStart = strtotime($d . ' ' . $startStr . ':00');
             $ndEnd = strtotime($d . ' ' . $endStr . ':00');
+
+            if ($ndStart === false || $ndEnd === false) {
+                continue;
+            }
 
             if ($ndEnd <= $ndStart) {
                 $ndEnd = strtotime('+1 day', $ndEnd);
             }
 
-            $overlap = max(0, min($t2, $ndEnd) - max($t, $ndStart));
+            $overlap = max(0, min($outTs, $ndEnd) - max($inTs, $ndStart));
             $minutes += (int)floor($overlap / 60);
         }
 
