@@ -15,6 +15,10 @@ final class Timesheet extends BaseModel {
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS building_id int(11) DEFAULT NULL AFTER employee_id");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_worked int(11) NOT NULL DEFAULT 0 AFTER minutes_worked");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_ot int(11) NOT NULL DEFAULT 0 AFTER minutes_ot");
+    $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS minutes_regular_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_nd");
+    $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS minutes_ot_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_regular_nd");
+    $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_regular_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_ot_nd");
+    $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_ot_nd int(11) NOT NULL DEFAULT 0 AFTER raw_minutes_regular_nd");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS validation_status varchar(40) NOT NULL DEFAULT 'valid' AFTER holiday_type");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS validation_reason varchar(255) DEFAULT NULL AFTER validation_status");
 
@@ -24,9 +28,14 @@ final class Timesheet extends BaseModel {
   public static function upsert(array $d): void {
     self::ensureValidationColumns();
 
+    $minutesRegularNd = max(0, (int)($d['minutes_regular_nd'] ?? $d['minutes_nd'] ?? 0));
+    $minutesOtNd = max(0, (int)($d['minutes_ot_nd'] ?? 0));
+    $rawMinutesRegularNd = max(0, (int)($d['raw_minutes_regular_nd'] ?? $minutesRegularNd));
+    $rawMinutesOtNd = max(0, (int)($d['raw_minutes_ot_nd'] ?? $minutesOtNd));
+
     $st = self::pdo()->prepare("INSERT INTO timesheets
-      (employee_id, building_id, work_date, time_in, time_out, minutes_worked, raw_minutes_worked, minutes_late, minutes_ut, minutes_ot, raw_minutes_ot, minutes_nd, is_rest_day, holiday_type, validation_status, validation_reason, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,NOW(),NOW())
+      (employee_id, building_id, work_date, time_in, time_out, minutes_worked, raw_minutes_worked, minutes_late, minutes_ut, minutes_ot, raw_minutes_ot, minutes_nd, minutes_regular_nd, minutes_ot_nd, raw_minutes_regular_nd, raw_minutes_ot_nd, is_rest_day, holiday_type, validation_status, validation_reason, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,NOW(),NOW())
       ON DUPLICATE KEY UPDATE
         building_id=VALUES(building_id),
         time_in=VALUES(time_in),
@@ -38,6 +47,10 @@ final class Timesheet extends BaseModel {
         minutes_ot=VALUES(minutes_ot),
         raw_minutes_ot=VALUES(raw_minutes_ot),
         minutes_nd=VALUES(minutes_nd),
+        minutes_regular_nd=VALUES(minutes_regular_nd),
+        minutes_ot_nd=VALUES(minutes_ot_nd),
+        raw_minutes_regular_nd=VALUES(raw_minutes_regular_nd),
+        raw_minutes_ot_nd=VALUES(raw_minutes_ot_nd),
         is_rest_day=VALUES(is_rest_day),
         holiday_type=VALUES(holiday_type),
         validation_status=VALUES(validation_status),
@@ -56,6 +69,10 @@ final class Timesheet extends BaseModel {
       $d['minutes_ot'],
       $d['raw_minutes_ot'] ?? $d['minutes_ot'] ?? 0,
       $d['minutes_nd'],
+      $minutesRegularNd,
+      $minutesOtNd,
+      $rawMinutesRegularNd,
+      $rawMinutesOtNd,
       $d['is_rest_day'],
       $d['holiday_type'],
       $d['validation_status'] ?? 'valid',
@@ -292,7 +309,7 @@ final class Timesheet extends BaseModel {
       return;
     }
 
-    $st = self::pdo()->prepare("SELECT id, minutes_worked, minutes_ot, raw_minutes_worked, raw_minutes_ot, validation_status, validation_reason
+    $st = self::pdo()->prepare("SELECT id, minutes_worked, minutes_ot, raw_minutes_worked, raw_minutes_ot, minutes_nd, minutes_regular_nd, minutes_ot_nd, raw_minutes_regular_nd, raw_minutes_ot_nd, validation_status, validation_reason
       FROM timesheets
       WHERE id=?
       LIMIT 1");
@@ -307,6 +324,8 @@ final class Timesheet extends BaseModel {
     $requestedApprovedMinutes = $approvedMinutes;
     $rawWorked = max(0, (int)($row['raw_minutes_worked'] ?? $row['minutes_worked'] ?? 0));
     $rawOt = max(0, (int)($row['raw_minutes_ot'] ?? $row['minutes_ot'] ?? 0));
+    $rawRegularNd = max(0, (int)($row['raw_minutes_regular_nd'] ?? $row['minutes_regular_nd'] ?? 0));
+    $rawOtNd = max(0, (int)($row['raw_minutes_ot_nd'] ?? $row['minutes_ot_nd'] ?? 0));
 
     if ($rawOt > 0 && $approvedMinutes > $rawOt) {
       $approvedMinutes = $rawOt;
@@ -320,6 +339,9 @@ final class Timesheet extends BaseModel {
     }
 
     $newWorked = $baseWorked + $approvedMinutes;
+    $minutesRegularNd = min($rawRegularNd, $baseWorked);
+    $minutesOtNd = $approvedMinutes > 0 ? min($rawOtNd, $approvedMinutes) : 0;
+    $minutesNd = $minutesRegularNd + $minutesOtNd;
     $pendingReason = 'Overtime captured and waiting BU Head approval.';
 
     $status = (string)($row['validation_status'] ?? 'valid');
@@ -340,6 +362,9 @@ final class Timesheet extends BaseModel {
     $up = self::pdo()->prepare("UPDATE timesheets
       SET minutes_worked=?,
           minutes_ot=?,
+          minutes_nd=?,
+          minutes_regular_nd=?,
+          minutes_ot_nd=?,
           validation_status=?,
           validation_reason=?,
           updated_at=NOW()
@@ -347,6 +372,9 @@ final class Timesheet extends BaseModel {
     $up->execute([
       $newWorked,
       $approvedMinutes,
+      $minutesNd,
+      $minutesRegularNd,
+      $minutesOtNd,
       $status,
       $reason,
       $timesheetId,

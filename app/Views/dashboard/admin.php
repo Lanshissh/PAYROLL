@@ -241,13 +241,26 @@ function dash_icon(string $name): string {
 
   .stats-grid{
     display:grid;
-    grid-template-columns:repeat(4, minmax(0, 1fr));
+    grid-template-columns:repeat(12, minmax(0, 1fr));
     gap:14px;
+  }
+
+  .stats-grid > .stat-card{
+    grid-column:span 3;
+  }
+
+  .stats-grid > .stat-card:nth-child(n+5){
+    grid-column:span 6;
   }
 
   @media (max-width: 1200px){
     .stats-grid{
       grid-template-columns:repeat(2, minmax(0, 1fr));
+    }
+
+    .stats-grid > .stat-card,
+    .stats-grid > .stat-card:nth-child(n+5){
+      grid-column:span 1;
     }
   }
 

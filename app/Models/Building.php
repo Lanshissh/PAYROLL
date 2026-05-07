@@ -2,11 +2,22 @@
 namespace App\Models;
 
 final class Building extends BaseModel {
+  private static bool $activeColumnReady = false;
+
   public static function all(): array {
-    return self::pdo()->query("SELECT * FROM buildings ORDER BY id DESC")->fetchAll();
+    self::ensureActiveColumn();
+
+    return self::pdo()->query("
+      SELECT *
+      FROM buildings
+      WHERE is_active = 1
+      ORDER BY id DESC
+    ")->fetchAll();
   }
 
   public static function findByNameOrCode(string $value): ?array {
+    self::ensureActiveColumn();
+
     $value = trim($value);
     if ($value === '') {
       return null;
@@ -15,8 +26,11 @@ final class Building extends BaseModel {
     $st = self::pdo()->prepare("
       SELECT *
       FROM buildings
-      WHERE LOWER(name) = LOWER(?)
-         OR LOWER(building_code) = LOWER(?)
+      WHERE (
+          LOWER(name) = LOWER(?)
+          OR LOWER(building_code) = LOWER(?)
+        )
+        AND is_active = 1
       LIMIT 1
     ");
     $st->execute([$value, $value]);
@@ -26,6 +40,8 @@ final class Building extends BaseModel {
   }
 
   public static function find(int $id): ?array {
+    self::ensureActiveColumn();
+
     $st = self::pdo()->prepare("SELECT * FROM buildings WHERE id=?");
     $st->execute([$id]);
     $row = $st->fetch();
@@ -33,6 +49,8 @@ final class Building extends BaseModel {
   }
 
   public static function create(array $data): int {
+    self::ensureActiveColumn();
+
     $st = self::pdo()->prepare("
       INSERT INTO buildings (building_code, name, address, created_at)
       VALUES (?, ?, ?, NOW())
@@ -46,6 +64,8 @@ final class Building extends BaseModel {
   }
 
   public static function update(int $id, array $data): void {
+    self::ensureActiveColumn();
+
     $st = self::pdo()->prepare("
       UPDATE buildings
       SET building_code = ?, name = ?, address = ?
@@ -60,11 +80,19 @@ final class Building extends BaseModel {
   }
 
   public static function delete(int $id): void {
-    $st = self::pdo()->prepare("DELETE FROM buildings WHERE id=?");
+    self::deactivate($id);
+  }
+
+  public static function deactivate(int $id): void {
+    self::ensureActiveColumn();
+
+    $st = self::pdo()->prepare("UPDATE buildings SET is_active = 0, updated_at = NOW() WHERE id=?");
     $st->execute([$id]);
   }
 
   public static function nextBuildingCode(): string {
+    self::ensureActiveColumn();
+
     $rows = self::pdo()->query("
       SELECT building_code
       FROM buildings
@@ -85,5 +113,21 @@ final class Building extends BaseModel {
     }
 
     return sprintf('BLDG-%03d', $nextNumber);
+  }
+
+  private static function ensureActiveColumn(): void {
+    if (self::$activeColumnReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function ($pdo): void {
+      $pdo->exec("
+        ALTER TABLE buildings
+        ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER address
+      ");
+      $pdo->exec("UPDATE buildings SET is_active = 1 WHERE is_active IS NULL");
+    });
+
+    self::$activeColumnReady = true;
   }
 }

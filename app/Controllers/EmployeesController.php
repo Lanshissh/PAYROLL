@@ -847,7 +847,7 @@ final class EmployeesController extends BaseController {
   }
 
   /**
-   * Admin-only "delete" (deactivate)
+   * Admin-only inactive action
    * - Sets employee status to inactive
    * - Clears biometrics_uid
    */
@@ -879,7 +879,7 @@ final class EmployeesController extends BaseController {
         "Biometrics UID: cleared",
     ]);
 
-    flash_set('success', 'Employee / manpower record deactivated.');
+    flash_set('success', 'Employee / manpower record marked inactive.');
     $this->redirect('/employees');
   }
 
@@ -1342,6 +1342,11 @@ final class EmployeesController extends BaseController {
   }
 
   private function payrollPositionProfiles(): array {
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
+    ");
+
     $st = DB::pdo()->query("
       SELECT
         position_name,
@@ -1350,6 +1355,7 @@ final class EmployeesController extends BaseController {
         daily_rate,
         hourly_rate
       FROM payroll_positions
+      WHERE is_active = 1
       ORDER BY position_name ASC
     ");
 

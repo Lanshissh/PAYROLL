@@ -38,7 +38,7 @@ final class User extends BaseModel {
     $row = $st->fetch();
     if (!$row) return null;
 
-    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
+    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null, $row['building_id'] ?? null);
     return $row;
   }
 
@@ -65,7 +65,7 @@ final class User extends BaseModel {
     $row = $st->fetch();
     if (!$row) return null;
 
-    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
+    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null, $row['building_id'] ?? null);
     return $row;
   }
 
@@ -97,7 +97,7 @@ final class User extends BaseModel {
     $row = $st->fetch();
     if (!$row) return null;
 
-    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
+    $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null, $row['building_id'] ?? null);
     $row['building_names'] = $row['multi_building_names'] ?: ($row['building_name'] ?? '');
     $row['employee_no'] = null;
     $row['employee_name'] = null;
@@ -123,7 +123,7 @@ final class User extends BaseModel {
     )->fetchAll();
 
     foreach ($rows as &$row) {
-      $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null);
+      $row['building_ids'] = self::csvToIntArray($row['building_ids_csv'] ?? null, $row['building_id'] ?? null);
       $row['building_names'] = $row['multi_building_names'] ?: ($row['building_name'] ?? '');
       $row['employee_no'] = null;
       $row['employee_name'] = null;
@@ -226,47 +226,12 @@ final class User extends BaseModel {
   }
 
   public static function delete(int $id): void {
-    $st = self::pdo()->prepare("DELETE FROM users WHERE id=?");
-    $st->execute([$id]);
+    self::setActiveStatus($id, false);
   }
 
   public static function purgeExpiredDeactivated(int $days = 7): int {
     self::ensurePasswordPolicyColumns();
-
-    $days = max(1, $days);
-    $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
-
-    $st = self::pdo()->prepare("
-      SELECT id, user_code, name, username, role, deactivated_at
-      FROM users
-      WHERE is_active = 0
-        AND deactivated_at IS NOT NULL
-        AND deactivated_at <= ?
-      ORDER BY id ASC
-    ");
-    $st->execute([$cutoff]);
-    $expiredUsers = $st->fetchAll();
-
-    if (!$expiredUsers) {
-      return 0;
-    }
-
-    foreach ($expiredUsers as $user) {
-      self::delete((int)$user['id']);
-      AuditLog::log(
-        null,
-        'auto_delete',
-        "Automatically deleted deactivated user after {$days} days\n" .
-        "User ID: " . (int)$user['id'] . "\n" .
-        "User Code: " . (string)($user['user_code'] ?? '-') . "\n" .
-        "Username: " . (string)($user['username'] ?? '-') . "\n" .
-        "Name: " . (string)($user['name'] ?? '-') . "\n" .
-        "Role: " . (string)($user['role'] ?? '-') . "\n" .
-        "Deactivated At: " . (string)($user['deactivated_at'] ?? '-')
-      );
-    }
-
-    return count($expiredUsers);
+    return 0;
   }
 
   public static function nextUserCode(): string {
@@ -380,11 +345,21 @@ final class User extends BaseModel {
     return $fallback > 0 ? $fallback : null;
   }
 
-  private static function csvToIntArray(?string $csv): array {
-    if (!$csv) return [];
+  private static function csvToIntArray(?string $csv, $fallback = null): array {
+    if (!$csv) {
+      $fallback = (int)$fallback;
+      return $fallback > 0 ? [$fallback] : [];
+    }
 
     $parts = array_filter(array_map('trim', explode(',', $csv)), static fn($v) => $v !== '');
-    return array_values(array_map('intval', $parts));
+    $ids = array_values(array_filter(array_map('intval', $parts), static fn($id): bool => $id > 0));
+
+    if (empty($ids)) {
+      $fallback = (int)$fallback;
+      return $fallback > 0 ? [$fallback] : [];
+    }
+
+    return $ids;
   }
 
   private static function nullableInt($value): ?int {

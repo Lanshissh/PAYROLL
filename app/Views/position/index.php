@@ -91,10 +91,10 @@ function position_value(?array $positionRecord, string $field): string {
                 data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
               >Edit</button>
 
-              <form method="post" action="<?= e(Response::url('/position/delete')) ?>" data-confirm="Delete this position / designation?">
+              <form method="post" action="<?= e(Response::url('/position/inactive')) ?>" data-confirm="Mark this position / designation inactive?">
                 <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                 <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
-                <button class="btn danger" type="submit">Delete</button>
+                <button class="btn danger" type="submit">Inactive</button>
               </form>
             </td>
           </tr>

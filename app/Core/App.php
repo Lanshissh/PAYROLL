@@ -16,6 +16,8 @@ use App\Controllers\PositionController;
 use App\Controllers\CalendarController;
 use App\Controllers\InboxController;
 use App\Controllers\TaxesController;
+use App\Controllers\RealtimeController;
+use App\Services\AgencyContractNotificationService;
 use App\Models\User;
 
 final class App {
@@ -29,7 +31,6 @@ final class App {
   public function run(): void {
     CSRF::verify();
     User::ensurePasswordPolicyColumns();
-    User::purgeExpiredDeactivated(7);
 
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -53,6 +54,7 @@ final class App {
     }
 
     $this->enforcePasswordChange($method, $uri);
+    $this->runPeriodicMaintenance($method, $uri);
     $this->router->dispatch($method, $uri);
   }
 
@@ -74,6 +76,36 @@ final class App {
     Response::redirect('/change-password');
   }
 
+  private function runPeriodicMaintenance(string $method, string $uri): void {
+    if (strtoupper($method) !== 'GET' || !Auth::hasRole('admin') || Auth::mustChangePassword()) {
+      return;
+    }
+
+    $livePaths = [
+      '/realtime/state',
+      '/realtime/stream',
+      '/inbox/live',
+      '/inbox/stream',
+    ];
+
+    if (in_array($uri, $livePaths, true)) {
+      return;
+    }
+
+    $today = date('Y-m-d');
+    if (($_SESSION['_agency_contract_notices_checked'] ?? '') === $today) {
+      return;
+    }
+
+    $_SESSION['_agency_contract_notices_checked'] = $today;
+
+    try {
+      AgencyContractNotificationService::notifyAdminsForExpiringContracts();
+    } catch (\Throwable $e) {
+      // Notification maintenance must never block the requested page.
+    }
+  }
+
   private function registerRoutes(): void {
     $auth = new AuthController();
     $dash = new DashboardController();
@@ -90,6 +122,7 @@ final class App {
     $position = new PositionController();
     $calendar = new CalendarController();
     $taxes = new TaxesController();
+    $realtime = new RealtimeController();
 
     $this->router->get('/', fn() => $dash->home());
     $this->router->get('/login', fn() => $auth->showLogin());
@@ -98,11 +131,15 @@ final class App {
     $this->router->post('/change-password', fn() => $auth->changePassword());
     $this->router->post('/logout', fn() => $auth->logout());
 
+    $this->router->get('/realtime/state', fn() => $realtime->state());
+    $this->router->get('/realtime/stream', fn() => $realtime->stream());
+
     $this->router->get('/audit-logs', fn() => $auditLogs->index());
 
     $this->router->get('/users', fn() => $users->index());
     $this->router->post('/users/store', fn() => $users->store());
     $this->router->post('/users/update', fn() => $users->update());
+    $this->router->post('/users/inactive', fn() => $users->delete());
     $this->router->post('/users/delete', fn() => $users->delete());
 
     $this->router->get('/buildings', fn() => $buildings->index());
@@ -112,9 +149,11 @@ final class App {
     $this->router->post('/biometrics/auto-sync', fn() => $buildings->biometricsAutoSync());
     $this->router->post('/buildings/store', fn() => $buildings->store());
     $this->router->post('/buildings/update', fn() => $buildings->update());
+    $this->router->post('/buildings/inactive', fn() => $buildings->delete());
     $this->router->post('/buildings/delete', fn() => $buildings->delete());
     $this->router->post('/buildings/biometrics/store', fn() => $buildings->storeBiometrics());
     $this->router->post('/buildings/biometrics/update', fn() => $buildings->updateBiometrics());
+    $this->router->post('/buildings/biometrics/inactive', fn() => $buildings->deleteBiometrics());
     $this->router->post('/buildings/biometrics/delete', fn() => $buildings->deleteBiometrics());
     $this->router->post('/buildings/biometrics/sync-employees', fn() => $buildings->syncBiometricsEmployees());
     $this->router->post('/buildings/biometrics/push-enrollments', fn() => $buildings->pushBiometricsEnrollments());
@@ -125,11 +164,13 @@ final class App {
     $this->router->get('/companies', fn() => $companies->index());
     $this->router->post('/companies/store', fn() => $companies->store());
     $this->router->post('/companies/update', fn() => $companies->update());
+    $this->router->post('/companies/inactive', fn() => $companies->delete());
     $this->router->post('/companies/delete', fn() => $companies->delete());
 
     $this->router->get('/agencies', fn() => $agencies->index());
     $this->router->post('/agencies/store', fn() => $agencies->store());
     $this->router->post('/agencies/update', fn() => $agencies->update());
+    $this->router->post('/agencies/inactive', fn() => $agencies->delete());
     $this->router->post('/agencies/delete', fn() => $agencies->delete());
 
     $this->router->get('/employees', fn() => $employees->index());
@@ -170,6 +211,8 @@ final class App {
     $this->router->get('/holidays', fn() => $holidays->index());
     $this->router->post('/holidays/store', fn() => $holidays->store());
     $this->router->post('/holidays/update', fn() => $holidays->update());
+    $this->router->post('/holidays/defaults/philippines', fn() => $holidays->seedPhilippineRegularDefaults());
+    $this->router->post('/holidays/inactive', fn() => $holidays->delete());
     $this->router->post('/holidays/delete', fn() => $holidays->delete());
 
     $this->router->get('/attendance', fn() => $attendance->index());
@@ -207,6 +250,7 @@ final class App {
     $this->router->post('/timekeeping/store', fn() => $attendance->storeScheduling());
     $this->router->post('/timekeeping/import', fn() => $attendance->importScheduling());
     $this->router->post('/timekeeping/update', fn() => $attendance->updateScheduling());
+    $this->router->post('/timekeeping/remove', fn() => $attendance->deleteScheduling());
     $this->router->post('/timekeeping/delete', fn() => $attendance->deleteScheduling());
 
     $this->router->get('/timekeeping/overtime', fn() => $attendance->overtime());
@@ -221,6 +265,7 @@ final class App {
     $this->router->post('/scheduling/store', fn() => $attendance->storeScheduling());
     $this->router->post('/scheduling/import', fn() => $attendance->importScheduling());
     $this->router->post('/scheduling/update', fn() => $attendance->updateScheduling());
+    $this->router->post('/scheduling/remove', fn() => $attendance->deleteScheduling());
     $this->router->post('/scheduling/delete', fn() => $attendance->deleteScheduling());
 
     $this->router->get('/payroll', fn() => $payroll->index());
@@ -243,14 +288,21 @@ final class App {
 
     $this->router->get('/position', fn() => $position->index());
     $this->router->post('/position/save', fn() => $position->save());
+    $this->router->post('/position/inactive', fn() => $position->delete());
     $this->router->post('/position/delete', fn() => $position->delete());
 
     $this->router->get('/rates', fn() => $payroll->rates());
     $this->router->post('/rates/save', fn() => $payroll->saveRates());
+    $this->router->post('/rates/inactive', fn() => $payroll->deleteRate());
     $this->router->post('/rates/delete', fn() => $payroll->deleteRate());
+    $this->router->post('/rates/approve', fn() => $payroll->approveRate());
+    $this->router->post('/rates/reject', fn() => $payroll->rejectRate());
 
     $this->router->get('/taxes', fn() => $taxes->index());
     $this->router->post('/taxes/save', fn() => $taxes->save());
+    $this->router->post('/taxes/inactive', fn() => $taxes->delete());
     $this->router->post('/taxes/delete', fn() => $taxes->delete());
+    $this->router->post('/taxes/approve', fn() => $taxes->approve());
+    $this->router->post('/taxes/reject', fn() => $taxes->reject());
   }
 }

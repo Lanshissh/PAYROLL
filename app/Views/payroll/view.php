@@ -591,8 +591,8 @@ $connectedSourceCount =
                     <th>Duty Date</th>
                     <th>Emp No</th>
                     <th>Employee</th>
-                    <th>Reliever</th>
-                    <th>Contact</th>
+                    <th>Reliever Employee</th>
+                    <th>Reliever No</th>
                     <th>Status</th>
                     <th>Reason</th>
                     <th>Remarks</th>
@@ -604,8 +604,8 @@ $connectedSourceCount =
                       <td data-label="Duty Date"><?= e($fmtSourceDate((string)($row['duty_date'] ?? ''))) ?></td>
                       <td data-label="Emp No"><?= e((string)($row['employee_no'] ?? '-')) ?></td>
                       <td data-label="Employee"><?= e($sourceEmployeeName($row)) ?></td>
-                      <td data-label="Reliever"><?= e($sourceText($row['reliever_name'] ?? '')) ?></td>
-                      <td data-label="Contact"><?= e($sourceText($row['reliever_contact'] ?? '')) ?></td>
+                      <td data-label="Reliever Employee"><?= e($sourceText(trim((string)($row['reliever_employee_name'] ?? '')) !== '' ? $row['reliever_employee_name'] : ($row['reliever_name'] ?? ''))) ?></td>
+                      <td data-label="Reliever No"><?= e($sourceText(trim((string)($row['reliever_employee_no'] ?? '')) !== '' ? $row['reliever_employee_no'] : ($row['reliever_contact'] ?? ''))) ?></td>
                       <td data-label="Status"><span class="badge"><?= e($sourceStatusLabel($row['status'] ?? '')) ?></span></td>
                       <td data-label="Reason"><?= e($sourceText($row['reason'] ?? '')) ?></td>
                       <td data-label="Remarks"><?= e($sourceText($row['remarks'] ?? '')) ?></td>

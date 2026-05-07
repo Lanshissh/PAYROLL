@@ -350,16 +350,20 @@ if ($totalRequests <= 0) {
             </div>
           </div>
 
-          <div class="approval-form-grid">
-            <div>
-              <label for="relieverRequestName">Reliever Name</label>
-              <input class="input" id="relieverRequestName" type="text" name="reliever_name" placeholder="Enter reliever full name" required>
-            </div>
-
-            <div>
-              <label for="relieverRequestContact">Reliever Contact</label>
-              <input class="input" id="relieverRequestContact" type="text" name="reliever_contact" placeholder="Enter reliever contact number" required>
-            </div>
+          <div>
+            <label for="relieverRequestRelieverEmployee">Reliever Employee</label>
+            <select class="input" id="relieverRequestRelieverEmployee" name="reliever_employee_id" required <?= empty($employees) ? 'disabled' : '' ?>>
+              <option value="">-- select reliever employee --</option>
+              <?php foreach ($employees as $emp): ?>
+                <option value="<?= e((string)$emp['id']) ?>">
+                  <?= e(trim((string)($emp['employee_name'] ?? ''))) ?>
+                  <?php if (!empty($emp['employee_no'])): ?>
+                    - <?= e((string)$emp['employee_no']) ?>
+                  <?php endif; ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+            <div class="small muted" style="margin-top:6px;">Choose the employee who will cover this duty.</div>
           </div>
 
           <div>
@@ -535,10 +539,26 @@ function closeRelieverViewerModal() {
   }
 }
 
+function syncRelieverEmployeeChoices() {
+  var coveredEmployee = document.getElementById('relieverRequestEmployee');
+  var relieverEmployee = document.getElementById('relieverRequestRelieverEmployee');
+  if (!coveredEmployee || !relieverEmployee) return;
+
+  var coveredValue = coveredEmployee.value || '';
+  Array.prototype.forEach.call(relieverEmployee.options, function (option) {
+    option.disabled = coveredValue !== '' && option.value === coveredValue;
+  });
+
+  if (relieverEmployee.value !== '' && relieverEmployee.value === coveredValue) {
+    relieverEmployee.value = '';
+  }
+}
+
 function openRelieverRequestModal() {
   var modal = document.getElementById('relieverRequestModal');
   if (!modal) return;
 
+  syncRelieverEmployeeChoices();
   modal.classList.add('is-open');
   modal.setAttribute('aria-hidden', 'false');
 
@@ -600,6 +620,16 @@ function closeRelieverRemarksModal() {
   modal.classList.remove('is-open');
   modal.setAttribute('aria-hidden', 'true');
 }
+
+var relieverRequestEmployee = document.getElementById('relieverRequestEmployee');
+var relieverRequestRelieverEmployee = document.getElementById('relieverRequestRelieverEmployee');
+if (relieverRequestEmployee) {
+  relieverRequestEmployee.addEventListener('change', syncRelieverEmployeeChoices);
+}
+if (relieverRequestRelieverEmployee) {
+  relieverRequestRelieverEmployee.addEventListener('change', syncRelieverEmployeeChoices);
+}
+syncRelieverEmployeeChoices();
 
 document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') {

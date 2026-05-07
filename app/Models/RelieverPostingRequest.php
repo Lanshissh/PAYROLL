@@ -2,10 +2,14 @@
 namespace App\Models;
 
 final class RelieverPostingRequest extends BaseModel {
+  private static bool $relieverEmployeeColumnReady = false;
 
   // ✅ NEW: Generic create method (used by AttendanceController)
   public static function create(array $data): int {
+    self::ensureRelieverEmployeeColumn();
+
     $employeeId = (int)($data['employee_id'] ?? 0);
+    $relieverEmployeeId = (int)($data['reliever_employee_id'] ?? 0);
     $agencyId = (int)($data['agency_id'] ?? 0);
     $dutyDate = trim((string)($data['duty_date'] ?? ''));
     $relieverName = trim((string)($data['reliever_name'] ?? ''));
@@ -19,6 +23,7 @@ final class RelieverPostingRequest extends BaseModel {
     $st = self::pdo()->prepare("INSERT INTO reliever_posting_requests
       (
         employee_id,
+        reliever_employee_id,
         agency_id,
         duty_date,
         reliever_name,
@@ -32,10 +37,11 @@ final class RelieverPostingRequest extends BaseModel {
         updated_at
       )
       VALUES
-      (?,?,?,?,?,?,'pending',?,NULL,NULL,NOW(),NOW())");
+      (?,?,?,?,?,?,?,'pending',?,NULL,NULL,NOW(),NOW())");
 
     $st->execute([
       $employeeId,
+      $relieverEmployeeId > 0 ? $relieverEmployeeId : null,
       $agencyId,
       $dutyDate,
       $relieverName,
@@ -49,7 +55,10 @@ final class RelieverPostingRequest extends BaseModel {
 
   // EXISTING (kept for compatibility if used elsewhere)
   public static function createEmployeeRequest(array $data): int {
+    self::ensureRelieverEmployeeColumn();
+
     $employeeId = (int)($data['employee_id'] ?? 0);
+    $relieverEmployeeId = (int)($data['reliever_employee_id'] ?? 0);
     $agencyId = (int)($data['agency_id'] ?? 0);
     $dutyDate = trim((string)($data['duty_date'] ?? ''));
     $relieverName = trim((string)($data['reliever_name'] ?? ''));
@@ -63,6 +72,7 @@ final class RelieverPostingRequest extends BaseModel {
     $st = self::pdo()->prepare("INSERT INTO reliever_posting_requests
       (
         employee_id,
+        reliever_employee_id,
         agency_id,
         duty_date,
         reliever_name,
@@ -76,10 +86,11 @@ final class RelieverPostingRequest extends BaseModel {
         updated_at
       )
       VALUES
-      (?,?,?,?,?,?,'pending',NULL,NULL,NULL,NOW(),NOW())");
+      (?,?,?,?,?,?,?,'pending',NULL,NULL,NULL,NOW(),NOW())");
 
     $st->execute([
       $employeeId,
+      $relieverEmployeeId > 0 ? $relieverEmployeeId : null,
       $agencyId,
       $dutyDate,
       $relieverName,
@@ -91,6 +102,8 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   public static function byEmployee(int $employeeId): array {
+    self::ensureRelieverEmployeeColumn();
+
     $st = self::pdo()->prepare("SELECT rpr.*,
         e.employee_no, e.first_name, e.last_name, e.position
       FROM reliever_posting_requests rpr
@@ -103,6 +116,8 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   public static function list(array $opts = []): array {
+    self::ensureRelieverEmployeeColumn();
+
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $status = $opts['status'] ?? null;
@@ -111,10 +126,13 @@ final class RelieverPostingRequest extends BaseModel {
 
     $sql = "SELECT rpr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
+        re.employee_no AS reliever_employee_no,
+        CONCAT(TRIM(COALESCE(re.first_name, '')), ' ', TRIM(COALESCE(re.last_name, ''))) AS reliever_employee_name,
         a.name AS agency_name,
         b.name AS building_name
       FROM reliever_posting_requests rpr
       JOIN employees e ON e.id = rpr.employee_id
+      LEFT JOIN employees re ON re.id = rpr.reliever_employee_id
       JOIN agencies a ON a.id = rpr.agency_id
       JOIN buildings b ON b.id = a.building_id
       WHERE 1=1";
@@ -154,6 +172,8 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   public static function statusCounts(array $opts = []): array {
+    self::ensureRelieverEmployeeColumn();
+
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $from = trim((string)($opts['from'] ?? ''));
@@ -213,6 +233,8 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   public static function liveState(array $opts = [], ?string $status = null): array {
+    self::ensureRelieverEmployeeColumn();
+
     $scope = self::aggregateLiveState($opts);
     $visibleOpts = $opts;
     $status = trim((string)$status);
@@ -240,6 +262,8 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   private static function aggregateLiveState(array $opts = []): array {
+    self::ensureRelieverEmployeeColumn();
+
     $agencyId = $opts['agency_id'] ?? null;
     $buildingIds = $opts['building_ids'] ?? [];
     $status = $opts['status'] ?? null;
@@ -298,12 +322,17 @@ final class RelieverPostingRequest extends BaseModel {
   }
 
   public static function find(int $id): ?array {
+    self::ensureRelieverEmployeeColumn();
+
     $st = self::pdo()->prepare("SELECT rpr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
+        re.employee_no AS reliever_employee_no,
+        CONCAT(TRIM(COALESCE(re.first_name, '')), ' ', TRIM(COALESCE(re.last_name, ''))) AS reliever_employee_name,
         a.name AS agency_name,
         b.name AS building_name
       FROM reliever_posting_requests rpr
       JOIN employees e ON e.id = rpr.employee_id
+      LEFT JOIN employees re ON re.id = rpr.reliever_employee_id
       JOIN agencies a ON a.id = rpr.agency_id
       JOIN buildings b ON b.id = a.building_id
       WHERE rpr.id = ?
@@ -311,6 +340,20 @@ final class RelieverPostingRequest extends BaseModel {
     $st->execute([$id]);
     $row = $st->fetch();
     return $row ?: null;
+  }
+
+  public static function ensureRelieverEmployeeColumn(): void {
+    if (self::$relieverEmployeeColumnReady) {
+      return;
+    }
+
+    $pdo = self::pdo();
+    $st = $pdo->query("SHOW COLUMNS FROM reliever_posting_requests LIKE " . $pdo->quote('reliever_employee_id'));
+    if (!$st || !$st->fetch()) {
+      $pdo->exec("ALTER TABLE reliever_posting_requests ADD COLUMN reliever_employee_id int(11) DEFAULT NULL AFTER employee_id");
+    }
+
+    self::$relieverEmployeeColumnReady = true;
   }
 
   public static function approve(int $id, int $reviewedBy, ?string $remarks = null): void {
@@ -330,6 +373,7 @@ final class RelieverPostingRequest extends BaseModel {
         (int)($row['employee_id'] ?? 0),
         (int)($row['agency_id'] ?? 0),
         (string)($row['duty_date'] ?? ''),
+        (int)($row['reliever_employee_id'] ?? 0),
         (string)($row['reliever_name'] ?? ''),
         (string)($row['reliever_contact'] ?? ''),
         $id

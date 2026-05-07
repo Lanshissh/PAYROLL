@@ -46,8 +46,8 @@ $statusLabel = static function (string $value): string {
           <th>Employee</th>
           <th>Employee No</th>
           <th>Duty Date</th>
-          <th>Reliever Name</th>
-          <th>Contact</th>
+          <th>Reliever Employee</th>
+          <th>Reliever No</th>
           <th>Status</th>
           <th>Reason / Remarks</th>
           <th>Action</th>
@@ -68,8 +68,8 @@ $statusLabel = static function (string $value): string {
           </td>
           <td data-label="Employee No"><?= e((string)($r['employee_no'] ?? '-')) ?></td>
           <td data-label="Duty Date"><?= e((string)($r['duty_date'] ?? '-')) ?></td>
-          <td data-label="Reliever Name"><?= e((string)($r['reliever_name'] ?? '-')) ?></td>
-          <td data-label="Contact"><?= e((string)($r['reliever_contact'] ?? '-')) ?></td>
+          <td data-label="Reliever Employee"><?= e(trim((string)($r['reliever_employee_name'] ?? '')) !== '' ? (string)$r['reliever_employee_name'] : (string)($r['reliever_name'] ?? '-')) ?></td>
+          <td data-label="Reliever No"><?= e(trim((string)($r['reliever_employee_no'] ?? '')) !== '' ? (string)$r['reliever_employee_no'] : (string)($r['reliever_contact'] ?? '-')) ?></td>
           <td data-label="Status">
             <span class="approval-badge <?= e($statusBadgeClass($st)) ?>"><?= e($statusLabel($st)) ?></span>
           </td>

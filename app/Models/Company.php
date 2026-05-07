@@ -5,15 +5,23 @@ use PDO;
 
 final class Company extends BaseModel {
   private static bool $deleteRestrictionReady = false;
+  private static bool $activeColumnReady = false;
 
   public static function all(): array {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
-    return self::pdo()->query("SELECT * FROM companies ORDER BY id DESC")->fetchAll();
+    return self::pdo()->query("
+      SELECT *
+      FROM companies
+      WHERE is_active = 1
+      ORDER BY id DESC
+    ")->fetchAll();
   }
 
   public static function find(int $id): ?array {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("SELECT * FROM companies WHERE id = ?");
     $st->execute([$id]);
@@ -23,6 +31,7 @@ final class Company extends BaseModel {
 
   public static function create(array $data): int {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("
       INSERT INTO companies (company_code, name, created_at)
@@ -38,6 +47,7 @@ final class Company extends BaseModel {
 
   public static function update(int $id, array $data): void {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("
       UPDATE companies
@@ -52,14 +62,20 @@ final class Company extends BaseModel {
   }
 
   public static function delete(int $id): void {
-    self::ensureDeleteRestriction();
+    self::deactivate($id);
+  }
 
-    $st = self::pdo()->prepare("DELETE FROM companies WHERE id = ?");
+  public static function deactivate(int $id): void {
+    self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
+
+    $st = self::pdo()->prepare("UPDATE companies SET is_active = 0, updated_at = NOW() WHERE id = ?");
     $st->execute([$id]);
   }
 
   public static function getBuildingIds(int $companyId): array {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("
       SELECT building_id
@@ -74,6 +90,7 @@ final class Company extends BaseModel {
 
   public static function hasBuildings(int $companyId): bool {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     if ($companyId <= 0) {
       return false;
@@ -92,11 +109,14 @@ final class Company extends BaseModel {
 
   public static function isBuildingAssignedToAnotherCompany(int $buildingId, ?int $excludeCompanyId = null): bool {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $sql = "
       SELECT COUNT(*)
       FROM company_buildings
-      WHERE building_id = ?
+      JOIN companies c ON c.id = company_buildings.company_id
+      WHERE company_buildings.building_id = ?
+        AND c.is_active = 1
     ";
 
     $params = [$buildingId];
@@ -114,6 +134,7 @@ final class Company extends BaseModel {
 
   public static function syncBuildings(int $companyId, array $buildingIds): void {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $pdo = self::pdo();
 
@@ -153,6 +174,7 @@ final class Company extends BaseModel {
 
   public static function nextCompanyCode(): string {
     self::ensureDeleteRestriction();
+    self::ensureActiveColumn();
 
     $rows = self::pdo()->query("
       SELECT company_code
@@ -174,6 +196,22 @@ final class Company extends BaseModel {
     }
 
     return sprintf('COMP-%03d', $nextNumber);
+  }
+
+  private static function ensureActiveColumn(): void {
+    if (self::$activeColumnReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (PDO $pdo): void {
+      $pdo->exec("
+        ALTER TABLE companies
+        ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER name
+      ");
+      $pdo->exec("UPDATE companies SET is_active = 1 WHERE is_active IS NULL");
+    });
+
+    self::$activeColumnReady = true;
   }
 
   private static function ensureDeleteRestriction(): void {

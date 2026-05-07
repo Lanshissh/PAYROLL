@@ -16,7 +16,7 @@ use App\Services\ZK\ZKService;
 final class BuildingsController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
     $buildingSearch = trim((string)($_GET['q'] ?? ''));
     if (strlen($buildingSearch) > 120) {
       $buildingSearch = substr($buildingSearch, 0, 120);
@@ -98,12 +98,12 @@ final class BuildingsController extends BaseController {
 
   // MODAL-BASED UX: no separate create page anymore
   public function create(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
     $this->redirect('/buildings');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $name = trim($_POST['name'] ?? '');
     if ($name === '') {
@@ -126,12 +126,12 @@ final class BuildingsController extends BaseController {
 
   // MODAL-BASED UX: no separate edit page anymore
   public function edit(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
     $this->redirect('/buildings');
   }
 
   public function update(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -168,12 +168,14 @@ final class BuildingsController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('admin');
 
     $id = (int)($_POST['id'] ?? 0);
-    if ($id) Building::delete($id);
+    if ($id) {
+      Building::deactivate($id);
+    }
 
-    flash_set('success', 'Deleted.');
+    flash_set('success', 'Building marked inactive.');
     $this->redirect('/buildings');
   }
 
@@ -244,15 +246,15 @@ final class BuildingsController extends BaseController {
       $this->redirect('/biometrics');
     }
 
-    BiometricsDevice::delete($id);
+    BiometricsDevice::deactivate($id);
 
     AuditLog::log(
       Auth::id(),
-      'delete',
-      "Biometrics Device Deleted\nDevice ID: {$id}\nBuilding ID: ".(string)($device['building_id'] ?? '')."\nDevice Name: ".(string)($device['device_name'] ?? '')
+      'inactive',
+      "Biometrics Device Marked Inactive\nDevice ID: {$id}\nBuilding ID: ".(string)($device['building_id'] ?? '')."\nDevice Name: ".(string)($device['device_name'] ?? '')
     );
 
-    flash_set('success', 'Biometrics device deleted.');
+    flash_set('success', 'Biometrics device marked inactive.');
     $this->redirect('/biometrics');
   }
 

@@ -7,6 +7,44 @@ $buildings = $buildings ?? [];
 $agencySearch = trim((string)($agencySearch ?? ''));
 $selectedBuildingId = (int)($selectedBuildingId ?? 0);
 $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selectedBuildingId > 0;
+
+$agencyContractFiles = static function ($pathValue, $nameValue): array {
+  $pathRaw = trim((string)$pathValue);
+  if ($pathRaw === '') {
+    return [];
+  }
+
+  $paths = json_decode($pathRaw, true);
+  if (!is_array($paths)) {
+    $paths = [$pathRaw];
+  }
+
+  $nameRaw = trim((string)$nameValue);
+  $names = json_decode($nameRaw, true);
+  if (!is_array($names)) {
+    $names = [$nameRaw];
+  }
+
+  $files = [];
+  foreach ($paths as $index => $path) {
+    $path = trim((string)$path);
+    if ($path === '') {
+      continue;
+    }
+
+    $name = trim((string)($names[$index] ?? ''));
+    $files[] = [
+      'url' => Response::url($path),
+      'name' => $name !== '' ? $name : (count($paths) > 1 ? 'Contract image ' . ($index + 1) : 'View contract'),
+    ];
+  }
+
+  return $files;
+};
+
+$agencyContractFilesJson = static function (array $files): string {
+  return json_encode(array_values($files), JSON_UNESCAPED_SLASHES) ?: '[]';
+};
 ?>
 <style>
   .agency-filter-modal .modal{
@@ -47,6 +85,34 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
 
   .agency-actions-cell form{
     margin:0;
+  }
+
+  .agency-contract-cell{
+    display:grid;
+    gap:4px;
+    min-width:170px;
+  }
+
+  .agency-contract-link{
+    font-weight:800;
+    color:#1d4ed8;
+    text-decoration:none;
+  }
+
+  .agency-contract-link:hover{
+    text-decoration:underline;
+  }
+
+  .agency-contract-current{
+    padding:10px 12px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-contract-links{
+    display:inline-grid;
+    gap:4px;
   }
 
   .agency-building-picker{
@@ -174,6 +240,11 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     background:#111827;
   }
 
+  html[data-theme="dark"] .agency-contract-current{
+    border-color:#334155;
+    background:#111827;
+  }
+
   @media (max-width: 720px){
     .agency-filter-grid{
       grid-template-columns:1fr;
@@ -246,6 +317,7 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
           <th style="min-width:160px;">Buildings</th>
           <th style="min-width:160px;">Contact Person</th>
           <th style="min-width:150px;">Contact No.</th>
+          <th style="min-width:190px;">Contract</th>
           <th class="agency-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
@@ -255,6 +327,13 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
         <?php
           $buildingLabel = $a['building_names'] ?? $a['building_name'] ?? ('#'.((int)($a['building_id'] ?? 0)));
           $buildingIds = isset($a['building_ids']) && is_array($a['building_ids']) ? $a['building_ids'] : [];
+          $contractPath = trim((string)($a['contract_path'] ?? ''));
+          $contractName = trim((string)($a['contract_original_name'] ?? ''));
+          $contractFiles = $agencyContractFiles($contractPath, $contractName);
+          $contractFilesData = $agencyContractFilesJson($contractFiles);
+          $contractUrl = $contractFiles[0]['url'] ?? '';
+          $contractPrimaryName = $contractFiles[0]['name'] ?? '';
+          $contractEndDate = trim((string)($a['contract_end_date'] ?? ''));
         ?>
         <tr>
           <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
@@ -262,6 +341,20 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
           <td data-label="Buildings"><?= e($buildingLabel) ?></td>
           <td data-label="Contact Person"><?= e($a['contact_person'] ?? '-') ?></td>
           <td data-label="Contact No."><?= e($a['contact_number'] ?? '-') ?></td>
+          <td data-label="Contract">
+            <div class="agency-contract-cell">
+              <?php if (!empty($contractFiles)): ?>
+                <?php foreach ($contractFiles as $contractFile): ?>
+                  <a class="agency-contract-link" href="<?= e((string)$contractFile['url']) ?>" target="_blank" rel="noopener">
+                    <?= e((string)$contractFile['name']) ?>
+                  </a>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <span class="small">No contract uploaded</span>
+              <?php endif; ?>
+              <span class="small">End date: <?= e($contractEndDate !== '' ? $contractEndDate : '-') ?></span>
+            </div>
+          </td>
 
           <td data-label="Actions" class="actions row-actions agency-actions-cell">
             <button
@@ -274,19 +367,23 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
               data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
               data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
               data-agency-rate="<?= e((string)($a['agency_rate'] ?? '')) ?>"
+              data-contract-end-date="<?= e($contractEndDate) ?>"
+              data-contract-url="<?= e($contractUrl) ?>"
+              data-contract-name="<?= e($contractPrimaryName) ?>"
+              data-contract-files="<?= e($contractFilesData) ?>"
             >Edit</button>
 
-            <form method="post" action="<?= e(Response::url('/agencies/delete')) ?>" data-confirm="Delete agency?">
+            <form method="post" action="<?= e(Response::url('/agencies/inactive')) ?>" data-confirm="Mark this agency inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$a['id']) ?>">
-              <button class="btn danger tour-delete-btn" type="submit">Delete</button>
+              <button class="btn danger tour-delete-btn" type="submit">Inactive</button>
             </form>
           </td>
         </tr>
       <?php endforeach; ?>
       <?php if (empty($agencies)): ?>
         <tr>
-          <td colspan="6" class="small" style="padding:18px;">
+          <td colspan="7" class="small" style="padding:18px;">
             <?= $hasAgencyFilter ? 'No agencies matched the selected filter.' : 'No agencies added yet.' ?>
           </td>
         </tr>
@@ -340,7 +437,7 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/agencies/store')) ?>" id="agency_create_form">
+    <form method="post" action="<?= e(Response::url('/agencies/store')) ?>" id="agency_create_form" enctype="multipart/form-data">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
@@ -410,6 +507,18 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
             <input class="input" type="number" step="0.0001" name="agency_rate" required>
           </div>
         </div>
+
+        <div class="row">
+          <div>
+            <label>Contract End Date</label>
+            <input class="input" type="date" name="contract_end_date">
+          </div>
+          <div>
+            <label>Upload Contract</label>
+            <input class="input" type="file" name="contract_file[]" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" multiple data-contract-file-input>
+          </div>
+        </div>
+        <p class="small" style="margin-top:6px; opacity:.75;">Optional. Upload one PDF/DOC/DOCX file, or up to 2 JPG/PNG images. Images are compressed automatically.</p>
       </div>
 
       <div class="modal-actions">
@@ -427,7 +536,7 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
-    <form method="post" action="<?= e(Response::url('/agencies/update')) ?>" id="agency_edit_form">
+    <form method="post" action="<?= e(Response::url('/agencies/update')) ?>" id="agency_edit_form" enctype="multipart/form-data">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" id="edit_agency_id" value="">
@@ -498,6 +607,23 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
             <input class="input" type="number" step="0.0001" name="agency_rate" id="edit_agency_rate" required>
           </div>
         </div>
+
+        <div class="row">
+          <div>
+            <label>Contract End Date</label>
+            <input class="input" type="date" name="contract_end_date" id="edit_agency_contract_end_date">
+          </div>
+          <div>
+            <label>Upload Contract</label>
+            <input class="input" type="file" name="contract_file[]" id="edit_agency_contract_file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" multiple data-contract-file-input>
+          </div>
+        </div>
+        <div class="agency-contract-current small" id="edit_agency_contract_current">
+          Current contract:
+          <span class="agency-contract-links" id="edit_agency_contract_links"></span>
+          <span id="edit_agency_contract_empty" hidden>No contract uploaded.</span>
+        </div>
+        <p class="small" style="margin-top:6px; opacity:.75;">Upload a new contract only if you want to replace the current file. Image uploads are compressed and limited to 2 images.</p>
       </div>
 
       <div class="modal-actions">
@@ -624,6 +750,73 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     return hasSelection;
   }
 
+  function renderContractLinks(container, emptyEl, files) {
+    if (!container || !emptyEl) return;
+
+    container.textContent = '';
+    var normalized = Array.isArray(files) ? files : [];
+
+    if (!normalized.length) {
+      container.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    normalized.forEach(function(file) {
+      if (!file || !file.url) return;
+
+      var link = document.createElement('a');
+      link.className = 'agency-contract-link';
+      link.href = file.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = file.name || 'View contract';
+      container.appendChild(link);
+    });
+
+    container.hidden = container.children.length === 0;
+    emptyEl.hidden = container.children.length > 0;
+  }
+
+  function validateContractFileInput(input, showReport) {
+    if (!input || !input.matches('[data-contract-file-input]')) return true;
+
+    var files = Array.prototype.slice.call(input.files || []);
+    var message = '';
+    var imageCount = 0;
+    var documentCount = 0;
+
+    files.forEach(function(file) {
+      var name = (file.name || '').toLowerCase();
+      if (/\.(jpe?g|png)$/.test(name)) imageCount++;
+      else if (/\.(pdf|docx?)$/.test(name)) documentCount++;
+      else message = 'Supported contract formats are PDF, DOC, DOCX, JPG, and PNG.';
+    });
+
+    if (!message && files.length > 2) {
+      message = 'Upload only one document file, or up to 2 contract images.';
+    }
+
+    if (!message && documentCount > 0 && files.length > 1) {
+      message = 'Upload only one PDF, DOC, or DOCX contract file. Multiple uploads are allowed only for images.';
+    }
+
+    if (!message && imageCount > 2) {
+      message = 'Upload only up to 2 contract images.';
+    }
+
+    if (!message && documentCount > 0 && imageCount > 0) {
+      message = 'Upload either one document file or up to 2 images, not both.';
+    }
+
+    input.setCustomValidity(message);
+    if (message && showReport && typeof input.reportValidity === 'function') {
+      input.reportValidity();
+    }
+
+    return message === '';
+  }
+
   document.addEventListener('DOMContentLoaded', function() {
     updateBuildingSummary('create');
     updateBuildingSummary('edit');
@@ -635,7 +828,10 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
 
   document.addEventListener('change', function(e) {
     var pickerKey = e.target.getAttribute('data-building-checkbox');
-    if (!pickerKey) return;
+    if (!pickerKey) {
+      validateContractFileInput(e.target, true);
+      return;
+    }
 
     syncPickerToSelect(pickerKey);
     updateBuildingSummary(pickerKey);
@@ -663,12 +859,35 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
         var cpEl = document.getElementById('edit_agency_contact_person');
         var cnEl = document.getElementById('edit_agency_contact_number');
         var agencyRateEl = document.getElementById('edit_agency_rate');
+        var contractEndDateEl = document.getElementById('edit_agency_contract_end_date');
+        var contractFileEl = document.getElementById('edit_agency_contract_file');
+        var contractLinksEl = document.getElementById('edit_agency_contract_links');
+        var contractEmptyEl = document.getElementById('edit_agency_contract_empty');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
         if(cpEl) cpEl.value = openBtn.getAttribute('data-contact-person') || '';
         if(cnEl) cnEl.value = openBtn.getAttribute('data-contact-number') || '';
         if(agencyRateEl) agencyRateEl.value = openBtn.getAttribute('data-agency-rate') || '';
+        if(contractEndDateEl) contractEndDateEl.value = openBtn.getAttribute('data-contract-end-date') || '';
+        if(contractFileEl) contractFileEl.value = '';
+
+        var contractUrl = openBtn.getAttribute('data-contract-url') || '';
+        var contractName = openBtn.getAttribute('data-contract-name') || 'View contract';
+        var contractFilesRaw = openBtn.getAttribute('data-contract-files') || '[]';
+        var contractFiles = [];
+
+        try {
+          contractFiles = JSON.parse(contractFilesRaw);
+        } catch (err) {
+          contractFiles = [];
+        }
+
+        if (!contractFiles.length && contractUrl !== '') {
+          contractFiles = [{ url: contractUrl, name: contractName || 'View contract' }];
+        }
+
+        renderContractLinks(contractLinksEl, contractEmptyEl, contractFiles);
 
         var buildingIdsRaw = openBtn.getAttribute('data-building-ids') || '[]';
         var buildingIds = [];
@@ -730,6 +949,12 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
   document.addEventListener('submit', function(e){
     var form = e.target;
     if(form && form.id === 'agency_create_form'){
+      var createContractInput = form.querySelector('[data-contract-file-input]');
+      if(createContractInput && !validateContractFileInput(createContractInput, true)){
+        e.preventDefault();
+        return;
+      }
+
       if(!syncBuildingValidation('create')){
         e.preventDefault();
         var createPicker = getPickerElements('create');
@@ -739,6 +964,12 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     }
 
     if(form && form.id === 'agency_edit_form'){
+      var editContractInput = form.querySelector('[data-contract-file-input]');
+      if(editContractInput && !validateContractFileInput(editContractInput, true)){
+        e.preventDefault();
+        return;
+      }
+
       if(!syncBuildingValidation('edit')){
         e.preventDefault();
         var editPicker = getPickerElements('edit');
@@ -780,7 +1011,7 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
     tour.steps = [
       {
         title: "Step 1: Add an agency",
-        text: "Click Add Agency, choose one or more buildings, fill in Agency Name, contact info, agency rate, then click Save.",
+        text: "Click Add Agency, choose one or more buildings, fill in Agency Name, contact info, agency rate, contract end date or file if needed, then click Save.",
         getTarget: function(){ return document.getElementById('tourAddAgencyBtn'); }
       },
       {
@@ -790,12 +1021,12 @@ $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selected
       },
       {
         title: "Step 3: Edit an agency",
-        text: "Click Edit to update the agency info, including its buildings, then click Update.",
+        text: "Click Edit to update the agency info, buildings, contract end date, or replace the contract file, then click Update.",
         getTarget: function(){ return findFirst('.tour-edit-btn'); }
       },
       {
-        title: "Step 4: Delete an agency",
-        text: "Click Delete to remove an agency. If it’s used in payroll workflow, confirm first.",
+        title: "Step 4: Mark an agency inactive",
+        text: "Click Inactive to remove an agency from active selections without deleting its history.",
         getTarget: function(){ return findFirst('.tour-delete-btn'); }
       },
       {

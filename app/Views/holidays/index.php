@@ -27,16 +27,55 @@ $holidays = $holidays ?? [];
     margin:0;
   }
 
+  .holiday-top-actions{
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .holiday-defaults-form{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+    margin:0;
+  }
+
+  .holiday-defaults-year{
+    width:96px;
+    min-height:40px;
+  }
+
   @media (max-width: 720px){
     .holiday-actions-cell{
       justify-content:flex-start;
       flex-wrap:wrap;
     }
+
+    .holiday-defaults-form,
+    .holiday-defaults-form .btn{
+      width:100%;
+    }
+
+    .holiday-defaults-year{
+      flex:1 1 110px;
+      width:auto;
+    }
   }
 </style>
 
-<div class="actions page-top-actions">
+<div class="actions page-top-actions holiday-top-actions">
   <button class="btn primary" type="button" data-open-modal="holidayCreateModal">+ Add Holiday</button>
+  <form
+    class="holiday-defaults-form"
+    method="post"
+    action="<?= e(Response::url('/holidays/defaults/philippines')) ?>"
+    data-confirm="Add missing Philippine regular holidays for the selected year? Existing holiday dates will be skipped."
+  >
+    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+    <input class="input holiday-defaults-year" type="number" name="year" min="1970" max="2100" value="<?= e(date('Y')) ?>" aria-label="Holiday year">
+    <button class="btn" type="submit">Default PH Regular Holidays</button>
+  </form>
 </div>
 
 <div class="card">
@@ -71,10 +110,10 @@ $holidays = $holidays ?? [];
               data-type="<?= e($h['type'] ?? '') ?>"
             >Edit</button>
 
-            <form method="post" action="<?= e(Response::url('/holidays/delete')) ?>" data-confirm="Delete this holiday?">
+            <form method="post" action="<?= e(Response::url('/holidays/inactive')) ?>" data-confirm="Mark this holiday inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$h['id']) ?>">
-              <button class="btn danger" type="submit">Delete</button>
+              <button class="btn danger" type="submit">Inactive</button>
             </form>
           </td>
         </tr>

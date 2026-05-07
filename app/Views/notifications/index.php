@@ -137,7 +137,7 @@ $unreadCount = (int)($counts['unread'] ?? 0);
     <h2>Inbox</h2>
     <p>
       Track workflow updates across submissions, approvals, rejections, payroll movement, and other system events.
-      Archive items you want to keep out of the active list, or delete them once they are no longer useful.
+      Archive items you want to keep out of the active list.
     </p>
 
     <div class="inbox-stats">

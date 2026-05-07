@@ -8,7 +8,8 @@ use App\Models\AuditLog;
 final class PositionController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('finance');
+    $this->ensurePositionInactiveSupport();
 
     $selectedId = (int)($_GET['id'] ?? 0);
 
@@ -16,6 +17,7 @@ final class PositionController extends BaseController {
       SELECT p.*, m.name AS multiplier_name
       FROM payroll_positions p
       LEFT JOIN payroll_multiplier_profiles m ON m.id = p.multiplier_profile_id
+      WHERE p.is_active = 1
       ORDER BY p.position_name ASC
     ")->fetchAll();
 
@@ -31,6 +33,7 @@ final class PositionController extends BaseController {
     $multipliersRaw = DB::pdo()->query("
       SELECT id, name, description
       FROM payroll_multiplier_profiles
+      WHERE is_active = 1
       ORDER BY name ASC
     ")->fetchAll();
 
@@ -49,6 +52,7 @@ final class PositionController extends BaseController {
         SELECT *
         FROM payroll_positions
         WHERE id = ?
+          AND is_active = 1
         LIMIT 1
       ");
       $st->execute([$selectedId]);
@@ -66,7 +70,8 @@ final class PositionController extends BaseController {
   }
 
   public function save(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('finance');
+    $this->ensurePositionInactiveSupport();
 
     $id = (int)($_POST['id'] ?? 0);
     $positionName = trim((string)($_POST['position_name'] ?? ''));
@@ -93,7 +98,7 @@ final class PositionController extends BaseController {
       return;
     }
 
-    $check = DB::pdo()->prepare("SELECT id FROM payroll_multiplier_profiles WHERE id = ? LIMIT 1");
+    $check = DB::pdo()->prepare("SELECT id FROM payroll_multiplier_profiles WHERE id = ? AND is_active = 1 LIMIT 1");
     $check->execute([$multiplierProfileId]);
     if (!$check->fetch()) {
       flash_set('error', 'Selected multiplier profile was not found.');
@@ -110,6 +115,7 @@ final class PositionController extends BaseController {
         FROM payroll_positions
         WHERE position_name = ?
           AND id <> ?
+          AND is_active = 1
         LIMIT 1
       ");
       $duplicateCheck->execute([$positionName, $id]);
@@ -118,6 +124,7 @@ final class PositionController extends BaseController {
         SELECT id
         FROM payroll_positions
         WHERE position_name = ?
+          AND is_active = 1
         LIMIT 1
       ");
       $duplicateCheck->execute([$positionName]);
@@ -202,7 +209,8 @@ final class PositionController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('finance');
+    $this->ensurePositionInactiveSupport();
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -218,6 +226,7 @@ final class PositionController extends BaseController {
              daily_rate, hourly_rate, multiplier_profile_id
       FROM payroll_positions
       WHERE id = ?
+        AND is_active = 1
       LIMIT 1
     ");
     $st->execute([$id]);
@@ -231,30 +240,19 @@ final class PositionController extends BaseController {
 
     $positionName = trim((string)($position['position_name'] ?? ''));
 
-    $usageCheck = $pdo->prepare("
-      SELECT COUNT(*) AS total
-      FROM employees
-      WHERE position = ?
-    ");
-    $usageCheck->execute([$positionName]);
-    $usageTotal = (int)($usageCheck->fetch()['total'] ?? 0);
-
-    if ($usageTotal > 0) {
-      flash_set('error', 'Cannot delete this position / designation because it is assigned to existing employees.');
-      $this->redirect('/position');
-      return;
-    }
-
-    $delete = $pdo->prepare("
-      DELETE FROM payroll_positions
+    $deactivate = $pdo->prepare("
+      UPDATE payroll_positions
+      SET is_active = 0,
+          updated_by = ?,
+          updated_at = NOW()
       WHERE id = ?
       LIMIT 1
     ");
-    $delete->execute([$id]);
+    $deactivate->execute([(int)Auth::id(), $id]);
 
     AuditLog::log(
       (int)Auth::id(),
-      'Position Deleted',
+      'Position Marked Inactive',
       "Position: {$positionName}\nRates Description: " . (string)($position['rates_description'] ?? '') .
       "\nMonthly Salary: " . (string)($position['monthly_salary'] ?? '') .
       "\nMonthly No. of Days: " . (string)($position['monthly_no_of_days'] ?? '') .
@@ -263,7 +261,26 @@ final class PositionController extends BaseController {
       "\nMultiplier Profile ID: " . (string)($position['multiplier_profile_id'] ?? '')
     );
 
-    flash_set('success', 'Position / designation deleted successfully.');
+    flash_set('success', 'Position / designation marked inactive.');
     $this->redirect('/position');
+  }
+
+  private function ensurePositionInactiveSupport(): void {
+    static $ready = false;
+    if ($ready) {
+      return;
+    }
+
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
+    ");
+
+    DB::pdo()->exec("
+      ALTER TABLE payroll_multiplier_profiles
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
+    ");
+
+    $ready = true;
   }
 }

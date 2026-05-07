@@ -76,13 +76,6 @@ $currentView = ($currentView ?? 'active') === 'archived' ? 'archived' : 'active'
             <button class="btn" type="submit">Restore</button>
           </form>
         <?php endif; ?>
-
-        <form class="inbox-inline-form" method="post" action="<?= e(Response::url('/inbox/delete')) ?>" onsubmit="return confirm('Delete this notification?');">
-          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-          <input type="hidden" name="id" value="<?= e((string)$notificationId) ?>">
-          <input type="hidden" name="view" value="<?= e($currentView) ?>">
-          <button class="btn danger" type="submit">Delete</button>
-        </form>
       </div>
     </article>
   <?php endforeach; ?>

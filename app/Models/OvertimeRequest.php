@@ -65,6 +65,22 @@ final class OvertimeRequest extends BaseModel {
       return;
     }
 
+    $approvedManualRequest = self::findApprovedManualRequestForEmployeeDate($employeeId, $agencyId, $workDate);
+    if ($approvedManualRequest) {
+      if ($existing) {
+        $del = $pdo->prepare("DELETE FROM overtime_requests WHERE timesheet_id=?");
+        $del->execute([$timesheetId]);
+      }
+
+      $manualApprovedMinutes = min(
+        $minutesOt,
+        max(0, (int)($approvedManualRequest['approved_minutes'] ?? 0))
+      );
+
+      Timesheet::syncApprovedOvertime($timesheetId, $manualApprovedMinutes);
+      return;
+    }
+
     if (!$existing) {
       $ins = $pdo->prepare("INSERT INTO overtime_requests
         (timesheet_id, employee_id, agency_id, work_date, minutes_ot, approved_minutes, status, needs_recheck, created_at, updated_at)
@@ -853,6 +869,34 @@ final class OvertimeRequest extends BaseModel {
     $st->execute([$employeeId, $workDate]);
     $r = $st->fetch();
     return (int)($r['m'] ?? 0);
+  }
+
+  private static function findApprovedManualRequestForEmployeeDate(int $employeeId, int $agencyId, string $workDate): ?array {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $workDate = trim($workDate);
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $workDate === '') {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM overtime_requests
+      WHERE employee_id = ?
+        AND agency_id = ?
+        AND work_date = ?
+        AND status = 'approved'
+        AND approved_minutes > 0
+        AND timesheet_id < 0
+        AND COALESCE(reason, '') <> 'Imported from scheduling template'
+      ORDER BY reviewed_at DESC, id DESC
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $agencyId, $workDate]);
+    $row = $st->fetch();
+
+    return $row ?: null;
   }
 
   private static function deleteImportedScheduleRequests(int $syntheticTimesheetId): void {

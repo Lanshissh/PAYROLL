@@ -159,6 +159,80 @@ final class Notification extends BaseModel {
     return $inserted;
   }
 
+  public static function notifyUsersOnceByTypeAndLink(array $userIds, array $data): int {
+    self::ensureTable();
+
+    $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn(int $id): bool => $id > 0)));
+    $actorUserId = !empty($data['actor_user_id']) ? (int)$data['actor_user_id'] : null;
+    if ($actorUserId !== null && $actorUserId > 0) {
+      $userIds = array_values(array_filter(
+        $userIds,
+        static fn(int $id): bool => $id !== $actorUserId
+      ));
+    }
+
+    if ($userIds === []) {
+      return 0;
+    }
+
+    $title = trim((string)($data['title'] ?? 'Notification'));
+    $message = trim((string)($data['message'] ?? ''));
+    $type = trim((string)($data['type'] ?? 'general'));
+    $type = $type !== '' ? $type : 'general';
+    $linkUrl = self::normalizeLinkUrlForNotification([
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => trim((string)($data['link_url'] ?? '')),
+    ]);
+    $linkKey = $linkUrl !== '' ? $linkUrl : '';
+
+    $exists = self::pdo()->prepare("
+      SELECT 1
+      FROM notifications
+      WHERE user_id = ?
+        AND type = ?
+        AND COALESCE(link_url, '') = ?
+      LIMIT 1
+    ");
+    $insert = self::pdo()->prepare("
+      INSERT INTO notifications (
+        user_id,
+        actor_user_id,
+        type,
+        title,
+        message,
+        link_url,
+        is_read,
+        is_archived,
+        created_at,
+        updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, 0, 0, NOW(), NOW()
+      )
+    ");
+
+    $inserted = 0;
+    foreach ($userIds as $userId) {
+      $exists->execute([$userId, $type, $linkKey]);
+      if ($exists->fetchColumn()) {
+        continue;
+      }
+
+      $insert->execute([
+        $userId,
+        $actorUserId,
+        $type,
+        $title !== '' ? $title : 'Notification',
+        $message,
+        $linkUrl !== '' ? $linkUrl : null,
+      ]);
+      $inserted++;
+    }
+
+    return $inserted;
+  }
+
   public static function markRead(int $userId, int $notificationId): void {
     self::ensureTable();
 

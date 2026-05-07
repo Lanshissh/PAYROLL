@@ -3,23 +3,27 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\AuditLog;
+use App\Models\Notification;
 use App\Models\TaxSetting;
+use RuntimeException;
 
 final class TaxesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin', 'finance');
+    Auth::requireRole('admin', 'finance', 'bu_head');
 
     $taxSettings = TaxSetting::all();
+    $taxRequests = TaxSetting::requests();
 
     $this->view('taxes/index', [
       'title' => 'Taxes',
       'taxSettings' => $taxSettings,
+      'taxRequests' => $taxRequests,
     ]);
   }
 
   public function save(): void {
-    Auth::requireRole('admin', 'finance');
+    Auth::requireRole('finance');
 
     $id = (int)($_POST['id'] ?? 0);
     $name = trim((string)($_POST['name'] ?? ''));
@@ -55,28 +59,41 @@ final class TaxesController extends BaseController {
       return;
     }
 
-    TaxSetting::save([
-      'id' => $id,
-      'name' => $name,
-      'description' => $description,
-      'vat_rate' => $vatRateValue,
-      'withholding_rate' => $withholdingRateValue,
-      'notes' => $notes,
-      'updated_by' => (int)Auth::id(),
-    ]);
+    try {
+      $requestId = TaxSetting::saveRequest([
+        'id' => $id,
+        'name' => $name,
+        'description' => $description,
+        'vat_rate' => $vatRateValue,
+        'withholding_rate' => $withholdingRateValue,
+        'notes' => $notes,
+        'updated_by' => (int)Auth::id(),
+      ]);
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/taxes');
+      return;
+    }
 
     AuditLog::log(
       (int)Auth::id(),
-      'Tax Settings Saved',
+      'Tax Settings Submitted',
       "Tax Name: {$name}\nDescription: {$description}\nVAT Rate: {$vatRateValue}\nWithholding Rate: {$withholdingRateValue}\nNotes: {$notes}"
     );
 
-    flash_set('success', 'Tax settings saved successfully.');
+    $this->notifyTaxReviewers(
+      'tax_settings_submitted',
+      'Tax Change Waiting for Approval',
+      "Finance submitted tax change #{$requestId}: {$name}.",
+      '/taxes'
+    );
+
+    flash_set('success', 'Tax change submitted for BU Head approval.');
     $this->redirect('/taxes');
   }
 
   public function delete(): void {
-    Auth::requireRole('admin', 'finance');
+    Auth::requireRole('finance');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -92,15 +109,132 @@ final class TaxesController extends BaseController {
       return;
     }
 
-    TaxSetting::delete($id);
+    try {
+      $requestId = TaxSetting::deleteRequest($id, (int)Auth::id());
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/taxes');
+      return;
+    }
 
     AuditLog::log(
       (int)Auth::id(),
-      'Tax Settings Deleted',
+      'Tax Inactive Submitted',
       "Tax Name: " . (string)($tax['name'] ?? '-') . "\nTax ID: {$id}"
     );
 
-    flash_set('success', 'Tax record deleted successfully.');
+    $this->notifyTaxReviewers(
+      'tax_settings_inactive_submitted',
+      'Tax Inactive Waiting for Approval',
+      'Finance submitted tax inactive request #' . $requestId . ': ' . (string)($tax['name'] ?? 'Tax Setting') . '.',
+      '/taxes'
+    );
+
+    flash_set('success', 'Tax inactive request submitted for BU Head approval.');
     $this->redirect('/taxes');
+  }
+
+  public function approve(): void {
+    Auth::requireRole('bu_head');
+
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      flash_set('error', 'Invalid tax approval request.');
+      $this->redirect('/taxes');
+      return;
+    }
+
+    try {
+      $request = TaxSetting::approveRequest($id, (int)Auth::id());
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/taxes');
+      return;
+    }
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Tax Settings Approved',
+      "Request ID: {$id}\nAction: " . (string)($request['action'] ?? '-') . "\nTax Name: " . (string)($request['name'] ?? '-')
+    );
+
+    $this->notifyTaxSubmitter(
+      $request,
+      'tax_settings_approved',
+      'Tax Change Approved',
+      'BU Head approved tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.'
+    );
+
+    flash_set('success', 'Tax change approved and applied.');
+    $this->redirect('/taxes');
+  }
+
+  public function reject(): void {
+    Auth::requireRole('bu_head');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $remarks = trim((string)($_POST['remarks'] ?? ''));
+
+    if ($id <= 0) {
+      flash_set('error', 'Invalid tax approval request.');
+      $this->redirect('/taxes');
+      return;
+    }
+
+    try {
+      $request = TaxSetting::rejectRequest($id, (int)Auth::id(), $remarks);
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/taxes');
+      return;
+    }
+
+    AuditLog::log(
+      (int)Auth::id(),
+      'Tax Settings Rejected',
+      "Request ID: {$id}\nAction: " . (string)($request['action'] ?? '-') . "\nTax Name: " . (string)($request['name'] ?? '-') . "\nRemarks: {$remarks}"
+    );
+
+    $message = 'BU Head rejected tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.';
+    if ($remarks !== '') {
+      $message .= ' Remarks: ' . $remarks;
+    }
+
+    $this->notifyTaxSubmitter(
+      $request,
+      'tax_settings_rejected',
+      'Tax Change Rejected',
+      $message
+    );
+
+    flash_set('success', 'Tax change rejected.');
+    $this->redirect('/taxes');
+  }
+
+  private function notifyTaxReviewers(string $type, string $title, string $message, string $linkUrl): void {
+    $recipientIds = Notification::recipientIds([], null, ['bu_head'], [], [(int)Auth::id()]);
+
+    Notification::notifyUsers($recipientIds, [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
+  }
+
+  private function notifyTaxSubmitter(array $request, string $type, string $title, string $message): void {
+    $submittedBy = (int)($request['submitted_by'] ?? 0);
+    if ($submittedBy <= 0) {
+      return;
+    }
+
+    Notification::notifyUsers([$submittedBy], [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => '/taxes',
+    ]);
   }
 }

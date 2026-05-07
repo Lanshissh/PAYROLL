@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
+use App\Models\EmployeeSchedule;
 use App\Models\Holiday;
 
 final class CalendarController extends BaseController
@@ -84,20 +85,36 @@ final class CalendarController extends BaseController
     $calendarEnd = $calendarEnd->modify('+' . (6 - (int)$calendarEnd->format('w')) . ' days');
 
     $agencies = $this->agenciesForUser($u);
+    $visibleAgencyIds = $this->agencyIdsFromRows($agencies);
     $employees = $this->employeesForCalendarFilter($u, $agencyId);
     $calendarFilterCount =
       ((($role !== 'agency') && $agencyId !== null && $agencyId > 0) ? 1 : 0) +
       ($employeeId !== null ? 1 : 0);
 
     $holidayEvents = $this->holidayEvents($monthStart, $monthEnd);
-    $scheduleEvents = $this->scheduleEvents($agencyId, $employeeId, $monthStart, $monthEnd);
+    $scheduleEvents = $this->scheduleEvents($agencyId, $employeeId, $monthStart, $monthEnd, $visibleAgencyIds);
+    $overtimeEvents = $this->overtimeEvents($agencyId, $employeeId, $monthStart, $monthEnd, $visibleAgencyIds);
+    $relieverEvents = $this->relieverEvents($agencyId, $employeeId, $monthStart, $monthEnd, $visibleAgencyIds);
+    $changeDayOffEvents = $this->changeDayOffEvents($agencyId, $employeeId, $monthStart, $monthEnd, $visibleAgencyIds);
 
     $calendarBarEvents = $holidayEvents;
     if ($employeeId !== null) {
-      $calendarBarEvents = array_merge($calendarBarEvents, $scheduleEvents);
+      $calendarBarEvents = array_merge(
+        $calendarBarEvents,
+        $scheduleEvents,
+        $overtimeEvents,
+        $relieverEvents,
+        $changeDayOffEvents
+      );
     }
 
-    $allEventsForDatePanel = array_merge($holidayEvents, $scheduleEvents);
+    $allEventsForDatePanel = array_merge(
+      $holidayEvents,
+      $scheduleEvents,
+      $overtimeEvents,
+      $relieverEvents,
+      $changeDayOffEvents
+    );
 
     $weeks = [];
     $cursor = $calendarStart;
@@ -178,8 +195,10 @@ final class CalendarController extends BaseController
     return $events;
   }
 
-  private function scheduleEvents(?int $agencyId, ?int $employeeId, string $from, string $to): array
+  private function scheduleEvents(?int $agencyId, ?int $employeeId, string $from, string $to, array $scopeAgencyIds = []): array
   {
+    EmployeeSchedule::ensureSchema();
+
     $pdo = DB::pdo();
 
     $sql = "
@@ -191,6 +210,7 @@ final class CalendarController extends BaseController
         es.second_duty_out,
         es.overtime_in,
         es.overtime_out,
+        es.remarks,
         e.id AS employee_id,
         e.agency_id,
         e.first_name,
@@ -198,13 +218,18 @@ final class CalendarController extends BaseController
       FROM employee_schedules es
       JOIN employees e ON e.id = es.employee_id
       WHERE es.work_date BETWEEN ? AND ?
+        AND EXISTS (
+          SELECT 1
+          FROM attendance_approvals aa
+          WHERE aa.agency_id = es.agency_id
+            AND (aa.building_id = 0 OR aa.building_id = COALESCE(es.building_id, 0))
+            AND es.work_date BETWEEN aa.period_start AND aa.period_end
+            AND (aa.status = 'bu_head_approved' OR aa.bu_head_approved_at IS NOT NULL)
+        )
     ";
     $params = [$from, $to];
 
-    if ($agencyId !== null && $agencyId > 0) {
-      $sql .= " AND es.agency_id = ? ";
-      $params[] = $agencyId;
-    }
+    $this->applyAgencyFilter($sql, $params, 'es.agency_id', $agencyId, $scopeAgencyIds);
 
     if ($employeeId !== null && $employeeId > 0) {
       $sql .= " AND es.employee_id = ? ";
@@ -225,6 +250,7 @@ final class CalendarController extends BaseController
       }
 
       $employeeName = trim((string)($row['first_name'] ?? '') . ' ' . (string)($row['last_name'] ?? ''));
+      $remarks = trim((string)($row['remarks'] ?? ''));
 
       $hasDutyTime =
         $this->hasTimeValue($row['first_duty_in'] ?? null) ||
@@ -236,6 +262,7 @@ final class CalendarController extends BaseController
 
       if ($hasDutyTime) {
         $timeParts = [];
+        $wholeDutyRange = $this->wholeDutyRange($date, $row);
 
         if ($this->hasTimeValue($row['first_duty_in'] ?? null) || $this->hasTimeValue($row['first_duty_out'] ?? null)) {
           $timeParts[] = '1st: ' . $this->formatTimeRange($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null);
@@ -247,27 +274,385 @@ final class CalendarController extends BaseController
           $timeParts[] = 'OT: ' . $this->formatTimeRange($row['overtime_in'] ?? null, $row['overtime_out'] ?? null);
         }
 
+        $meta = $wholeDutyRange !== ''
+          ? 'Approved Schedule | Whole Duty: ' . $wholeDutyRange
+          : (!empty($timeParts) ? 'Approved Schedule | ' . implode(' | ', $timeParts) : 'Approved Schedule');
+        if ($remarks !== '') {
+          $meta .= ' | Remarks: ' . $remarks;
+        }
+
         $events[] = [
           'type' => 'duty',
           'variant' => 'duty',
           'title' => trim($employeeName . ' - Duty'),
           'start' => $date,
           'end' => $date,
-          'meta' => !empty($timeParts) ? implode(' | ', $timeParts) : 'Duty',
+          'meta' => $meta,
         ];
       } else {
+        $meta = 'Approved Schedule | No duty time set';
+        if ($remarks !== '') {
+          $meta .= ' | Remarks: ' . $remarks;
+        }
+
         $events[] = [
           'type' => 'dayoff',
           'variant' => 'dayoff',
           'title' => trim($employeeName . ' - Day Off'),
           'start' => $date,
           'end' => $date,
-          'meta' => 'No duty time set',
+          'meta' => $meta,
         ];
       }
     }
 
     return $events;
+  }
+
+  private function overtimeEvents(?int $agencyId, ?int $employeeId, string $from, string $to, array $scopeAgencyIds = []): array
+  {
+    $sql = "
+      SELECT
+        otr.id,
+        otr.employee_id,
+        otr.agency_id,
+        otr.work_date,
+        otr.start_time,
+        otr.end_time,
+        otr.minutes_ot,
+        otr.approved_minutes,
+        otr.status,
+        otr.reason,
+        e.first_name,
+        e.last_name
+      FROM overtime_requests otr
+      JOIN employees e ON e.id = otr.employee_id
+      WHERE otr.work_date BETWEEN ? AND ?
+        AND otr.status IN ('pending', 'pending_bu_head')
+    ";
+    $params = [$from, $to];
+
+    $this->applyAgencyFilter($sql, $params, 'otr.agency_id', $agencyId, $scopeAgencyIds);
+
+    if ($employeeId !== null && $employeeId > 0) {
+      $sql .= " AND otr.employee_id = ? ";
+      $params[] = $employeeId;
+    }
+
+    $sql .= " ORDER BY otr.work_date ASC, e.first_name ASC, e.last_name ASC, otr.id ASC ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    $events = [];
+    foreach ($st->fetchAll() as $row) {
+      $date = (string)($row['work_date'] ?? '');
+      if ($date === '') {
+        continue;
+      }
+
+      $status = strtolower(trim((string)($row['status'] ?? '')));
+      $minutes = (int)($row['minutes_ot'] ?? 0);
+      if ($minutes <= 0) {
+        $minutes = (int)($row['minutes_ot'] ?? 0);
+      }
+
+      $timeText = $this->timeOrMinutes($row['start_time'] ?? null, $row['end_time'] ?? null, $minutes);
+      $reason = trim((string)($row['reason'] ?? ''));
+      $metaParts = [
+        'New Overtime',
+        $timeText,
+        $this->statusLabel($status),
+      ];
+      if ($reason !== '') {
+        $metaParts[] = 'Reason: ' . $reason;
+      }
+
+      $events[] = [
+        'type' => 'overtime',
+        'variant' => 'overtime-pending',
+        'title' => $this->employeeName($row) . ' - New OT',
+        'start' => $date,
+        'end' => $date,
+        'meta' => implode(' | ', array_filter($metaParts, static fn($part) => trim((string)$part) !== '')),
+      ];
+    }
+
+    return $events;
+  }
+
+  private function relieverEvents(?int $agencyId, ?int $employeeId, string $from, string $to, array $scopeAgencyIds = []): array
+  {
+    $sql = "
+      SELECT
+        rpr.id,
+        rpr.employee_id,
+        rpr.reliever_employee_id,
+        rpr.agency_id,
+        rpr.duty_date,
+        rpr.reliever_name,
+        rpr.reliever_contact,
+        rpr.reason,
+        e.first_name,
+        e.last_name,
+        rel.first_name AS reliever_first_name,
+        rel.last_name AS reliever_last_name
+      FROM reliever_posting_requests rpr
+      JOIN employees e ON e.id = rpr.employee_id
+      LEFT JOIN employees rel ON rel.id = rpr.reliever_employee_id
+      WHERE rpr.duty_date BETWEEN ? AND ?
+        AND rpr.status = 'approved'
+    ";
+    $params = [$from, $to];
+
+    $this->applyAgencyFilter($sql, $params, 'rpr.agency_id', $agencyId, $scopeAgencyIds);
+
+    if ($employeeId !== null && $employeeId > 0) {
+      $sql .= " AND (rpr.employee_id = ? OR rpr.reliever_employee_id = ?) ";
+      $params[] = $employeeId;
+      $params[] = $employeeId;
+    }
+
+    $sql .= " ORDER BY rpr.duty_date ASC, e.first_name ASC, e.last_name ASC, rpr.id ASC ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    $events = [];
+    foreach ($st->fetchAll() as $row) {
+      $date = (string)($row['duty_date'] ?? '');
+      if ($date === '') {
+        continue;
+      }
+
+      $coveredName = $this->employeeName($row);
+      $relieverName = trim((string)($row['reliever_first_name'] ?? '') . ' ' . (string)($row['reliever_last_name'] ?? ''));
+      if ($relieverName === '') {
+        $relieverName = trim((string)($row['reliever_name'] ?? ''));
+      }
+      $reason = trim((string)($row['reason'] ?? ''));
+
+      $metaParts = [
+        'Approved Reliever',
+        $relieverName !== '' ? 'Reliever: ' . $relieverName : '',
+      ];
+      if ($reason !== '') {
+        $metaParts[] = 'Reason: ' . $reason;
+      }
+
+      $events[] = [
+        'type' => 'reliever',
+        'variant' => 'reliever',
+        'title' => $coveredName . ' - Reliever Approved',
+        'start' => $date,
+        'end' => $date,
+        'meta' => implode(' | ', array_filter($metaParts, static fn($part) => trim((string)$part) !== '')),
+      ];
+    }
+
+    return $events;
+  }
+
+  private function changeDayOffEvents(?int $agencyId, ?int $employeeId, string $from, string $to, array $scopeAgencyIds = []): array
+  {
+    $sql = "
+      SELECT
+        cdr.id,
+        cdr.employee_id,
+        cdr.agency_id,
+        cdr.current_rest_date,
+        cdr.requested_rest_days,
+        cdr.effective_date,
+        cdr.reason,
+        e.first_name,
+        e.last_name
+      FROM change_dayoff_requests cdr
+      JOIN employees e ON e.id = cdr.employee_id
+      WHERE cdr.effective_date BETWEEN ? AND ?
+        AND cdr.status = 'approved'
+    ";
+    $params = [$from, $to];
+
+    $this->applyAgencyFilter($sql, $params, 'cdr.agency_id', $agencyId, $scopeAgencyIds);
+
+    if ($employeeId !== null && $employeeId > 0) {
+      $sql .= " AND cdr.employee_id = ? ";
+      $params[] = $employeeId;
+    }
+
+    $sql .= " ORDER BY cdr.effective_date ASC, e.first_name ASC, e.last_name ASC, cdr.id ASC ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    $events = [];
+    foreach ($st->fetchAll() as $row) {
+      $date = (string)($row['effective_date'] ?? '');
+      if ($date === '') {
+        continue;
+      }
+
+      $currentRestDate = trim((string)($row['current_rest_date'] ?? ''));
+      $requestedRestDays = trim((string)($row['requested_rest_days'] ?? ''));
+      $reason = trim((string)($row['reason'] ?? ''));
+
+      $metaParts = ['Approved Change Day-Off'];
+      if ($currentRestDate !== '') {
+        $metaParts[] = 'From: ' . $currentRestDate;
+      }
+      if ($requestedRestDays !== '') {
+        $metaParts[] = 'Rest Day: ' . $requestedRestDays;
+      }
+      if ($reason !== '') {
+        $metaParts[] = 'Reason: ' . $reason;
+      }
+
+      $events[] = [
+        'type' => 'change_dayoff',
+        'variant' => 'change-dayoff',
+        'title' => $this->employeeName($row) . ' - Day-Off Changed',
+        'start' => $date,
+        'end' => $date,
+        'meta' => implode(' | ', array_filter($metaParts, static fn($part) => trim((string)$part) !== '')),
+      ];
+    }
+
+    return $events;
+  }
+
+  private function applyAgencyFilter(string &$sql, array &$params, string $column, ?int $agencyId, array $scopeAgencyIds): void
+  {
+    if ($agencyId !== null && $agencyId > 0) {
+      $sql .= " AND {$column} = ? ";
+      $params[] = $agencyId;
+      return;
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $scopeAgencyIds), fn($id) => $id > 0)));
+    if (empty($ids)) {
+      $sql .= " AND 1 = 0 ";
+      return;
+    }
+
+    $sql .= " AND {$column} IN (" . implode(',', array_fill(0, count($ids), '?')) . ") ";
+    foreach ($ids as $id) {
+      $params[] = $id;
+    }
+  }
+
+  private function agencyIdsFromRows(array $agencies): array
+  {
+    return array_values(array_unique(array_filter(array_map(
+      static fn($agency): int => (int)($agency['id'] ?? 0),
+      $agencies
+    ), static fn(int $id): bool => $id > 0)));
+  }
+
+  private function employeeName(array $row): string
+  {
+    $name = trim((string)($row['first_name'] ?? '') . ' ' . (string)($row['last_name'] ?? ''));
+    return $name !== '' ? $name : 'Employee #' . (string)($row['employee_id'] ?? '');
+  }
+
+  private function timeOrMinutes($from, $to, int $minutes): string
+  {
+    if ($this->hasTimeValue($from) || $this->hasTimeValue($to)) {
+      return $this->formatTimeRange($from, $to);
+    }
+
+    return $this->formatMinutes($minutes);
+  }
+
+  private function wholeDutyRange(string $workDate, array $row): string
+  {
+    $segments = [
+      [$row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null],
+      [$row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null],
+      [$row['overtime_in'] ?? null, $row['overtime_out'] ?? null],
+    ];
+
+    $anchorTs = null;
+    foreach ($segments as [$start, $end]) {
+      $anchorValue = $this->hasTimeValue($start) ? $start : ($this->hasTimeValue($end) ? $end : null);
+      if ($anchorValue === null) {
+        continue;
+      }
+
+      $anchorTs = strtotime($workDate . ' ' . trim((string)$anchorValue));
+      if ($anchorTs !== false) {
+        break;
+      }
+    }
+
+    $startTs = null;
+    $endTs = null;
+
+    foreach ($segments as [$start, $end]) {
+      if (!$this->hasTimeValue($start) && !$this->hasTimeValue($end)) {
+        continue;
+      }
+
+      $segmentStart = $this->hasTimeValue($start) ? strtotime($workDate . ' ' . trim((string)$start)) : null;
+      $segmentEnd = $this->hasTimeValue($end) ? strtotime($workDate . ' ' . trim((string)$end)) : null;
+
+      if ($segmentStart === false) {
+        $segmentStart = null;
+      }
+      if ($segmentEnd === false) {
+        $segmentEnd = null;
+      }
+
+      if ($anchorTs !== null && $segmentStart !== null && $segmentStart < $anchorTs) {
+        $segmentStart = strtotime('+1 day', $segmentStart);
+      }
+
+      if ($segmentStart !== null && $segmentEnd !== null && $segmentEnd <= $segmentStart) {
+        $segmentEnd = strtotime('+1 day', $segmentEnd);
+      } elseif ($anchorTs !== null && $segmentEnd !== null && $segmentEnd < $anchorTs) {
+        $segmentEnd = strtotime('+1 day', $segmentEnd);
+      }
+
+      if ($segmentStart !== null) {
+        $startTs = $startTs === null ? $segmentStart : min($startTs, $segmentStart);
+      }
+
+      if ($segmentEnd !== null) {
+        $endTs = $endTs === null ? $segmentEnd : max($endTs, $segmentEnd);
+      }
+    }
+
+    if ($startTs === null || $endTs === null) {
+      return '';
+    }
+
+    return date('H:i:s', $startTs) . ' - ' . date('H:i:s', $endTs);
+  }
+
+  private function formatMinutes(int $minutes): string
+  {
+    $minutes = max(0, $minutes);
+    if ($minutes <= 0) {
+      return 'Minutes not set';
+    }
+
+    $hours = intdiv($minutes, 60);
+    $remaining = $minutes % 60;
+
+    if ($hours > 0 && $remaining > 0) {
+      return $hours . 'h ' . $remaining . 'm';
+    }
+
+    if ($hours > 0) {
+      return $hours . 'h';
+    }
+
+    return $remaining . 'm';
+  }
+
+  private function statusLabel(string $status): string
+  {
+    $status = trim(str_replace('_', ' ', $status));
+    return $status !== '' ? ucwords($status) : 'Pending';
   }
 
   private function buildSegmentsForWeeks(array $weeks, array $events): array

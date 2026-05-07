@@ -510,57 +510,98 @@ $scheduleViewerStatusCounts = [
   'approved' => 0,
 ];
 
-if ($hasScheduleDateRange) {
+$scheduleBrowserPeriods = [];
+foreach ($scheduleApprovalPeriods as $approvalPeriod) {
+  if ((int)($approvalPeriod['schedule_rows'] ?? 0) <= 0) {
+    continue;
+  }
+
+  $periodStart = trim((string)($approvalPeriod['period_start'] ?? ''));
+  $periodEnd = trim((string)($approvalPeriod['period_end'] ?? ''));
+  if ($periodStart === '' || $periodEnd === '') {
+    continue;
+  }
+  if ($periodStart > $periodEnd) {
+    [$periodStart, $periodEnd] = [$periodEnd, $periodStart];
+  }
+
+  if ($hasScheduleDateRange && ($periodStart > $to || $periodEnd < $from)) {
+    continue;
+  }
+
+  $approvalPeriod['period_start'] = $periodStart;
+  $approvalPeriod['period_end'] = $periodEnd;
+  $scheduleBrowserPeriods[] = $approvalPeriod;
+}
+
+$scheduleBrowserScopedPeriodKeys = [];
+foreach ($scheduleBrowserPeriods as $approvalPeriod) {
+  if ((int)($approvalPeriod['building_id'] ?? 0) <= 0) {
+    continue;
+  }
+
+  $scheduleBrowserScopedPeriodKeys[
+    (int)($approvalPeriod['agency_id'] ?? 0)
+    . '|'
+    . (string)($approvalPeriod['period_start'] ?? '')
+    . '|'
+    . (string)($approvalPeriod['period_end'] ?? '')
+  ] = true;
+}
+
+if (!empty($scheduleBrowserScopedPeriodKeys)) {
+  $scheduleBrowserPeriods = array_values(array_filter($scheduleBrowserPeriods, static function (array $approvalPeriod) use ($scheduleBrowserScopedPeriodKeys): bool {
+    if ((int)($approvalPeriod['building_id'] ?? 0) > 0) {
+      return true;
+    }
+
+    $key = (int)($approvalPeriod['agency_id'] ?? 0)
+      . '|'
+      . (string)($approvalPeriod['period_start'] ?? '')
+      . '|'
+      . (string)($approvalPeriod['period_end'] ?? '');
+
+    return !isset($scheduleBrowserScopedPeriodKeys[$key]);
+  }));
+}
+
+$addScheduleViewerStatusCount = static function (array $source, int $count = 1) use (&$scheduleViewerStatusCounts): void {
+  $count = max(1, $count);
+  $workflowStageKey = strtolower(trim((string)($source['workflow_stage'] ?? 'draft')));
+
+  if ($workflowStageKey === 'draft') {
+    $scheduleViewerStatusCounts['draft'] += $count;
+    return;
+  }
+
+  if ($workflowStageKey === 'agency_submitted') {
+    $scheduleViewerStatusCounts['submitted'] += $count;
+    return;
+  }
+
+  if ($workflowStageKey === 'operation_approved') {
+    $scheduleViewerStatusCounts['operation_approved'] += $count;
+    return;
+  }
+
+  if ($workflowStageKey === 'bu_head_approved') {
+    $scheduleViewerStatusCounts['approved'] += $count;
+  }
+};
+
+if (!empty($scheduleBrowserPeriods)) {
+  foreach ($scheduleBrowserPeriods as $approvalPeriod) {
+    $addScheduleViewerStatusCount($approvalPeriod);
+  }
+} elseif ($hasScheduleDateRange) {
   foreach ($scheduleAgencyGroups as $agencyGroup) {
     if ((int)($agencyGroup['summary']['total_rows'] ?? 0) <= 0) {
       continue;
     }
 
-    $workflowStageKey = strtolower(trim((string)($agencyGroup['workflow_stage'] ?? 'draft')));
-    if ($workflowStageKey === 'draft') {
-      $scheduleViewerStatusCounts['draft']++;
-      continue;
-    }
-
-    if ($workflowStageKey === 'agency_submitted') {
-      $scheduleViewerStatusCounts['submitted']++;
-      continue;
-    }
-
-    if ($workflowStageKey === 'operation_approved') {
-      $scheduleViewerStatusCounts['operation_approved']++;
-      continue;
-    }
-
-    if ($workflowStageKey === 'bu_head_approved') {
-      $scheduleViewerStatusCounts['approved']++;
-    }
-  }
-} else {
-  foreach ($scheduleApprovalPeriods as $approvalPeriod) {
-    if ((int)($approvalPeriod['schedule_rows'] ?? 0) <= 0) {
-      continue;
-    }
-
-    $workflowStageKey = strtolower(trim((string)($approvalPeriod['workflow_stage'] ?? 'draft')));
-    if ($workflowStageKey === 'draft') {
-      $scheduleViewerStatusCounts['draft']++;
-      continue;
-    }
-
-    if ($workflowStageKey === 'agency_submitted') {
-      $scheduleViewerStatusCounts['submitted']++;
-      continue;
-    }
-
-    if ($workflowStageKey === 'operation_approved') {
-      $scheduleViewerStatusCounts['operation_approved']++;
-      continue;
-    }
-
-    if ($workflowStageKey === 'bu_head_approved') {
-      $scheduleViewerStatusCounts['approved']++;
-    }
+    $rowBuildingIds = array_keys((array)($agencyGroup['row_building_ids'] ?? []));
+    $rowBuildingCount = count(array_values(array_filter(array_map('intval', $rowBuildingIds), static fn(int $id): bool => $id > 0)));
+    $addScheduleViewerStatusCount($agencyGroup, $rowBuildingCount > 0 ? $rowBuildingCount : 1);
   }
 }
 
@@ -601,25 +642,25 @@ if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (in
   $scheduleViewerReminder = [
     'tone' => 'draft',
     'title' => 'Draft schedule periods need attention',
-    'body' => $scheduleViewerStatusCounts['draft'] . ' agency schedule period(s) in this viewer still look like new uploads or drafts and are waiting for Agency submission.',
+    'body' => $scheduleViewerStatusCounts['draft'] . ' schedule period(s) in this viewer still look like new uploads or drafts and are waiting for Agency submission.',
   ];
 } elseif ($scheduleViewerStatusCounts['submitted'] > 0) {
   $scheduleViewerReminder = [
     'tone' => 'submitted',
     'title' => 'Schedule periods are waiting for BU Operation',
-    'body' => $scheduleViewerStatusCounts['submitted'] . ' agency schedule period(s) are already submitted and waiting for BU Operation review.',
+    'body' => $scheduleViewerStatusCounts['submitted'] . ' schedule period(s) are already submitted and waiting for BU Operation review.',
   ];
 } elseif ($scheduleViewerStatusCounts['operation_approved'] > 0) {
   $scheduleViewerReminder = [
     'tone' => 'operation_approved',
     'title' => 'Schedule periods are waiting for BU Head',
-    'body' => $scheduleViewerStatusCounts['operation_approved'] . ' agency schedule period(s) already passed BU Operation and now need BU Head final approval.',
+    'body' => $scheduleViewerStatusCounts['operation_approved'] . ' schedule period(s) already passed BU Operation and now need BU Head final approval.',
   ];
 } elseif ($scheduleViewerStatusCounts['approved'] > 0) {
   $scheduleViewerReminder = [
     'tone' => 'approved',
     'title' => 'Approved schedule periods are available',
-    'body' => $scheduleViewerStatusCounts['approved'] . ' agency schedule period(s) are already approved in this viewer' . ($hasScheduleDateRange ? ' for the selected date range.' : '.'),
+    'body' => $scheduleViewerStatusCounts['approved'] . ' schedule period(s) are already approved in this viewer' . ($hasScheduleDateRange ? ' for the selected date range.' : '.'),
   ];
 }
 
@@ -2144,7 +2185,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           >
             <div class="small">New Uploads / Drafts</div>
             <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['draft'] ?? 0)) ?></div>
-            <div class="small">Agency periods with uploaded schedule rows that still need submission.</div>
+            <div class="small">Schedule periods with uploaded rows that still need submission.</div>
           </button>
 
           <button
@@ -2239,9 +2280,9 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <button class="btn" type="button" id="scheduleBrowserStatusFilterClear">Show All Periods</button>
         </div>
 
-        <?php if (!$hasScheduleDateRange && !empty($scheduleApprovalPeriods)): ?>
+        <?php if (!empty($scheduleBrowserPeriods)): ?>
           <div class="schedule-browser-period-list" id="scheduleBrowserApprovalPeriods">
-            <?php foreach ($scheduleApprovalPeriods as $approvalPeriod): ?>
+            <?php foreach ($scheduleBrowserPeriods as $approvalPeriod): ?>
               <?php
                 $periodAgencyId = (int)($approvalPeriod['agency_id'] ?? 0);
                 $periodBuildingId = (int)($approvalPeriod['building_id'] ?? 0);
@@ -2475,6 +2516,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               $rowBuildingIds = array_keys((array)($agencyGroup['row_building_ids'] ?? []));
               $rowBuildingIds = array_values(array_filter(array_map('intval', $rowBuildingIds), static fn(int $id): bool => $id > 0));
               sort($rowBuildingIds);
+              $modalSchedulePeriodCount = count($rowBuildingIds) > 0 ? count($rowBuildingIds) : 1;
               foreach ($rowBuildingIds as $choiceBuildingId) {
                 $choiceQuery = [
                   'agency_id' => $modalAgencyId,
@@ -2505,6 +2547,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               class="schedule-browser-item"
               data-schedule-workflow-stage="<?= e($modalWorkflowStage) ?>"
               data-schedule-has-rows="<?= ((int)($modalSummary['total_rows'] ?? 0) > 0) ? '1' : '0' ?>"
+              data-schedule-period-count="<?= e((string)$modalSchedulePeriodCount) ?>"
             >
               <div class="schedule-browser-item-head">
                 <div class="schedule-browser-item-title"><?= e($modalAgencyLabel) ?></div>
@@ -2879,6 +2922,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                       <th>1st Duty</th>
                       <th>2nd Duty</th>
                       <th>Overtime</th>
+                      <th>Remarks</th>
                       <?php if ($canManageAgencySchedules): ?>
                         <th class="timekeeping-action-col">Actions</th>
                       <?php endif; ?>
@@ -2890,6 +2934,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         $firstDuty = $fmtTime($row['first_duty_in'] ?? null) . ' - ' . $fmtTime($row['first_duty_out'] ?? null);
                         $secondDuty = $fmtTime($row['second_duty_in'] ?? null) . ' - ' . $fmtTime($row['second_duty_out'] ?? null);
                         $otDuty = $fmtTime($row['overtime_in'] ?? null) . ' - ' . $fmtTime($row['overtime_out'] ?? null);
+                        $remarks = trim((string)($row['remarks'] ?? ''));
                         $relieverName = trim((string)($row['reliever_name'] ?? ''));
                         $relieverContact = trim((string)($row['reliever_contact'] ?? ''));
                         $rowFilterText = trim(strtolower(
@@ -2897,6 +2942,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                           $firstDuty . ' ' .
                           $secondDuty . ' ' .
                           $otDuty . ' ' .
+                          $remarks . ' ' .
                           $relieverName . ' ' .
                           $relieverContact
                         ));
@@ -2921,6 +2967,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         <td data-label="1st Duty"><span class="tk-badge"><?= e($firstDuty) ?></span></td>
                         <td data-label="2nd Duty"><span class="tk-badge"><?= e($secondDuty) ?></span></td>
                         <td data-label="Overtime"><span class="tk-badge success"><?= e($otDuty) ?></span></td>
+                        <td data-label="Remarks"><?= $remarks !== '' ? e($remarks) : '-' ?></td>
 
                         <?php if ($canManageAgencySchedules): ?>
                           <td data-label="Actions" class="actions row-actions timekeeping-actions">
@@ -2939,14 +2986,15 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                               data-second_duty_out="<?= e((string)($row['second_duty_out'] ?? '')) ?>"
                               data-overtime_in="<?= e((string)($row['overtime_in'] ?? '')) ?>"
                               data-overtime_out="<?= e((string)($row['overtime_out'] ?? '')) ?>"
+                              data-remarks="<?= e($remarks) ?>"
                               data-agency_name="<?= e((string)($row['agency_name'] ?? '')) ?>"
                               data-building_name="<?= e((string)($row['building_name'] ?? '')) ?>"
                             >Edit</button>
 
-                            <form method="post" action="<?= e(Response::url('/timekeeping/delete')) ?>" data-confirm="Delete this schedule?">
+                            <form method="post" action="<?= e(Response::url('/timekeeping/remove')) ?>" data-confirm="Remove this schedule row?">
                               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                               <input type="hidden" name="id" value="<?= e((string)($row['id'] ?? '')) ?>">
-                              <button class="btn danger" type="submit">Delete</button>
+                              <button class="btn danger" type="submit">Remove</button>
                             </form>
                           </td>
                         <?php endif; ?>
@@ -3024,7 +3072,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
           <div class="field-hint">
             Expected columns:
-            <strong>Employee, Agency, Building, PC From, PC To, Date, In, Out, In, Out, In, Out</strong>
+            <strong>Employee, Agency, Building, PC From, PC To, Date, In, Out, In, Out, In, Out, Remarks</strong>
           </div>
 
           <div class="field-hint">
@@ -3172,6 +3220,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           </div>
         </div>
 
+        <div class="row">
+          <div style="grid-column:1 / -1;">
+            <label>Remarks</label>
+            <textarea class="input" name="remarks" rows="3" placeholder="Optional schedule notes"></textarea>
+          </div>
+        </div>
+
         <div class="field-hint">
           Agency and building are based on the employee record. Duty schedules are saved per selected date. PC From and PC To are date controls for the schedule line.
         </div>
@@ -3287,6 +3342,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <div>
             <label>Overtime Out</label>
             <input class="input" type="time" name="overtime_out" id="edit_schedule_overtime_out">
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="grid-column:1 / -1;">
+            <label>Remarks</label>
+            <textarea class="input" name="remarks" id="edit_schedule_remarks" rows="3" placeholder="Optional schedule notes"></textarea>
           </div>
         </div>
       </div>
@@ -3434,14 +3496,17 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     var empty = document.getElementById('scheduleBrowserStatusFilterEmpty');
     var visibleAgencyCount = 0;
     var visiblePeriodCount = 0;
+    var usePeriodItems = stage !== '' && periodItems.length > 0;
 
     agencyItems.forEach(function(item){
       var itemStage = (item.getAttribute('data-schedule-workflow-stage') || '').trim();
       var hasRows = (item.getAttribute('data-schedule-has-rows') || '') === '1';
-      var shouldShow = stage === '' || (hasRows && itemStage === stage);
+      var periodCount = parseInt(item.getAttribute('data-schedule-period-count') || '1', 10);
+      if(!Number.isFinite(periodCount) || periodCount < 1) periodCount = 1;
+      var shouldShow = stage === '' || (!usePeriodItems && hasRows && itemStage === stage);
 
       item.style.display = shouldShow ? '' : 'none';
-      if(shouldShow) visibleAgencyCount++;
+      if(shouldShow) visibleAgencyCount += stage === '' ? 1 : periodCount;
     });
 
     periodItems.forEach(function(item){
@@ -3467,7 +3532,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     if(summary){
       summary.textContent = stage !== ''
-        ? 'Showing ' + (visibleAgencyCount + visiblePeriodCount) + ' matching agency period(s).'
+        ? 'Showing ' + (visibleAgencyCount + visiblePeriodCount) + ' matching schedule period(s).'
         : 'Showing all agency schedule periods.';
     }
 
@@ -4085,6 +4150,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         setVal('edit_schedule_second_duty_out', openBtn.getAttribute('data-second_duty_out'));
         setVal('edit_schedule_overtime_in', openBtn.getAttribute('data-overtime_in'));
         setVal('edit_schedule_overtime_out', openBtn.getAttribute('data-overtime_out'));
+        setVal('edit_schedule_remarks', openBtn.getAttribute('data-remarks'));
         setVal('edit_schedule_agency_name', openBtn.getAttribute('data-agency_name'));
         setVal('edit_schedule_building_name', openBtn.getAttribute('data-building_name'));
 

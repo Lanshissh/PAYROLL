@@ -529,6 +529,11 @@ $formatRoleLabel = static function (string $role): string {
               if (!is_array($buildingIds)) {
                 $buildingIds = [];
               }
+              $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), static fn($id): bool => $id > 0)));
+              $primaryBuildingId = (int)($u['building_id'] ?? 0);
+              if (empty($buildingIds) && $primaryBuildingId > 0) {
+                $buildingIds = [$primaryBuildingId];
+              }
             ?>
             <tr>
               <td data-label="ID" style="white-space:nowrap; min-width:88px;"><?= e((string)($u['user_code'] ?? $u['id'])) ?></td>
@@ -556,15 +561,15 @@ $formatRoleLabel = static function (string $role): string {
                   data-username="<?= e((string)($u['username'] ?? '')) ?>"
                   data-role="<?= e($role) ?>"
                   data-agency_id="<?= e((string)($u['agency_id'] ?? '')) ?>"
-                  data-building_ids="<?= e(implode(',', array_map('strval', $buildingIds))) ?>"
+                  data-building-ids="<?= e(implode(',', array_map('strval', $buildingIds))) ?>"
                   data-is_active="<?= e((string)($u['is_active'] ?? 1)) ?>"
                 >Edit</button>
 
-                <form method="post" action="<?= e(Response::url('/users/delete')) ?>">
+                <form method="post" action="<?= e(Response::url('/users/inactive')) ?>">
                   <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                   <input type="hidden" name="id" value="<?= e((string)($u['id'] ?? '')) ?>">
                   <button class="btn danger" type="submit">
-                    <?= (int)($u['is_active'] ?? 1) === 1 ? 'Deactivate' : 'Activate' ?>
+                    <?= (int)($u['is_active'] ?? 1) === 1 ? 'Inactive' : 'Activate' ?>
                   </button>
                 </form>
               </td>
@@ -996,7 +1001,7 @@ $formatRoleLabel = static function (string $role): string {
         if (editIsActive) editIsActive.value = openBtn.dataset.is_active || '1';
         if (editPassword) editPassword.value = '';
 
-        var idsCsv = openBtn.dataset.building_ids || '';
+        var idsCsv = openBtn.getAttribute('data-building-ids') || openBtn.getAttribute('data-building_ids') || '';
         var ids = idsCsv
           ? idsCsv.split(',').map(function(value) { return value.trim(); }).filter(Boolean)
           : [];
