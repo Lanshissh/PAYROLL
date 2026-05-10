@@ -1,0 +1,15 @@
+[2026-05-09 18:51:32] Mail send failed to cabelance2@gmail.com: Unexpected SMTP response 535: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8  https://support.google.com/mail/?p=BadCredentials 41be03b00d2f7-c8267688e2esm4188629a12.8 - gsmtp
+[2026-05-09 18:51:34] Mail send failed to cabelance30@gmail.com: Unexpected SMTP response 535: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8  https://support.google.com/mail/?p=BadCredentials d2e1a72fcca58-839679c8634sm17800975b3a.39 - gsmtp
+[2026-05-09 18:52:06] Mail send failed to cabelance2@gmail.com: Unexpected SMTP response 535: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8  https://support.google.com/mail/?p=BadCredentials d2e1a72fcca58-839682aba01sm14759556b3a.55 - gsmtp
+[2026-05-09 18:52:08] Mail send failed to pdimabuyu@gmail.com: Unexpected SMTP response 535: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8  https://support.google.com/mail/?p=BadCredentials d9443c01a7336-2baf1ebe7f1sm43784775ad.78 - gsmtp
+[2026-05-09 13:09:19] LOG TRANSPORT
+To: preview@example.com
+Subject: [JDN PAYROLL] Designed Email Preview
+Text Body:
+Hello CCS,
+
+Schedule Period Approved by BU Operation
+
+This is the plain-text fallback.
+HTML Body:
+<!doctype html><html><body><table><tr><td style="padding:20px;background:#1e3a8a;color:#fff;">Designed workflow email preview</td></tr></table></body></html>

@@ -490,6 +490,7 @@ final class OvertimeRequest extends BaseModel {
     $status = $opts['status'] ?? null;
 
     $sql = "SELECT otr.*,
+        " . self::dutyScheduleExistsSelectSql() . " AS has_duty_schedule,
         e.employee_no, e.first_name, e.last_name, e.position
       FROM overtime_requests otr
       JOIN employees e ON e.id = otr.employee_id
@@ -680,6 +681,7 @@ final class OvertimeRequest extends BaseModel {
 
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("SELECT otr.*,
+        " . self::dutyScheduleExistsSelectSql() . " AS has_duty_schedule,
         e.employee_no, e.first_name, e.last_name, e.position
       FROM overtime_requests otr
       JOIN employees e ON e.id=otr.employee_id
@@ -741,8 +743,15 @@ final class OvertimeRequest extends BaseModel {
     $st->execute([$remarks, $id]);
   }
 
-  public static function approve(int $id, int $reviewedBy, ?string $remarks=null): void {
+  public static function approve(int $id, int $reviewedBy, ?string $remarks=null): bool {
     $row = self::find($id);
+    if (!$row || !EmployeeSchedule::hasDutySchedule(
+      (int)($row['employee_id'] ?? 0),
+      (string)($row['work_date'] ?? ''),
+      (int)($row['agency_id'] ?? 0)
+    )) {
+      return false;
+    }
 
     $st = self::pdo()->prepare("UPDATE overtime_requests
       SET status='approved',
@@ -770,6 +779,8 @@ final class OvertimeRequest extends BaseModel {
     if ($row && (int)($row['timesheet_id'] ?? 0) > 0) {
       Timesheet::syncApprovedOvertime((int)$row['timesheet_id'], (int)($row['minutes_ot'] ?? 0));
     }
+
+    return true;
   }
 
   public static function approveImportedScheduleRange(int $agencyId, string $from, string $to, int $reviewedBy, ?string $remarks = null, ?int $buildingId = null): int {
@@ -785,14 +796,7 @@ final class OvertimeRequest extends BaseModel {
     $buildingSql = '';
     $params = [$reviewedBy, $remarks, $agencyId, $from, $to];
     if ($buildingId > 0) {
-      $buildingSql = "
-        AND EXISTS (
-          SELECT 1
-          FROM employee_schedules es
-          WHERE es.employee_id = overtime_requests.employee_id
-            AND es.work_date = overtime_requests.work_date
-            AND es.building_id = ?
-        )";
+      $buildingSql = " AND duty_es.building_id = ?";
       $params[] = $buildingId;
     }
 
@@ -810,7 +814,20 @@ final class OvertimeRequest extends BaseModel {
         AND timesheet_id < 0
         AND minutes_ot > 0
         AND COALESCE(reason, '') = 'Imported from scheduling template'
-        {$buildingSql}
+        AND EXISTS (
+          SELECT 1
+          FROM employee_schedules duty_es
+          WHERE duty_es.employee_id = overtime_requests.employee_id
+            AND duty_es.agency_id = overtime_requests.agency_id
+            AND duty_es.work_date = overtime_requests.work_date
+            {$buildingSql}
+            AND (
+              duty_es.first_duty_in IS NOT NULL
+              OR duty_es.first_duty_out IS NOT NULL
+              OR duty_es.second_duty_in IS NOT NULL
+              OR duty_es.second_duty_out IS NOT NULL
+            )
+        )
     ");
     $st->execute($params);
 
@@ -897,6 +914,22 @@ final class OvertimeRequest extends BaseModel {
     $row = $st->fetch();
 
     return $row ?: null;
+  }
+
+  private static function dutyScheduleExistsSelectSql(): string {
+    return "CASE WHEN EXISTS (
+          SELECT 1
+          FROM employee_schedules duty_es
+          WHERE duty_es.employee_id = otr.employee_id
+            AND duty_es.agency_id = otr.agency_id
+            AND duty_es.work_date = otr.work_date
+            AND (
+              duty_es.first_duty_in IS NOT NULL
+              OR duty_es.first_duty_out IS NOT NULL
+              OR duty_es.second_duty_in IS NOT NULL
+              OR duty_es.second_duty_out IS NOT NULL
+            )
+        ) THEN 1 ELSE 0 END";
   }
 
   private static function deleteImportedScheduleRequests(int $syntheticTimesheetId): void {

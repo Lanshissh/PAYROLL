@@ -73,8 +73,10 @@ $statusLabel = static function (string $value): string {
           $displayReason = trim((string)($r['reason'] ?? ''));
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
+          $hasDutySchedule = (int)($r['has_duty_schedule'] ?? 1) === 1;
           $canSubmit = is_role('agency','admin') && $st === 'pending';
-          $canApprove = is_role('bu_head','admin') && $st === 'pending_bu_head';
+          $canReview = is_role('bu_head','admin') && $st === 'pending_bu_head';
+          $canApprove = $canReview && $hasDutySchedule;
         ?>
         <tr>
           <td data-label="Date"><?= e($r['work_date'] ?? '') ?></td>
@@ -101,6 +103,11 @@ $statusLabel = static function (string $value): string {
                 <strong>Review Remarks:</strong> <?= e($displayRemarks) ?>
               </div>
             <?php endif; ?>
+            <?php if ($st === 'pending_bu_head' && !$hasDutySchedule): ?>
+              <div class="small ot-review-note">
+                <strong>Approval blocked:</strong> No scheduled duty on this date.
+              </div>
+            <?php endif; ?>
           </td>
 
           <td data-label="Action" class="ot-actions-cell">
@@ -117,15 +124,21 @@ $statusLabel = static function (string $value): string {
               </form>
             <?php endif; ?>
 
-            <?php if ($canApprove): ?>
+            <?php if ($canReview): ?>
               <div class="ot-action-stack">
-                <button
-                  class="btn primary"
-                  type="button"
-                  onclick="openOtRemarksModal('approve', '<?= e((string)$r['id']) ?>')"
-                >
-                  Approve
-                </button>
+                <?php if ($canApprove): ?>
+                  <button
+                    class="btn primary"
+                    type="button"
+                    onclick="openOtRemarksModal('approve', '<?= e((string)$r['id']) ?>')"
+                  >
+                    Approve
+                  </button>
+                <?php else: ?>
+                  <button class="btn primary" type="button" disabled title="No scheduled duty on this date.">
+                    Approve
+                  </button>
+                <?php endif; ?>
 
                 <button
                   class="btn danger"
@@ -137,7 +150,7 @@ $statusLabel = static function (string $value): string {
               </div>
             <?php endif; ?>
 
-            <?php if (!$canSubmit && !$canApprove): ?>
+            <?php if (!$canSubmit && !$canReview): ?>
               <span class="small muted">
                 <?php if ($st === 'pending_bu_head' && is_role('agency')): ?>
                   Waiting for BU Head.
