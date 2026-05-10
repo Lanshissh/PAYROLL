@@ -16,6 +16,7 @@ $statusValue = (string)$status;
 $isAgencyRequestMode = is_role('agency');
 $viewerRequestCount = count($rows);
 $statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
+$dayoffRequestMinDate = date('Y-m-d');
 
 if (array_key_exists('total', $statusCounts)) {
   $totalRequests = (int)($statusCounts['total'] ?? 0);
@@ -361,7 +362,7 @@ if ($totalRequests <= 0) {
 
             <div>
               <label for="dayoffRequestEffectiveDate">New Day-off Date</label>
-              <input class="input" id="dayoffRequestEffectiveDate" type="date" name="effective_date" required>
+              <input class="input" id="dayoffRequestEffectiveDate" type="date" name="effective_date" min="<?= e($dayoffRequestMinDate) ?>" required>
               <div class="small muted" style="margin-top:6px;">
                 Choose the duty date that should become the employee's new day-off.
               </div>
@@ -458,7 +459,16 @@ function parseDayoffRestDateOptions(option) {
 
   try {
     var parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    var minDateInput = document.getElementById('dayoffRequestEffectiveDate');
+    var minDate = minDateInput ? (minDateInput.getAttribute('min') || '') : '';
+
+    return parsed.filter(function (item) {
+      return item && item.value && (!minDate || item.value >= minDate);
+    });
   } catch (error) {
     return [];
   }
@@ -531,7 +541,7 @@ function populateDayoffCurrentRestDateOptions(options) {
   if (previousValue && currentRestDateSelect.querySelector('option[value="' + previousValue + '"]')) {
     currentRestDateSelect.value = previousValue;
   } else if ((options || []).length > 0) {
-    currentRestDateSelect.value = options[options.length - 1].value || '';
+    currentRestDateSelect.value = options[0].value || '';
   } else {
     currentRestDateSelect.value = '';
   }

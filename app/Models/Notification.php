@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use App\Core\DB;
+use App\Services\NotificationEmailService;
 use PDO;
 
 final class Notification extends BaseModel {
@@ -144,6 +145,7 @@ final class Notification extends BaseModel {
     $st = self::pdo()->prepare($sql);
 
     $inserted = 0;
+    $insertedUserIds = [];
     foreach ($userIds as $userId) {
       $st->execute([
         $userId,
@@ -154,7 +156,15 @@ final class Notification extends BaseModel {
         $linkUrl !== '' ? $linkUrl : null,
       ]);
       $inserted++;
+      $insertedUserIds[] = $userId;
     }
+
+    self::sendEmailNotifications($insertedUserIds, [
+      'type' => $type !== '' ? $type : 'general',
+      'title' => $title !== '' ? $title : 'Notification',
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
 
     return $inserted;
   }
@@ -213,6 +223,7 @@ final class Notification extends BaseModel {
     ");
 
     $inserted = 0;
+    $insertedUserIds = [];
     foreach ($userIds as $userId) {
       $exists->execute([$userId, $type, $linkKey]);
       if ($exists->fetchColumn()) {
@@ -228,7 +239,15 @@ final class Notification extends BaseModel {
         $linkUrl !== '' ? $linkUrl : null,
       ]);
       $inserted++;
+      $insertedUserIds[] = $userId;
     }
+
+    self::sendEmailNotifications($insertedUserIds, [
+      'type' => $type,
+      'title' => $title !== '' ? $title : 'Notification',
+      'message' => $message,
+      'link_url' => $linkUrl,
+    ]);
 
     return $inserted;
   }
@@ -523,6 +542,18 @@ final class Notification extends BaseModel {
 
     return str_contains($title, 'schedule period')
       || str_contains($message, 'schedule period');
+  }
+
+  private static function sendEmailNotifications(array $userIds, array $notification): void {
+    if ($userIds === []) {
+      return;
+    }
+
+    try {
+      NotificationEmailService::sendToUsers($userIds, $notification);
+    } catch (\Throwable $e) {
+      // Email delivery must never block the in-app workflow notification.
+    }
   }
 
   private static function ensureTable(): void {

@@ -5300,7 +5300,18 @@ final class AttendanceController extends BaseController {
         return;
       }
 
-      OvertimeRequest::approve($id, (int)Auth::id(), $remarks);
+      if (!EmployeeSchedule::hasDutySchedule((int)($row['employee_id'] ?? 0), (string)($row['work_date'] ?? ''), (int)($row['agency_id'] ?? 0))) {
+        flash_set('error', 'Cannot approve overtime because the employee has no scheduled duty on this date.');
+        $this->redirect($redir);
+        return;
+      }
+
+      if (!OvertimeRequest::approve($id, (int)Auth::id(), $remarks)) {
+        flash_set('error', 'Cannot approve overtime because the employee has no scheduled duty on this date.');
+        $this->redirect($redir);
+        return;
+      }
+
       $approvalSync = $this->syncApprovedOvertimeToAttendanceAndPayroll($row, (int)Auth::id());
 
       AuditLog::log((int)Auth::id(), 'Overtime Approved',
@@ -6272,9 +6283,9 @@ final class AttendanceController extends BaseController {
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $employeeId = (int)($_POST['employee_id'] ?? 0);
-    $currentRestDate = trim((string)($_POST['current_rest_date'] ?? ''));
+    $currentRestDate = CutoffPeriod::normalizeDate($_POST['current_rest_date'] ?? '') ?? '';
     $requestedRestDays = trim((string)($_POST['requested_rest_days'] ?? ''));
-    $effectiveDate = trim((string)($_POST['effective_date'] ?? ''));
+    $effectiveDate = CutoffPeriod::normalizeDate($_POST['effective_date'] ?? '') ?? '';
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     $status = $_POST['status'] ?? 'pending';
     $from = trim((string)($_POST['from'] ?? ''));
@@ -6342,6 +6353,19 @@ final class AttendanceController extends BaseController {
       return;
     }
 
+    $minimumDayOffDate = $this->dayOffRequestMinimumDate();
+    if ($currentRestDate < $minimumDayOffDate) {
+      flash_set('error', 'Only current or future rest days can be moved.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
+    if ($effectiveDate < $minimumDayOffDate) {
+      flash_set('error', 'The new day-off date cannot be in the past.');
+      $this->redirect($buildDayoffRedirect());
+      return;
+    }
+
     if ($currentRestDate === $effectiveDate) {
       flash_set('error', 'The current rest day and the new day-off date must be different.');
       $this->redirect($buildDayoffRedirect());
@@ -6360,7 +6384,9 @@ final class AttendanceController extends BaseController {
       $agencyId,
       (string)($employee['rest_days'] ?? '')
     );
-    $availableRestDates = is_array($restDayData['dates'] ?? null) ? array_values($restDayData['dates']) : [];
+    $availableRestDates = $this->filterDayOffRequestRestDates(
+      is_array($restDayData['dates'] ?? null) ? $restDayData['dates'] : []
+    );
 
     if (empty($availableRestDates)) {
       flash_set('error', 'No current rest day is available in the employee timekeeping schedule yet.');
@@ -7783,7 +7809,7 @@ final class AttendanceController extends BaseController {
   private function buildEmployeeRestDateOptions(array $restDates): array {
     $options = [];
 
-    foreach (array_values(array_unique($restDates)) as $date) {
+    foreach ($this->filterDayOffRequestRestDates($restDates) as $date) {
       $date = trim((string)$date);
       if ($date === '') {
         continue;
@@ -7801,6 +7827,28 @@ final class AttendanceController extends BaseController {
     }
 
     return $options;
+  }
+
+  private function filterDayOffRequestRestDates(array $restDates): array {
+    $minimumDate = $this->dayOffRequestMinimumDate();
+    $filtered = [];
+
+    foreach (array_values(array_unique($restDates)) as $date) {
+      $date = CutoffPeriod::normalizeDate($date) ?? '';
+      if ($date === '' || $date < $minimumDate) {
+        continue;
+      }
+
+      $filtered[] = $date;
+    }
+
+    sort($filtered);
+
+    return $filtered;
+  }
+
+  private function dayOffRequestMinimumDate(): string {
+    return date('Y-m-d');
   }
 
   private function formatEmployeeRestDateLabel(string $date): string {

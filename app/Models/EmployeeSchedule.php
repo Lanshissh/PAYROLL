@@ -187,6 +187,10 @@ final class EmployeeSchedule extends BaseModel {
     }
 
     $existing = self::findByEmployeeDate($employeeId, $workDate);
+    if (!$existing || !self::rowHasDutyScheduleData($existing)) {
+      return 0;
+    }
+
     $ctx = self::employeeScheduleContext($employeeId);
 
     $overtimeIn = self::normalizeTimeOrNull($startTime);
@@ -499,12 +503,20 @@ final class EmployeeSchedule extends BaseModel {
     ];
   }
 
-  public static function hasDutySchedule(int $employeeId, string $workDate): bool {
+  public static function hasDutySchedule(int $employeeId, string $workDate, ?int $agencyId = null): bool {
     $employeeId = (int)$employeeId;
+    $agencyId = (int)($agencyId ?? 0);
     $workDate = self::normalizeDateOrNull($workDate);
 
     if ($employeeId <= 0 || $workDate === null) {
       return false;
+    }
+
+    $agencySql = '';
+    $params = [$employeeId, $workDate];
+    if ($agencyId > 0) {
+      $agencySql = ' AND agency_id = ?';
+      $params[] = $agencyId;
     }
 
     $st = self::pdo()->prepare("
@@ -512,6 +524,7 @@ final class EmployeeSchedule extends BaseModel {
       FROM employee_schedules
       WHERE employee_id = ?
         AND work_date = ?
+        {$agencySql}
         AND (
           first_duty_in IS NOT NULL
           OR first_duty_out IS NOT NULL
@@ -520,7 +533,7 @@ final class EmployeeSchedule extends BaseModel {
         )
       LIMIT 1
     ");
-    $st->execute([$employeeId, $workDate]);
+    $st->execute($params);
 
     return (bool)$st->fetchColumn();
   }
