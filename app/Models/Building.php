@@ -8,10 +8,11 @@ final class Building extends BaseModel {
     self::ensureActiveColumn();
 
     return self::pdo()->query("
-      SELECT *
-      FROM buildings
-      WHERE is_active = 1
-      ORDER BY id DESC
+      SELECT b.*, hg.name AS holiday_group_name
+      FROM buildings b
+      LEFT JOIN holiday_groups hg ON hg.id = b.holiday_group_id
+      WHERE b.is_active = 1
+      ORDER BY b.id DESC
     ")->fetchAll();
   }
 
@@ -24,13 +25,14 @@ final class Building extends BaseModel {
     }
 
     $st = self::pdo()->prepare("
-      SELECT *
-      FROM buildings
+      SELECT b.*, hg.name AS holiday_group_name
+      FROM buildings b
+      LEFT JOIN holiday_groups hg ON hg.id = b.holiday_group_id
       WHERE (
-          LOWER(name) = LOWER(?)
-          OR LOWER(building_code) = LOWER(?)
+          LOWER(b.name) = LOWER(?)
+          OR LOWER(b.building_code) = LOWER(?)
         )
-        AND is_active = 1
+        AND b.is_active = 1
       LIMIT 1
     ");
     $st->execute([$value, $value]);
@@ -42,7 +44,12 @@ final class Building extends BaseModel {
   public static function find(int $id): ?array {
     self::ensureActiveColumn();
 
-    $st = self::pdo()->prepare("SELECT * FROM buildings WHERE id=?");
+    $st = self::pdo()->prepare("
+      SELECT b.*, hg.name AS holiday_group_name
+      FROM buildings b
+      LEFT JOIN holiday_groups hg ON hg.id = b.holiday_group_id
+      WHERE b.id=?
+    ");
     $st->execute([$id]);
     $row = $st->fetch();
     return $row ?: null;
@@ -52,13 +59,14 @@ final class Building extends BaseModel {
     self::ensureActiveColumn();
 
     $st = self::pdo()->prepare("
-      INSERT INTO buildings (building_code, name, address, created_at)
-      VALUES (?, ?, ?, NOW())
+      INSERT INTO buildings (building_code, name, address, holiday_group_id, created_at)
+      VALUES (?, ?, ?, ?, NOW())
     ");
     $st->execute([
       $data['building_code'] ?? '',
       $data['name'] ?? '',
-      $data['address'] ?? ''
+      $data['address'] ?? '',
+      self::normalizeHolidayGroupId((int)($data['holiday_group_id'] ?? 0))
     ]);
     return (int)self::pdo()->lastInsertId();
   }
@@ -68,13 +76,14 @@ final class Building extends BaseModel {
 
     $st = self::pdo()->prepare("
       UPDATE buildings
-      SET building_code = ?, name = ?, address = ?
+      SET building_code = ?, name = ?, address = ?, holiday_group_id = ?
       WHERE id = ?
     ");
     $st->execute([
       $data['building_code'] ?? '',
       $data['name'] ?? '',
       $data['address'] ?? '',
+      self::normalizeHolidayGroupId((int)($data['holiday_group_id'] ?? 0)),
       $id
     ]);
   }
@@ -120,14 +129,32 @@ final class Building extends BaseModel {
       return;
     }
 
+    $defaultGroupId = Holiday::defaultGroupId();
+
     self::retryOnDisconnect(static function ($pdo): void {
       $pdo->exec("
         ALTER TABLE buildings
         ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER address
       ");
+    });
+
+    self::retryOnDisconnect(static function ($pdo) use ($defaultGroupId): void {
+      $pdo->exec("
+        ALTER TABLE buildings
+        ADD COLUMN IF NOT EXISTS holiday_group_id int(11) NOT NULL DEFAULT {$defaultGroupId} AFTER address
+      ");
+      $pdo->exec("UPDATE buildings SET holiday_group_id = {$defaultGroupId} WHERE holiday_group_id IS NULL OR holiday_group_id <= 0");
       $pdo->exec("UPDATE buildings SET is_active = 1 WHERE is_active IS NULL");
     });
 
     self::$activeColumnReady = true;
+  }
+
+  private static function normalizeHolidayGroupId(int $groupId): int {
+    if ($groupId > 0 && Holiday::findGroup($groupId)) {
+      return $groupId;
+    }
+
+    return Holiday::defaultGroupId();
   }
 }

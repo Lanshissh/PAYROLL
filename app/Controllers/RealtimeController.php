@@ -67,6 +67,7 @@ final class RealtimeController extends BaseController {
         'payroll_multiplier_profile_requests',
         'tax_settings',
         'tax_setting_requests',
+        'holiday_groups',
         'holidays',
       ],
       'timekeeping' => [

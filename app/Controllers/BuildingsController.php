@@ -9,6 +9,8 @@ use App\Models\BiometricsDevice;
 use App\Models\Building;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
+use App\Models\Holiday;
+use App\Services\HolidayPayrollSyncService;
 use App\Services\ZK\ZKEnrollmentPushService;
 use App\Services\ZK\ZKEmployeeSyncService;
 use App\Services\ZK\ZKService;
@@ -34,6 +36,7 @@ final class BuildingsController extends BaseController {
         'count' => $hasBuildingFilter ? 1 : 0,
       ],
       'buildings' => $this->filterBuildings($buildings, $buildingSearch),
+      'holidayGroups' => Holiday::groups(),
       'buildingSearch' => $buildingSearch,
       'hasBuildingFilter' => $hasBuildingFilter,
     ]);
@@ -113,11 +116,14 @@ final class BuildingsController extends BaseController {
 
     $buildingCode = Building::nextBuildingCode();
 
+    $holidayGroupId = (int)($_POST['holiday_group_id'] ?? 0);
+
     // Address is no longer used in Buildings (store empty string for compatibility)
     Building::create([
       'building_code' => $buildingCode,
       'name' => $name,
-      'address' => ''
+      'address' => '',
+      'holiday_group_id' => $holidayGroupId,
     ]);
 
     flash_set('success', 'Building added.');
@@ -156,14 +162,30 @@ final class BuildingsController extends BaseController {
       $buildingCode = Building::nextBuildingCode();
     }
 
+    $holidayGroupId = (int)($_POST['holiday_group_id'] ?? 0);
+    $oldHolidayGroupId = (int)($building['holiday_group_id'] ?? 0);
+
     // Address is no longer used in Buildings (keep empty string for compatibility)
     Building::update($id, [
       'building_code' => $buildingCode,
       'name' => $name,
-      'address' => ''
+      'address' => '',
+      'holiday_group_id' => $holidayGroupId,
     ]);
 
-    flash_set('success', 'Updated.');
+    $updatedBuilding = Building::find($id);
+    $newHolidayGroupId = (int)($updatedBuilding['holiday_group_id'] ?? 0);
+    $sync = $newHolidayGroupId !== $oldHolidayGroupId
+      ? HolidayPayrollSyncService::syncBuilding(
+        $id,
+        null,
+        null,
+        Auth::id() !== null ? (int)Auth::id() : null,
+        'Building holiday set changed'
+      )
+      : [];
+
+    flash_set('success', 'Updated.' . HolidayPayrollSyncService::flashMessage($sync));
     $this->redirect('/buildings');
   }
 

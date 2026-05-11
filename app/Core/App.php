@@ -214,6 +214,9 @@ final class App {
     $this->router->post('/holidays/defaults/philippines', fn() => $holidays->seedPhilippineRegularDefaults());
     $this->router->post('/holidays/inactive', fn() => $holidays->delete());
     $this->router->post('/holidays/delete', fn() => $holidays->delete());
+    $this->router->post('/holidays/groups/store', fn() => $holidays->storeGroup());
+    $this->router->post('/holidays/groups/update', fn() => $holidays->updateGroup());
+    $this->router->post('/holidays/groups/inactive', fn() => $holidays->deleteGroup());
 
     $this->router->get('/attendance', fn() => $attendance->index());
     $this->router->get('/attendance/live', fn() => $attendance->live());
