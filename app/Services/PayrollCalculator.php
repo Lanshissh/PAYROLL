@@ -219,7 +219,8 @@ final class PayrollCalculator {
         if ($holidayType === null) {
           $d = self::extractDate($t);
           if ($d) {
-            $holidayType = Holiday::typeOnDate($d);
+            $buildingId = !empty($t['building_id']) ? (int)$t['building_id'] : null;
+            $holidayType = Holiday::typeOnDate($d, $buildingId);
           }
         }
 

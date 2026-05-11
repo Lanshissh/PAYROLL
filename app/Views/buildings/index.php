@@ -4,6 +4,7 @@ use App\Core\Response;
 
 $buildingSearch = trim((string)($buildingSearch ?? ''));
 $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
+$holidayGroups = isset($holidayGroups) && is_array($holidayGroups) ? $holidayGroups : [];
 ?>
 <style>
   .building-filter-modal .modal{
@@ -125,6 +126,12 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
     white-space:nowrap;
   }
 
+  .buildings-table-compact .building-holiday-cell{
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
   .buildings-table-compact .row-actions{
     justify-content:center;
     gap:6px;
@@ -218,6 +225,10 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
       white-space:normal;
     }
 
+    .buildings-table-compact .building-holiday-cell{
+      white-space:normal;
+    }
+
     .buildings-table-compact .row-actions{
       padding-right:0;
       flex-wrap:wrap;
@@ -287,6 +298,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
         <tr>
           <th class="building-id-col">ID</th>
           <th>Name</th>
+          <th>Holiday Set</th>
           <th class="building-actions-col">Actions</th>
         </tr>
       </thead>
@@ -296,6 +308,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
         <tr>
           <td data-label="ID"><?= e((string)($b['building_code'] ?? $b['id'])) ?></td>
           <td class="building-name-cell" data-label="Name"><?= e($b['name']) ?></td>
+          <td class="building-holiday-cell" data-label="Holiday Set"><?= e((string)($b['holiday_group_name'] ?? 'Holiday 1')) ?></td>
           <td data-label="Actions" class="actions row-actions">
             <button
               class="btn tour-edit-btn"
@@ -303,6 +316,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
               data-open-modal="buildingEditModal"
               data-id="<?= e((string)$b['id']) ?>"
               data-name="<?= e($b['name']) ?>"
+              data-holiday-group-id="<?= e((string)($b['holiday_group_id'] ?? '')) ?>"
             >Edit</button>
 
             <form method="post" action="<?= e(Response::url('/buildings/inactive')) ?>" data-confirm="Mark this building inactive?">
@@ -315,7 +329,7 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
       <?php endforeach; ?>
       <?php if (empty($buildings)): ?>
         <tr>
-          <td colspan="3" class="small" style="padding:18px;">
+          <td colspan="4" class="small" style="padding:18px;">
             <?= $hasBuildingFilter ? 'No buildings matched the selected filter.' : 'No buildings added yet.' ?>
           </td>
         </tr>
@@ -375,6 +389,13 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
 
         <label>Building Name</label>
         <input class="input" name="name" required>
+
+        <label>Holiday Set</label>
+        <select class="input" name="holiday_group_id" required>
+          <?php foreach ($holidayGroups as $group): ?>
+            <option value="<?= e((string)($group['id'] ?? '')) ?>"><?= e((string)($group['name'] ?? 'Holiday Set')) ?></option>
+          <?php endforeach; ?>
+        </select>
       </div>
 
       <div class="modal-actions">
@@ -399,6 +420,13 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
 
         <label>Building Name</label>
         <input class="input" name="name" id="edit_building_name" value="" required>
+
+        <label>Holiday Set</label>
+        <select class="input" name="holiday_group_id" id="edit_building_holiday_group_id" required>
+          <?php foreach ($holidayGroups as $group): ?>
+            <option value="<?= e((string)($group['id'] ?? '')) ?>"><?= e((string)($group['name'] ?? 'Holiday Set')) ?></option>
+          <?php endforeach; ?>
+        </select>
       </div>
 
       <div class="modal-actions">
@@ -434,11 +462,14 @@ $hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
       if(modalId === 'buildingEditModal'){
         var id = openBtn.getAttribute('data-id') || '';
         var name = openBtn.getAttribute('data-name') || '';
+        var holidayGroupId = openBtn.getAttribute('data-holiday-group-id') || '';
 
         var idEl = document.getElementById('edit_building_id');
         var nameEl = document.getElementById('edit_building_name');
+        var holidayGroupEl = document.getElementById('edit_building_holiday_group_id');
         if(idEl) idEl.value = id;
         if(nameEl) nameEl.value = name;
+        if(holidayGroupEl && holidayGroupId) holidayGroupEl.value = holidayGroupId;
       }
 
       openModal(modalId);

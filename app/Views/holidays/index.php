@@ -2,7 +2,32 @@
 use App\Core\CSRF;
 use App\Core\Response;
 
-$holidays = $holidays ?? [];
+$holidays = isset($holidays) && is_array($holidays) ? $holidays : [];
+$holidayGroups = isset($holidayGroups) && is_array($holidayGroups) ? $holidayGroups : [];
+$selectedHolidayGroupId = (int)($selectedHolidayGroupId ?? 0);
+$selectedHolidayGroup = null;
+foreach ($holidayGroups as $group) {
+  if ((int)($group['id'] ?? 0) === $selectedHolidayGroupId) {
+    $selectedHolidayGroup = $group;
+    break;
+  }
+}
+$selectedHolidayGroupName = (string)($selectedHolidayGroup['name'] ?? 'Holiday 1');
+
+if (!function_exists('holiday_value')) {
+  function holiday_value(?array $holiday, string $field, string $default = ''): string {
+    if (!is_array($holiday) || !array_key_exists($field, $holiday) || $holiday[$field] === null) {
+      return $default;
+    }
+    return (string)$holiday[$field];
+  }
+}
+
+if (!function_exists('holiday_type_label')) {
+  function holiday_type_label(string $type): string {
+    return $type === 'special' ? 'Special' : 'Regular';
+  }
+}
 ?>
 
 <style>
@@ -33,17 +58,21 @@ $holidays = $holidays ?? [];
     flex-wrap:wrap;
   }
 
-  .holiday-defaults-form{
-    display:inline-flex;
-    align-items:center;
-    gap:8px;
+  .holiday-set-bar{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:12px;
     flex-wrap:wrap;
-    margin:0;
+    margin:0 0 14px;
   }
 
-  .holiday-defaults-year{
-    width:96px;
-    min-height:40px;
+  .holiday-set-picker{
+    display:flex;
+    align-items:flex-end;
+    gap:10px;
+    flex-wrap:wrap;
+    margin:0;
   }
 
   @media (max-width: 720px){
@@ -52,72 +81,109 @@ $holidays = $holidays ?? [];
       flex-wrap:wrap;
     }
 
-    .holiday-defaults-form,
-    .holiday-defaults-form .btn{
+    .holiday-set-picker,
+    .holiday-set-picker .btn{
       width:100%;
     }
 
-    .holiday-defaults-year{
-      flex:1 1 110px;
-      width:auto;
+    .holiday-set-picker .input{
+      width:100%;
     }
   }
 </style>
 
-<div class="actions page-top-actions holiday-top-actions">
-  <button class="btn primary" type="button" data-open-modal="holidayCreateModal">+ Add Holiday</button>
-  <form
-    class="holiday-defaults-form"
-    method="post"
-    action="<?= e(Response::url('/holidays/defaults/philippines')) ?>"
-    data-confirm="Add missing Philippine regular holidays for the selected year? Existing holiday dates will be skipped."
-  >
-    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-    <input class="input holiday-defaults-year" type="number" name="year" min="1970" max="2100" value="<?= e(date('Y')) ?>" aria-label="Holiday year">
-    <button class="btn" type="submit">Default PH Regular Holidays</button>
+<h1>Holidays</h1>
+
+<div class="card holiday-set-bar">
+  <div>
+    <h2 style="margin-bottom:6px;"><?= e($selectedHolidayGroupName) ?></h2>
+    <div class="small" style="opacity:.8;">Buildings can choose which holiday set they follow.</div>
+  </div>
+
+  <form class="holiday-set-picker" method="get" action="<?= e(Response::url('/holidays')) ?>">
+    <div>
+      <label>Holiday Set</label>
+      <select class="input" name="holiday_group_id" onchange="this.form.submit()">
+        <?php foreach ($holidayGroups as $group): ?>
+          <?php $groupId = (int)($group['id'] ?? 0); ?>
+          <option value="<?= e((string)$groupId) ?>" <?= $groupId === $selectedHolidayGroupId ? 'selected' : '' ?>>
+            <?= e((string)($group['name'] ?? 'Holiday Set')) ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <noscript><button class="btn" type="submit">Open</button></noscript>
+    <button class="btn" type="button" data-open-modal="holidayGroupCreateModal">+ Add Set</button>
+    <button
+      class="btn"
+      type="button"
+      data-open-modal="holidayGroupEditModal"
+      data-id="<?= e((string)$selectedHolidayGroupId) ?>"
+      data-name="<?= e($selectedHolidayGroupName) ?>"
+    >Edit Set</button>
   </form>
 </div>
 
+<div class="actions page-top-actions holiday-top-actions">
+  <button class="btn primary" type="button" data-open-modal="holidayCreateModal">+ Add Holiday</button>
+</div>
+
 <div class="card">
+  <h2 style="margin-bottom:12px;">Active Holidays</h2>
   <div class="table-wrap">
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th style="width:90px;">ID</th>
-          <th style="min-width:110px;">Name</th>
+          <th style="width:110px;">Code</th>
+          <th style="min-width:180px;">Name</th>
           <th style="width:160px;">Date</th>
-          <th style="width:160px;">Type</th>
+          <th style="width:140px;">Type</th>
           <th class="holiday-actions-col" style="text-align:center;">Actions</th>
         </tr>
       </thead>
 
       <tbody>
-      <?php foreach ($holidays as $h): ?>
+      <?php if (!empty($holidays)): ?>
+        <?php foreach ($holidays as $h): ?>
+          <?php
+            $h = is_array($h) ? $h : [];
+            $holidayType = holiday_value($h, 'type', 'regular');
+          ?>
+          <tr>
+            <td data-label="Code" style="white-space:nowrap;"><?= e(holiday_value($h, 'holiday_code', holiday_value($h, 'id', '-'))) ?></td>
+            <td data-label="Name"><strong><?= e(holiday_value($h, 'name', '-')) ?></strong></td>
+            <td data-label="Date"><?= e(holiday_value($h, 'holiday_date', '-')) ?></td>
+            <td data-label="Type"><?= e(holiday_type_label($holidayType)) ?></td>
+
+            <td data-label="Actions" class="actions row-actions holiday-actions-cell" style="justify-content:center;">
+              <button
+                class="btn"
+                type="button"
+                data-open-modal="holidayEditModal"
+                data-id="<?= e(holiday_value($h, 'id')) ?>"
+                data-holiday-group-id="<?= e(holiday_value($h, 'holiday_group_id', (string)$selectedHolidayGroupId)) ?>"
+                data-name="<?= e(holiday_value($h, 'name')) ?>"
+                data-date="<?= e(holiday_value($h, 'holiday_date')) ?>"
+                data-type="<?= e($holidayType) ?>"
+              >Edit</button>
+
+              <form method="post" action="<?= e(Response::url('/holidays/inactive')) ?>" data-confirm="Mark this holiday inactive?">
+                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                <input type="hidden" name="id" value="<?= e(holiday_value($h, 'id')) ?>">
+                <input type="hidden" name="holiday_group_id" value="<?= e((string)$selectedHolidayGroupId) ?>">
+                <button class="btn danger" type="submit">Inactive</button>
+              </form>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
         <tr>
-          <td data-label="ID" style="white-space:nowrap; min-width:94px;"><?= e((string)($h['holiday_code'] ?? $h['id'])) ?></td>
-          <td data-label="Name"><?= e($h['name'] ?? '') ?></td>
-          <td data-label="Date"><?= e($h['holiday_date'] ?? '') ?></td>
-          <td data-label="Type"><?= e($h['type'] ?? '') ?></td>
-
-          <td data-label="Actions" class="actions row-actions holiday-actions-cell" style="justify-content:center;">
-            <button
-              class="btn"
-              type="button"
-              data-open-modal="holidayEditModal"
-              data-id="<?= e((string)$h['id']) ?>"
-              data-name="<?= e($h['name'] ?? '') ?>"
-              data-date="<?= e($h['holiday_date'] ?? '') ?>"
-              data-type="<?= e($h['type'] ?? '') ?>"
-            >Edit</button>
-
-            <form method="post" action="<?= e(Response::url('/holidays/inactive')) ?>" data-confirm="Mark this holiday inactive?">
-              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-              <input type="hidden" name="id" value="<?= e((string)$h['id']) ?>">
-              <button class="btn danger" type="submit">Inactive</button>
-            </form>
+          <td colspan="5" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;">No active holidays yet.</div>
+            <div class="small" style="opacity:.8;">Add a holiday or load the standard Philippine regular holidays.</div>
           </td>
         </tr>
-      <?php endforeach; ?>
+      <?php endif; ?>
       </tbody>
     </table>
   </div>
@@ -134,6 +200,7 @@ $holidays = $holidays ?? [];
     <form method="post" action="<?= e(Response::url('/holidays/store')) ?>">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="holiday_group_id" value="<?= e((string)$selectedHolidayGroupId) ?>">
 
         <label>Holiday Name</label>
         <input class="input" name="name" required>
@@ -143,8 +210,8 @@ $holidays = $holidays ?? [];
 
         <label>Type</label>
         <select class="input" name="type" required>
-          <option value="regular" selected>regular</option>
-          <option value="special">special</option>
+          <option value="regular" selected>Regular</option>
+          <option value="special">Special</option>
         </select>
       </div>
 
@@ -167,6 +234,7 @@ $holidays = $holidays ?? [];
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" id="holiday_edit_id">
+        <input type="hidden" name="holiday_group_id" id="holiday_edit_group_id" value="<?= e((string)$selectedHolidayGroupId) ?>">
 
         <label>Holiday Name</label>
         <input class="input" name="name" id="holiday_edit_name" required>
@@ -176,9 +244,56 @@ $holidays = $holidays ?? [];
 
         <label>Type</label>
         <select class="input" name="type" id="holiday_edit_type" required>
-          <option value="regular">regular</option>
-          <option value="special">special</option>
+          <option value="regular">Regular</option>
+          <option value="special">Special</option>
         </select>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Update</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- HOLIDAY SET CREATE MODAL -->
+<div class="modal-overlay" id="holidayGroupCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Add Holiday Set</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/holidays/groups/store')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <label>Set Name</label>
+        <input class="input" name="name" placeholder="Holiday 2" required>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- HOLIDAY SET EDIT MODAL -->
+<div class="modal-overlay" id="holidayGroupEditModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Edit Holiday Set</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/holidays/groups/update')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="holiday_group_edit_id">
+
+        <label>Set Name</label>
+        <input class="input" name="name" id="holiday_group_edit_name" required>
       </div>
 
       <div class="modal-actions">
@@ -211,10 +326,34 @@ $holidays = $holidays ?? [];
       var modalId = openBtn.getAttribute('data-open-modal');
 
       if(modalId === 'holidayEditModal'){
-        document.getElementById('holiday_edit_id').value = openBtn.getAttribute('data-id') || '';
-        document.getElementById('holiday_edit_name').value = openBtn.getAttribute('data-name') || '';
-        document.getElementById('holiday_edit_date').value = openBtn.getAttribute('data-date') || '';
-        document.getElementById('holiday_edit_type').value = openBtn.getAttribute('data-type') || 'regular';
+        var idEl = document.getElementById('holiday_edit_id');
+        var groupEl = document.getElementById('holiday_edit_group_id');
+        var nameEl = document.getElementById('holiday_edit_name');
+        var dateEl = document.getElementById('holiday_edit_date');
+        var typeEl = document.getElementById('holiday_edit_type');
+
+        if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
+        if(groupEl) groupEl.value = openBtn.getAttribute('data-holiday-group-id') || '<?= e((string)$selectedHolidayGroupId) ?>';
+        if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
+        if(dateEl) dateEl.value = openBtn.getAttribute('data-date') || '';
+        if(typeEl) typeEl.value = openBtn.getAttribute('data-type') || 'regular';
+      }
+
+      if(modalId === 'holidayGroupEditModal'){
+        var groupIdEl = document.getElementById('holiday_group_edit_id');
+        var groupNameEl = document.getElementById('holiday_group_edit_name');
+
+        if(groupIdEl) groupIdEl.value = openBtn.getAttribute('data-id') || '';
+        if(groupNameEl) groupNameEl.value = openBtn.getAttribute('data-name') || '';
+      }
+
+      if(modalId === 'holidayCreateModal'){
+        var createForm = document.querySelector('#holidayCreateModal form');
+        if(createForm) {
+          createForm.reset();
+          var createType = createForm.querySelector('select[name="type"]');
+          if(createType) createType.value = 'regular';
+        }
       }
 
       openModal(modalId);
@@ -225,8 +364,6 @@ $holidays = $holidays ?? [];
       closeModal(e.target.closest('.modal-overlay'));
       return;
     }
-
   });
-
 })();
 </script>

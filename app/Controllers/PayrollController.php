@@ -6,6 +6,7 @@ use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Building;
 use App\Models\EmployeeSchedule;
+use App\Models\Holiday;
 use App\Models\Notification;
 use App\Models\PayrollApproval;
 use App\Models\PayrollItem;
@@ -1589,7 +1590,7 @@ final class PayrollController extends BaseController {
       $sourceBuildingId = $buildingId > 0 ? $buildingId : null;
       $sourceAttendanceRows = Timesheet::rangeForAgencyWithEmployee($agencyId, $cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceScheduleRows = EmployeeSchedule::all($agencyId, $cutoffStart, $cutoffEnd, null, $sourceBuildingId);
-      $sourceHolidays = $this->voucherSourceHolidays($cutoffStart, $cutoffEnd);
+      $sourceHolidays = $this->voucherSourceHolidays($cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceOvertimeRows = $this->voucherSourceOvertimeRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceRelieverRows = $this->voucherSourceRelieverRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceDayOffRows = $this->voucherSourceDayOffRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
@@ -1631,20 +1632,12 @@ final class PayrollController extends BaseController {
     return array_values($ids);
   }
 
-  private function voucherSourceHolidays(string $from, string $to): array {
+  private function voucherSourceHolidays(string $from, string $to, ?int $buildingId = null): array {
     if ($from === '' || $to === '') {
       return [];
     }
 
-    $st = DB::pdo()->prepare("
-      SELECT *
-      FROM holidays
-      WHERE holiday_date BETWEEN ? AND ?
-      ORDER BY holiday_date ASC, id ASC
-      LIMIT 200
-    ");
-    $st->execute([$from, $to]);
-    return $st->fetchAll();
+    return array_slice(Holiday::allForBuilding($buildingId, $from, $to), 0, 200);
   }
 
   private function voucherSourceOvertimeRequests(

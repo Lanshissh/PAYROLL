@@ -123,7 +123,8 @@ final class TimesheetService
 
                 [$eligibleLogs, $wrongBuildingLogs] = self::partitionLogsByBuilding($logs, $scheduledBuildingId);
                 [$outsideEligibleLogs, $outsideWrongBuildingLogs] = self::partitionLogsByBuilding($outsideWindowLogs, $scheduledBuildingId);
-                $holiday = Holiday::findByDate($date);
+                $holidayBuildingId = $scheduledBuildingId ?: self::resolveTimesheetBuildingId(null, $logs ?: $outsideWindowLogs);
+                $holiday = Holiday::findByDateForBuilding($date, $holidayBuildingId);
                 $holidayType = $holiday['type'] ?? null;
 
                 if (!$hasApprovedSchedule) {
