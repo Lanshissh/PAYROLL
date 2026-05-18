@@ -102,11 +102,14 @@ final class Timesheet extends BaseModel {
   }
 
   public static function forEmployeeRange(int $employeeId, string $from, string $to, ?int $buildingId = null): array {
-    $sql = "SELECT t.*
+    self::ensureValidationColumns();
+
+    $sql = "SELECT t.*, 1 AS has_payroll_schedule
       FROM timesheets t
-      LEFT JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
+      INNER JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
       WHERE t.employee_id = ?
-        AND t.work_date BETWEEN ? AND ?";
+        AND t.work_date BETWEEN ? AND ?
+        " . self::payrollEligibleWhereSql('t', 'es');
     $params = [$employeeId, $from, $to];
 
     if ($buildingId !== null && $buildingId > 0) {
@@ -119,6 +122,78 @@ final class Timesheet extends BaseModel {
     $st = self::pdo()->prepare($sql);
     $st->execute($params);
     return $st->fetchAll();
+  }
+
+  public static function payrollRangeForAgencyWithEmployee(int $agencyId, string $from, string $to, ?int $buildingId = null, array $employeeIds = []): array {
+    self::ensureValidationColumns();
+
+    $employeeIds = array_values(array_unique(array_filter(
+      array_map('intval', $employeeIds),
+      static fn(int $id): bool => $id > 0
+    )));
+
+    $sql = "SELECT t.*, e.employee_no, e.first_name, e.last_name, e.position, e.agency_id
+      FROM timesheets t
+      JOIN employees e ON e.id=t.employee_id
+      INNER JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
+      WHERE e.agency_id=? AND t.work_date BETWEEN ? AND ?
+        " . self::payrollEligibleWhereSql('t', 'es');
+    $params = [$agencyId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ? ";
+      $params[] = $buildingId;
+    }
+
+    if (!empty($employeeIds)) {
+      $sql .= " AND t.employee_id IN (" . implode(',', array_fill(0, count($employeeIds), '?')) . ") ";
+      $params = array_merge($params, $employeeIds);
+    }
+
+    $sql .= " ORDER BY t.work_date ASC, e.last_name ASC";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
+  public static function payrollSummaryByAgencyRange(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
+    self::ensureValidationColumns();
+
+    $sql = "SELECT
+        COUNT(*) AS rows_count,
+        COUNT(DISTINCT t.employee_id) AS employees_count,
+        SUM(t.minutes_worked) AS total_minutes_worked,
+        SUM(t.minutes_late) AS total_minutes_late,
+        SUM(t.minutes_ut) AS total_minutes_ut,
+        SUM(t.minutes_ot) AS total_minutes_ot,
+        SUM(t.minutes_nd) AS total_minutes_nd
+      FROM timesheets t
+      JOIN employees e ON e.id = t.employee_id
+      INNER JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
+      WHERE e.agency_id = ?
+        AND t.work_date BETWEEN ? AND ?
+        " . self::payrollEligibleWhereSql('t', 'es');
+    $params = [$agencyId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ? ";
+      $params[] = $buildingId;
+    }
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+    $row = $st->fetch() ?: [];
+
+    return [
+      'rows_count' => (int)($row['rows_count'] ?? 0),
+      'employees_count' => (int)($row['employees_count'] ?? 0),
+      'total_minutes_worked' => (int)($row['total_minutes_worked'] ?? 0),
+      'total_minutes_late' => (int)($row['total_minutes_late'] ?? 0),
+      'total_minutes_ut' => (int)($row['total_minutes_ut'] ?? 0),
+      'total_minutes_ot' => (int)($row['total_minutes_ot'] ?? 0),
+      'total_minutes_nd' => (int)($row['total_minutes_nd'] ?? 0),
+    ];
   }
 
   public static function byEmployeeRange(int $employeeId, string $from, string $to): array {
@@ -379,6 +454,27 @@ final class Timesheet extends BaseModel {
       $reason,
       $timesheetId,
     ]);
+  }
+
+  private static function payrollEligibleWhereSql(string $timesheetAlias, string $scheduleAlias): string {
+    return "
+        AND COALESCE({$timesheetAlias}.validation_status, 'valid') IN ('valid', 'ot_pending_approval')
+        AND (
+          ({$scheduleAlias}.first_duty_in IS NOT NULL AND {$scheduleAlias}.first_duty_out IS NOT NULL)
+          OR ({$scheduleAlias}.second_duty_in IS NOT NULL AND {$scheduleAlias}.second_duty_out IS NOT NULL)
+          OR (
+            {$scheduleAlias}.first_duty_in IS NOT NULL
+            AND {$scheduleAlias}.first_duty_out IS NULL
+            AND {$scheduleAlias}.second_duty_in IS NULL
+            AND {$scheduleAlias}.second_duty_out IS NOT NULL
+          )
+          OR ({$scheduleAlias}.overtime_in IS NOT NULL AND {$scheduleAlias}.overtime_out IS NOT NULL)
+        )
+        AND (
+          COALESCE({$timesheetAlias}.minutes_worked, 0) > 0
+          OR COALESCE({$timesheetAlias}.minutes_ot, 0) > 0
+          OR COALESCE({$timesheetAlias}.minutes_nd, 0) > 0
+        )";
   }
 
   private static function maxDutyMinutes(): int {

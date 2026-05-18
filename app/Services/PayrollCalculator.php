@@ -189,6 +189,9 @@ final class PayrollCalculator {
         if (!is_array($t)) {
           continue;
         }
+        if (!self::isPayrollEligibleTimesheet($t)) {
+          continue;
+        }
 
         $worked = max(0, (int)($t['minutes_worked'] ?? 0));
         $lateMinutes = max(0, (int)($t['minutes_late'] ?? 0));
@@ -262,6 +265,10 @@ final class PayrollCalculator {
         }
 
         $nightDiffMinutes += $ndMinutes;
+      }
+
+      if ($minutesWorked <= 0 && $late <= 0 && $ut <= 0 && $ot <= 0 && $nd <= 0) {
+        continue;
       }
 
       $regularPay = self::computeRegularBasePay($regularMinutes, $dailyRate, $hourlyRate, (float)$rates['regular']);
@@ -375,6 +382,23 @@ final class PayrollCalculator {
     }
 
     return $rows;
+  }
+
+  private static function isPayrollEligibleTimesheet(array $timesheet): bool {
+    $status = strtolower(trim((string)($timesheet['validation_status'] ?? 'valid')));
+    if ($status === '') {
+      $status = 'valid';
+    }
+
+    if (!in_array($status, ['valid', 'ot_pending_approval'], true)) {
+      return false;
+    }
+
+    if (array_key_exists('has_payroll_schedule', $timesheet) && (int)$timesheet['has_payroll_schedule'] !== 1) {
+      return false;
+    }
+
+    return true;
   }
 
   private static function computeRegularBasePay(int $minutes, float $dailyRate, float $hourlyRate, float $regularMultiplier): float {

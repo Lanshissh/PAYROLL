@@ -178,6 +178,85 @@ $connectedSourceCount =
   count($sourceAttendanceRows)
   + count($sourceScheduleRows)
   + $relatedSourceCount;
+
+$sourceCompareKey = static function (array $row): string {
+  $date = trim((string)($row['work_date'] ?? ''));
+  $employeeId = (int)($row['employee_id'] ?? 0);
+  $employeeNo = trim((string)($row['employee_no'] ?? ''));
+  $employeeKey = $employeeId > 0 ? 'id:' . $employeeId : 'no:' . $employeeNo;
+
+  return $date . '|' . $employeeKey;
+};
+
+$sourceCompactSchedule = static function (array $row) use ($sourceTimeRange): string {
+  $firstDuty = $sourceTimeRange($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null);
+  $secondDuty = $sourceTimeRange($row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null);
+  $parts = array_values(array_filter([$firstDuty, $secondDuty], static fn(string $value): bool => $value !== '-'));
+
+  return !empty($parts) ? implode(' / ', $parts) : 'No Duty';
+};
+
+$sourceCompactOvertime = static function (array $row) use ($sourceTimeRange): string {
+  return $sourceTimeRange($row['overtime_in'] ?? null, $row['overtime_out'] ?? null);
+};
+
+$sourceComparisonRows = [];
+foreach ($sourceScheduleRows as $row) {
+  $key = $sourceCompareKey($row);
+  if (!isset($sourceComparisonRows[$key])) {
+    $sourceComparisonRows[$key] = [
+      'sort_date' => trim((string)($row['work_date'] ?? '')),
+      'sort_employee' => $sourceEmployeeName($row),
+      'date' => $fmtSourceDate((string)($row['work_date'] ?? '')),
+      'employee' => $sourceEmployeeName($row),
+      'employee_no' => $sourceText($row['employee_no'] ?? ''),
+      'attendance' => '-',
+      'schedule' => '-',
+      'scheduled_ot' => '-',
+      'result' => 'No Attendance',
+      'has_schedule' => true,
+    ];
+  }
+
+  $sourceComparisonRows[$key]['schedule'] = $sourceCompactSchedule($row);
+  $sourceComparisonRows[$key]['scheduled_ot'] = $sourceCompactOvertime($row);
+  $sourceComparisonRows[$key]['has_schedule'] = true;
+}
+
+foreach ($sourceAttendanceRows as $row) {
+  $key = $sourceCompareKey($row);
+  $attendanceStatus = trim((string)($row['validation_status'] ?? 'valid'));
+  if (!isset($sourceComparisonRows[$key])) {
+    $sourceComparisonRows[$key] = [
+      'sort_date' => trim((string)($row['work_date'] ?? '')),
+      'sort_employee' => $sourceEmployeeName($row),
+      'date' => $fmtSourceDate((string)($row['work_date'] ?? '')),
+      'employee' => $sourceEmployeeName($row),
+      'employee_no' => $sourceText($row['employee_no'] ?? ''),
+      'attendance' => '-',
+      'schedule' => '-',
+      'scheduled_ot' => '-',
+      'result' => 'No Schedule',
+      'has_schedule' => false,
+    ];
+  }
+
+  $sourceComparisonRows[$key]['attendance'] = $sourceTimeRange($row['time_in'] ?? null, $row['time_out'] ?? null);
+  $sourceComparisonRows[$key]['result'] = !empty($sourceComparisonRows[$key]['has_schedule'])
+    ? $sourceStatusLabel($attendanceStatus !== '' ? $attendanceStatus : 'valid')
+    : 'No Schedule';
+}
+
+$sourceComparisonRows = array_values($sourceComparisonRows);
+usort($sourceComparisonRows, static function (array $a, array $b): int {
+  $dateA = strtotime((string)($a['sort_date'] ?? '')) ?: 0;
+  $dateB = strtotime((string)($b['sort_date'] ?? '')) ?: 0;
+  if ($dateA === $dateB) {
+    return strcasecmp((string)($a['sort_employee'] ?? ''), (string)($b['sort_employee'] ?? ''));
+  }
+
+  return $dateA <=> $dateB;
+});
 ?>
 
 <style>
@@ -243,6 +322,16 @@ $connectedSourceCount =
     text-align:left;
     border-radius:8px;
   }
+
+  .payroll-compare-employee{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+  }
+
+  .payroll-compare-employee .small{
+    font-size:.78rem;
+  }
 </style>
 
 <h1>Payroll Voucher #<?= e((string)$run['id']) ?></h1>
@@ -289,8 +378,7 @@ $connectedSourceCount =
 
   <div class="actions">
     <?php if ($canViewSourceAttendance): ?>
-      <button class="btn" type="button" data-open-modal="payrollAttendanceSourceModal">View Attendance</button>
-      <button class="btn" type="button" data-open-modal="payrollScheduleSourceModal">View Schedule</button>
+      <button class="btn" type="button" data-open-modal="payrollAttendanceSourceModal">View Attendance &amp; Schedule</button>
       <button class="btn" type="button" data-open-modal="payrollRelatedSourceModal">View Connections</button>
     <?php endif; ?>
     <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/export-pdf')) ?>?id=<?= e((string)$run['id']) ?>">Export PDF</a>
@@ -304,10 +392,10 @@ $connectedSourceCount =
     <div class="modal" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="payrollAttendanceSourceTitle">Source Attendance</h3>
-          <div class="small" style="margin-top:4px; opacity:.8;">Approved attendance used to create this payroll voucher.</div>
+          <h3 class="modal-title" id="payrollAttendanceSourceTitle">Attendance vs Schedule</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Quick date and time comparison for this voucher.</div>
         </div>
-        <button class="modal-close" type="button" data-close-modal aria-label="Close source attendance">&times;</button>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close attendance and schedule comparison">&times;</button>
       </div>
 
       <div class="modal-body">
@@ -315,13 +403,13 @@ $connectedSourceCount =
           <span class="badge"><?= e($run['agency_name'] ?? '-') ?></span>
           <span class="badge"><?= e($run['building_name'] ?? '-') ?></span>
           <span class="badge"><?= e($fmtSourceDate((string)($run['cutoff_start'] ?? ''))) ?> to <?= e($fmtSourceDate((string)($run['cutoff_end'] ?? ''))) ?></span>
-          <span class="badge"><?= e((string)count($sourceAttendanceRows)) ?> Rows</span>
+          <span class="badge"><?= e((string)count($sourceComparisonRows)) ?> Rows</span>
         </div>
 
-        <?php if (empty($sourceAttendanceRows)): ?>
+        <?php if (empty($sourceComparisonRows)): ?>
           <div class="payroll-source-empty">
-            <div style="font-weight:800; margin-bottom:6px;">No attendance rows found</div>
-            <div class="small">The voucher exists, but no matching attendance rows were found for this agency, building, and cutoff.</div>
+            <div style="font-weight:800; margin-bottom:6px;">No attendance or schedule rows found</div>
+            <div class="small">No matching rows were found for this agency, building, and cutoff.</div>
           </div>
         <?php else: ?>
           <div class="table-wrap">
@@ -329,40 +417,27 @@ $connectedSourceCount =
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Emp No</th>
                   <th>Employee</th>
-                  <th>Time In</th>
-                  <th>Time Out</th>
-                  <th>Worked</th>
-                  <th>Late</th>
-                  <th>UT</th>
-                  <th>OT</th>
-                  <th>ND</th>
-                  <th>Day Type</th>
-                  <th>Status</th>
-                  <th>Reason</th>
+                  <th>Attendance</th>
+                  <th>Schedule</th>
+                  <th>Sched OT</th>
+                  <th>Result</th>
                 </tr>
               </thead>
               <tbody>
-                <?php foreach ($sourceAttendanceRows as $row): ?>
-                  <?php
-                    $attendanceStatus = trim((string)($row['validation_status'] ?? 'valid'));
-                    $reason = trim((string)($row['validation_reason'] ?? ''));
-                  ?>
+                <?php foreach ($sourceComparisonRows as $row): ?>
                   <tr>
-                    <td data-label="Date"><?= e($fmtSourceDate((string)($row['work_date'] ?? ''))) ?></td>
-                    <td data-label="Emp No"><?= e((string)($row['employee_no'] ?? '-')) ?></td>
-                    <td data-label="Employee"><?= e($sourceEmployeeName($row)) ?></td>
-                    <td data-label="Time In"><?= e($fmtSourceTime($row['time_in'] ?? null)) ?></td>
-                    <td data-label="Time Out"><?= e($fmtSourceTime($row['time_out'] ?? null)) ?></td>
-                    <td data-label="Worked"><?= e($fmtSourceMinutes($row['minutes_worked'] ?? 0)) ?></td>
-                    <td data-label="Late"><?= e($fmtSourceMinutes($row['minutes_late'] ?? 0)) ?></td>
-                    <td data-label="UT"><?= e($fmtSourceMinutes($row['minutes_ut'] ?? 0)) ?></td>
-                    <td data-label="OT"><?= e($fmtSourceMinutes($row['minutes_ot'] ?? 0)) ?></td>
-                    <td data-label="ND"><?= e($fmtSourceMinutes($row['minutes_nd'] ?? 0)) ?></td>
-                    <td data-label="Day Type"><?= e($sourceDayType($row)) ?></td>
-                    <td data-label="Status"><span class="badge"><?= e($attendanceStatus !== '' ? ucwords(str_replace('_', ' ', $attendanceStatus)) : 'Valid') ?></span></td>
-                    <td data-label="Reason"><?= e($reason !== '' ? $reason : '-') ?></td>
+                    <td data-label="Date"><?= e((string)$row['date']) ?></td>
+                    <td data-label="Employee">
+                      <div class="payroll-compare-employee">
+                        <strong><?= e((string)$row['employee']) ?></strong>
+                        <span class="small"><?= e((string)$row['employee_no']) ?></span>
+                      </div>
+                    </td>
+                    <td data-label="Attendance"><?= e((string)$row['attendance']) ?></td>
+                    <td data-label="Schedule"><?= e((string)$row['schedule']) ?></td>
+                    <td data-label="Sched OT"><?= e((string)$row['scheduled_ot']) ?></td>
+                    <td data-label="Result"><span class="badge"><?= e((string)$row['result']) ?></span></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
@@ -372,84 +447,8 @@ $connectedSourceCount =
 
         <div class="actions" style="margin-top:12px;">
           <?php if ($canOpenSourcePages): ?>
-            <a class="btn" href="<?= e($attendanceSourceUrl) ?>">Open Full Attendance Page</a>
-          <?php endif; ?>
-          <button class="btn" type="button" data-close-modal>Close</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-overlay payroll-source-modal" id="payrollScheduleSourceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="payrollScheduleSourceTitle" data-modal-static="false">
-    <div class="modal" tabindex="-1">
-      <div class="modal-header">
-        <div>
-          <h3 class="modal-title" id="payrollScheduleSourceTitle">Source Schedule</h3>
-          <div class="small" style="margin-top:4px; opacity:.8;">Schedule rows for the same agency, building, and cutoff.</div>
-        </div>
-        <button class="modal-close" type="button" data-close-modal aria-label="Close source schedule">&times;</button>
-      </div>
-
-      <div class="modal-body">
-        <div class="payroll-source-meta">
-          <span class="badge"><?= e($run['agency_name'] ?? '-') ?></span>
-          <span class="badge"><?= e($run['building_name'] ?? '-') ?></span>
-          <span class="badge"><?= e($fmtSourceDate((string)($run['cutoff_start'] ?? ''))) ?> to <?= e($fmtSourceDate((string)($run['cutoff_end'] ?? ''))) ?></span>
-          <span class="badge"><?= e((string)count($sourceScheduleRows)) ?> Rows</span>
-        </div>
-
-        <?php if (empty($sourceScheduleRows)): ?>
-          <div class="payroll-source-empty">
-            <div style="font-weight:800; margin-bottom:6px;">No schedule rows found</div>
-            <div class="small">No matching schedule rows were found for this agency, building, and cutoff.</div>
-          </div>
-        <?php else: ?>
-          <div class="table-wrap">
-            <table class="table responsive-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Emp No</th>
-                  <th>Employee</th>
-                  <th>1st Duty</th>
-                  <th>2nd Duty</th>
-                  <th>Overtime</th>
-                  <th>Reliever</th>
-                  <th>PC Period</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($sourceScheduleRows as $row): ?>
-                  <?php
-                    $firstDuty = $fmtSourceTime($row['first_duty_in'] ?? null) . ' - ' . $fmtSourceTime($row['first_duty_out'] ?? null);
-                    $secondDuty = $fmtSourceTime($row['second_duty_in'] ?? null) . ' - ' . $fmtSourceTime($row['second_duty_out'] ?? null);
-                    $overtimeDuty = $fmtSourceTime($row['overtime_in'] ?? null) . ' - ' . $fmtSourceTime($row['overtime_out'] ?? null);
-                    $relieverName = trim((string)($row['reliever_name'] ?? ''));
-                    $relieverContact = trim((string)($row['reliever_contact'] ?? ''));
-                    $relieverLabel = $relieverName !== ''
-                      ? $relieverName . ($relieverContact !== '' ? ' / ' . $relieverContact : '')
-                      : '-';
-                    $pcPeriod = $fmtSourceDate((string)($row['pc_from'] ?? '')) . ' to ' . $fmtSourceDate((string)($row['pc_to'] ?? ''));
-                  ?>
-                  <tr>
-                    <td data-label="Date"><?= e($fmtSourceDate((string)($row['work_date'] ?? ''))) ?></td>
-                    <td data-label="Emp No"><?= e((string)($row['employee_no'] ?? '-')) ?></td>
-                    <td data-label="Employee"><?= e($sourceEmployeeName($row)) ?></td>
-                    <td data-label="1st Duty"><?= e($firstDuty) ?></td>
-                    <td data-label="2nd Duty"><?= e($secondDuty) ?></td>
-                    <td data-label="Overtime"><?= e($overtimeDuty) ?></td>
-                    <td data-label="Reliever"><?= e($relieverLabel) ?></td>
-                    <td data-label="PC Period"><?= e($pcPeriod) ?></td>
-                  </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-        <?php endif; ?>
-
-        <div class="actions" style="margin-top:12px;">
-          <?php if ($canOpenSourcePages): ?>
-            <a class="btn" href="<?= e($scheduleSourceUrl) ?>">Open Full Schedule Page</a>
+            <a class="btn" href="<?= e($attendanceSourceUrl) ?>">Full Attendance</a>
+            <a class="btn" href="<?= e($scheduleSourceUrl) ?>">Full Schedule</a>
           <?php endif; ?>
           <button class="btn" type="button" data-close-modal>Close</button>
         </div>

@@ -1588,7 +1588,9 @@ final class PayrollController extends BaseController {
 
     if ($agencyId > 0 && $cutoffStart !== '' && $cutoffEnd !== '') {
       $sourceBuildingId = $buildingId > 0 ? $buildingId : null;
-      $sourceAttendanceRows = Timesheet::rangeForAgencyWithEmployee($agencyId, $cutoffStart, $cutoffEnd, $sourceBuildingId);
+      $sourceAttendanceRows = !empty($sourceEmployeeIds)
+        ? Timesheet::payrollRangeForAgencyWithEmployee($agencyId, $cutoffStart, $cutoffEnd, $sourceBuildingId, $sourceEmployeeIds)
+        : [];
       $sourceScheduleRows = EmployeeSchedule::all($agencyId, $cutoffStart, $cutoffEnd, null, $sourceBuildingId);
       $sourceHolidays = $this->voucherSourceHolidays($cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceOvertimeRows = $this->voucherSourceOvertimeRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
@@ -2095,41 +2097,7 @@ final class PayrollController extends BaseController {
   }
 
   private function summaryAttendanceForAgencyRange(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
-    $sql = "
-      SELECT
-        COUNT(*) AS rows_count,
-        COUNT(DISTINCT t.employee_id) AS employees_count,
-        COALESCE(SUM(COALESCE(t.minutes_worked, 0)), 0) AS total_minutes_worked,
-        COALESCE(SUM(COALESCE(t.minutes_late, 0)), 0) AS total_minutes_late,
-        COALESCE(SUM(COALESCE(t.minutes_ut, 0)), 0) AS total_minutes_ut,
-        COALESCE(SUM(COALESCE(t.minutes_ot, 0)), 0) AS total_minutes_ot,
-        COALESCE(SUM(COALESCE(t.minutes_nd, 0)), 0) AS total_minutes_nd
-      FROM timesheets t
-      INNER JOIN employees e ON e.id = t.employee_id
-      LEFT JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
-      WHERE e.agency_id = ?
-        AND t.work_date BETWEEN ? AND ?
-    ";
-    $params = [$agencyId, $from, $to];
-
-    if ($buildingId !== null && $buildingId > 0) {
-      $sql .= " AND COALESCE(t.building_id, es.building_id) = ?";
-      $params[] = $buildingId;
-    }
-
-    $st = DB::pdo()->prepare($sql);
-    $st->execute($params);
-    $row = $st->fetch();
-
-    return is_array($row) ? $row : [
-      'rows_count' => 0,
-      'employees_count' => 0,
-      'total_minutes_worked' => 0,
-      'total_minutes_late' => 0,
-      'total_minutes_ut' => 0,
-      'total_minutes_ot' => 0,
-      'total_minutes_nd' => 0,
-    ];
+    return Timesheet::payrollSummaryByAgencyRange($agencyId, $from, $to, $buildingId);
   }
 
   private function attendanceWorkflowStage(?array $approval): string {
