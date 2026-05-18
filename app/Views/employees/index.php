@@ -310,6 +310,12 @@ function employee_status_badge_class(string $status): string {
     text-align:center;
   }
   .employee-actions-cell{
+    width:340px;
+    text-align:center;
+    vertical-align:middle;
+    white-space:nowrap;
+  }
+  .employee-actions-inner{
     justify-content:center;
     gap:8px;
     flex-wrap:wrap;
@@ -362,6 +368,9 @@ function employee_status_badge_class(string $status): string {
       grid-template-columns:1fr;
     }
     .employee-actions-cell{
+      white-space:normal;
+    }
+    .employee-actions-inner{
       justify-content:flex-start;
     }
   }
@@ -553,47 +562,49 @@ if ($selectedAgencyId) {
             </span>
           </td>
 
-          <td data-label="Actions" class="actions row-actions employee-actions-cell">
-            <?php if ($canEditLiveManpower): ?>
-              <button
-                class="btn"
-                type="button"
-                data-open-modal="empEditModal"
-                data-id="<?= e((string)$e['id']) ?>"
-                data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
-                data-first_name="<?= e($e['first_name'] ?? '') ?>"
-                data-last_name="<?= e($e['last_name'] ?? '') ?>"
-                data-position="<?= e($e['position'] ?? '') ?>"
-                data-monthly_salary="<?= e((string)($matchedProfile['monthly_salary'] ?? '0')) ?>"
-                data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
-                data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
-                data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
-                data-status="<?= e($e['status'] ?? 'active') ?>"
-                data-photo-url="<?= e($photoUrl) ?>"
-              >Edit Manpower</button>
+          <td data-label="Actions" class="employee-actions-cell">
+            <div class="actions row-actions employee-actions-inner">
+              <?php if ($canEditLiveManpower): ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="empEditModal"
+                  data-id="<?= e((string)$e['id']) ?>"
+                  data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
+                  data-first_name="<?= e($e['first_name'] ?? '') ?>"
+                  data-last_name="<?= e($e['last_name'] ?? '') ?>"
+                  data-position="<?= e($e['position'] ?? '') ?>"
+                  data-monthly_salary="<?= e((string)($matchedProfile['monthly_salary'] ?? '0')) ?>"
+                  data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
+                  data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
+                  data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
+                  data-status="<?= e($e['status'] ?? 'active') ?>"
+                  data-photo-url="<?= e($photoUrl) ?>"
+                >Edit Manpower</button>
 
-              <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
-                <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
+                <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
+                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
+                <?php elseif ($canViewEmployeePayslips): ?>
+                  <span class="small">No payslip yet</span>
+                <?php endif; ?>
+
+                <?php if ($isAdmin): ?>
+                  <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this employee/manpower record inactive?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
+                    <button class="btn danger" type="submit">Inactive</button>
+                  </form>
+                <?php endif; ?>
               <?php elseif ($canViewEmployeePayslips): ?>
-                <span class="small">No payslip yet</span>
-              <?php endif; ?>
-
-              <?php if ($isAdmin): ?>
-                <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this employee/manpower record inactive?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
-                  <button class="btn danger" type="submit">Inactive</button>
-                </form>
-              <?php endif; ?>
-            <?php elseif ($canViewEmployeePayslips): ?>
-              <?php if ($latestPayslipRunId > 0): ?>
-                <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
+                <?php if ($latestPayslipRunId > 0): ?>
+                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
+                <?php else: ?>
+                  <span class="small">No payslip yet</span>
+                <?php endif; ?>
               <?php else: ?>
-                <span class="small">No payslip yet</span>
+                <span class="small"><?= $isAgency ? 'View only' : 'Review only' ?></span>
               <?php endif; ?>
-            <?php else: ?>
-              <span class="small"><?= $isAgency ? 'View only' : 'Review only' ?></span>
-            <?php endif; ?>
+            </div>
           </td>
         </tr>
       <?php endforeach; ?>
