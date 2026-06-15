@@ -18,6 +18,12 @@ if (file_exists($envFile)) {
         }
 
         [$k, $v] = array_map('trim', explode('=', $line, 2));
+        if (strlen($v) >= 2 && (
+            ($v[0] === '"' && $v[strlen($v) - 1] === '"') ||
+            ($v[0] === "'" && $v[strlen($v) - 1] === "'")
+        )) {
+            $v = substr($v, 1, -1);
+        }
         $_ENV[$k] = $v;
     }
 }
