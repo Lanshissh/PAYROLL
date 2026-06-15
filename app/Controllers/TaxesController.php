@@ -88,7 +88,7 @@ final class TaxesController extends BaseController {
       '/taxes'
     );
 
-    flash_set('success', 'Tax change submitted for BU Head approval.');
+    flash_set('success', 'Tax change submitted for Finance Supervisor approval.');
     $this->redirect('/taxes');
   }
 
@@ -130,12 +130,12 @@ final class TaxesController extends BaseController {
       '/taxes'
     );
 
-    flash_set('success', 'Tax inactive request submitted for BU Head approval.');
+    flash_set('success', 'Tax inactive request submitted for Finance Supervisor approval.');
     $this->redirect('/taxes');
   }
 
   public function approve(): void {
-    Auth::requireRole('bu_head');
+    Auth::requireRole('finance_supervisor');
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -162,7 +162,7 @@ final class TaxesController extends BaseController {
       $request,
       'tax_settings_approved',
       'Tax Change Approved',
-      'BU Head approved tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.'
+      'Finance Supervisor approved tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.'
     );
 
     flash_set('success', 'Tax change approved and applied.');
@@ -170,7 +170,7 @@ final class TaxesController extends BaseController {
   }
 
   public function reject(): void {
-    Auth::requireRole('bu_head');
+    Auth::requireRole('finance_supervisor');
 
     $id = (int)($_POST['id'] ?? 0);
     $remarks = trim((string)($_POST['remarks'] ?? ''));
@@ -195,7 +195,7 @@ final class TaxesController extends BaseController {
       "Request ID: {$id}\nAction: " . (string)($request['action'] ?? '-') . "\nTax Name: " . (string)($request['name'] ?? '-') . "\nRemarks: {$remarks}"
     );
 
-    $message = 'BU Head rejected tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.';
+    $message = 'Finance Supervisor rejected tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.';
     if ($remarks !== '') {
       $message .= ' Remarks: ' . $remarks;
     }
@@ -212,7 +212,7 @@ final class TaxesController extends BaseController {
   }
 
   private function notifyTaxReviewers(string $type, string $title, string $message, string $linkUrl): void {
-    $recipientIds = Notification::recipientIds([], null, ['bu_head'], [], [(int)Auth::id()]);
+    $recipientIds = Notification::recipientIds([], null, ['finance_supervisor'], [], [(int)Auth::id()]);
 
     Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),

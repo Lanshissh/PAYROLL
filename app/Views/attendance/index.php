@@ -5,16 +5,49 @@ use App\Core\View;
 
 $canSyncAttendance = is_role('admin', 'operation');
 $canGenerateAttendance = is_role('admin', 'operation', 'agency');
+
+// Safe defaults for templates / static analysis
+$agencyId = $agencyId ?? null;
+$agencies = $agencies ?? [];
+$from = $from ?? ($_GET['from'] ?? '');
+$to = $to ?? ($_GET['to'] ?? '');
+$attendanceBuildingOptions = $attendanceBuildingOptions ?? [];
+$attendanceSchedules = $attendanceSchedules ?? [];
+$logs = $logs ?? [];
+$timesheets = $timesheets ?? [];
+$attendanceApproval = $attendanceApproval ?? null;
+$attendanceWorkflowStage = $attendanceWorkflowStage ?? 'draft';
+$attendanceWorkflowLabel = $attendanceWorkflowLabel ?? 'Draft';
+$attendanceBuildingOptions = $attendanceBuildingOptions ?? [];
+$scheduleSummary = $scheduleSummary ?? ['total_rows' => 0, 'total_employees' => 0];
+$attendanceSummary = $attendanceSummary ?? ['rows_count' => 0, 'employees_count' => 0, 'total_minutes_worked' => 0, 'total_minutes_late' => 0, 'total_minutes_ut' => 0, 'total_minutes_ot' => 0, 'total_minutes_nd' => 0];
+$agencyCategory = 'housekeeping';
+
+// Ensure common template variables exist to satisfy static analyzers
+$agencyId = $agencyId ?? null;
+$agencies = $agencies ?? [];
+$from = $from ?? '';
+$to = $to ?? '';
+if ($agencyId) {
+  foreach ($agencies as $a) {
+    if ((int)($a['id'] ?? 0) === (int)$agencyId) {
+      $agencyCategory = strtolower(trim((string)($a['category'] ?? 'housekeeping')));
+      break;
+    }
+  }
+}
+$isHousekeepingAttendance = $agencyCategory === 'housekeeping';
+$isSecurityAttendance = $agencyCategory === 'security';
 $canSubmitAttendance = is_role('agency', 'admin');
-$canOperationApproveAttendance = is_role('operation', 'admin');
-$canBuHeadFinalApproveAttendance = is_role('bu_head', 'admin');
+$canOperationApproveAttendance = is_role('operation') && $isHousekeepingAttendance;
+$canSecurityHeadFinalApproveAttendance = is_role('security_head') && $isSecurityAttendance;
 
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
 $attendanceApproval = $attendanceApproval ?? null;
 $attendanceWorkflowStage = $attendanceWorkflowStage ?? 'draft';
 $attendanceWorkflowLabel = $attendanceWorkflowLabel ?? 'Draft';
-$attendanceBuildingOptions = is_array($attendanceBuildingOptions ?? null) ? $attendanceBuildingOptions : [];
+$attendanceBuildingOptions = $attendanceBuildingOptions ?? [];
 $selectedBuildingId = (int)($selectedBuildingId ?? 0);
 $selectedBuildingName = trim((string)($selectedBuildingName ?? ''));
 $timesheets = $timesheets ?? [];
@@ -31,7 +64,7 @@ $attendanceSummary = $attendanceSummary ?? [
   'total_minutes_ot' => 0,
   'total_minutes_nd' => 0,
 ];
-$useTwoStepWorkflow = ((int)($scheduleSummary['total_rows'] ?? 0) > 0);
+$useTwoStepWorkflow = false;
 
 $canSubmitNow = $canSubmitNow ??
 (
@@ -54,21 +87,18 @@ $canApproveNow = $canApproveNow ??
 
 $canFinalApproveNow = $canFinalApproveNow ??
 (
-  $useTwoStepWorkflow &&
-  $canBuHeadFinalApproveAttendance &&
+  $canSecurityHeadFinalApproveAttendance &&
   !empty($agencyId) &&
   $selectedBuildingId > 0 &&
-  $attendanceWorkflowStage === 'operation_approved'
+  $attendanceWorkflowStage === 'agency_submitted'
 );
 
 $canRejectNow = $canRejectNow ??
 (
   !empty($agencyId) &&
   $selectedBuildingId > 0 &&
-  (
-    ($canOperationApproveAttendance && $attendanceWorkflowStage === 'agency_submitted') ||
-    ($useTwoStepWorkflow && $canBuHeadFinalApproveAttendance && $attendanceWorkflowStage === 'operation_approved')
-  )
+  $attendanceWorkflowStage === 'agency_submitted' &&
+  ($canOperationApproveAttendance || $canSecurityHeadFinalApproveAttendance)
 );
 
 $workflowSteps = $workflowSteps ?? ($useTwoStepWorkflow
@@ -107,7 +137,7 @@ $workflowSteps = $workflowSteps ?? ($useTwoStepWorkflow
       ],
       [
         'key' => 'bu_head_approved',
-        'label' => 'Approved by BU Operation / Ready for Payroll',
+        'label' => 'Approved / Ready for Payroll',
         'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
       ],
     ]);
@@ -172,7 +202,8 @@ $periodLabel = $periodLabel ?? (
 );
 $openAttendanceSheetModal =
   (string)($_GET['view_sheet'] ?? '') === '1' ||
-  (string)($_GET['view_schedule'] ?? '') === '1';
+  (string)($_GET['view_schedule'] ?? '') === '1' ||
+  (string)($_GET['view_attendance'] ?? '') === '1';
 
 $attendancePartialData = [
   'agencyId' => $agencyId,
@@ -425,55 +456,87 @@ $attendancePartialData = [
 
   .attendance-sheet-wrap{
     display:grid;
-    gap:16px;
+    gap:18px;
   }
 
-  .attendance-week-block{
+  .attendance-employee-block{
     border:1px solid var(--line);
-    border-radius:14px;
+    border-radius:8px;
     overflow:hidden;
     background:#fff;
   }
 
-  .attendance-week-title{
+  .attendance-employee-title{
     display:flex;
     align-items:center;
     justify-content:space-between;
     gap:12px;
-    padding:12px 14px;
+    padding:10px 12px;
     border-bottom:1px solid var(--line);
     background:#f8fafc;
     font-weight:800;
   }
 
-  .attendance-sheet-table{
+  .attendance-employee-sheet-scroll{
+    overflow:auto;
+  }
+
+  .attendance-employee-sheet-table{
     width:100%;
     border-collapse:collapse;
-    min-width:1080px;
+    min-width:940px;
+    table-layout:fixed;
   }
 
-  .attendance-sheet-table th,
-  .attendance-sheet-table td{
-    border-bottom:1px solid var(--line);
-    border-right:1px solid var(--line);
-    padding:10px;
-    vertical-align:top;
-    text-align:left;
+  .attendance-employee-sheet-table th,
+  .attendance-employee-sheet-table td{
+    border-right:1px solid #d9dee7;
+    border-bottom:1px solid #d9dee7;
+    padding:6px 8px;
+    height:52px;
+    font-size:24px;
+    line-height:1.1;
+    font-weight:400;
+    color:#000;
+    background:#fff;
   }
 
-  .attendance-sheet-table th:last-child,
-  .attendance-sheet-table td:last-child{
+  .attendance-employee-sheet-table th:last-child,
+  .attendance-employee-sheet-table td:last-child{
     border-right:0;
   }
 
-  .attendance-sheet-table tbody tr:last-child td{
+  .attendance-employee-sheet-table tbody tr:last-child td{
     border-bottom:0;
   }
 
-  .attendance-sheet-employee{
-    min-width:180px;
-    font-weight:800;
-    color:#0f172a;
+  .attendance-employee-sheet-table th:first-child,
+  .attendance-employee-sheet-table td:first-child{
+    width:230px;
+    text-align:left;
+  }
+
+  .attendance-employee-sheet-table th:not(:first-child),
+  .attendance-employee-sheet-table td:not(:first-child){
+    width:118px;
+    text-align:center;
+  }
+
+  .attendance-employee-sheet-table th{
+    text-align:left;
+    height:44px;
+  }
+
+  .attendance-employee-sheet-table tr.is-rest-day td{
+    background:#fafafa;
+  }
+
+  .attendance-employee-date{
+    white-space:nowrap;
+  }
+
+  .attendance-employee-time{
+    white-space:nowrap;
   }
 
   .attendance-day-cell{
@@ -628,7 +691,7 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-mini-stat,
   html[data-theme="dark"] .attendance-metric-card,
   html[data-theme="dark"] .attendance-empty,
-  html[data-theme="dark"] .attendance-week-block,
+  html[data-theme="dark"] .attendance-employee-block,
   html[data-theme="dark"] .attendance-log-wrap,
   html[data-theme="dark"] .timekeeping-table-wrap{
     border-color:#2b3546 !important;
@@ -642,7 +705,6 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-period-bar div[style*="font-weight"],
   html[data-theme="dark"] .attendance-empty div[style*="font-weight"],
   html[data-theme="dark"] .attendance-mini-stat-value,
-  html[data-theme="dark"] .attendance-sheet-employee,
   html[data-theme="dark"] .attendance-metric-card strong{
     color:#f4f7fb !important;
   }
@@ -656,9 +718,20 @@ $attendancePartialData = [
     color:#9aa7b8 !important;
   }
 
-  html[data-theme="dark"] .attendance-week-title,
+  html[data-theme="dark"] .attendance-employee-title,
   html[data-theme="dark"] .attendance-day-cell.is-outside{
     border-color:#2b3546 !important;
+    background:#121824 !important;
+  }
+
+  html[data-theme="dark"] .attendance-employee-sheet-table th,
+  html[data-theme="dark"] .attendance-employee-sheet-table td{
+    border-color:#2b3546 !important;
+    background:#141b26 !important;
+    color:#f4f7fb !important;
+  }
+
+  html[data-theme="dark"] .attendance-employee-sheet-table tr.is-rest-day td{
     background:#121824 !important;
   }
 
@@ -879,7 +952,7 @@ $attendancePartialData = [
         </div>
 
         <div class="modal-actions attendance-filter-actions">
-          <button class="btn" type="button" id="attendanceSubmitViewBtn">View Schedule</button>
+          <button class="btn" type="button" id="attendanceSubmitViewBtn">View Attendance</button>
           <button class="btn primary" type="submit">Submit Attendance</button>
         </div>
       </form>
@@ -930,8 +1003,8 @@ $attendancePartialData = [
     <div class="modal" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="attendanceSheetModalTitle">View Schedule</h3>
-          <div class="small" style="margin-top:4px; opacity:.8;">Weekly attendance sheet grouped from Monday to Sunday.</div>
+          <h3 class="modal-title" id="attendanceSheetModalTitle">Attendance by Employee</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Daily attendance rows with punch times across the sheet.</div>
         </div>
         <button class="modal-close" type="button" data-close-modal aria-label="Close attendance sheet">&times;</button>
       </div>
@@ -1235,7 +1308,7 @@ $attendancePartialData = [
     if (buildingField && buildingField.value) params.set('building_id', buildingField.value);
     if (fromField && fromField.value) params.set('from', fromField.value);
     if (toField && toField.value) params.set('to', toField.value);
-    params.set('view_schedule', '1');
+    params.set('view_attendance', '1');
 
     window.location.href = '<?= e(Response::url('/attendance')) ?>?' + params.toString() + '#attendanceSheetModal';
   });

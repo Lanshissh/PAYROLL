@@ -15,7 +15,7 @@ use App\Services\TimesheetService;
 final class EmployeesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head');
+    Auth::requireRole('admin','operation','agency','finance','bu_head','security_head');
 
     $u = Auth::user();
     $role = (string)($u['role'] ?? '');
@@ -40,11 +40,8 @@ final class EmployeesController extends BaseController {
       unset($employee);
     }
 
-    $canSeeProposalLists = in_array($role, ['admin','operation','agency','bu_head'], true);
-    $postingRequests = array_values(array_filter(
-      ManpowerPostingRequest::pendingQueue(),
-      fn(array $request): bool => $this->canAccessPostingRequest($u, $request)
-    ));
+    $canSeeProposalLists = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
+    $canSeePostingQueue  = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
 
     $this->view('employees/index', [
       'title' => 'Manpower & Schedule Management',
@@ -59,13 +56,16 @@ final class EmployeesController extends BaseController {
       'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,
       'selectedAgencyId' => $agencyId,
       'selectedStatus' => $statusFilter ?? 'all',
-      'postingRequests' => $postingRequests,
       'scheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::all($agencyId)
         : [],
       'pendingScheduleProposals' => $canSeeProposalLists
         ? ManpowerScheduleProposal::pending($agencyId)
         : [],
+      'pendingPostingRequests' => $canSeePostingQueue
+        ? ManpowerPostingRequest::pendingQueue($role === 'agency' ? (int)($u['agency_id'] ?? 0) : ($agencyId ?? null))
+        : [],
+      'agencyCategoryMap' => $this->agencyCategoryMap(),
       'positionProfiles' => $this->payrollPositionProfiles(),
     ]);
   }
@@ -192,7 +192,64 @@ final class EmployeesController extends BaseController {
     $u = Auth::user();
 
     if (($u['role'] ?? '') === 'agency') {
-      $this->storePostingRequest($u);
+      $agencyId = $this->resolveAgencyIdForWrite($u, 0);
+      if ($agencyId <= 0) {
+        flash_set('error', 'Agency required.');
+        $this->redirect('/employees');
+        return;
+      }
+
+      if (!$this->canManageAgency($u, $agencyId)) {
+        http_response_code(403);
+        echo "Forbidden";
+        exit;
+      }
+
+      $first = $this->cleanText($_POST['first_name'] ?? '');
+      $last = $this->cleanText($_POST['last_name'] ?? '');
+      $position = $this->cleanText($_POST['position'] ?? '');
+
+      if ($first === '' || $last === '' || $position === '') {
+        flash_set('error', 'First name, last name, and position/designation are required.');
+        $this->redirect('/employees');
+        return;
+      }
+
+      $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
+      $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
+
+      $newEmpId = Employee::create([
+        'agency_id' => $agencyId,
+        'employee_no' => $employeeNo,
+        'first_name' => $first,
+        'last_name' => $last,
+        'position' => $position,
+        'daily_rate' => $dailyRate,
+        'hourly_rate' => $hourlyRate,
+        'biometrics_uid' => null,
+        'status' => 'active',
+      ]);
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($newEmpId);
+
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'create',
+        'description' =>
+          "Manpower Created (by Agency)\n" .
+          "Employee ID: {$newEmpId}\n" .
+          "Employee No: {$employeeNo}\n" .
+          "Name: {$first} {$last}\n" .
+          "Position: {$position}\n" .
+          "Agency ID: {$agencyId}\n" .
+          "Daily Rate: {$dailyRate}\n" .
+          "Hourly Rate: {$hourlyRate}\n" .
+          "System User: not created",
+      ]);
+
+      flash_set('success', 'Manpower added successfully. No approval needed.');
+      $this->redirect('/employees');
       return;
     }
 
@@ -352,16 +409,24 @@ final class EmployeesController extends BaseController {
       return;
     }
 
+    $catSt = DB::pdo()->prepare("SELECT category FROM agencies WHERE id = ? LIMIT 1");
+    $catSt->execute([$agencyId]);
+    $agencyCategory = strtolower(trim((string)($catSt->fetchColumn() ?: 'housekeeping')));
+
+    $isSecurity    = $agencyCategory === 'security';
+    $initialStatus = $isSecurity ? 'pending_security_head' : 'pending_operation';
+
     $requestId = ManpowerPostingRequest::create([
-      'agency_id' => $agencyId,
-      'first_name' => $first,
-      'last_name' => $last,
-      'position' => $position,
-      'daily_rate' => $dailyRate,
-      'hourly_rate' => $hourlyRate,
+      'agency_id'      => $agencyId,
+      'first_name'     => $first,
+      'last_name'      => $last,
+      'position'       => $position,
+      'daily_rate'     => $dailyRate,
+      'hourly_rate'    => $hourlyRate,
       'biometrics_uid' => $bioUid,
-      'submitted_by' => (int)Auth::id(),
-      'remarks' => $this->cleanNullableText($_POST['remarks'] ?? null),
+      'submitted_by'   => (int)Auth::id(),
+      'remarks'        => $this->cleanNullableText($_POST['remarks'] ?? null),
+      'initial_status' => $initialStatus,
     ]);
 
     AuditLog::create([
@@ -375,18 +440,30 @@ final class EmployeesController extends BaseController {
         "Position: {$position}\n" .
         "Daily Rate: {$dailyRate}\n" .
         "Hourly Rate: {$hourlyRate}\n" .
-        "Biometrics UID: " . ($bioUid ?? 'NULL'),
+        "Biometrics UID: " . ($bioUid ?? 'NULL') . "\n" .
+        "Initial Status: {$initialStatus}",
     ]);
 
-    $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'operation'], ['admin'], [(int)Auth::id()]),
-      'manpower_posting_requested',
-      'Manpower Posting Submitted',
-      "{$first} {$last} was submitted as a manpower posting request and is now waiting for Operation approval.",
-      '/employees'
-    );
+    if ($isSecurity) {
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'security_head'], ['admin'], [(int)Auth::id()]),
+        'manpower_posting_requested',
+        'Manpower Posting Submitted',
+        "{$first} {$last} was submitted as a manpower posting request and is now waiting for Security Head approval.",
+        '/employees'
+      );
+      flash_set('success', 'Manpower posting submitted and is now pending Security Head approval.');
+    } else {
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'operation'], ['admin'], [(int)Auth::id()]),
+        'manpower_posting_requested',
+        'Manpower Posting Submitted',
+        "{$first} {$last} was submitted as a manpower posting request and is now waiting for Operation approval.",
+        '/employees'
+      );
+      flash_set('success', 'Manpower posting submitted and is now pending Operation approval.');
+    }
 
-    flash_set('success', 'Manpower posting submitted and is now pending Operation approval.');
     $this->redirect('/employees');
   }
 
@@ -629,7 +706,7 @@ final class EmployeesController extends BaseController {
    * so proposal current values are left null/blank unless sourced elsewhere.
    */
   public function storeScheduleProposal(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('agency');
 
     $employeeId = (int)($_POST['employee_id'] ?? 0);
     $employee = Employee::find($employeeId);
@@ -679,20 +756,12 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}",
     ]);
 
-    $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency'], ['admin'], [(int)Auth::id()]),
-      'schedule_proposal_draft',
-      'Manpower Schedule Draft Created',
-      "A manpower schedule proposal draft was created for {$employee['first_name']} {$employee['last_name']}.",
-      '/employees'
-    );
-
     flash_set('success', 'Manpower schedule proposal created in draft status.');
     $this->redirect('/employees');
   }
 
   public function submitScheduleProposal(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('agency');
 
     $id = (int)($_POST['id'] ?? 0);
     $proposal = ManpowerScheduleProposal::find($id);
@@ -732,7 +801,7 @@ final class EmployeesController extends BaseController {
     ]);
 
     $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'operation', 'bu_head'], ['admin'], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      $this->notificationRecipients($agencyId, ['agency', 'operation', 'security_head', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
       'schedule_proposal_submitted',
       'Manpower Schedule Proposal Submitted',
       "Schedule proposal #{$id} was submitted for review.",
@@ -744,7 +813,7 @@ final class EmployeesController extends BaseController {
   }
 
   public function approveScheduleProposal(): void {
-    Auth::requireRole('admin','operation','bu_head');
+    Auth::requireRole('operation','security_head');
 
     $id = (int)($_POST['id'] ?? 0);
     $proposal = ManpowerScheduleProposal::find($id);
@@ -762,6 +831,22 @@ final class EmployeesController extends BaseController {
     }
 
     $u = Auth::user();
+    $role = strtolower((string)($u['role'] ?? ''));
+    $agency = Agency::find((int)($proposal['agency_id'] ?? 0));
+    $agencyCategory = $agency ? strtolower(trim((string)($agency['category'] ?? 'housekeeping'))) : 'housekeeping';
+
+    if ($role === 'operation' && $agencyCategory !== 'housekeeping') {
+      flash_set('error', 'Operation can only approve proposals for housekeeping agencies.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($role === 'security_head' && $agencyCategory !== 'security') {
+      flash_set('error', 'Security Head can only approve proposals for security agencies.');
+      $this->redirect('/employees');
+      return;
+    }
+
     if (!$this->canViewAgencyScoped($u, (int)($proposal['agency_id'] ?? 0))) {
       http_response_code(403);
       echo "Forbidden";
@@ -770,32 +855,33 @@ final class EmployeesController extends BaseController {
 
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
 
-    ManpowerScheduleProposal::approve($id, (int)Auth::id(), $remarks);
+    ManpowerScheduleProposal::operationApprove($id, (int)Auth::id(), $remarks);
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'update',
       'description' =>
-        "Manpower Schedule Proposal Approved\n" .
+        "Manpower Schedule Proposal First Approved\n" .
         "Proposal ID: {$id}\n" .
         "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
-        "Agency ID: " . (int)($proposal['agency_id'] ?? 0),
+        "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
+        "Approver Role: {$role}",
     ]);
 
     $this->pushWorkflowNotification(
-      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operation', 'bu_head'], ['admin'], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
-      'schedule_proposal_approved',
-      'Manpower Schedule Proposal Approved',
-      "Schedule proposal #{$id} was approved and applied to the employee record.",
+      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      'schedule_proposal_first_approved',
+      'Schedule Proposal First Approved',
+      "Schedule proposal #{$id} was approved and is now waiting for BU Head final approval.",
       '/employees'
     );
 
-    flash_set('success', 'Manpower schedule proposal approved and applied to employee record.');
+    flash_set('success', 'Schedule proposal approved and forwarded for BU Head final approval.');
     $this->redirect('/employees');
   }
 
-  public function rejectScheduleProposal(): void {
-    Auth::requireRole('admin','operation','bu_head');
+  public function finalApproveScheduleProposal(): void {
+    Auth::requireRole('bu_head');
 
     $id = (int)($_POST['id'] ?? 0);
     $proposal = ManpowerScheduleProposal::find($id);
@@ -806,13 +892,81 @@ final class EmployeesController extends BaseController {
       return;
     }
 
-    if ((string)($proposal['status'] ?? '') !== 'submitted') {
-      flash_set('error', 'Only submitted proposals can be rejected.');
+    if ((string)($proposal['status'] ?? '') !== 'operation_approved') {
+      flash_set('error', 'Only operation-approved proposals can be final approved.');
       $this->redirect('/employees');
       return;
     }
 
     $u = Auth::user();
+    if (!$this->canViewAgencyScoped($u, (int)($proposal['agency_id'] ?? 0))) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+
+    ManpowerScheduleProposal::finalApprove($id, (int)Auth::id(), $remarks);
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'update',
+      'description' =>
+        "Manpower Schedule Proposal Final Approved\n" .
+        "Proposal ID: {$id}\n" .
+        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "Agency ID: " . (int)($proposal['agency_id'] ?? 0),
+    ]);
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operation', 'security_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      'schedule_proposal_approved',
+      'Schedule Proposal Fully Approved',
+      "Schedule proposal #{$id} was fully approved and applied to the employee record.",
+      '/employees'
+    );
+
+    flash_set('success', 'Manpower schedule proposal fully approved and applied to employee record.');
+    $this->redirect('/employees');
+  }
+
+  public function rejectScheduleProposal(): void {
+    Auth::requireRole('operation','security_head','bu_head');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $proposal = ManpowerScheduleProposal::find($id);
+
+    if (!$proposal) {
+      flash_set('error', 'Proposal not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $status = (string)($proposal['status'] ?? '');
+    if (!in_array($status, ['submitted', 'operation_approved'], true)) {
+      flash_set('error', 'Only submitted or operation-approved proposals can be rejected.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    $role = strtolower((string)($u['role'] ?? ''));
+    $agency = Agency::find((int)($proposal['agency_id'] ?? 0));
+    $agencyCategory = $agency ? strtolower(trim((string)($agency['category'] ?? 'housekeeping'))) : 'housekeeping';
+
+    if ($role === 'operation' && $agencyCategory !== 'housekeeping') {
+      flash_set('error', 'Operation can only reject proposals for housekeeping agencies.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($role === 'security_head' && $agencyCategory !== 'security') {
+      flash_set('error', 'Security Head can only reject proposals for security agencies.');
+      $this->redirect('/employees');
+      return;
+    }
+
     if (!$this->canViewAgencyScoped($u, (int)($proposal['agency_id'] ?? 0))) {
       http_response_code(403);
       echo "Forbidden";
@@ -835,7 +989,7 @@ final class EmployeesController extends BaseController {
     ]);
 
     $this->pushWorkflowNotification(
-      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operation', 'bu_head'], ['admin'], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operation', 'security_head', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
       'schedule_proposal_rejected',
       'Manpower Schedule Proposal Rejected',
       "Schedule proposal #{$id} was rejected" . ($remarks ? " with remarks: {$remarks}" : '.') ,
@@ -1034,8 +1188,105 @@ final class EmployeesController extends BaseController {
     $this->redirect('/employees');
   }
 
+  public function approvePostingBySecurityHead(): void {
+    Auth::requireRole('admin','security_head');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $request = ManpowerPostingRequest::find($id);
+    if (!$request) {
+      flash_set('error', 'Posting request not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessPostingRequest($u, $request)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    if ((string)($request['status'] ?? '') !== 'pending_security_head') {
+      flash_set('error', 'Only requests pending Security Head approval can be approved here.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $agencyId = (int)($request['agency_id'] ?? 0);
+    $bioUid   = trim((string)($request['biometrics_uid'] ?? ''));
+    if ($bioUid !== '' && $this->findBiometricConflictForAgency($agencyId, $bioUid)) {
+      flash_set('error', 'Biometrics UID is already used by an active employee in this building.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
+    $pdo = DB::pdo();
+    $startedTransaction = false;
+
+    try {
+      if (!$pdo->inTransaction()) {
+        $pdo->beginTransaction();
+        $startedTransaction = true;
+      }
+
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
+      $employeeId = Employee::create([
+        'agency_id'      => $agencyId,
+        'employee_no'    => $employeeNo,
+        'first_name'     => (string)($request['first_name'] ?? ''),
+        'last_name'      => (string)($request['last_name'] ?? ''),
+        'position'       => (string)($request['position'] ?? ''),
+        'daily_rate'     => (float)($request['daily_rate'] ?? 0),
+        'hourly_rate'    => (float)($request['hourly_rate'] ?? 0),
+        'biometrics_uid' => $bioUid !== '' ? $bioUid : null,
+        'status'         => 'active',
+      ]);
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($employeeId);
+
+      $affectedRows = ManpowerPostingRequest::markSecurityHeadApproved($id, (int)Auth::id(), $employeeId, $remarks);
+      if ($affectedRows !== 1) {
+        throw new \RuntimeException('Posting request update did not affect exactly one row.');
+      }
+
+      if ($startedTransaction) {
+        $pdo->commit();
+      }
+    } catch (\Throwable $e) {
+      if ($startedTransaction && $pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+
+      flash_set('error', 'Manpower posting approval failed. No changes were saved.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action'  => 'create',
+      'description' =>
+        "Manpower Posting Approved by Security Head\n" .
+        "Request ID: {$id}\n" .
+        "Employee ID: {$employeeId}\n" .
+        "Employee No: {$employeeNo}\n" .
+        "Agency ID: {$agencyId}",
+    ]);
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients($agencyId, ['agency', 'security_head'], ['admin'], [(int)($request['submitted_by'] ?? 0), (int)Auth::id()]),
+      'manpower_posting_approved',
+      'Manpower Posting Approved',
+      "Posting request #{$id} was approved by Security Head and employee #{$employeeNo} was created.",
+      '/employees'
+    );
+
+    flash_set('success', 'Manpower posting approved by Security Head. Employee created successfully.');
+    $this->redirect('/employees');
+  }
+
   public function rejectPosting(): void {
-    Auth::requireRole('admin','operation','bu_head');
+    Auth::requireRole('admin','operation','bu_head','security_head');
 
     $id = (int)($_POST['id'] ?? 0);
     $request = ManpowerPostingRequest::find($id);
@@ -1053,9 +1304,15 @@ final class EmployeesController extends BaseController {
     }
 
     $status = (string)($request['status'] ?? '');
-    $role = (string)($u['role'] ?? '');
+    $role   = (string)($u['role'] ?? '');
+
     if ($role === 'operation' && $status !== 'pending_operation') {
       flash_set('error', 'Operation can reject only requests pending Operation approval.');
+      $this->redirect('/employees');
+      return;
+    }
+    if ($role === 'security_head' && $status !== 'pending_security_head') {
+      flash_set('error', 'Security Head can reject only requests pending Security Head approval.');
       $this->redirect('/employees');
       return;
     }
@@ -1065,21 +1322,35 @@ final class EmployeesController extends BaseController {
       return;
     }
 
+    $resolvedRole = $role;
+    if ($role === 'admin') {
+      $resolvedRole = match ($status) {
+        'pending_security_head' => 'security_head',
+        'pending_bu_head'       => 'bu_head',
+        default                 => 'operation',
+      };
+    }
+
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
-    ManpowerPostingRequest::reject($id, (int)Auth::id(), $role === 'admin' ? ($status === 'pending_bu_head' ? 'bu_head' : 'operation') : $role, $remarks);
+    ManpowerPostingRequest::reject($id, (int)Auth::id(), $resolvedRole, $remarks);
 
     AuditLog::create([
       'user_id' => (int)Auth::id(),
-      'action' => 'update',
+      'action'  => 'update',
       'description' =>
         "Manpower Posting Rejected\n" .
         "Request ID: {$id}\n" .
         "Agency ID: " . (int)($request['agency_id'] ?? 0) . "\n" .
+        "Rejected by role: {$resolvedRole}\n" .
         "Remarks: " . ($remarks ?? ''),
     ]);
 
+    $notifyRoles = $status === 'pending_security_head'
+      ? ['agency', 'security_head']
+      : ['agency', 'operation', 'bu_head'];
+
     $this->pushWorkflowNotification(
-      $this->notificationRecipients((int)($request['agency_id'] ?? 0), ['agency', 'operation', 'bu_head'], ['admin'], [(int)($request['submitted_by'] ?? 0), (int)Auth::id()]),
+      $this->notificationRecipients((int)($request['agency_id'] ?? 0), $notifyRoles, ['admin'], [(int)($request['submitted_by'] ?? 0), (int)Auth::id()]),
       'manpower_posting_rejected',
       'Manpower Posting Rejected',
       "Posting request #{$id} was rejected" . ($remarks ? " with remarks: {$remarks}" : '.'),
@@ -1118,7 +1389,7 @@ final class EmployeesController extends BaseController {
       return true;
     }
 
-    if ($role !== 'finance') {
+    if (!in_array($role, ['finance', 'finance_supervisor'], true)) {
       return false;
     }
 
@@ -1135,7 +1406,7 @@ final class EmployeesController extends BaseController {
     $role = (string)($user['role'] ?? '');
     $empAgency = (int)($employee['agency_id'] ?? 0);
 
-    if ($role === 'admin' || $role === 'operation') {
+    if (in_array($role, ['admin', 'operation'], true)) {
       return true;
     }
 
@@ -1143,7 +1414,7 @@ final class EmployeesController extends BaseController {
       return (int)($user['agency_id'] ?? 0) === $empAgency;
     }
 
-    if (in_array($role, ['finance', 'bu_head'], true)) {
+    if (in_array($role, ['finance', 'bu_head', 'finance_supervisor', 'security_head'], true)) {
       return $this->canViewAgencyScoped($user, $empAgency);
     }
 
@@ -1153,17 +1424,30 @@ final class EmployeesController extends BaseController {
   private function canViewAgencyScoped(array $user, int $agencyId): bool {
     $role = (string)($user['role'] ?? '');
 
-    if ($role === 'admin' || $role === 'operation') {
+    if ($role === 'admin') {
       return true;
+    }
+
+    if ($role === 'operation') {
+      $agency = Agency::find($agencyId);
+      return $agency && strtolower(trim(($agency['category'] ?? 'housekeeping'))) === 'housekeeping';
     }
 
     if ($role === 'agency') {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (in_array($role, ['finance','bu_head'], true)) {
+    if (in_array($role, ['finance','bu_head','finance_supervisor','security_head'], true)) {
       $agency = Agency::find($agencyId);
       if (!$agency) {
+        return false;
+      }
+
+      if ($role === 'security_head' && strtolower(trim(($agency['category'] ?? ''))) !== 'security') {
+        return false;
+      }
+
+      if ($role === 'operation' && strtolower(trim(($agency['category'] ?? ''))) !== 'housekeeping') {
         return false;
       }
 
@@ -1178,15 +1462,20 @@ final class EmployeesController extends BaseController {
     $agencyId = (int)($request['agency_id'] ?? 0);
     $role = (string)($user['role'] ?? '');
 
-    if ($role === 'admin' || $role === 'operation') {
+    if ($role === 'admin') {
       return true;
+    }
+
+    if ($role === 'operation') {
+      $agency = Agency::find($agencyId);
+      return $agency && strtolower(trim(($agency['category'] ?? 'housekeeping'))) === 'housekeeping';
     }
 
     if ($role === 'agency') {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if ($role === 'bu_head') {
+    if (in_array($role, ['bu_head', 'security_head'], true)) {
       return $this->canViewAgencyScoped($user, $agencyId);
     }
 
@@ -1196,8 +1485,12 @@ final class EmployeesController extends BaseController {
   private function agenciesForUser(array $user): array {
     $role = (string)($user['role'] ?? '');
 
-    if ($role === 'admin' || $role === 'operation') {
+    if ($role === 'admin') {
       return Agency::all();
+    }
+
+    if ($role === 'operation') {
+      return array_values(array_filter(Agency::all(), static fn(array $a): bool => strtolower(trim(($a['category'] ?? 'housekeeping'))) === 'housekeeping'));
     }
 
     if ($role === 'agency') {
@@ -1209,15 +1502,24 @@ final class EmployeesController extends BaseController {
       return $agency ? [$agency] : [];
     }
 
-    if (in_array($role, ['finance','bu_head'], true)) {
+    if (in_array($role, ['finance','bu_head','finance_supervisor','security_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
       }
 
       $all = Agency::all();
-      return array_values(array_filter($all, function ($agency) use ($buildingIds) {
-        return Agency::overlapsBuildings($agency, $buildingIds);
+      return array_values(array_filter($all, function ($agency) use ($buildingIds, $role) {
+        if (!Agency::overlapsBuildings($agency, $buildingIds)) {
+          return false;
+        }
+        if ($role === 'security_head') {
+          return strtolower(trim(($agency['category'] ?? ''))) === 'security';
+        }
+        if ($role === 'operation') {
+          return strtolower(trim(($agency['category'] ?? ''))) === 'housekeeping';
+        }
+        return true;
       }));
     }
 
@@ -1258,9 +1560,11 @@ final class EmployeesController extends BaseController {
       $rows = Employee::all((int)($user['agency_id'] ?? 0));
     } elseif ($agencyId !== null && $agencyId > 0) {
       $rows = Employee::all($agencyId);
-    } elseif ($role === 'admin' || $role === 'operation') {
+    } elseif ($role === 'admin') {
       $rows = Employee::all();
-    } elseif (in_array($role, ['finance', 'bu_head'], true)) {
+    } elseif ($role === 'operation') {
+      $rows = Employee::all();
+    } elseif (in_array($role, ['finance', 'bu_head', 'finance_supervisor', 'security_head'], true)) {
       $visibleAgencyIds = array_map(
         static fn(array $agency): int => (int)($agency['id'] ?? 0),
         $this->agenciesForUser($user)
@@ -1630,6 +1934,15 @@ final class EmployeesController extends BaseController {
       $days = 6;
     }
     return (string)$days;
+  }
+
+  private function agencyCategoryMap(): array {
+    $map = [];
+    $rows = DB::pdo()->query("SELECT id, category FROM agencies WHERE is_active = 1")->fetchAll();
+    foreach ($rows as $row) {
+      $map[(int)($row['id'] ?? 0)] = strtolower(trim((string)($row['category'] ?? 'housekeeping')));
+    }
+    return $map;
   }
 
   private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = [], array $excludeUserIds = []): array {

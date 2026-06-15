@@ -15,7 +15,7 @@ $liveStatusText = $liveStatusText ?? 'Reliever request list updates live when re
 $statusValue = (string)$status;
 $isAgencyRequestMode = is_role('agency');
 $viewerRequestCount = count($rows);
-$statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
+$statusCounts = $statusCounts ?? [];
 
 if (array_key_exists('total', $statusCounts)) {
   $totalRequests = (int)($statusCounts['total'] ?? 0);

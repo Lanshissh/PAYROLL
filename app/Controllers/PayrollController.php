@@ -283,7 +283,7 @@ final class PayrollController extends BaseController {
       '/rates'
     );
 
-    flash_set('success', 'Multiplier change submitted for BU Head approval.');
+    flash_set('success', 'Multiplier change submitted for Finance Supervisor approval.');
     $this->redirect('/rates');
   }
 
@@ -346,12 +346,12 @@ final class PayrollController extends BaseController {
       '/rates'
     );
 
-    flash_set('success', 'Multiplier inactive request submitted for BU Head approval.');
+    flash_set('success', 'Multiplier inactive request submitted for Finance Supervisor approval.');
     $this->redirect('/rates');
   }
 
   public function approveRate(): void {
-    Auth::requireRole('bu_head');
+    Auth::requireRole('finance_supervisor');
 
     $this->ensureMultiplierRequestTable();
 
@@ -380,7 +380,7 @@ final class PayrollController extends BaseController {
       $request,
       'payroll_rate_approved',
       'Payroll Rate Approved',
-      'BU Head approved multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.'
+      'Finance Supervisor approved multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.'
     );
 
     flash_set('success', 'Multiplier change approved and applied.');
@@ -388,7 +388,7 @@ final class PayrollController extends BaseController {
   }
 
   public function rejectRate(): void {
-    Auth::requireRole('bu_head');
+    Auth::requireRole('finance_supervisor');
 
     $this->ensureMultiplierRequestTable();
 
@@ -414,7 +414,7 @@ final class PayrollController extends BaseController {
       "Request ID: {$id}\nAction: " . (string)($request['action'] ?? '-') . "\nName: " . (string)($request['name'] ?? '-') . "\nRemarks: {$remarks}"
     );
 
-    $message = 'BU Head rejected multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.';
+    $message = 'Finance Supervisor rejected multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.';
     if ($remarks !== '') {
       $message .= ' Remarks: ' . $remarks;
     }
@@ -431,7 +431,7 @@ final class PayrollController extends BaseController {
   }
 
   private function notifyMultiplierReviewers(string $type, string $title, string $message, string $linkUrl): void {
-    $recipientIds = Notification::recipientIds([], null, ['bu_head'], [], [(int)Auth::id()]);
+    $recipientIds = Notification::recipientIds([], null, ['finance_supervisor'], [], [(int)Auth::id()]);
 
     Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
@@ -1896,7 +1896,7 @@ final class PayrollController extends BaseController {
       return (int)($user['agency_id'] ?? 0) === (int)($run['agency_id'] ?? 0);
     }
 
-    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       $buildingId = (int)($run['building_id'] ?? 0);
       if ($buildingId > 0) {
         return $this->canAccessAgencyBuilding($user, (int)($run['agency_id'] ?? 0), $buildingId);
@@ -1919,12 +1919,19 @@ final class PayrollController extends BaseController {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    if (!in_array($role, ['operation', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       return false;
     }
 
     $agency = Agency::find($agencyId);
     if (!$agency) {
+      return false;
+    }
+
+    if ($role === 'security_head' && strtolower(trim(($agency['category'] ?? ''))) !== 'security') {
+      return false;
+    }
+    if ($role === 'operation' && strtolower(trim(($agency['category'] ?? ''))) !== 'housekeeping') {
       return false;
     }
 
@@ -1951,7 +1958,7 @@ final class PayrollController extends BaseController {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       return in_array($buildingId, $this->userBuildingIds($user), true);
     }
 
@@ -2148,14 +2155,23 @@ final class PayrollController extends BaseController {
       return $agency ? [$agency] : [];
     }
 
-    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
       }
 
-      return array_values(array_filter(Agency::all(), static function (array $agency) use ($buildingIds): bool {
-        return Agency::overlapsBuildings($agency, $buildingIds);
+      return array_values(array_filter(Agency::all(), function (array $agency) use ($buildingIds, $role): bool {
+        if (!Agency::overlapsBuildings($agency, $buildingIds)) {
+          return false;
+        }
+        if ($role === 'security_head') {
+          return strtolower(trim(($agency['category'] ?? ''))) === 'security';
+        }
+        if ($role === 'operation') {
+          return strtolower(trim(($agency['category'] ?? ''))) === 'housekeeping';
+        }
+        return true;
       }));
     }
 
@@ -2234,7 +2250,7 @@ final class PayrollController extends BaseController {
     } elseif ($agencyId !== null && $agencyId > 0) {
       $where[] = 'pr.agency_id = ?';
       $params[] = $agencyId;
-    } elseif (in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    } elseif (in_array($role, ['operation', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         $where[] = '1 = 0';

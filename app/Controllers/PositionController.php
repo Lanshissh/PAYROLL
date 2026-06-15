@@ -8,7 +8,7 @@ use App\Models\AuditLog;
 final class PositionController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('finance');
+    Auth::requireRole('finance', 'finance_supervisor', 'admin');
     $this->ensurePositionInactiveSupport();
 
     $selectedId = (int)($_GET['id'] ?? 0);
@@ -70,7 +70,7 @@ final class PositionController extends BaseController {
   }
 
   public function save(): void {
-    Auth::requireRole('finance');
+    Auth::requireRole('finance', 'finance_supervisor', 'admin');
     $this->ensurePositionInactiveSupport();
 
     $id = (int)($_POST['id'] ?? 0);
@@ -209,7 +209,7 @@ final class PositionController extends BaseController {
   }
 
   public function delete(): void {
-    Auth::requireRole('finance');
+    Auth::requireRole('finance', 'finance_supervisor', 'admin');
     $this->ensurePositionInactiveSupport();
 
     $id = (int)($_POST['id'] ?? 0);

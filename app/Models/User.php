@@ -17,6 +17,8 @@ final class User extends BaseModel {
       'agency',
       'bu_head',
       'treasury',
+      'finance_supervisor',
+      'security_head',
     ];
   }
 
@@ -414,7 +416,7 @@ final class User extends BaseModel {
       try {
         $pdo->exec("
           ALTER TABLE users
-          MODIFY role enum('admin','{$legacyRole}','operation','agency','finance','bu_head','treasury') NOT NULL
+          MODIFY role enum('admin','{$legacyRole}','operation','agency','finance','bu_head','treasury','finance_supervisor','security_head') NOT NULL
         ");
       } catch (\Throwable $e) {
       }
@@ -444,7 +446,7 @@ final class User extends BaseModel {
       try {
         $pdo->exec("
           ALTER TABLE users
-          MODIFY role enum('admin','operation','agency','finance','bu_head','treasury') NOT NULL
+          MODIFY role enum('admin','operation','agency','finance','bu_head','treasury','finance_supervisor','security_head') NOT NULL
         ");
       } catch (\Throwable $e) {
       }

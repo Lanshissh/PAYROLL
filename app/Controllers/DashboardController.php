@@ -31,26 +31,30 @@ final class DashboardController extends BaseController
   private function resolveDashboardView(string $role): string
   {
     return match ($role) {
-      'agency'    => 'dashboard/agency',
-      'finance'   => 'dashboard/finance',
-      'bu_head'   => 'dashboard/bu_head',
-      'treasury'  => 'dashboard/treasury',
-      'admin'     => 'dashboard/admin',
-      'operation' => 'dashboard/operation',
-      default     => 'dashboard/home',
+      'agency'             => 'dashboard/agency',
+      'finance'            => 'dashboard/finance',
+      'finance_supervisor' => 'dashboard/finance_supervisor',
+      'bu_head'            => 'dashboard/bu_head',
+      'treasury'           => 'dashboard/treasury',
+      'admin'              => 'dashboard/admin',
+      'operation'          => 'dashboard/operation',
+      'security_head'      => 'dashboard/security_head',
+      default              => 'dashboard/home',
     };
   }
 
   private function buildStats(string $role, $agencyId, ?array $user = null): array
   {
     return match ($role) {
-      'agency'    => $this->getAgencyStats($agencyId),
-      'finance'   => $this->getFinanceStats(),
-      'bu_head'   => $this->getBuHeadStats(),
-      'treasury'  => $this->getTreasuryStats(),
-      'admin'     => $this->getAdminStats(),
-      'operation' => $this->getOperationStats($user),
-      default     => $this->getDefaultStats(),
+      'agency'             => $this->getAgencyStats($agencyId),
+      'finance'            => $this->getFinanceStats(),
+      'finance_supervisor' => $this->getFinanceSupervisorStats(),
+      'bu_head'            => $this->getBuHeadStats(),
+      'treasury'           => $this->getTreasuryStats(),
+      'admin'              => $this->getAdminStats(),
+      'operation'          => $this->getOperationStats($user),
+      'security_head'      => $this->getSecurityHeadStats(),
+      default              => $this->getDefaultStats(),
     };
   }
 
@@ -309,6 +313,42 @@ final class DashboardController extends BaseController
     $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
     $stats['for_treasury_release'] = $this->countPayrollRunsByStatus('bu_head_approved');
     $stats['released_payrolls'] = $this->countPayrollRunsByStatus('treasury_released');
+
+    return $stats;
+  }
+
+  private function getFinanceSupervisorStats(): array
+  {
+    $stats = $this->baseStats();
+
+    $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
+    $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
+    $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
+    $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted');
+    $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved');
+
+    return $stats;
+  }
+
+  private function getSecurityHeadStats(): array
+  {
+    $stats = $this->baseStats();
+
+    $stats['employees'] = $this->count("SELECT COUNT(*) FROM employees");
+    $stats['attendance_records'] = $this->count("SELECT COUNT(*) FROM timesheets");
+    $stats['payroll_runs'] = $this->count("SELECT COUNT(*) FROM payroll_runs");
+
+    $stats['pending_overtime_requests'] = $this->count(
+      "SELECT COUNT(*) FROM overtime_requests WHERE status = 'pending_bu_head'"
+    );
+
+    $stats['pending_dayoff_requests'] = $this->count(
+      "SELECT COUNT(*) FROM change_dayoff_requests WHERE status = 'pending'"
+    );
+
+    $stats['pending_reliever_requests'] = $this->count(
+      "SELECT COUNT(*) FROM reliever_posting_requests WHERE status = 'pending'"
+    );
 
     return $stats;
   }

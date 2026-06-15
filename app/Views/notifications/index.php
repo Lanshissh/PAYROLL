@@ -3,8 +3,8 @@ use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\View;
 
-$notifications = is_array($notifications ?? null) ? $notifications : [];
-$counts = is_array($counts ?? null) ? $counts : [];
+$notifications = $notifications ?? [];
+$counts = $counts ?? [];
 $currentView = ($currentView ?? 'active') === 'archived' ? 'archived' : 'active';
 $activeCount = (int)($counts['active'] ?? 0);
 $archivedCount = (int)($counts['archived'] ?? 0);

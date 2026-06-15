@@ -7,7 +7,7 @@ $agencies = $agencies ?? [];
 $runs = $runs ?? [];
 $payrollBuildingOptions = $payrollBuildingOptions ?? [];
 $readyPayrollAttendancePeriods = $readyPayrollAttendancePeriods ?? [];
-$currentCutoffRange = is_array($currentCutoffRange ?? null) ? $currentCutoffRange : [];
+$currentCutoffRange = $currentCutoffRange ?? [];
 $defaultCutoffStart = (string)($currentCutoffRange['from'] ?? date('Y-m-01'));
 $defaultCutoffEnd = (string)($currentCutoffRange['to'] ?? date('Y-m-d'));
 
@@ -128,12 +128,12 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<?php if (is_role('admin','agency') || is_role('admin','finance','bu_head')): ?>
+<?php if (is_role('admin','agency') || is_role('admin','finance','bu_head','finance_supervisor','security_head')): ?>
   <div class="actions page-top-actions" style="margin-bottom:14px; display:flex; gap:10px; flex-wrap:wrap;">
     <?php if (is_role('admin','agency')): ?>
       <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
     <?php endif; ?>
-    <?php if (is_role('admin','finance','bu_head')): ?>
+    <?php if (is_role('admin','finance','bu_head','finance_supervisor','security_head')): ?>
       <a class="btn" href="<?= e(Response::url('/rates')) ?>">Manage Payroll Rates</a>
     <?php endif; ?>
   </div>

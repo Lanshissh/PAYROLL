@@ -6,7 +6,7 @@ use App\Core\View;
 $rows = $rows ?? [];
 $agencies = $agencies ?? [];
 $employees = $employees ?? [];
-$statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
+$statusCounts = $statusCounts ?? [];
 $from = $from ?? date('Y-m-01');
 $to = $to ?? date('Y-m-d');
 $status = $status ?? 'pending_bu_head';

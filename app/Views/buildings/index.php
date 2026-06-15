@@ -2,9 +2,10 @@
 use App\Core\CSRF;
 use App\Core\Response;
 
+$buildings = $buildings ?? [];
 $buildingSearch = trim((string)($buildingSearch ?? ''));
-$hasBuildingFilter = !empty($hasBuildingFilter) || $buildingSearch !== '';
-$holidayGroups = isset($holidayGroups) && is_array($holidayGroups) ? $holidayGroups : [];
+$hasBuildingFilter = $hasBuildingFilter ?? (!empty($buildingSearch));
+$holidayGroups = $holidayGroups ?? [];
 ?>
 <style>
   .building-filter-modal .modal{

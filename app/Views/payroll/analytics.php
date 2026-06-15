@@ -32,6 +32,7 @@ $topEmployees = $topEmployees ?? [];
 $agencyTotals = $agencyTotals ?? [];
 $positionTotals = $positionTotals ?? [];
 $reportCatalog = $reportCatalog ?? [];
+$reportFilters = $reportFilters ?? [];
 $reportFilters = array_merge([
   'key' => '',
   'from' => sprintf('%04d-01-01', (int)$selectedYear),
@@ -42,7 +43,7 @@ $reportFilters = array_merge([
   'agency_name' => 'All visible agencies',
   'building_name' => 'All visible buildings',
   'employee_name' => 'All visible employees',
-], is_array($reportFilters ?? null) ? $reportFilters : []);
+], $reportFilters);
 $reportBuildings = $reportBuildings ?? [];
 $reportEmployees = $reportEmployees ?? [];
 $activeReport = isset($activeReport) && is_array($activeReport) ? $activeReport : null;
@@ -2190,6 +2191,7 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     display:-webkit-box;
     -webkit-box-orient:vertical;
     -webkit-line-clamp:2;
+    line-clamp:2;
     overflow:hidden;
   }
 

@@ -52,6 +52,7 @@ final class AgenciesController extends BaseController {
 
     $buildingIds = $this->normalizeBuildingIds($_POST['building_ids'] ?? []);
     $name = trim($_POST['name'] ?? '');
+    $category = trim($_POST['category'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
     $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
 
@@ -62,6 +63,11 @@ final class AgenciesController extends BaseController {
 
     if ($name === '') {
       flash_set('error', 'Name required.');
+      $this->redirect('/agencies');
+    }
+
+    if (!in_array($category, ['housekeeping', 'security'], true)) {
+      flash_set('error', 'Category must be Housekeeping or Security.');
       $this->redirect('/agencies');
     }
 
@@ -86,6 +92,7 @@ final class AgenciesController extends BaseController {
       'agency_code'     => Agency::nextAgencyCode(),
       'building_ids'    => $buildingIds,
       'name'            => $name,
+      'category'        => $category,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,
@@ -126,6 +133,7 @@ final class AgenciesController extends BaseController {
 
     $buildingIds = $this->normalizeBuildingIds($_POST['building_ids'] ?? []);
     $name = trim($_POST['name'] ?? '');
+    $category = trim($_POST['category'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
     $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
 
@@ -136,6 +144,11 @@ final class AgenciesController extends BaseController {
 
     if ($name === '') {
       flash_set('error', 'Name required.');
+      $this->redirect('/agencies');
+    }
+
+    if (!in_array($category, ['housekeeping', 'security'], true)) {
+      flash_set('error', 'Category must be Housekeeping or Security.');
       $this->redirect('/agencies');
     }
 
@@ -184,6 +197,7 @@ final class AgenciesController extends BaseController {
       'agency_code'     => $agencyCode,
       'building_ids'    => $buildingIds,
       'name'            => $name,
+      'category'        => $category,
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,

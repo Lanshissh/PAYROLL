@@ -5,6 +5,10 @@ use App\Core\Response;
 $companyBuildingMap = [];
 $usedBuildingIds = [];
 
+// Prevent undefined variable warnings when controller doesn't pass $companies (e.g. during debugging)
+$companies = $companies ?? [];
+
+
 if (!empty($companies) && is_array($companies)) {
   foreach ($companies as $companyItem) {
     $companyId = (int)($companyItem['id'] ?? 0);

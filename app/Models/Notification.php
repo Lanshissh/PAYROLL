@@ -418,11 +418,32 @@ final class Notification extends BaseModel {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    if (!in_array($role, ['operation', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
+    if ($role === 'operation' || $role === 'security_head') {
+      $category = self::agencyCategory($agencyId);
+      if ($role === 'operation' && $category !== 'housekeeping') {
+        return false;
+      }
+      if ($role === 'security_head' && $category !== 'security') {
+        return false;
+      }
+    }
+
     return self::buildingsOverlap($agencyBuildingIds, self::userBuildingIds($user));
+  }
+
+  private static function agencyCategory(int $agencyId): string {
+    static $cache = [];
+    if (!isset($cache[$agencyId])) {
+      $st = self::pdo()->prepare("SELECT category FROM agencies WHERE id = ? LIMIT 1");
+      $st->execute([$agencyId]);
+      $row = $st->fetch();
+      $cache[$agencyId] = strtolower(trim((string)($row['category'] ?? 'housekeeping')));
+    }
+    return $cache[$agencyId];
   }
 
   private static function userBuildingIds(array $user): array {

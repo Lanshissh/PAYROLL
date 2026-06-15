@@ -52,6 +52,21 @@ $agencyContractFilesJson = static function (array $files): string {
     border-radius:22px;
   }
 
+  /* Make agency create/edit modals scrollable */
+  #agencyCreateModal .modal,
+  #agencyEditModal .modal{
+    max-height: calc(100vh - 40px);
+    overflow: hidden;
+  }
+
+  #agencyCreateModal .modal-body,
+  #agencyEditModal .modal-body{
+    max-height: calc(100vh - 200px);
+    overflow-y: auto;
+    padding-right: 6px;
+  }
+
+
   .agency-filter-form{
     display:grid;
     gap:16px;
@@ -314,6 +329,7 @@ $agencyContractFilesJson = static function (array $files): string {
         <tr>
           <th style="width:70px;">ID</th>
           <th style="min-width:180px;">Agency</th>
+          <th style="min-width:100px;">Category</th>
           <th style="min-width:160px;">Buildings</th>
           <th style="min-width:160px;">Contact Person</th>
           <th style="min-width:150px;">Contact No.</th>
@@ -338,6 +354,7 @@ $agencyContractFilesJson = static function (array $files): string {
         <tr>
           <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
           <td data-label="Agency"><strong><?= e($a['name'] ?? '') ?></strong></td>
+          <td data-label="Category"><?= e(ucfirst($a['category'] ?? '-')) ?></td>
           <td data-label="Buildings"><?= e($buildingLabel) ?></td>
           <td data-label="Contact Person"><?= e($a['contact_person'] ?? '-') ?></td>
           <td data-label="Contact No."><?= e($a['contact_number'] ?? '-') ?></td>
@@ -357,21 +374,22 @@ $agencyContractFilesJson = static function (array $files): string {
           </td>
 
           <td data-label="Actions" class="actions row-actions agency-actions-cell">
-            <button
-              class="btn tour-edit-btn"
-              type="button"
-              data-open-modal="agencyEditModal"
-              data-id="<?= e((string)$a['id']) ?>"
-              data-building-ids="<?= e(json_encode($buildingIds)) ?>"
-              data-name="<?= e($a['name'] ?? '') ?>"
-              data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
-              data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
-              data-agency-rate="<?= e((string)($a['agency_rate'] ?? '')) ?>"
-              data-contract-end-date="<?= e($contractEndDate) ?>"
-              data-contract-url="<?= e($contractUrl) ?>"
-              data-contract-name="<?= e($contractPrimaryName) ?>"
-              data-contract-files="<?= e($contractFilesData) ?>"
-            >Edit</button>
+              <button
+                class="btn tour-edit-btn"
+                type="button"
+                data-open-modal="agencyEditModal"
+                data-id="<?= e((string)$a['id']) ?>"
+                data-building-ids="<?= e(json_encode($buildingIds)) ?>"
+                data-name="<?= e($a['name'] ?? '') ?>"
+                data-category="<?= e($a['category'] ?? '') ?>"
+                data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
+                data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
+                data-agency-rate="<?= e((string)($a['agency_rate'] ?? '')) ?>"
+                data-contract-end-date="<?= e($contractEndDate) ?>"
+                data-contract-url="<?= e($contractUrl) ?>"
+                data-contract-name="<?= e($contractPrimaryName) ?>"
+                data-contract-files="<?= e($contractFilesData) ?>"
+              >Edit</button>
 
             <form method="post" action="<?= e(Response::url('/agencies/inactive')) ?>" data-confirm="Mark this agency inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
@@ -383,7 +401,7 @@ $agencyContractFilesJson = static function (array $files): string {
       <?php endforeach; ?>
       <?php if (empty($agencies)): ?>
         <tr>
-          <td colspan="7" class="small" style="padding:18px;">
+          <td colspan="8" class="small" style="padding:18px;">
             <?= $hasAgencyFilter ? 'No agencies matched the selected filter.' : 'No agencies added yet.' ?>
           </td>
         </tr>
@@ -490,6 +508,13 @@ $agencyContractFilesJson = static function (array $files): string {
         <label>Agency Name</label>
         <input class="input" name="name" required>
 
+        <label>Category</label>
+        <select class="input" name="category" required>
+          <option value="">Select category…</option>
+          <option value="housekeeping">Housekeeping</option>
+          <option value="security">Security</option>
+        </select>
+
         <div class="row">
           <div>
             <label>Contact Person</label>
@@ -589,6 +614,13 @@ $agencyContractFilesJson = static function (array $files): string {
 
         <label>Agency Name</label>
         <input class="input" name="name" id="edit_agency_name" required>
+
+        <label>Category</label>
+        <select class="input" name="category" id="edit_agency_category" required>
+          <option value="">Select category…</option>
+          <option value="housekeeping">Housekeeping</option>
+          <option value="security">Security</option>
+        </select>
 
         <div class="row">
           <div>
@@ -856,6 +888,7 @@ $agencyContractFilesJson = static function (array $files): string {
       if(modalId === 'agencyEditModal'){
         var idEl = document.getElementById('edit_agency_id');
         var nameEl = document.getElementById('edit_agency_name');
+        var categoryEl = document.getElementById('edit_agency_category');
         var cpEl = document.getElementById('edit_agency_contact_person');
         var cnEl = document.getElementById('edit_agency_contact_number');
         var agencyRateEl = document.getElementById('edit_agency_rate');
@@ -866,6 +899,7 @@ $agencyContractFilesJson = static function (array $files): string {
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
+        if(categoryEl) categoryEl.value = openBtn.getAttribute('data-category') || '';
         if(cpEl) cpEl.value = openBtn.getAttribute('data-contact-person') || '';
         if(cnEl) cnEl.value = openBtn.getAttribute('data-contact-number') || '';
         if(agencyRateEl) agencyRateEl.value = openBtn.getAttribute('data-agency-rate') || '';

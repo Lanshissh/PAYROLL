@@ -133,7 +133,7 @@ final class UsersController extends BaseController {
       $buildingId = null;
       $buildingIds = [];
 
-    } elseif (in_array($role, ['finance', 'bu_head', 'operation', 'treasury'], true)) {
+    } elseif (in_array($role, ['finance', 'bu_head', 'operation', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       if (empty($buildingIds) && $buildingId) {
         $buildingIds = [$buildingId];
       }
@@ -250,7 +250,7 @@ final class UsersController extends BaseController {
       $buildingId = null;
       $buildingIds = [];
 
-    } elseif (in_array($role, ['finance', 'bu_head', 'operation', 'treasury'], true)) {
+    } elseif (in_array($role, ['finance', 'bu_head', 'operation', 'treasury', 'finance_supervisor', 'security_head'], true)) {
       if (empty($buildingIds) && $buildingId) {
         $buildingIds = [$buildingId];
       }

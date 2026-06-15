@@ -5,8 +5,8 @@ use App\Core\Response;
 $rateProfiles = isset($rateProfiles) && is_array($rateProfiles) ? $rateProfiles : [];
 $rateRequests = isset($rateRequests) && is_array($rateRequests) ? $rateRequests : [];
 $rateSettings = (isset($rateSettings) && is_array($rateSettings)) ? $rateSettings : null;
-$canInputRates = function_exists('is_role') && is_role('finance');
-$canApproveRates = function_exists('is_role') && is_role('bu_head');
+$canInputRates = function_exists('is_role') && is_role('finance', 'finance_supervisor');
+$canApproveRates = function_exists('is_role') && is_role('finance_supervisor');
 
 if (!function_exists('rate_value')) {
   function rate_value(?array $rateSettings, string $field): string {
@@ -307,7 +307,7 @@ if (!function_exists('rate_status_label')) {
         <tr>
           <td colspan="10" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No approval requests.</div>
-            <div class="small" style="opacity:.8;">Finance submissions will appear here for BU Head review.</div>
+            <div class="small" style="opacity:.8;">Finance submissions will appear here for Finance Supervisor review.</div>
           </td>
         </tr>
       <?php endif; ?>

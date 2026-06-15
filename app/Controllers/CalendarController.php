@@ -777,7 +777,7 @@ final class CalendarController extends BaseController
     } elseif ($agencyId !== null && $agencyId > 0) {
       $sql .= " AND e.agency_id = ? ";
       $params[] = $agencyId;
-    } elseif (in_array($role, ['operation', 'finance', 'bu_head'], true)) {
+    } elseif (in_array($role, ['operation', 'finance', 'bu_head', 'finance_supervisor', 'security_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
@@ -837,12 +837,19 @@ final class CalendarController extends BaseController
       return (int)($user['agency_id'] ?? 0) === $agencyId;
     }
 
-    if (!in_array($role, ['operation', 'finance', 'bu_head'], true)) {
+    if (!in_array($role, ['operation', 'finance', 'bu_head', 'finance_supervisor', 'security_head'], true)) {
       return false;
     }
 
     $agency = Agency::find($agencyId);
     if (!$agency) {
+      return false;
+    }
+
+    if ($role === 'security_head' && strtolower(trim(($agency['category'] ?? ''))) !== 'security') {
+      return false;
+    }
+    if ($role === 'operation' && strtolower(trim(($agency['category'] ?? ''))) !== 'housekeeping') {
       return false;
     }
 
@@ -854,8 +861,12 @@ final class CalendarController extends BaseController
   {
     $role = (string)($user['role'] ?? '');
 
-    if ($role === 'admin' || $role === 'operation') {
+    if ($role === 'admin') {
       return Agency::all();
+    }
+
+    if ($role === 'operation') {
+      return array_values(array_filter(Agency::all(), static fn(array $a): bool => strtolower(trim(($a['category'] ?? 'housekeeping'))) === 'housekeeping'));
     }
 
     if ($role === 'agency') {
@@ -868,15 +879,24 @@ final class CalendarController extends BaseController
       return $agency ? [$agency] : [];
     }
 
-    if (in_array($role, ['finance', 'bu_head'], true)) {
+    if (in_array($role, ['finance', 'bu_head', 'finance_supervisor', 'security_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if (empty($buildingIds)) {
         return [];
       }
 
       $all = Agency::all();
-      return array_values(array_filter($all, function ($agency) use ($buildingIds) {
-        return Agency::overlapsBuildings($agency, $buildingIds);
+      return array_values(array_filter($all, function ($agency) use ($buildingIds, $role) {
+        if (!Agency::overlapsBuildings($agency, $buildingIds)) {
+          return false;
+        }
+        if ($role === 'security_head') {
+          return strtolower(trim(($agency['category'] ?? ''))) === 'security';
+        }
+        if ($role === 'operation') {
+          return strtolower(trim(($agency['category'] ?? ''))) === 'housekeeping';
+        }
+        return true;
       }));
     }
 
