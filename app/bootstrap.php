@@ -24,7 +24,9 @@ if (file_exists($envFile)) {
         )) {
             $v = substr($v, 1, -1);
         }
-        $_ENV[$k] = $v;
+        // System env vars (e.g. Railway) take precedence over .env file
+        $sysVal = getenv($k);
+        $_ENV[$k] = ($sysVal !== false && $sysVal !== '') ? $sysVal : $v;
     }
 }
 
