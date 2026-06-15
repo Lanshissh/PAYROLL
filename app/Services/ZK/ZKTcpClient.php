@@ -34,8 +34,7 @@ final class ZKTcpClient
 
     private ?string $ip = null;
     private ?int $port = null;
-    /** @var resource|null */
-    private $socket = null;
+    private ?\Socket $socket = null;
     private int $sessionId = 0;
     private int $replyId = self::USHRT_MAX - 1;
     private int $timeoutSec = 5;
@@ -189,6 +188,9 @@ final class ZKTcpClient
         }
 
         $encoded = unpack('Vtime', substr($payload, 0, 4));
+        if ($encoded === false) {
+            return false;
+        }
         return $this->decodeTime((int)$encoded['time']);
     }
 
@@ -219,6 +221,9 @@ final class ZKTcpClient
 
         while (strlen($userData) > 72) {
             $u = unpack('H144', substr($userData, 0, 72));
+            if ($u === false) {
+                break;
+            }
             $hex = $u[1];
             $u1 = hexdec(substr($hex, 2, 2));
             $u2 = hexdec(substr($hex, 4, 2));
@@ -398,6 +403,9 @@ final class ZKTcpClient
 
         while (strlen($attendanceData) > 40) {
             $u = unpack('H78', substr($attendanceData, 0, 39));
+            if ($u === false) {
+                break;
+            }
             $hex = $u[1];
             $u1 = hexdec(substr($hex, 4, 2));
             $u2 = hexdec(substr($hex, 6, 2));
@@ -508,6 +516,9 @@ final class ZKTcpClient
         }
 
         $header = unpack('vstart/vmarker/Vlength', substr($this->readBuffer, 0, 8));
+        if ($header === false) {
+            return $this->fail('Failed to unpack TCP frame header from the ZKTeco device.');
+        }
         $frameLength = (int)($header['length'] ?? 0);
 
         if ((int)($header['start'] ?? 0) !== self::MACHINE_START || (int)($header['marker'] ?? 0) !== self::MACHINE_HEADER) {
@@ -526,6 +537,9 @@ final class ZKTcpClient
         $this->readBuffer = substr($this->readBuffer, 8 + $frameLength);
 
         $zk = unpack('vcmd/vchecksum/vsession/vreply', substr($frame, 0, 8));
+        if ($zk === false) {
+            return $this->fail('Failed to unpack ZK frame data from the ZKTeco device.');
+        }
 
         return [
             'command' => (int)($zk['cmd'] ?? 0),
@@ -568,6 +582,9 @@ final class ZKTcpClient
         }
 
         $data = unpack('Vsize', substr($payload, 0, 4));
+        if ($data === false) {
+            return 0;
+        }
         return (int)($data['size'] ?? 0);
     }
 
@@ -579,7 +596,8 @@ final class ZKTcpClient
     private function createHeader(int $command, string $commandString): string
     {
         $buf = pack('SSSS', $command, 0, $this->sessionId, $this->replyId) . $commandString;
-        $checksum = unpack('S', $this->checkSum(unpack('C' . (8 + strlen($commandString)) . 'c', $buf)));
+        $rawBytes = unpack('C' . (8 + strlen($commandString)) . 'c', $buf) ?: [];
+        $checksum = unpack('S', $this->checkSum($rawBytes));
         if (is_array($checksum)) {
             reset($checksum);
             $checksum = current($checksum);
@@ -601,8 +619,8 @@ final class ZKTcpClient
         $index = 1;
 
         while ($remaining > 1) {
-            $u = unpack('S', pack('C2', $bytes['c' . $index], $bytes['c' . ($index + 1)]));
-            $checksum += $u[1];
+            $u = unpack('S', pack('C2', $bytes['c' . $index] ?? 0, $bytes['c' . ($index + 1)] ?? 0));
+            $checksum += (int)($u[1] ?? 0);
             if ($checksum > self::USHRT_MAX) {
                 $checksum -= self::USHRT_MAX;
             }
@@ -646,7 +664,7 @@ final class ZKTcpClient
 
         $k += $sessionId;
         $packed = pack('V', $k);
-        $bytes = array_values(unpack('C4', $packed));
+        $bytes = array_values(unpack('C4', $packed) ?: [0, 0, 0, 0]);
         $packed = pack(
             'C4',
             $bytes[0] ^ ord('Z'),
@@ -655,10 +673,10 @@ final class ZKTcpClient
             $bytes[3] ^ ord('O')
         );
 
-        $parts = array_values(unpack('v2', $packed));
+        $parts = array_values(unpack('v2', $packed) ?: [0, 0]);
         $packed = pack('v2', $parts[1], $parts[0]);
         $b = $ticks & 0xFF;
-        $bytes = array_values(unpack('C4', $packed));
+        $bytes = array_values(unpack('C4', $packed) ?: [0, 0, 0, 0]);
 
         return pack(
             'C4',
@@ -672,9 +690,8 @@ final class ZKTcpClient
     private function reverseHex(string $input): string
     {
         $output = '';
-        for ($i = strlen($input); $i >= 0; $i--) {
+        for ($i = strlen($input) - 2; $i >= 0; $i -= 2) {
             $output .= substr($input, $i, 2);
-            $i--;
         }
 
         return $output;
