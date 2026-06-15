@@ -3,8 +3,8 @@
     "name":  "NO DUTY",
     "password":  "",
     "privilege":  0,
-    "enabled":  false,
-    "backed_up_at":  "2026-05-07T16:31:12",
+    "enabled":  true,
+    "backed_up_at":  "2026-06-09T12:42:40",
     "templates":  [
                       {
                           "finger":  6,

@@ -1,0 +1,15 @@
+﻿{
+    "device_user_id":  "2",
+    "name":  "NO DUTY",
+    "password":  "",
+    "privilege":  0,
+    "enabled":  true,
+    "backed_up_at":  "2026-06-09T16:08:14",
+    "templates":  [
+                      {
+                          "finger":  6,
+                          "length":  1168,
+                          "template":  "SiVTUzIxAAADZmUECAUHCc7QAAAbZ2kBAAAAg4sdp2Y7ABsPVQCPAIdoRwBpAP8PowBqZoAPxgB6AFsPT2aeAGcPhgB1AI5pyACyAKIPpgC7ZmkPfwC7AOcPI2bYAFIOewAbACRpMgDfAE8OSwDcZqUPRADoAIIPmGbpACwPkwAzAK9pNQARAT0P4QAVZ0YP1wAjAWoPT2YtASsNXQDpASZrbwBCASQNDQBEZ6cN1gBHAf4NVWZMAS0N5gCLAcdt6ABaAeYMWgBYZyAPk3/PnxqbUeMrBfdrgoCTfbz8g4Su/VMf5v6Q4UYTPgHXaupHTwlrJT9onwamFzwdHEu6ARLd8Zfm2af9PQVCDqYXXuNn/Xp9RQl4/XBz9HhhfRX6CPnJkIsP7YipgCcFquaMCnaFufijFRWdLAxPHBMC03UhbAbsVQiKAT/x3pqAA6b5zfvEA/Wc3Gzm5PLCAJRWHmRXQQseCc8F94VMiEYgUCf4rzEkTnz3/lPr6n2+cSExAQHoGFEGA+YdDP3CQwfFTx1lSj0NAEkkycFMIFn/DQBDMzgzwyL+RgQApznSSw5mNz39QEQ+jwYDwj8cwMBLDMVZSGU3QEr/AwCUTYOnEAAvW/c998D+McE+AwBCabHAEGYhavTAwC4FPsOZN/9VDQBqrwn8mUI1/msQAN6C6lfB//7/QVc7FgN9j+f+OP1LBf3Cmf7A///A/zrBBWZJnGl4wRDFUJ2cK/7APkzAjhcDd6DnwP//LgT9/Fj+/0fA/mjCAEnEZn5mFgAYbt79mf8wMcD//gVE/KZYCgCCrpBUomdjAVy1bZMXxRu1uv////w8/jtX/CLBwEMFAGd9Cf9NDQBfu2vDB8DCpcH+w2kNAEa8I6b9w0JSQQXFbcIRxZ0DAHTH58ELZmPLXMGXj9UAZbZXjsLCi3AFYA9mb9s0d8DBOnTDawFn3D2WZzrBWGMBL+BTcArFeuFLemRvBAA0Jk9wawFh5EPEwEJ/wjMIAEDqTIwEaAZmR+xGdwgAW+0ypGVTCACW+uLAw6bA//8XEBXOz0Rbwfz8//3AOP7CmP7AwMDABNU0FFuPAxAgGkk6BBNBG0bAwAYQpC4jFsAFEFswLQc6B3ZdQilfBBC8TB0QAhB1UCnFl0IDbUIBAAALRZcAAAAAAAAA"
+                      }
+                  ]
+}

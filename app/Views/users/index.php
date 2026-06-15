@@ -521,7 +521,7 @@ $formatRoleLabel = static function (string $role): string {
                 ? (string)($u['agency_name'] ?? '-')
                 : '-';
 
-              $buildingLabel = in_array($role, ['finance', 'bu_head', 'operation', 'treasury'], true)
+              $buildingLabel = in_array($role, ['finance', 'bu_head', 'operation', 'treasury', 'finance_supervisor', 'security_head'], true)
                 ? ((string)($u['building_names'] ?? '') !== '' ? (string)$u['building_names'] : (string)($u['building_name'] ?? '-'))
                 : '-';
 
@@ -827,7 +827,7 @@ $formatRoleLabel = static function (string $role): string {
 <script>
 (function(){
   function roleNeedsBuildings(role) {
-    return ['finance', 'bu_head', 'operation', 'treasury'].indexOf(String(role || '')) !== -1;
+    return ['finance', 'bu_head', 'operation', 'treasury', 'finance_supervisor', 'security_head'].indexOf(String(role || '')) !== -1;
   }
 
   function getPickerElements(key) {

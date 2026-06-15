@@ -4,8 +4,8 @@ use App\Core\Response;
 
 $taxSettings = isset($taxSettings) && is_array($taxSettings) ? $taxSettings : [];
 $taxRequests = isset($taxRequests) && is_array($taxRequests) ? $taxRequests : [];
-$canInputTaxes = function_exists('is_role') && is_role('finance');
-$canApproveTaxes = function_exists('is_role') && is_role('bu_head');
+$canInputTaxes = function_exists('is_role') && is_role('finance', 'finance_supervisor');
+$canApproveTaxes = function_exists('is_role') && is_role('finance_supervisor');
 
 if (!function_exists('tax_value')) {
   function tax_value(?array $taxSettings, string $field, string $default = ''): string {
@@ -285,7 +285,7 @@ if (!function_exists('tax_status_label')) {
         <tr>
           <td colspan="7" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No approval requests.</div>
-            <div class="small" style="opacity:.8;">Finance submissions will appear here for BU Head review.</div>
+            <div class="small" style="opacity:.8;">Finance submissions will appear here for Finance Supervisor review.</div>
           </td>
         </tr>
       <?php endif; ?>

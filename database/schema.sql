@@ -32,6 +32,7 @@ CREATE TABLE `agencies` (
   `agency_code` varchar(20) DEFAULT NULL,
   `building_id` int(11) NOT NULL,
   `name` varchar(160) NOT NULL,
+  `category` varchar(50) DEFAULT NULL,
   `contact_person` varchar(120) DEFAULT NULL,
   `contact_number` varchar(60) DEFAULT NULL,
   `agency_rate` decimal(10,4) NOT NULL DEFAULT 0.0000,
@@ -417,11 +418,13 @@ CREATE TABLE `manpower_schedule_proposals` (
   `proposed_rest_days` varchar(20) DEFAULT NULL,
   `effective_date` date DEFAULT NULL,
   `reason` text DEFAULT NULL,
-  `status` enum('draft','submitted','approved','rejected') NOT NULL DEFAULT 'draft',
+  `status` enum('draft','submitted','operation_approved','approved','rejected') NOT NULL DEFAULT 'draft',
   `requested_by` int(11) DEFAULT NULL,
   `requested_at` datetime DEFAULT NULL,
   `reviewed_by` int(11) DEFAULT NULL,
   `reviewed_at` datetime DEFAULT NULL,
+  `operation_reviewed_by` int(11) DEFAULT NULL,
+  `operation_reviewed_at` datetime DEFAULT NULL,
   `remarks` text DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
@@ -773,7 +776,7 @@ CREATE TABLE `users` (
   `email` varchar(160) DEFAULT NULL,
   `password_hash` varchar(255) NOT NULL,
   `must_change_password` tinyint(1) NOT NULL DEFAULT 0,
-  `role` enum('admin','operation','agency','finance','bu_head','treasury') NOT NULL,
+  `role` enum('admin','operation','agency','finance','bu_head','treasury','finance_supervisor','security_head') NOT NULL,
   `agency_id` int(11) DEFAULT NULL,
   `building_id` int(11) DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
@@ -1053,6 +1056,7 @@ ALTER TABLE `tax_settings`
 --
 -- Indexes for table `tax_setting_requests`
 --
+
 ALTER TABLE `tax_setting_requests`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_tax_setting_requests_status` (`status`),

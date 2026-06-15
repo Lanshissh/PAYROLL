@@ -1,6 +1,6 @@
 <?php
 $rows = $rows ?? [];
-$statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
+$statusCounts = $statusCounts ?? [];
 $viewerRequestCount = count($rows);
 
 if (array_key_exists('total', $statusCounts)) {

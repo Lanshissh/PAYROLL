@@ -60,7 +60,7 @@ $statusLabel = static function (string $value): string {
           $displayReason = trim((string)($r['reason'] ?? ''));
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
-          $canReview = is_role('admin','bu_head') && $st === 'pending';
+          $canReview = is_role('admin','bu_head','security_head') && $st === 'pending';
         ?>
         <tr>
           <td data-label="Employee">

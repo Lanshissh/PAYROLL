@@ -5,13 +5,13 @@ use App\Core\Response;
 $u = Auth::user();
 $role = strtolower((string)($u['role'] ?? ''));
 $lockedAgencyId = $lockedAgencyId ?? null;
-$agencies = is_array($agencies ?? null) ? $agencies : [];
-$employees = is_array($employees ?? null) ? $employees : [];
+$agencies = $agencies ?? [];
+$employees = $employees ?? [];
 $activeEmployees = is_array($activeEmployees ?? null) ? $activeEmployees : [];
 $selectedEmployee = $selectedEmployee ?? null;
 $year = $year ?? (int)date('Y');
 $month = $month ?? (int)date('n');
-$weeks = is_array($weeks ?? null) ? $weeks : [];
+$weeks = $weeks ?? [];
 $prevYear = $prevYear ?? $year;
 $prevMonth = $prevMonth ?? $month;
 $nextYear = $nextYear ?? $year;
@@ -27,7 +27,7 @@ if ($lockedAgencyId !== null && $lockedAgencyId !== '') {
   }
 }
 
-$showAgencyFilter = in_array($role, ['finance', 'bu_head'], true);
+$showAgencyFilter = in_array($role, ['finance', 'bu_head', 'finance_supervisor', 'security_head'], true);
 $employeeId = (int)($_GET['employee_id'] ?? 0);
 
 $monthLabel = date('F Y', strtotime(sprintf('%04d-%02d-01', $year, $month)));
@@ -195,7 +195,9 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
             <?php
               $isTeam = $selectedEmployee === null;
               $isRest = !empty($cell['isRest']);
-              $wc = $cell['workCount'] ?? null;
+$wc = $cell['workCount'] ?? null;
+$wcInt = is_int($wc) ? $wc : (is_numeric($wc) ? (int)$wc : 0);
+
               $classes = ['sched-cal-cell'];
               if (!empty($cell['isToday'])) {
                 $classes[] = 'today';
@@ -210,9 +212,10 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
             ?>
             <div class="<?= e(implode(' ', $classes)) ?>" role="gridcell">
               <div class="sched-cal-daynum"><?= e((string)($cell['day'] ?? '')) ?></div>
-              <?php if ($isTeam && $wc !== null): ?>
-                <div class="sched-cal-sub"><?= e((string)$wc) ?> on duty</div>
+              <?php if ($isTeam && $wcInt !== null): ?>
+                <div class="sched-cal-sub"><?= e((string)$wcInt) ?> on duty</div>
               <?php elseif (!$isTeam): ?>
+
                 <div class="sched-cal-sub"><?= $isRest ? 'Rest' : 'Work' ?></div>
               <?php endif; ?>
             </div>

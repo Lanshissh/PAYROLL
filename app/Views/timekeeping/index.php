@@ -18,7 +18,10 @@ $viewerSchedules = $viewerSchedules ?? [];
 $viewerWorkflowStages = $viewerWorkflowStages ?? [];
 $viewerWorkflowLabels = $viewerWorkflowLabels ?? [];
 $pendingScheduleApprovals = $pendingScheduleApprovals ?? [];
-$scheduleApprovalPeriods = is_array($scheduleApprovalPeriods ?? null) ? $scheduleApprovalPeriods : [];
+/** @var array<int, array<string, mixed>> $scheduleApprovalPeriods */
+$scheduleApprovalPeriods = $scheduleApprovalPeriods ?? [];
+$scheduleApprovalPeriods = is_array($scheduleApprovalPeriods) ? $scheduleApprovalPeriods : [];
+
 $autoSelectedPendingApproval = (bool)($autoSelectedPendingApproval ?? false);
 $autoSelectedSchedulePeriod = (bool)($autoSelectedSchedulePeriod ?? false);
 $autoSelectedSchedulePeriodMessage = trim((string)($autoSelectedSchedulePeriodMessage ?? ''));
@@ -55,9 +58,9 @@ if (function_exists('is_role')) {
 
 $isBuHead = false;
 if (function_exists('is_role')) {
-  $isBuHead = is_role('bu_head', 'admin');
+  $isBuHead = is_role('bu_head', 'admin', 'security_head');
 } else {
-  $isBuHead = in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin'], true);
+  $isBuHead = in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin', 'security_head'], true);
 }
 
 $isScheduleReviewer = $isOperation || $isBuHead;

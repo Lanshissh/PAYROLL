@@ -2,8 +2,44 @@
 namespace App\Models;
 
 final class ManpowerScheduleProposal extends BaseModel {
+  private static bool $schemaReady = false;
+
+  private static function ensureSchema(): void {
+    if (self::$schemaReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $columns = [];
+      $st = $pdo->query("SHOW COLUMNS FROM manpower_schedule_proposals");
+      foreach ($st->fetchAll() as $row) {
+        $columns[(string)($row['Field'] ?? '')] = $row;
+      }
+
+      $definitions = [
+        'operation_reviewed_by' => "ALTER TABLE manpower_schedule_proposals ADD COLUMN operation_reviewed_by int(11) DEFAULT NULL AFTER reviewed_at",
+        'operation_reviewed_at' => "ALTER TABLE manpower_schedule_proposals ADD COLUMN operation_reviewed_at datetime DEFAULT NULL AFTER operation_reviewed_by",
+      ];
+
+      foreach ($definitions as $column => $sql) {
+        if (!isset($columns[$column])) {
+          $pdo->exec($sql);
+        }
+      }
+
+      if (isset($columns['status'])) {
+        $currentType = (string)($columns['status']['Type'] ?? '');
+        if (!str_contains($currentType, 'operation_approved')) {
+          $pdo->exec("ALTER TABLE manpower_schedule_proposals MODIFY COLUMN status ENUM('draft','submitted','operation_approved','approved','rejected') NOT NULL DEFAULT 'draft'");
+        }
+      }
+    });
+
+    self::$schemaReady = true;
+  }
 
   public static function all(?int $agencyId = null): array {
+    self::ensureSchema();
     if ($agencyId) {
       $st = self::pdo()->prepare("
         SELECT
@@ -13,12 +49,14 @@ final class ManpowerScheduleProposal extends BaseModel {
           e.last_name,
           a.name AS agency_name,
           req.name AS requested_by_name,
-          rev.name AS reviewed_by_name
+          rev.name AS reviewed_by_name,
+          opr.name AS operation_reviewed_by_name
         FROM manpower_schedule_proposals msp
         JOIN employees e ON e.id = msp.employee_id
         JOIN agencies a ON a.id = msp.agency_id
         LEFT JOIN users req ON req.id = msp.requested_by
         LEFT JOIN users rev ON rev.id = msp.reviewed_by
+        LEFT JOIN users opr ON opr.id = msp.operation_reviewed_by
         WHERE msp.agency_id = ?
         ORDER BY msp.id DESC
       ");
@@ -34,17 +72,20 @@ final class ManpowerScheduleProposal extends BaseModel {
         e.last_name,
         a.name AS agency_name,
         req.name AS requested_by_name,
-        rev.name AS reviewed_by_name
+        rev.name AS reviewed_by_name,
+        opr.name AS operation_reviewed_by_name
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
       LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
+      LEFT JOIN users opr ON opr.id = msp.operation_reviewed_by
       ORDER BY msp.id DESC
     ")->fetchAll();
   }
 
   public static function pending(?int $agencyId = null): array {
+    self::ensureSchema();
     if ($agencyId) {
       $st = self::pdo()->prepare("
         SELECT
@@ -54,14 +95,16 @@ final class ManpowerScheduleProposal extends BaseModel {
           e.last_name,
           a.name AS agency_name,
           req.name AS requested_by_name,
-          rev.name AS reviewed_by_name
+          rev.name AS reviewed_by_name,
+          opr.name AS operation_reviewed_by_name
         FROM manpower_schedule_proposals msp
         JOIN employees e ON e.id = msp.employee_id
         JOIN agencies a ON a.id = msp.agency_id
         LEFT JOIN users req ON req.id = msp.requested_by
         LEFT JOIN users rev ON rev.id = msp.reviewed_by
+        LEFT JOIN users opr ON opr.id = msp.operation_reviewed_by
         WHERE msp.agency_id = ?
-          AND msp.status IN ('draft','submitted')
+          AND msp.status IN ('draft','submitted','operation_approved')
         ORDER BY msp.id DESC
       ");
       $st->execute([$agencyId]);
@@ -76,18 +119,21 @@ final class ManpowerScheduleProposal extends BaseModel {
         e.last_name,
         a.name AS agency_name,
         req.name AS requested_by_name,
-        rev.name AS reviewed_by_name
+        rev.name AS reviewed_by_name,
+        opr.name AS operation_reviewed_by_name
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
       LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
-      WHERE msp.status IN ('draft','submitted')
+      LEFT JOIN users opr ON opr.id = msp.operation_reviewed_by
+      WHERE msp.status IN ('draft','submitted','operation_approved')
       ORDER BY msp.id DESC
     ")->fetchAll();
   }
 
   public static function find(int $id): ?array {
+    self::ensureSchema();
     $st = self::pdo()->prepare("
       SELECT
         msp.*,
@@ -96,12 +142,14 @@ final class ManpowerScheduleProposal extends BaseModel {
         e.last_name,
         a.name AS agency_name,
         req.name AS requested_by_name,
-        rev.name AS reviewed_by_name
+        rev.name AS reviewed_by_name,
+        opr.name AS operation_reviewed_by_name
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
       LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
+      LEFT JOIN users opr ON opr.id = msp.operation_reviewed_by
       WHERE msp.id = ?
       LIMIT 1
     ");
@@ -111,6 +159,7 @@ final class ManpowerScheduleProposal extends BaseModel {
   }
 
   public static function create(array $d): int {
+    self::ensureSchema();
     $normalized = self::normalizePayload($d);
 
     $st = self::pdo()->prepare("
@@ -192,6 +241,8 @@ final class ManpowerScheduleProposal extends BaseModel {
         requested_at = ?,
         reviewed_by = ?,
         reviewed_at = ?,
+        operation_reviewed_by = ?,
+        operation_reviewed_at = ?,
         remarks = ?,
         updated_at = NOW()
       WHERE id = ?
@@ -215,6 +266,8 @@ final class ManpowerScheduleProposal extends BaseModel {
       $normalized['requested_at'],
       $normalized['reviewed_by'],
       $normalized['reviewed_at'],
+      $normalized['operation_reviewed_by'],
+      $normalized['operation_reviewed_at'],
       $normalized['remarks'],
       $id,
     ]);
@@ -227,13 +280,28 @@ final class ManpowerScheduleProposal extends BaseModel {
         status = 'submitted',
         requested_by = ?,
         requested_at = NOW(),
+        remarks = NULL,
         updated_at = NOW()
       WHERE id = ?
     ");
     $st->execute([$userId, $id]);
   }
 
-  public static function approve(int $id, int $reviewedBy, ?string $remarks = null): void {
+  public static function operationApprove(int $id, int $reviewedBy, ?string $remarks = null): void {
+    $st = self::pdo()->prepare("
+      UPDATE manpower_schedule_proposals
+      SET
+        status = 'operation_approved',
+        operation_reviewed_by = ?,
+        operation_reviewed_at = NOW(),
+        remarks = ?,
+        updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([$reviewedBy, self::normalizeNullableText($remarks), $id]);
+  }
+
+  public static function finalApprove(int $id, int $reviewedBy, ?string $remarks = null): void {
     $proposal = self::find($id);
     if (!$proposal) {
       return;
@@ -277,12 +345,14 @@ final class ManpowerScheduleProposal extends BaseModel {
         e.last_name,
         a.name AS agency_name,
         req.name AS requested_by_name,
-        rev.name AS reviewed_by_name
+        rev.name AS reviewed_by_name,
+        opr.name AS operation_reviewed_by_name
       FROM manpower_schedule_proposals msp
       JOIN employees e ON e.id = msp.employee_id
       JOIN agencies a ON a.id = msp.agency_id
       LEFT JOIN users req ON req.id = msp.requested_by
       LEFT JOIN users rev ON rev.id = msp.reviewed_by
+      LEFT JOIN users opr ON opr.id = msp.operation_reviewed_by
       WHERE msp.employee_id = ?
       ORDER BY msp.id DESC
     ");
@@ -294,11 +364,24 @@ final class ManpowerScheduleProposal extends BaseModel {
     return in_array((string)($proposal['status'] ?? 'draft'), ['draft', 'submitted'], true);
   }
 
+  public static function canOperationApprove(array $proposal): bool {
+    return (string)($proposal['status'] ?? '') === 'submitted';
+  }
+
+  public static function canFinalApprove(array $proposal): bool {
+    return (string)($proposal['status'] ?? '') === 'operation_approved';
+  }
+
+  public static function agencyCategory(array $proposal): string {
+    return strtolower(trim((string)($proposal['agency_category'] ?? 'housekeeping')));
+  }
+
   public static function stageLabel(string $status): string {
     return match ($status) {
       'draft' => 'Draft',
       'submitted' => 'Submitted',
-      'approved' => 'Approved',
+      'operation_approved' => 'Operation Approved',
+      'approved' => 'Fully Approved',
       'rejected' => 'Rejected',
       default => 'Draft',
     };
@@ -306,7 +389,7 @@ final class ManpowerScheduleProposal extends BaseModel {
 
   private static function normalizePayload(array $d): array {
     $status = strtolower(trim((string)($d['status'] ?? 'draft')));
-    if (!in_array($status, ['draft', 'submitted', 'approved', 'rejected'], true)) {
+    if (!in_array($status, ['draft', 'submitted', 'operation_approved', 'approved', 'rejected'], true)) {
       $status = 'draft';
     }
 
@@ -328,6 +411,8 @@ final class ManpowerScheduleProposal extends BaseModel {
       'requested_at' => self::normalizeDateTimeOrNull($d['requested_at'] ?? null),
       'reviewed_by' => !empty($d['reviewed_by']) ? (int)$d['reviewed_by'] : null,
       'reviewed_at' => self::normalizeDateTimeOrNull($d['reviewed_at'] ?? null),
+      'operation_reviewed_by' => !empty($d['operation_reviewed_by']) ? (int)$d['operation_reviewed_by'] : null,
+      'operation_reviewed_at' => self::normalizeDateTimeOrNull($d['operation_reviewed_at'] ?? null),
       'remarks' => self::normalizeNullableText($d['remarks'] ?? null),
     ];
   }

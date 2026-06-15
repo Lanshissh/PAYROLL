@@ -34,9 +34,9 @@ $fmtHours = $fmtHours ?? static function (int $minutes): string {
         data-attendance-review-title="Approve Attendance"
         data-attendance-review-subtitle="Add approval remarks before sending this attendance sheet forward."
         data-attendance-review-placeholder="Add approval remarks, minimum 5 words."
-        data-attendance-review-submit-label="Approve as BU Operation"
+        data-attendance-review-submit-label="Approve"
         data-attendance-review-tone="primary"
-      >Approve as BU Operation</button>
+      >Approve</button>
     <?php endif; ?>
 
     <?php if (!empty($canFinalApproveNow)): ?>
@@ -49,12 +49,12 @@ $fmtHours = $fmtHours ?? static function (int $minutes): string {
         data-attendance-review-building-id="<?= e((string)($selectedBuildingId ?? '')) ?>"
         data-attendance-review-from="<?= e((string)($from ?? '')) ?>"
         data-attendance-review-to="<?= e((string)($to ?? '')) ?>"
-        data-attendance-review-title="Final Approve Attendance"
-        data-attendance-review-subtitle="Add final approval remarks before clearing this period for payroll."
+        data-attendance-review-title="Approve Attendance"
+        data-attendance-review-subtitle="Add approval remarks before sending this attendance sheet forward."
         data-attendance-review-placeholder="Add approval remarks, minimum 5 words."
-        data-attendance-review-submit-label="Final Approve as BU Head"
+        data-attendance-review-submit-label="Approve"
         data-attendance-review-tone="primary"
-      >Final Approve as BU Head</button>
+      >Approve</button>
     <?php endif; ?>
 
     <?php if (!empty($canRejectNow)): ?>

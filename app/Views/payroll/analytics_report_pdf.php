@@ -1,9 +1,15 @@
 <?php
 use App\Core\Response;
 
-$report = is_array($report ?? null) ? $report : [];
-$reportFilters = is_array($reportFilters ?? null) ? $reportFilters : [];
+/**
+ * View expects: $report (array), $reportFilters (array)
+ * Guard against undefined variables to avoid notices.
+ */
+$report = $report ?? [];
+$reportFilters = $reportFilters ?? [];
+
 $columns = is_array($report['columns'] ?? null) ? $report['columns'] : [];
+
 $rows = is_array($report['rows'] ?? null) ? $report['rows'] : [];
 $summary = is_array($report['summary'] ?? null) ? $report['summary'] : [];
 $generatedAt = date('M d, Y h:i A', strtotime((string)($report['generated_at'] ?? 'now')));

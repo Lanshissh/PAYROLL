@@ -2,9 +2,9 @@
 use App\Core\Response;
 
 /** @var array[] $agencies */
-$agencies         = is_array($agencies  ?? null) ? $agencies  : [];
+$agencies         = $agencies  ?? [];
 /** @var array[] $employees */
-$employees        = is_array($employees ?? null) ? $employees : [];
+$employees        = $employees ?? [];
 $agencyId         = $agencyId         ?? null;
 $employeeId       = $employeeId       ?? null;
 $selectedEmployee = $selectedEmployee ?? null;

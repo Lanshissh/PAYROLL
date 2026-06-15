@@ -182,9 +182,11 @@ final class App {
     $this->router->post('/employees/proposals/store', fn() => $employees->storeScheduleProposal());
     $this->router->post('/employees/proposals/submit', fn() => $employees->submitScheduleProposal());
     $this->router->post('/employees/proposals/approve', fn() => $employees->approveScheduleProposal());
+    $this->router->post('/employees/proposals/final-approve', fn() => $employees->finalApproveScheduleProposal());
     $this->router->post('/employees/proposals/reject', fn() => $employees->rejectScheduleProposal());
     $this->router->post('/employees/postings/operation-approve', fn() => $employees->approvePostingByOperation());
     $this->router->post('/employees/postings/bu-head-approve', fn() => $employees->approvePostingByBuHead());
+    $this->router->post('/employees/postings/security-head-approve', fn() => $employees->approvePostingBySecurityHead());
     $this->router->post('/employees/postings/reject', fn() => $employees->rejectPosting());
 
     $this->router->get('/manpower', fn() => $employees->index());
@@ -196,6 +198,7 @@ final class App {
     $this->router->post('/manpower/proposals/store', fn() => $employees->storeScheduleProposal());
     $this->router->post('/manpower/proposals/submit', fn() => $employees->submitScheduleProposal());
     $this->router->post('/manpower/proposals/approve', fn() => $employees->approveScheduleProposal());
+    $this->router->post('/manpower/proposals/final-approve', fn() => $employees->finalApproveScheduleProposal());
     $this->router->post('/manpower/proposals/reject', fn() => $employees->rejectScheduleProposal());
 
     $this->router->get('/calendar', fn() => $calendar->index());

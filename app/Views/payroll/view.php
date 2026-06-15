@@ -9,13 +9,13 @@ $items = $items ?? [];
 $summary = $summary ?? [];
 $workflowTimeline = $workflowTimeline ?? [];
 $nextActionLabel = $nextActionLabel ?? '';
-$sourceAttendanceRows = is_array($sourceAttendanceRows ?? null) ? $sourceAttendanceRows : [];
-$sourceScheduleRows = is_array($sourceScheduleRows ?? null) ? $sourceScheduleRows : [];
-$sourceHolidays = is_array($sourceHolidays ?? null) ? $sourceHolidays : [];
-$sourceOvertimeRows = is_array($sourceOvertimeRows ?? null) ? $sourceOvertimeRows : [];
-$sourceRelieverRows = is_array($sourceRelieverRows ?? null) ? $sourceRelieverRows : [];
-$sourceDayOffRows = is_array($sourceDayOffRows ?? null) ? $sourceDayOffRows : [];
-$sourceConnectionCounts = is_array($sourceConnectionCounts ?? null) ? $sourceConnectionCounts : [];
+$sourceAttendanceRows = $sourceAttendanceRows ?? [];
+$sourceScheduleRows = $sourceScheduleRows ?? [];
+$sourceHolidays = $sourceHolidays ?? [];
+$sourceOvertimeRows = $sourceOvertimeRows ?? [];
+$sourceRelieverRows = $sourceRelieverRows ?? [];
+$sourceDayOffRows = $sourceDayOffRows ?? [];
+$sourceConnectionCounts = $sourceConnectionCounts ?? [];
 
 $status = (string)($run['status'] ?? 'draft');
 $workflowStage = (string)($run['workflow_stage'] ?? 'draft');
@@ -27,13 +27,13 @@ $canSubmit =
   $status === 'draft';
 
 $canFinanceApprove =
-  is_role('finance', 'admin') &&
+  is_role('finance', 'finance_supervisor', 'admin') &&
   in_array($status, ['agency_submitted', 'operation_approved'], true) &&
   !empty($approval['submitted_at']) &&
   empty($approval['finance_ack_at']);
 
 $canBuHeadApprove =
-  is_role('bu_head', 'admin') &&
+  is_role('bu_head', 'security_head', 'admin') &&
   $status === 'finance_approved' &&
   !empty($approval['finance_ack_at']) &&
   empty($approval['bu_head_received_at']);
@@ -87,7 +87,7 @@ $hasWorkflowAction =
 
 $canViewPayslips = false;
 if (function_exists('is_role')) {
-  $canViewPayslips = is_role('admin', 'finance');
+  $canViewPayslips = is_role('admin', 'finance', 'finance_supervisor');
 }
 
 $sourceQuery = [
@@ -99,8 +99,8 @@ $sourceQuery = [
 $sourceQuery = array_filter($sourceQuery, static fn(string $value): bool => $value !== '' && $value !== '0');
 $attendanceSourceUrl = Response::url('/attendance') . '?' . http_build_query($sourceQuery);
 $scheduleSourceUrl = Response::url('/timekeeping') . '?' . http_build_query($sourceQuery);
-$canViewSourceAttendance = is_role('admin', 'operation', 'agency', 'finance', 'bu_head', 'treasury');
-$canOpenSourcePages = is_role('admin', 'operation', 'agency', 'bu_head');
+$canViewSourceAttendance = is_role('admin', 'operation', 'agency', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head');
+$canOpenSourcePages = is_role('admin', 'operation', 'agency', 'bu_head', 'security_head');
 
 $fmtSourceDate = static function (?string $value): string {
   $value = trim((string)$value);

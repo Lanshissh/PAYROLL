@@ -1,0 +1,15 @@
+﻿{
+    "device_user_id":  "4",
+    "name":  "Romeo Valdez",
+    "password":  "",
+    "privilege":  0,
+    "enabled":  true,
+    "backed_up_at":  "2026-06-09T16:26:08",
+    "templates":  [
+                      {
+                          "finger":  6,
+                          "length":  1280,
+                          "template":  "SvlTUzIxAAADur0ECAUHCc7QAAAbu2kBAAAAg2cmbbpAAIMPSACfAPO1jgBqABYNXwBzupUOogCIAO8PmbqXAC8PaQBfANC35ACbAKQPBgCsujcP1gC4APMPN7q6ADMObQB+ADa1OgDKALMOuwDQuiQOlADTAHcOPbrUADAOWQASACq1hwDdAKYOBwDgujEPugDkAHwPVbrkACcPowAiAKy1tAD6AKsOUwD4uqEP3wD+AGgPyLr+AK4OjADMAZi0cQANAaMPCgAOu50PngASAVYOuboSAZYOaADQAaO1fwAdAZENjQAcuxUPtAAfAUAPgbooAQEOlQDvAYG0zQBXAakLo5cg1yLzem+/H17fgz2X7aLrgIPkbi3crPwJmgIV7AQRJAsb6qCrpGarMcpLcmt/XQHzluCy3AEelJ8IuICCvWoMcRMKZGMNBz18gN6MgIOYdgJJNAxRjvUGwX9WsQD/oQTd+y94gznA9Or4zHpgh4Y9xYoREkEO5ADyQft2zfopErz+okzg/g0WOQR88ha0UAE1EnJ+zBTSu1wGwfz5CYQOP70AFdkLmfCcCsZIgPmh9gUT+RPiRKTuwP/xEjugJymQ8X3yYnWbc2w80fOR9+bo8XOCOxtggYHN81DziJ2OF3crwCfTVTyaMAEBzxVUwQCRpwcvCACCJMb+w0X/PwsAgCzMwMNH/v//wEYPxWc3ukHA/j5CQtcAZYANbf/9TFSQJwC6a0F6wQMAH1Mneg8AS1jt/zlBLHr+RQYAd11FkcKwAX9eEMD9kf9ZqwE5YuLB+zoz/IpLRgsAfWVDoJR6w8IXADtqJfz8RSgr/0z/TznEw3sJAIVqIMQ4O8O5AX1rg8IQxVpw2sKLwv/DwzuMwngNAIV2icIBx8F7wXfCCQCLuRr+8f5VBwAxf4nBwnj9xAcApI3iwChFBgCFkDBKjwoDIZop/v/AZl0NA9KfRsL+xcAGd/wrCQDnniv/OP7Ae8AMAHqhOkVqgnkGAMexMDcHwQS6w7I6XIUGxdq4l/3DcQcA1Hk3w3vBdgsAMb/yan0kBwBtwDSMBQoDxs+w///88TP9wUUKACrSNHgFw4B4BwA/2TDAvAYD4dotwnwGAE3gJHvBhwYAxub1jP2+AVXpMJcJxVrqnXnEwVcOAHT1s4d3gsXGxwvFXpf8wcL/oncD1b4VvP0LEEweEwXAwXvDW/8EEILbA0S+EbggCT0E1UogoI0FEJkqAwc2B6qTPQN1AxBsTCp+U0IAC0MBxQAI/1MAAAAAAAAA"
+                      }
+                  ]
+}

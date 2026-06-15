@@ -2,7 +2,7 @@
 use App\Core\CSRF;
 use App\Core\Response;
 
-$notifications = is_array($notifications ?? null) ? $notifications : [];
+$notifications = $notifications ?? [];
 $currentView = ($currentView ?? 'active') === 'archived' ? 'archived' : 'active';
 ?>
 

@@ -15,7 +15,7 @@ $liveStatusText = $liveStatusText ?? 'Day-off request list updates live when req
 $statusValue = (string)$status;
 $isAgencyRequestMode = is_role('agency');
 $viewerRequestCount = count($rows);
-$statusCounts = is_array($statusCounts ?? null) ? $statusCounts : [];
+$statusCounts = $statusCounts ?? [];
 $dayoffRequestMinDate = date('Y-m-d');
 
 if (array_key_exists('total', $statusCounts)) {

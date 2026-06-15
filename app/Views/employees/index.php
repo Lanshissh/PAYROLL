@@ -2,6 +2,8 @@
 use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\Auth;
+use App\Models\ManpowerScheduleProposal;
+use App\Models\ManpowerPostingRequest;
 
 $u = Auth::user();
 $lockedAgencyId = $lockedAgencyId ?? null;
@@ -9,8 +11,8 @@ $selectedAgencyId = $selectedAgencyId ?? null;
 $selectedStatus = isset($selectedStatus) ? strtolower((string)$selectedStatus) : 'all';
 $agencies = $agencies ?? [];
 $employees = $employees ?? [];
-$postingRequests = $postingRequests ?? [];
-$positionProfiles = isset($positionProfiles) && is_array($positionProfiles) ? $positionProfiles : [];
+$positionProfiles = $positionProfiles ?? [];
+$scheduleProposals = $scheduleProposals ?? [];
 
 if ($selectedAgencyId !== null && $selectedAgencyId !== '') {
   $selectedAgencyId = (int)$selectedAgencyId;
@@ -126,23 +128,30 @@ if (function_exists('is_role')) {
 
 $isFinance = false;
 if (function_exists('is_role')) {
-  $isFinance = is_role('finance');
+  $isFinance = is_role('finance', 'finance_supervisor');
 } else {
-  $isFinance = (strtolower((string)($u['role'] ?? '')) === 'finance');
+  $isFinance = in_array(strtolower((string)($u['role'] ?? '')), ['finance', 'finance_supervisor'], true);
 }
 
 $isBuHead = false;
 if (function_exists('is_role')) {
-  $isBuHead = is_role('bu_head');
+  $isBuHead = is_role('bu_head', 'security_head');
 } else {
-  $isBuHead = (strtolower((string)($u['role'] ?? '')) === 'bu_head');
+  $isBuHead = in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'security_head'], true);
 }
+
+$userRole = strtolower((string)($u['role'] ?? ''));
+$isSecurityHead = $userRole === 'security_head';
+$isBuHeadOnly = $userRole === 'bu_head';
+$canCreateProposal = $isAgency && $selectedAgencyId;
+$canFirstApprove = $isOperation || $isSecurityHead;
+$canFinalApprove = $isBuHeadOnly;
+$showProposalsSection = $canCreateProposal || !empty($scheduleProposals) || $canFirstApprove || $canFinalApprove;
 
 $canPostManpower = $isAdmin || $isAgency;
 $canEditLiveManpower = $isAdmin;
 $canViewEmployeePayslips = $isAdmin || $isFinance;
-$canReviewPostingAsOperation = $isAdmin || $isOperation;
-$canReviewPostingAsBuHead = $isAdmin || $isBuHead;
+
 $hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
 $lockedAgencyName = '';
 foreach ($agencies as $agencyRow) {
@@ -158,8 +167,6 @@ $inactiveEmployees = 0;
 $withBiometrics = 0;
 $totalDailyRate = 0.0;
 $totalHourlyRate = 0.0;
-$pendingOperationPostingCount = 0;
-$pendingBuHeadPostingCount = 0;
 
 foreach ($employees as $emp) {
   $status = strtolower((string)($emp['status'] ?? ''));
@@ -177,15 +184,6 @@ foreach ($employees as $emp) {
 
   $totalDailyRate += (float)($emp['daily_rate'] ?? 0);
   $totalHourlyRate += (float)($emp['hourly_rate'] ?? 0);
-}
-
-foreach ($postingRequests as $request) {
-  $status = (string)($request['status'] ?? '');
-  if ($status === 'pending_operation') {
-    $pendingOperationPostingCount++;
-  } elseif ($status === 'pending_bu_head') {
-    $pendingBuHeadPostingCount++;
-  }
 }
 
 function employee_status_badge_class(string $status): string {
@@ -275,6 +273,25 @@ function employee_status_badge_class(string $status): string {
     border-radius:14px;
     background:#fff;
   }
+  .propose-table th{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    color:#64748b;
+  }
+  .propose-table td{
+    vertical-align:middle;
+  }
+  .propose-table-wrap{
+    margin-top:8px;
+  }
+  .propose-change-arrow{
+    color:#2563eb;
+    font-weight:600;
+  }
+  html[data-theme="dark"] .propose-table th{
+    color:#94a3b8;
+  }
   .rate-badge{
     display:inline-flex;
     align-items:center;
@@ -362,6 +379,10 @@ function employee_status_badge_class(string $status): string {
     border-color:#2b3546 !important;
     background:#171e2a !important;
     color:#e8edf5 !important;
+  }
+  html[data-theme="dark"] #reviewProposalDesc{
+    background:#1e293b !important;
+    color:#cbd5e1 !important;
   }
   @media (max-width: 720px){
     .employee-filter-grid{
@@ -626,130 +647,253 @@ if ($selectedAgencyId) {
       </tbody>
     </table>
   </div>
+  </div>
 </div>
 
-<?php if ($isAgency || $isOperation || $isBuHead || $isAdmin): ?>
-  <div class="card" style="margin-bottom:14px;">
-    <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
-      <div>
-        <h2 style="margin-bottom:6px;">Manpower Posting Approval Queue</h2>
-        <div class="small" style="opacity:.85;">
-          Agency posts manpower requests first, Operation reviews next, and BU Head gives the final approval before the employee record is created.
-        </div>
-      </div>
-      <div class="small" style="opacity:.8;">
-        Pending Operation: <b><?= e((string)$pendingOperationPostingCount) ?></b> |
-        Pending BU Head: <b><?= e((string)$pendingBuHeadPostingCount) ?></b>
-      </div>
-    </div>
 
-    <div class="table-wrap">
-      <table class="table responsive-table">
-        <thead>
-          <tr>
-            <th>Request ID</th>
-            <th>Name</th>
-            <th>Agency</th>
-            <th>Position</th>
-            <th>Daily Rate</th>
-            <th>Hourly Rate</th>
-            <th>Biometrics UID</th>
-            <th>Status</th>
-            <th>Submitted By</th>
-            <th style="width:260px; text-align:center;">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php foreach ($postingRequests as $request): ?>
-            <?php
-              $requestStatus = (string)($request['status'] ?? 'pending_operation');
-              $canOperationApproveThis = $canReviewPostingAsOperation && $requestStatus === 'pending_operation';
-              $canBuHeadApproveThis = $canReviewPostingAsBuHead && $requestStatus === 'pending_bu_head';
-              $canRejectThis =
-                ($canReviewPostingAsOperation && $requestStatus === 'pending_operation')
-                || ($canReviewPostingAsBuHead && $requestStatus === 'pending_bu_head');
-            ?>
-            <tr>
-              <td data-label="Request ID">REQ-<?= e((string)$request['id']) ?></td>
-              <td data-label="Name"><?= e(trim((string)($request['first_name'] ?? '') . ' ' . (string)($request['last_name'] ?? ''))) ?></td>
-              <td data-label="Agency"><?= e((string)($request['agency_name'] ?? '')) ?></td>
-              <td data-label="Position"><?= e((string)($request['position'] ?? '')) ?></td>
-              <td data-label="Daily Rate"><span class="rate-badge"><?= e(number_format((float)($request['daily_rate'] ?? 0), 2)) ?></span></td>
-              <td data-label="Hourly Rate"><span class="rate-badge"><?= e(number_format((float)($request['hourly_rate'] ?? 0), 2)) ?></span></td>
-              <td data-label="Biometrics UID">
-                <?php $postingUid = trim((string)($request['biometrics_uid'] ?? '')); ?>
-                <span class="uid-badge <?= $postingUid === '' ? 'missing' : '' ?>">
-                  <?= e($postingUid !== '' ? $postingUid : 'Not Mapped') ?>
-                </span>
-              </td>
-              <td data-label="Status">
-                <span class="badge <?= $requestStatus === 'approved' ? 'ok' : ($requestStatus === 'rejected' ? 'danger' : '') ?>">
-                  <?= e(\App\Models\ManpowerPostingRequest::stageLabel($requestStatus)) ?>
-                </span>
-              </td>
-              <td data-label="Submitted By"><?= e((string)($request['submitted_by_name'] ?? '')) ?></td>
-              <td data-label="Actions" class="actions row-actions" style="gap:8px; flex-wrap:wrap;">
-                <?php if ($canOperationApproveThis): ?>
-                  <button
-                    class="btn primary"
-                    type="button"
-                    onclick="openManpowerPostingModal('operation_approve','<?= e((string)$request['id']) ?>')"
-                  >
-                    Operation Approve
-                  </button>
-                <?php endif; ?>
+<?php
+$pendingPostingRequests = $pendingPostingRequests ?? [];
+$canSeePostingQueue = $isAdmin || $isOperation || $isAgency || $isBuHeadOnly || $isSecurityHead;
+$showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
+?>
 
-                <?php if ($canBuHeadApproveThis): ?>
-                  <button
-                    class="btn primary"
-                    type="button"
-                    onclick="openManpowerPostingModal('bu_head_approve','<?= e((string)$request['id']) ?>')"
-                  >
-                    BU Head Final Approve
-                  </button>
-                <?php endif; ?>
-
-                <?php if ($canRejectThis): ?>
-                  <button
-                    class="btn danger"
-                    type="button"
-                    onclick="openManpowerPostingModal('reject','<?= e((string)$request['id']) ?>')"
-                  >
-                    Reject
-                  </button>
-                <?php endif; ?>
-
-                <?php if (!$canOperationApproveThis && !$canBuHeadApproveThis && !$canRejectThis): ?>
-                  <span class="small">
-                    <?= $requestStatus === 'approved' && !empty($request['approved_employee_no'])
-                      ? 'Created as ' . e((string)$request['approved_employee_no'])
-                      : 'Tracking only' ?>
-                  </span>
-                <?php endif; ?>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-
-          <?php if (empty($postingRequests)): ?>
-            <tr>
-              <td colspan="10" style="text-align:center; padding:24px;">
-                <div style="font-weight:700; margin-bottom:6px;">No manpower posting requests yet.</div>
-                <div class="small" style="opacity:.8;">Agency-submitted manpower postings will appear here for Operation and BU Head review.</div>
-              </td>
-            </tr>
-          <?php endif; ?>
-        </tbody>
-      </table>
+<?php if ($showPostingSection): ?>
+<div class="card" style="margin-bottom:14px;">
+  <div style="margin-bottom:12px;">
+    <h2 style="margin-bottom:6px;">Manpower Posting Requests</h2>
+    <div class="small" style="opacity:.85;">
+      Personnel posting requests awaiting approval.
     </div>
   </div>
+
+  <div class="table-wrap">
+    <table class="table responsive-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Position</th>
+          <th>Agency</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php foreach ($pendingPostingRequests as $pr):
+        $prStatus  = (string)($pr['status'] ?? '');
+        $prCat     = strtolower(trim((string)($pr['agency_category'] ?? 'housekeeping')));
+        $prIsSec   = $prCat === 'security';
+        $prIsHk    = !$prIsSec;
+        $prName    = trim((string)($pr['first_name'] ?? '') . ' ' . (string)($pr['last_name'] ?? ''));
+        $prBadge   = match($prStatus) {
+          'pending_operation'     => 'badge info',
+          'pending_bu_head'       => 'badge warning',
+          'pending_security_head' => 'badge warning',
+          default                 => 'badge',
+        };
+      ?>
+        <tr>
+          <td data-label="Name"><strong><?= e($prName) ?></strong></td>
+          <td data-label="Position"><?= e($pr['position'] ?? '—') ?></td>
+          <td data-label="Agency">
+            <?= e($pr['agency_name'] ?? '—') ?>
+            <div class="small"><?= e(ucfirst($prCat)) ?></div>
+          </td>
+          <td data-label="Status">
+            <span class="<?= $prBadge ?>">
+              <?= e(ManpowerPostingRequest::stageLabel($prStatus)) ?>
+            </span>
+          </td>
+          <td data-label="Actions">
+            <div class="actions" style="gap:6px; flex-wrap:wrap;">
+              <?php if ($isOperation && $prStatus === 'pending_operation' && $prIsHk): ?>
+                <form method="post" action="<?= e(Response::url('/employees/postings/operation-approve')) ?>" data-confirm="Approve this manpower posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn" type="submit">Approve</button>
+                </form>
+                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn danger" type="submit">Reject</button>
+                </form>
+              <?php elseif ($isSecurityHead && $prStatus === 'pending_security_head' && $prIsSec): ?>
+                <form method="post" action="<?= e(Response::url('/employees/postings/security-head-approve')) ?>" data-confirm="Approve this manpower posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn" type="submit">Approve</button>
+                </form>
+                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn danger" type="submit">Reject</button>
+                </form>
+              <?php elseif ($isBuHeadOnly && $prStatus === 'pending_bu_head' && $prIsHk): ?>
+                <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve this manpower posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn primary" type="submit">Final Approve</button>
+                </form>
+                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn danger" type="submit">Reject</button>
+                </form>
+              <?php elseif ($isAdmin): ?>
+                <?php if ($prStatus === 'pending_operation'): ?>
+                  <form method="post" action="<?= e(Response::url('/employees/postings/operation-approve')) ?>" data-confirm="Approve as Operation?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                    <button class="btn" type="submit">Op. Approve</button>
+                  </form>
+                <?php elseif ($prStatus === 'pending_security_head'): ?>
+                  <form method="post" action="<?= e(Response::url('/employees/postings/security-head-approve')) ?>" data-confirm="Approve as Security Head?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                    <button class="btn" type="submit">Sec. Approve</button>
+                  </form>
+                <?php elseif ($prStatus === 'pending_bu_head'): ?>
+                  <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve as BU Head?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                    <button class="btn primary" type="submit">BU Approve</button>
+                  </form>
+                <?php endif; ?>
+                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this posting?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
+                  <button class="btn danger" type="submit">Reject</button>
+                </form>
+              <?php else: ?>
+                <span class="small">—</span>
+              <?php endif; ?>
+            </div>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
 <?php endif; ?>
+
+
+<?php if ($showProposalsSection): ?>
+<div class="card" style="margin-bottom:14px;">
+  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
+    <div>
+      <h2 style="margin-bottom:6px;">Manpower Schedule Proposals</h2>
+      <div class="small" style="opacity:.85;">
+        Propose schedule changes for existing manpower records.
+      </div>
+    </div>
+    <?php if ($canCreateProposal): ?>
+      <button class="btn primary" type="button" data-open-modal="createProposalModal">+ New Proposal</button>
+    <?php endif; ?>
+  </div>
+
+  <?php $hasProposals = !empty($scheduleProposals); if ($hasProposals): ?>
+  <div class="table-wrap propose-table-wrap">
+    <table class="table responsive-table propose-table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Position</th>
+          <th>Schedule Changes</th>
+          <th>Effective</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php foreach ($scheduleProposals as $p):
+        $ps = strtolower((string)($p['status'] ?? 'draft'));
+        $pname = trim((string)($p['first_name'] ?? '') . ' ' . (string)($p['last_name'] ?? ''));
+        $pno = (string)($p['employee_no'] ?? '');
+        $pcat = $agencyCategoryMap[(int)($p['agency_id'] ?? 0)] ?? 'housekeeping';
+        $phk = $pcat === 'housekeeping';
+        $psec = $pcat === 'security';
+        $badgeCls = match($ps) {
+          'draft' => 'badge',
+          'submitted' => 'badge info',
+          'operation_approved' => 'badge warning',
+          'approved' => 'badge success',
+          'rejected' => 'badge danger',
+          default => 'badge',
+        };
+      ?>
+        <tr>
+          <td data-label="Employee">
+            <strong><?= e($pname) ?></strong>
+            <div class="small"><?= e($pno) ?></div>
+          </td>
+          <td data-label="Position">
+            <div><?= e($p['current_position'] ?? '—') ?></div>
+            <?php if (!empty($p['proposed_position']) && $p['proposed_position'] !== $p['current_position']): ?>
+              <div class="small propose-change-arrow">→ <?= e($p['proposed_position']) ?></div>
+            <?php endif; ?>
+          </td>
+          <td data-label="Schedule Changes">
+            <?php
+            $sch = [];
+            if (!empty($p['proposed_shift_start'])) $sch[] = 'Start: ' . e($p['proposed_shift_start']);
+            if (!empty($p['proposed_shift_end'])) $sch[] = 'End: ' . e($p['proposed_shift_end']);
+            if (!empty($p['proposed_rest_days']) && $p['proposed_rest_days'] !== '0') $sch[] = 'Rest: ' . e($p['proposed_rest_days']) . 'd';
+            echo !empty($sch) ? implode('<br>', $sch) : '<span class="small">—</span>';
+            ?>
+          </td>
+          <td data-label="Effective"><?= e($p['effective_date'] ?? '—') ?></td>
+          <td data-label="Status"><span class="<?= $badgeCls ?>"><?= e(ManpowerScheduleProposal::stageLabel($ps)) ?></span></td>
+          <td data-label="Actions">
+            <div class="actions" style="gap:6px; flex-wrap:wrap;">
+              <?php if ($isAgency && $ps === 'draft'): ?>
+                <form method="post" action="<?= e(Response::url('/employees/proposals/submit')) ?>" data-confirm="Submit this proposal for review?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)$p['id']) ?>">
+                  <button class="btn" type="submit">Submit</button>
+                </form>
+              <?php elseif ($isAgency && $ps === 'rejected'): ?>
+                <form method="post" action="<?= e(Response::url('/employees/proposals/submit')) ?>" data-confirm="Resubmit this proposal for review?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)$p['id']) ?>">
+                  <button class="btn" type="submit">Resubmit</button>
+                </form>
+              <?php elseif ($isOperation && $ps === 'submitted' && $phk): ?>
+                <button class="btn" type="button" data-action="approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Approve</button>
+                <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
+              <?php elseif ($isSecurityHead && $ps === 'submitted' && $psec): ?>
+                <button class="btn" type="button" data-action="approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Approve</button>
+                <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
+              <?php elseif ($isBuHeadOnly && $ps === 'operation_approved'): ?>
+                <button class="btn" type="button" data-action="final-approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Final Approve</button>
+                <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
+              <?php else: ?>
+                <span class="small">—</span>
+              <?php endif; ?>
+            </div>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+  <?php else: ?>
+    <div style="text-align:center; padding:24px;">
+      <div style="font-weight:700; margin-bottom:6px;">No schedule proposals yet</div>
+      <div class="small" style="opacity:.8;">
+        Create a new proposal to suggest changes to an employee's schedule.
+      </div>
+    </div>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
+
 
 <?php if ($canPostManpower): ?>
 <!-- CREATE MODAL -->
 <div class="modal-overlay" id="empCreateModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
-      <h3 class="modal-title"><?= $isAgency ? 'Post Manpower Request' : 'Add Manpower / Employee' ?></h3>
+      <h3 class="modal-title"><?= $isAgency ? 'Add Manpower' : 'Add Manpower / Employee' ?></h3>
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
@@ -798,13 +942,15 @@ if ($selectedAgencyId) {
               <?php endforeach; ?>
             </select>
           </div>
-          <div>
-            <label>Biometrics UID</label>
-            <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
-            <div class="field-hint">
-              Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
+          <?php if ($isAdmin): ?>
+            <div>
+              <label>Biometrics UID</label>
+              <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
+              <div class="field-hint">
+                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
+              </div>
             </div>
-          </div>
+          <?php endif; ?>
         </div>
 
         <div class="row">
@@ -854,7 +1000,7 @@ if ($selectedAgencyId) {
       </div>
 
       <div class="modal-actions">
-        <button class="btn primary" type="submit"><?= $isAgency ? 'Submit Posting Request' : 'Save Manpower' ?></button>
+        <button class="btn primary" type="submit">Save Manpower</button>
       </div>
     </form>
   </div>
@@ -975,33 +1121,122 @@ if ($selectedAgencyId) {
 <?php endif; ?>
 <?php endif; ?>
 
-<div id="manpowerPostingModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9999; align-items:center; justify-content:center; padding:16px;">
-  <div class="card" style="width:100%; max-width:520px; margin:0;">
-    <h2 id="manpowerPostingModalTitle" style="margin-top:0;">Manpower Posting Remarks</h2>
 
-    <form method="post" id="manpowerPostingModalForm">
-      <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-      <input type="hidden" name="id" id="manpowerPostingId" value="">
+<!-- CREATE PROPOSAL MODAL -->
+<div class="modal-overlay" id="createProposalModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal" tabindex="-1" style="max-width:560px;">
+    <div class="modal-header">
+      <h3 class="modal-title">New Schedule Proposal</h3>
+      <div class="small" style="margin-top:4px; opacity:.8;">Propose schedule changes for an existing employee.</div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
 
-      <label for="manpowerPostingRemarks">Remarks</label>
-      <textarea
-        class="input"
-        id="manpowerPostingRemarks"
-        name="remarks"
-        rows="4"
-        placeholder="Enter remarks..."
-        required
-      ></textarea>
+    <form method="post" action="<?= e(Response::url('/employees/proposals/store')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
 
-      <div style="height:12px"></div>
+        <label>Employee</label>
+        <select class="input proposal-employee-select" name="employee_id" required>
+          <option value="" disabled selected>Select employee…</option>
+          <?php foreach ($employees as $emp):
+            $empName = trim((string)($emp['first_name'] ?? '') . ' ' . (string)($emp['last_name'] ?? ''));
+          ?>
+            <option value="<?= e((string)$emp['id']) ?>" data-position="<?= e($emp['position'] ?? '') ?>">
+              <?= e($empName) ?> (<?= e($emp['employee_no'] ?? '') ?>)
+            </option>
+          <?php endforeach; ?>
+        </select>
 
-      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-        <button class="btn" type="button" onclick="closeManpowerPostingModal()">Cancel</button>
-        <button class="btn primary" type="submit" id="manpowerPostingSubmitBtn">Submit</button>
+        <div class="row">
+          <div>
+            <label>Current Position</label>
+            <input class="input proposal-current-position" type="text" readonly placeholder="Select an employee first">
+          </div>
+          <div>
+            <label>Proposed Position</label>
+            <select class="input" name="proposed_position">
+              <option value="">No change</option>
+              <?php foreach ($positionProfiles as $profile): ?>
+                <option value="<?= e((string)($profile['position_name'] ?? '')) ?>">
+                  <?= e((string)($profile['position_name'] ?? '')) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Proposed Shift Start</label>
+            <input class="input" type="time" name="proposed_shift_start">
+          </div>
+          <div>
+            <label>Proposed Shift End</label>
+            <input class="input" type="time" name="proposed_shift_end">
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Proposed Rest Days</label>
+            <select class="input" name="proposed_rest_days">
+              <option value="0">0 days</option>
+              <option value="1">1 day</option>
+              <option value="2" selected>2 days</option>
+              <option value="3">3 days</option>
+              <option value="4">4 days</option>
+              <option value="5">5 days</option>
+              <option value="6">6 days</option>
+            </select>
+          </div>
+          <div>
+            <label>Effective Date</label>
+            <input class="input" type="date" name="effective_date">
+          </div>
+        </div>
+
+        <label>Reason for Change</label>
+        <textarea class="input" name="reason" rows="3" placeholder="Explain the reason for this schedule change…"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close-modal>Cancel</button>
+        <button class="btn primary" type="submit">Save as Draft</button>
       </div>
     </form>
   </div>
 </div>
+
+<!-- REVIEW PROPOSAL MODAL -->
+<div class="modal-overlay" id="reviewProposalModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal" tabindex="-1" style="max-width:480px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="reviewModalTitle">Review Proposal</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="" id="reviewProposalForm">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="reviewProposalId" value="">
+
+        <div id="reviewProposalDesc" class="small" style="margin-bottom:14px; padding:12px; border-radius:10px; background:#f8fafc;"></div>
+
+        <label>
+          Remarks
+          <span id="reviewRemarksRequiredLabel" style="color:#dc2626; font-weight:700; display:none;">(required)</span>
+        </label>
+        <textarea class="input" name="remarks" id="reviewRemarks" rows="3" placeholder="Enter remarks…"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close-modal>Cancel</button>
+        <button class="btn primary" type="submit" id="reviewSubmitBtn">Submit</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 
 <script>
 (function(){
@@ -1150,6 +1385,13 @@ if ($selectedAgencyId) {
         if(sel) sel.value = agencyId;
       }
 
+      if(modalId === 'createProposalModal'){
+        var proposalForm = document.getElementById('createProposalModal').querySelector('form');
+        if(proposalForm) proposalForm.reset();
+        var posField = document.querySelector('.proposal-current-position');
+        if(posField) posField.value = '';
+      }
+
       openModal(modalId);
       return;
     }
@@ -1160,61 +1402,72 @@ if ($selectedAgencyId) {
     }
   });
 
+  /* proposal: auto-fill current position on employee select */
+  document.addEventListener('change', function(e){
+    if(e.target.matches('.proposal-employee-select')){
+      var opt = e.target.options[e.target.selectedIndex];
+      var pos = opt ? opt.getAttribute('data-position') || '' : '';
+      var posInput = document.querySelector('.proposal-current-position');
+      if(posInput) posInput.value = pos;
+    }
+  });
+
+  /* proposal: review modal setup */
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest('[data-open-modal="reviewProposalModal"]');
+    if(!btn) return;
+
+    var action = btn.getAttribute('data-action');
+    var pid = btn.getAttribute('data-pid');
+    var titleEl = document.getElementById('reviewModalTitle');
+    var formEl = document.getElementById('reviewProposalForm');
+    var idEl = document.getElementById('reviewProposalId');
+    var descEl = document.getElementById('reviewProposalDesc');
+    var remarksLabel = document.getElementById('reviewRemarksRequiredLabel');
+    var submitBtn = document.getElementById('reviewSubmitBtn');
+
+    if(titleEl) titleEl.textContent = action === 'approve'
+      ? 'Approve Proposal'
+      : action === 'final-approve'
+        ? 'Final Approve Proposal'
+        : 'Reject Proposal';
+
+    if(formEl) formEl.action = action === 'approve'
+      ? '<?= e(Response::url('/employees/proposals/approve')) ?>'
+      : action === 'final-approve'
+        ? '<?= e(Response::url('/employees/proposals/final-approve')) ?>'
+        : '<?= e(Response::url('/employees/proposals/reject')) ?>';
+
+    if(idEl) idEl.value = pid || '';
+
+    if(descEl) descEl.textContent = action === 'approve'
+      ? 'You are about to approve this schedule proposal. After approval, the BU Head will be notified for final confirmation.'
+      : action === 'final-approve'
+        ? 'You are about to give final approval to this schedule proposal. This will apply the proposed changes to the employee record.'
+        : 'You are about to reject this schedule proposal. The agency can resubmit it after making changes.';
+
+    if(remarksLabel) remarksLabel.style.display = action === 'reject' ? 'inline' : 'none';
+
+    if(submitBtn){
+      submitBtn.textContent = action === 'reject' ? 'Reject Proposal' : 'Approve Proposal';
+      submitBtn.className = action === 'reject' ? 'btn danger' : 'btn primary';
+    }
+  });
+
+  /* proposal: require remarks when rejecting */
+  document.addEventListener('submit', function(e){
+    var form = e.target;
+    if(form && form.id === 'reviewProposalForm'){
+      var action = form.action || '';
+      if(action.indexOf('reject') !== -1){
+        var remarks = (form.querySelector('[name="remarks"]') || {}).value || '';
+        if(!remarks.trim()){
+          e.preventDefault();
+          alert('Remarks are required when rejecting a proposal.');
+        }
+      }
+    }
+  });
 })();
 
-function openManpowerPostingModal(action, id) {
-  var modal = document.getElementById('manpowerPostingModal');
-  var form = document.getElementById('manpowerPostingModalForm');
-  var title = document.getElementById('manpowerPostingModalTitle');
-  var submitBtn = document.getElementById('manpowerPostingSubmitBtn');
-  var remarks = document.getElementById('manpowerPostingRemarks');
-  var idInput = document.getElementById('manpowerPostingId');
-
-  idInput.value = id;
-  remarks.value = '';
-
-  if (action === 'operation_approve') {
-    form.action = '<?= e(Response::url('/employees/postings/operation-approve')) ?>';
-    title.textContent = 'Operation Approval Remarks';
-    submitBtn.textContent = 'Approve';
-    submitBtn.className = 'btn primary';
-    remarks.placeholder = 'Enter operation approval remarks...';
-  } else if (action === 'bu_head_approve') {
-    form.action = '<?= e(Response::url('/employees/postings/bu-head-approve')) ?>';
-    title.textContent = 'BU Head Approval Remarks';
-    submitBtn.textContent = 'Approve';
-    submitBtn.className = 'btn primary';
-    remarks.placeholder = 'Enter BU Head approval remarks...';
-  } else {
-    form.action = '<?= e(Response::url('/employees/postings/reject')) ?>';
-    title.textContent = 'Reject Manpower Posting';
-    submitBtn.textContent = 'Reject';
-    submitBtn.className = 'btn danger';
-    remarks.placeholder = 'Enter rejection remarks...';
-  }
-
-  modal.style.display = 'flex';
-  setTimeout(function () {
-    remarks.focus();
-  }, 50);
-}
-
-function closeManpowerPostingModal() {
-  var modal = document.getElementById('manpowerPostingModal');
-  if (modal) {
-    modal.style.display = 'none';
-  }
-}
-
-document.addEventListener('keydown', function (event) {
-  if (event.key === 'Escape') {
-    closeManpowerPostingModal();
-  }
-});
-
-document.getElementById('manpowerPostingModal').addEventListener('click', function (event) {
-  if (event.target === this) {
-    closeManpowerPostingModal();
-  }
-});
 </script>

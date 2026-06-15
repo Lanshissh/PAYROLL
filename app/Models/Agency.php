@@ -7,11 +7,13 @@ final class Agency extends BaseModel {
   private static bool $buildingPivotReady = false;
   private static bool $contractColumnsReady = false;
   private static bool $activeColumnReady = false;
+  private static bool $categoryColumnReady = false;
 
   public static function all(): array {
     self::ensureBuildingPivotTable();
     self::ensureContractColumns();
     self::ensureActiveColumn();
+    self::ensureCategoryColumn();
 
     $rows = self::pdo()->query("
       SELECT
@@ -37,6 +39,7 @@ final class Agency extends BaseModel {
     self::ensureBuildingPivotTable();
     self::ensureContractColumns();
     self::ensureActiveColumn();
+    self::ensureCategoryColumn();
 
     $st = self::pdo()->prepare("
       SELECT
@@ -64,6 +67,7 @@ final class Agency extends BaseModel {
     self::ensureBuildingPivotTable();
     self::ensureContractColumns();
     self::ensureActiveColumn();
+    self::ensureCategoryColumn();
 
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
@@ -73,6 +77,7 @@ final class Agency extends BaseModel {
         agency_code,
         building_id,
         name,
+        category,
         contact_person,
         contact_number,
         agency_rate,
@@ -81,13 +86,14 @@ final class Agency extends BaseModel {
         contract_original_name,
         created_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()
       )
     ");
     $st->execute([
       $data['agency_code'],
       $primaryBuildingId,
       $data['name'],
+      $data['category'] ?? null,
       $data['contact_person'],
       $data['contact_number'],
       $data['agency_rate'],
@@ -106,6 +112,7 @@ final class Agency extends BaseModel {
     self::ensureBuildingPivotTable();
     self::ensureContractColumns();
     self::ensureActiveColumn();
+    self::ensureCategoryColumn();
 
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
@@ -116,6 +123,7 @@ final class Agency extends BaseModel {
         agency_code = ?,
         building_id = ?,
         name = ?,
+        category = ?,
         contact_person = ?,
         contact_number = ?,
         agency_rate = ?,
@@ -129,6 +137,7 @@ final class Agency extends BaseModel {
       $data['agency_code'],
       $primaryBuildingId,
       $data['name'],
+      $data['category'] ?? null,
       $data['contact_person'],
       $data['contact_number'],
       $data['agency_rate'],
@@ -395,6 +404,21 @@ final class Agency extends BaseModel {
     });
 
     self::$activeColumnReady = true;
+  }
+
+  private static function ensureCategoryColumn(): void {
+    if (self::$categoryColumnReady) {
+      return;
+    }
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $pdo->exec("
+        ALTER TABLE agencies
+        ADD COLUMN IF NOT EXISTS category varchar(50) DEFAULT NULL AFTER name
+      ");
+    });
+
+    self::$categoryColumnReady = true;
   }
 
   private static function hydrateRows(array $rows): array {
