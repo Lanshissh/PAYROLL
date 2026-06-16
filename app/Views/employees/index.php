@@ -863,7 +863,7 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
               <?php elseif ($isSecurityHead && $ps === 'submitted' && $psec): ?>
                 <button class="btn" type="button" data-action="approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Approve</button>
                 <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
-              <?php elseif ($isBuHeadOnly && $ps === 'operation_approved'): ?>
+              <?php elseif ($isBuHeadOnly && $ps === 'operation_approved' && $phk): ?>
                 <button class="btn" type="button" data-action="final-approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Final Approve</button>
                 <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
               <?php else: ?>

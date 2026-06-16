@@ -1337,7 +1337,7 @@ final class PayrollController extends BaseController {
       );
 
       $adjustments = (float)($it['adjustments'] ?? 0);
-      $agencyRate = max(0.0, (float)($it['agency_rate'] ?? 0));
+      $agencyRate = $this->normalizeTaxRate($it['agency_rate'] ?? 0);
       $vatRate = $this->normalizeTaxRate($it['vat_rate'] ?? 0);
       $withholdingRate = $this->normalizeTaxRate($it['withholding_rate'] ?? 0);
 

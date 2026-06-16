@@ -800,8 +800,15 @@ final class EmployeesController extends BaseController {
         "Agency ID: {$agencyId}",
     ]);
 
+    $submittedAgency = Agency::find($agencyId);
+    $submittedCategory = $submittedAgency ? strtolower(trim((string)($submittedAgency['category'] ?? 'housekeeping'))) : 'housekeeping';
+    // Security proposals go only to the security head; housekeeping proposals go to operation and bu_head.
+    $notifyRoles = $submittedCategory === 'security'
+      ? ['agency', 'security_head']
+      : ['agency', 'operation', 'bu_head'];
+
     $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'operation', 'security_head', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      $this->notificationRecipients($agencyId, $notifyRoles, [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
       'schedule_proposal_submitted',
       'Manpower Schedule Proposal Submitted',
       "Schedule proposal #{$id} was submitted for review.",
@@ -855,28 +862,56 @@ final class EmployeesController extends BaseController {
 
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
 
-    ManpowerScheduleProposal::operationApprove($id, (int)Auth::id(), $remarks);
+    if ($agencyCategory === 'security') {
+      // Security Head is the final approver for security agencies — no BU Head step.
+      ManpowerScheduleProposal::finalApprove($id, (int)Auth::id(), $remarks);
 
-    AuditLog::create([
-      'user_id' => (int)Auth::id(),
-      'action' => 'update',
-      'description' =>
-        "Manpower Schedule Proposal First Approved\n" .
-        "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
-        "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
-        "Approver Role: {$role}",
-    ]);
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'update',
+        'description' =>
+          "Manpower Schedule Proposal Approved (Security)\n" .
+          "Proposal ID: {$id}\n" .
+          "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+          "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
+          "Approver Role: {$role}",
+      ]);
 
-    $this->pushWorkflowNotification(
-      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
-      'schedule_proposal_first_approved',
-      'Schedule Proposal First Approved',
-      "Schedule proposal #{$id} was approved and is now waiting for BU Head final approval.",
-      '/employees'
-    );
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operation'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+        'schedule_proposal_approved',
+        'Schedule Proposal Approved',
+        "Schedule proposal #{$id} was approved by the Security Head and applied to the employee record.",
+        '/employees'
+      );
 
-    flash_set('success', 'Schedule proposal approved and forwarded for BU Head final approval.');
+      flash_set('success', 'Manpower schedule proposal approved and applied to employee record.');
+    } else {
+      // Housekeeping: first-level approval, forwarded to BU Head.
+      ManpowerScheduleProposal::operationApprove($id, (int)Auth::id(), $remarks);
+
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'update',
+        'description' =>
+          "Manpower Schedule Proposal First Approved\n" .
+          "Proposal ID: {$id}\n" .
+          "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+          "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
+          "Approver Role: {$role}",
+      ]);
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+        'schedule_proposal_first_approved',
+        'Schedule Proposal First Approved',
+        "Schedule proposal #{$id} was approved and is now waiting for BU Head final approval.",
+        '/employees'
+      );
+
+      flash_set('success', 'Schedule proposal approved and forwarded for BU Head final approval.');
+    }
+
     $this->redirect('/employees');
   }
 
@@ -894,6 +929,14 @@ final class EmployeesController extends BaseController {
 
     if ((string)($proposal['status'] ?? '') !== 'operation_approved') {
       flash_set('error', 'Only operation-approved proposals can be final approved.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $agency = Agency::find((int)($proposal['agency_id'] ?? 0));
+    $agencyCategory = $agency ? strtolower(trim((string)($agency['category'] ?? 'housekeeping'))) : 'housekeeping';
+    if ($agencyCategory === 'security') {
+      flash_set('error', 'Security agency proposals are approved directly by the Security Head.');
       $this->redirect('/employees');
       return;
     }

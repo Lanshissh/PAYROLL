@@ -184,6 +184,8 @@ final class AttendanceLog extends BaseModel {
           es.first_duty_out AS sched_first_duty_out,
           es.second_duty_in AS sched_second_duty_in,
           es.second_duty_out AS sched_second_duty_out,
+          es.overtime_in AS sched_overtime_in,
+          es.overtime_out AS sched_overtime_out,
           es.work_date AS schedule_work_date,
           (
             SELECT GROUP_CONCAT(
@@ -295,6 +297,8 @@ final class AttendanceLog extends BaseModel {
           es.first_duty_out AS sched_first_duty_out,
           es.second_duty_in AS sched_second_duty_in,
           es.second_duty_out AS sched_second_duty_out,
+          es.overtime_in AS sched_overtime_in,
+          es.overtime_out AS sched_overtime_out,
           es.work_date AS schedule_work_date,
           (
             SELECT GROUP_CONCAT(
@@ -386,6 +390,8 @@ final class AttendanceLog extends BaseModel {
         es.first_duty_out AS sched_first_duty_out,
         es.second_duty_in AS sched_second_duty_in,
         es.second_duty_out AS sched_second_duty_out,
+        es.overtime_in AS sched_overtime_in,
+        es.overtime_out AS sched_overtime_out,
         es.work_date AS schedule_work_date,
         (
           SELECT GROUP_CONCAT(

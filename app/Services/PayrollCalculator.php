@@ -113,7 +113,7 @@ final class PayrollCalculator {
       throw new RuntimeException('Agency not found.');
     }
 
-    $agencyAdminRate = max(0.0, (float)($agency['agency_rate'] ?? 0));
+    $agencyAdminRate = self::normalizeTaxRate($agency['agency_rate'] ?? 0);
 
     $st = $pdo->prepare("SELECT * FROM employees WHERE agency_id = ? AND status = 'active'");
     $st->execute([$agencyId]);

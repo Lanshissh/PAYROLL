@@ -7929,8 +7929,8 @@ final class AttendanceController extends BaseController {
       VALUES
         (?, ?, ?, ?, 'draft', ?, NOW(), NOW(), NOW())
       ON DUPLICATE KEY UPDATE
-        generated_by = VALUES(generated_by),
-        generated_at = VALUES(generated_at),
+        generated_by = COALESCE(generated_by, VALUES(generated_by)),
+        generated_at = COALESCE(generated_at, VALUES(generated_at)),
         updated_at = NOW(),
         status = CASE
       WHEN status = 'bu_head_approved' THEN status
