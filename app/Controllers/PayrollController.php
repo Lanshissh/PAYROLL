@@ -83,6 +83,11 @@ final class PayrollController extends BaseController {
     $reportCatalog = $this->analyticsReportCatalog();
     $reportContext = $this->analyticsReportContext($u, $agencies, $selectedAgencyId, $selectedYear, $reportCatalog);
 
+    // Used by the payroll_voucher preview UI to list only treasury-released vouchers.
+    $voucherAgencyId = !empty($reportContext['filters']['agency_id']) ? (int)$reportContext['filters']['agency_id'] : $selectedAgencyId;
+    $finishedVoucherDates = $this->analyticsFinishedPayrollVoucherDates($u, $voucherAgencyId, $selectedYear);
+
+
     $availableYears = [];
     for ($year = $currentYear; $year >= ($currentYear - 4); $year--) {
       $availableYears[] = $year;
@@ -93,6 +98,8 @@ final class PayrollController extends BaseController {
 
     $this->view('payroll/analytics', [
       'title' => 'Analytics & Reports',
+      'finishedVoucherDates' => $finishedVoucherDates ?? [],
+      
       'headerFilter' => [
         'modal' => 'analyticsFilterModal',
         'label' => 'Filter',
@@ -116,7 +123,9 @@ final class PayrollController extends BaseController {
       'reportBuildings' => $reportContext['buildings'],
       'reportEmployees' => $reportContext['employees'],
       'activeReport' => $reportContext['report'],
+      'finishedVoucherDates' => $finishedVoucherDates ?? [],
     ]);
+
   }
 
   public function exportAnalyticsExcel(): void {
@@ -2266,6 +2275,66 @@ final class PayrollController extends BaseController {
     ];
   }
 
+  private function analyticsFinishedPayrollVoucherDates(array $user, ?int $agencyId, int $year): array {
+    // Returns distinct cutoff_end dates for payroll runs where workflow stage is treasury_released.
+    $role = (string)($user['role'] ?? '');
+
+    $yearStart = sprintf('%04d-01-01', $year);
+    $yearEnd = sprintf('%04d-12-31', $year);
+
+    $where = ['pr.status = ?','pr.cutoff_end BETWEEN ? AND ?'];
+    $params = ['treasury_released', $yearStart, $yearEnd];
+
+    if ($role === 'agency') {
+      $resolvedAgencyId = (int)($user['agency_id'] ?? 0);
+      if ($resolvedAgencyId <= 0) {
+        $where[] = '1 = 0';
+      } else {
+        $where[] = 'pr.agency_id = ?';
+        $params[] = $resolvedAgencyId;
+      }
+    } elseif ($agencyId !== null && $agencyId > 0) {
+      $where[] = 'pr.agency_id = ?';
+      $params[] = $agencyId;
+    } elseif (in_array($role, ['operation','finance','bu_head','treasury','finance_supervisor','security_head'], true)) {
+      $buildingIds = $this->userBuildingIds($user);
+      if (empty($buildingIds)) {
+        $where[] = '1 = 0';
+      } else {
+        $where[] = 'pr.building_id IN (' . implode(',', array_fill(0, count($buildingIds), '?')) . ')';
+        $params = array_merge($params, $buildingIds);
+      }
+    } else {
+      $where[] = '1 = 0';
+    }
+
+    $sql = "
+      SELECT
+        DISTINCT pr.cutoff_end AS cutoff_end
+      FROM payroll_runs pr
+      WHERE " . implode(' AND ', $where) . "
+      ORDER BY pr.cutoff_end DESC
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    $rows = $st->fetchAll();
+
+    $dates = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+      $cutoffEnd = trim((string)($row['cutoff_end'] ?? ''));
+      if ($cutoffEnd === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $cutoffEnd)) {
+        continue;
+      }
+      $dates[] = [
+        'value' => $cutoffEnd,
+        'label' => $cutoffEnd,
+      ];
+    }
+
+    return $dates;
+  }
+
   private function analyticsSummary(array $user, ?int $agencyId, int $year): array {
     $scope = $this->analyticsScope($user, $agencyId, $year);
 
@@ -2545,8 +2614,8 @@ final class PayrollController extends BaseController {
         'key' => 'payroll_voucher',
         'title' => 'Payroll Voucher',
         'category' => 'Payroll',
-        'description' => 'Voucher-level register showing cutoff, workflow stage, and payroll totals per payroll run.',
-        'supports' => 'Date range, agency, building',
+        'description' => 'Finished voucher register showing cutoff, workflow stage, and payroll totals per released payroll run.',
+        'supports' => 'Finished voucher date, agency, building',
       ],
       'payroll_summary' => [
         'key' => 'payroll_summary',
@@ -2646,6 +2715,9 @@ final class PayrollController extends BaseController {
 
     $reportFrom = $this->normalizeReportDate($_GET['report_from'] ?? $defaultFrom, $defaultFrom);
     $reportTo = $this->normalizeReportDate($_GET['report_to'] ?? $defaultTo, $defaultTo);
+    if ($reportKey === 'payroll_voucher') {
+      $reportTo = $reportFrom;
+    }
     if ($reportFrom > $reportTo) {
       [$reportFrom, $reportTo] = [$reportTo, $reportFrom];
     }
@@ -3014,10 +3086,16 @@ final class PayrollController extends BaseController {
     $sheet->getStyle('A' . $rowIndex)->getFont()->setItalic(true);
     $rowIndex += 2;
 
+    $isPayrollVoucherReport = (string)($report['key'] ?? '') === 'payroll_voucher';
+    $dateScopeLabel = $isPayrollVoucherReport ? 'Cutoff' : 'Date Range';
+    $dateScopeValue = $isPayrollVoucherReport
+      ? (string)($filters['from'] ?? '')
+      : (string)($filters['from'] ?? '') . ' to ' . (string)($filters['to'] ?? '');
+
     $metaRows = [
       ['Category', (string)($report['category'] ?? 'Reports')],
       ['Generated', date('M d, Y h:i A', strtotime((string)($report['generated_at'] ?? 'now')))],
-      ['Date Range', (string)($filters['from'] ?? '') . ' to ' . (string)($filters['to'] ?? '')],
+      [$dateScopeLabel, $dateScopeValue],
       ['Agency', (string)($filters['agency_name'] ?? 'All visible agencies')],
       ['Building', (string)($filters['building_name'] ?? 'All visible buildings')],
       ['Employee', (string)($filters['employee_name'] ?? 'All visible employees')],
@@ -3241,6 +3319,8 @@ final class PayrollController extends BaseController {
   private function analyticsReportPayrollVoucher(array $filters): array {
     $limitClause = $this->analyticsReportLimitClause($filters);
     $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', null, 'pr.cutoff_end');
+    $scope['where'] .= " AND pr.status = ?";
+    $scope['params'][] = 'treasury_released';
 
     $sql = "
       SELECT
@@ -3252,6 +3332,20 @@ final class PayrollController extends BaseController {
         a.name AS agency_name,
         b.name AS building_name,
         COUNT(DISTINCT pi.employee_id) AS employee_count,
+        GROUP_CONCAT(
+          DISTINCT TRIM(CONCAT(
+            COALESCE(e.employee_no, ''),
+            CASE WHEN COALESCE(e.employee_no, '') <> '' THEN ' - ' ELSE '' END,
+            COALESCE(e.last_name, ''),
+            CASE
+              WHEN COALESCE(e.last_name, '') <> '' AND COALESCE(e.first_name, '') <> '' THEN ', '
+              ELSE ''
+            END,
+            COALESCE(e.first_name, '')
+          ))
+          ORDER BY e.last_name ASC, e.first_name ASC
+          SEPARATOR '; '
+        ) AS employee_names,
         COALESCE(SUM(pi.subtotal_pay), 0) AS subtotal_pay,
         COALESCE(SUM(pi.admin_fee), 0) AS admin_fee,
         COALESCE(SUM(pi.total_amount), 0) AS total_amount,
@@ -3260,6 +3354,7 @@ final class PayrollController extends BaseController {
       JOIN agencies a ON a.id = pr.agency_id
       JOIN buildings b ON b.id = pr.building_id
       LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      LEFT JOIN employees e ON e.id = pi.employee_id
       {$scope['where']}
       GROUP BY pr.id, pr.cutoff_start, pr.cutoff_end, pr.status, pr.created_at, a.name, b.name
       ORDER BY pr.cutoff_end DESC, pr.id DESC
@@ -3281,6 +3376,7 @@ final class PayrollController extends BaseController {
         'agency' => $this->reportText($row['agency_name'] ?? null),
         'building' => $this->reportText($row['building_name'] ?? null),
         'employees' => $this->reportNumber((int)($row['employee_count'] ?? 0)),
+        'employee_names' => $this->reportText($row['employee_names'] ?? null),
         'status' => $this->reportStatusLabel((string)($row['status'] ?? '')),
         'subtotal_pay' => $this->reportMoney($row['subtotal_pay'] ?? 0),
         'admin_fee' => $this->reportMoney($row['admin_fee'] ?? 0),
@@ -3297,6 +3393,7 @@ final class PayrollController extends BaseController {
         ['key' => 'agency', 'label' => 'Agency'],
         ['key' => 'building', 'label' => 'Building'],
         ['key' => 'employees', 'label' => 'Employees'],
+        ['key' => 'employee_names', 'label' => 'Employee Names'],
         ['key' => 'status', 'label' => 'Workflow Stage'],
         ['key' => 'subtotal_pay', 'label' => 'Subtotal Pay'],
         ['key' => 'admin_fee', 'label' => 'Agency Fee'],
@@ -3310,8 +3407,8 @@ final class PayrollController extends BaseController {
         ['label' => 'Total Amount', 'value' => $this->reportMoney($totalAmount)],
         ['label' => 'Gross Pay', 'value' => $this->reportMoney($totalGross)],
       ],
-      'empty_message' => 'No payroll vouchers matched the current report filters.',
-      'preview_note' => 'Showing the latest payroll voucher rows based on the selected cutoff range.',
+      'empty_message' => 'No finished payroll vouchers matched the selected voucher date.',
+      'preview_note' => 'Showing finished payroll voucher rows for the selected cutoff date.',
     ];
   }
 

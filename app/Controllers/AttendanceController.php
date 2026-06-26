@@ -4711,7 +4711,7 @@ final class AttendanceController extends BaseController {
     }
 
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
-    $stage = $this->attendanceWorkflowStage($approval, false);
+    $stage = $this->attendanceWorkflowStage($approval, true);
 
     if ($stage !== 'agency_submitted') {
       flash_set('error', 'BU Operation can approve only submitted attendance.');
@@ -4726,39 +4726,27 @@ final class AttendanceController extends BaseController {
     }
 
     $reviewerId = (int)Auth::id();
-    $this->markAttendanceBuHeadApproved($agencyId, $from, $to, $reviewerId, $buildingId);
-    $approvedImportedOt = OvertimeRequest::approveImportedScheduleRange(
-      $agencyId,
-      $from,
-      $to,
-      $reviewerId,
-      'Approved with schedule period. ' . $remarks,
-      $buildingId
-    );
+    $this->markAttendanceOperationApproved($agencyId, $from, $to, $reviewerId, $buildingId);
 
     AuditLog::log((int)Auth::id(), 'Attendance Approved by BU Operation',
-      "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
+      "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
     );
 
     $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
-      'attendance_approved',
-      'Attendance Approved',
-      "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is approved and ready for payroll preparation.",
-      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
+      'attendance_operation_approved',
+      'Schedule Period Approved by BU Operation',
+      "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was approved by BU Operation and is now waiting for BU Head final approval.",
+      '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
     );
 
-    $message = 'Attendance approved.';
-    if ($approvedImportedOt > 0) {
-      $message .= " Imported schedule OT auto-approved: {$approvedImportedOt}.";
-    }
-    flash_set('success', $message);
+    flash_set('success', 'Schedule period approved by BU Operation. Forwarded to BU Head for final approval.');
     $this->redirect($redirect);
   }
 
   public function approveAttendanceByBuHead(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('security_head');
+    Auth::requireRole('security_head', 'bu_head');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
@@ -4775,6 +4763,8 @@ final class AttendanceController extends BaseController {
     }
 
     $u = Auth::user();
+    $role = strtolower(trim((string)($u['role'] ?? '')));
+
     if (!$this->canAccessAgency($u, $agencyId)) {
       http_response_code(403);
       echo "Forbidden";
@@ -4782,10 +4772,20 @@ final class AttendanceController extends BaseController {
     }
 
     $agency = Agency::find($agencyId);
-    if (!$agency || strtolower(trim(($agency['category'] ?? ''))) !== 'security') {
-      flash_set('error', 'Security Head can only approve security agency attendance.');
-      $this->redirect($redirect);
-      return;
+    $agencyCategory = strtolower(trim((string)($agency['category'] ?? '')));
+
+    if ($role === 'bu_head') {
+      if (!$agency || $agencyCategory !== 'housekeeping') {
+        flash_set('error', 'BU Head can only final-approve housekeeping agency schedule periods.');
+        $this->redirect($redirect);
+        return;
+      }
+    } else {
+      if (!$agency || $agencyCategory !== 'security') {
+        flash_set('error', 'Security Head can only approve security agency attendance.');
+        $this->redirect($redirect);
+        return;
+      }
     }
 
     if ($buildingId <= 0) {
@@ -4802,12 +4802,21 @@ final class AttendanceController extends BaseController {
     }
 
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
-    $stage = $this->attendanceWorkflowStage($approval, false);
 
-    if ($stage !== 'agency_submitted') {
-      flash_set('error', 'Security Head can approve only submitted attendance.');
-      $this->redirect($redirect);
-      return;
+    if ($role === 'bu_head') {
+      $stage = $this->attendanceWorkflowStage($approval, true);
+      if ($stage !== 'operation_approved') {
+        flash_set('error', 'BU Head can only final-approve schedule periods already approved by BU Operation.');
+        $this->redirect($redirect);
+        return;
+      }
+    } else {
+      $stage = $this->attendanceWorkflowStage($approval, false);
+      if ($stage !== 'agency_submitted') {
+        flash_set('error', 'Security Head can approve only submitted attendance.');
+        $this->redirect($redirect);
+        return;
+      }
     }
 
     if (!$this->hasMinimumDecisionRemarkWords($remarks)) {
@@ -4827,19 +4836,36 @@ final class AttendanceController extends BaseController {
       $buildingId
     );
 
-    AuditLog::log((int)Auth::id(), 'Attendance Approved by Security Head',
-      "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
-    );
+    if ($role === 'bu_head') {
+      AuditLog::log((int)Auth::id(), 'Schedule Period Final Approved by BU Head',
+        "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
+      );
 
-    $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
-      'attendance_approved',
-      'Attendance Approved',
-      "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is approved by Security Head and ready for payroll preparation.",
-      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
-    );
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'finance', 'operation'], ['admin'], [(int)Auth::id()]),
+        'attendance_approved',
+        'Schedule Period Approved',
+        "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was final-approved by BU Head and is ready for payroll preparation.",
+        '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
 
-    $message = 'Attendance approved by Security Head and ready for payroll preparation.';
+      $message = 'Schedule period final-approved by BU Head and ready for payroll preparation.';
+    } else {
+      AuditLog::log((int)Auth::id(), 'Attendance Approved by Security Head',
+        "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
+      );
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
+        'attendance_approved',
+        'Attendance Approved',
+        "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is approved by Security Head and ready for payroll preparation.",
+        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
+
+      $message = 'Attendance approved by Security Head and ready for payroll preparation.';
+    }
+
     if ($approvedImportedOt > 0) {
       $message .= " Imported schedule OT auto-approved: {$approvedImportedOt}.";
     }
@@ -4849,7 +4875,7 @@ final class AttendanceController extends BaseController {
 
   public function rejectAttendance(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('operation', 'security_head');
+    Auth::requireRole('operation', 'security_head', 'bu_head');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
@@ -4880,7 +4906,9 @@ final class AttendanceController extends BaseController {
       return;
     }
     $agencyCategory = strtolower(trim(($agency['category'] ?? 'housekeeping')));
-    if (($role === 'operation' && $agencyCategory !== 'housekeeping') || ($role === 'security_head' && $agencyCategory !== 'security')) {
+    if (($role === 'operation' && $agencyCategory !== 'housekeeping')
+        || ($role === 'security_head' && $agencyCategory !== 'security')
+        || ($role === 'bu_head' && $agencyCategory !== 'housekeeping')) {
       flash_set('error', 'You are not allowed to reject attendance for this agency.');
       $this->redirect($redirect);
       return;
@@ -4900,12 +4928,21 @@ final class AttendanceController extends BaseController {
     }
 
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
-    $stage = $this->attendanceWorkflowStage($approval, false);
 
-    if ($stage !== 'agency_submitted') {
-      flash_set('error', 'You can reject only submitted attendance.');
-      $this->redirect($redirect);
-      return;
+    if ($role === 'bu_head') {
+      $stage = $this->attendanceWorkflowStage($approval, true);
+      if ($stage !== 'operation_approved') {
+        flash_set('error', 'BU Head can only reject schedule periods that are waiting for BU Head final approval.');
+        $this->redirect($redirect);
+        return;
+      }
+    } else {
+      $stage = $this->attendanceWorkflowStage($approval, false);
+      if ($stage !== 'agency_submitted') {
+        flash_set('error', 'You can reject only submitted attendance.');
+        $this->redirect($redirect);
+        return;
+      }
     }
 
     if (!$this->hasMinimumDecisionRemarkWords($remarks)) {
@@ -4916,7 +4953,11 @@ final class AttendanceController extends BaseController {
 
     $this->markAttendanceRejectedToDraft($agencyId, $from, $to, $buildingId);
 
-    $roleLabel = $role === 'security_head' ? 'Security Head' : 'BU Operation';
+    $roleLabel = match($role) {
+      'security_head' => 'Security Head',
+      'bu_head' => 'BU Head',
+      default => 'BU Operation',
+    };
 
     AuditLog::log((int)Auth::id(), "Attendance Rejected by {$roleLabel}",
       "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
@@ -7078,6 +7119,30 @@ final class AttendanceController extends BaseController {
 
       $key = $agencyId . '|' . $buildingId . '|' . $periodStart . '|' . $periodEnd;
       if (isset($periods[$key])) {
+        continue;
+      }
+
+      // Skip this pc_from/pc_to implied period if an attendance_approval period for the
+      // same agency/building already falls within it — that means the import already
+      // created a formal record for a subset of this pc range, so showing both would
+      // produce a redundant duplicate entry in the viewer.
+      $hasContainedApproval = false;
+      foreach ($periods as $existingPeriod) {
+        if ((int)($existingPeriod['agency_id'] ?? 0) !== $agencyId) {
+          continue;
+        }
+        if ((int)($existingPeriod['building_id'] ?? 0) !== $buildingId) {
+          continue;
+        }
+        $existingStart = trim((string)($existingPeriod['period_start'] ?? ''));
+        $existingEnd = trim((string)($existingPeriod['period_end'] ?? ''));
+        if ($existingStart !== '' && $existingEnd !== ''
+            && $existingStart >= $periodStart && $existingEnd <= $periodEnd) {
+          $hasContainedApproval = true;
+          break;
+        }
+      }
+      if ($hasContainedApproval) {
         continue;
       }
 

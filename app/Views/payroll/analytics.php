@@ -46,6 +46,7 @@ $reportFilters = array_merge([
 ], $reportFilters);
 $reportBuildings = $reportBuildings ?? [];
 $reportEmployees = $reportEmployees ?? [];
+$finishedVoucherDates = $finishedVoucherDates ?? [];
 $activeReport = isset($activeReport) && is_array($activeReport) ? $activeReport : null;
 
 if (!function_exists('analytics_compact_money')) {
@@ -2479,21 +2480,51 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
             <?php endif; ?>
           </div>
 
-          <div class="analytics-report-section">
+          <?php
+            $activeReportKey = (string)($reportFilters['key'] ?? ($activeReport['key'] ?? ''));
+            $isPayrollVoucherReport = $activeReportKey === 'payroll_voucher';
+          ?>
+
+          <div class="analytics-report-section" id="analyticsFilterSection">
             <div class="analytics-report-section-head">
               <strong>Filter the preview</strong>
               <span class="analytics-report-section-note">Leave building and employee blank unless you want a narrower result.</span>
             </div>
 
             <div class="analytics-report-filter-grid">
-              <label class="analytics-field">
+              <label class="analytics-field" data-report-date-range-field <?= $isPayrollVoucherReport ? 'style="display:none;"' : '' ?>>
                 <span>From</span>
-                <input class="input" type="date" name="report_from" value="<?= e((string)($reportFilters['from'] ?? '')) ?>">
+                <input class="input" type="date" name="report_from" value="<?= e((string)($reportFilters['from'] ?? '')) ?>" <?= $isPayrollVoucherReport ? 'disabled' : '' ?>>
               </label>
 
-              <label class="analytics-field">
+              <label class="analytics-field" data-report-date-range-field <?= $isPayrollVoucherReport ? 'style="display:none;"' : '' ?>>
                 <span>To</span>
-                <input class="input" type="date" name="report_to" value="<?= e((string)($reportFilters['to'] ?? '')) ?>">
+                <input class="input" type="date" name="report_to" value="<?= e((string)($reportFilters['to'] ?? '')) ?>" <?= $isPayrollVoucherReport ? 'disabled' : '' ?>>
+              </label>
+
+              <label class="analytics-field analytics-report-field--wide" data-report-voucher-date-field <?= $isPayrollVoucherReport ? '' : 'style="display:none;"' ?>>
+                <span>Finished voucher date</span>
+                <select class="input" name="report_from" data-report-voucher-date <?= $isPayrollVoucherReport ? '' : 'disabled' ?> <?= empty($finishedVoucherDates) ? 'disabled' : 'required' ?>>
+                  <?php if (empty($finishedVoucherDates)): ?>
+                    <option value="">No finished payroll vouchers found</option>
+                  <?php else: ?>
+                    <?php foreach ($finishedVoucherDates as $dateLabel): ?>
+                      <?php
+                        $dateValue = (string)($dateLabel['value'] ?? '');
+                        if ($dateValue === '') continue;
+                        $dateText = $dateValue;
+                        $dateTs = strtotime($dateValue);
+                        if ($dateTs !== false) {
+                          $dateText = date('M d, Y', $dateTs);
+                        }
+                      ?>
+                      <option value="<?= e($dateValue) ?>" <?= (string)($reportFilters['from'] ?? '') === $dateValue ? 'selected' : '' ?>>
+                        <?= e($dateText) ?>
+                      </option>
+                    <?php endforeach; ?>
+                  <?php endif; ?>
+                </select>
+                <input type="hidden" name="report_to" value="<?= e((string)($reportFilters['from'] ?? '')) ?>" data-report-voucher-to <?= $isPayrollVoucherReport ? '' : 'disabled' ?>>
               </label>
 
               <label class="analytics-field">
@@ -2552,12 +2583,24 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
             </div>
           </div>
 
-          <div class="analytics-report-scope">
-            <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
-            <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
-            <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
-            <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
-          </div>
+          <?php if ($isPayrollVoucherReport): ?>
+            <div class="analytics-report-scope">
+              <span class="analytics-report-scope-pill">
+                <strong>Cutoff</strong>
+                <?= e(($reportFilters['from'] ?? '') !== '' ? $reportFilters['from'] : ($reportFilters['to'] ?? '')) ?>
+              </span>
+              <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
+              <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
+              <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+            </div>
+          <?php else: ?>
+            <div class="analytics-report-scope">
+              <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+              <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
+              <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
+              <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+            </div>
+          <?php endif; ?>
         </form>
       </div>
     </article>
@@ -2594,7 +2637,11 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
         <?php endif; ?>
 
         <div class="analytics-report-snapshot">
-          <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+          <?php if ((string)($activeReport['key'] ?? '') === 'payroll_voucher'): ?>
+            <span class="analytics-report-scope-pill"><strong>Cutoff</strong> <?= e((string)($reportFilters['from'] ?? '')) ?></span>
+          <?php else: ?>
+            <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+          <?php endif; ?>
           <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
           <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
           <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
@@ -2904,6 +2951,55 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     var selectedDescription = document.querySelector('[data-report-selected-description]');
     var selectedSupports = document.querySelector('[data-report-selected-supports]');
     var submitLabel = document.querySelector('[data-report-submit-label]');
+    var dateRangeFields = reportBuilder.querySelectorAll('[data-report-date-range-field]');
+    var voucherDateField = reportBuilder.querySelector('[data-report-voucher-date-field]');
+    var voucherDateInput = reportBuilder.querySelector('[data-report-voucher-date]');
+    var voucherToInput = reportBuilder.querySelector('[data-report-voucher-to]');
+
+    function setFieldDisabled(field, disabled) {
+      if (!field) {
+        return;
+      }
+
+      Array.prototype.forEach.call(field.querySelectorAll('input, select, textarea'), function (input) {
+        input.disabled = disabled;
+      });
+    }
+
+    function syncVoucherToDate() {
+      if (voucherDateInput && voucherToInput) {
+        voucherToInput.value = voucherDateInput.value || '';
+      }
+    }
+
+    function updateDateMode(reportKey) {
+      var isVoucherReport = reportKey === 'payroll_voucher';
+      var hasVoucherDateOptions = false;
+
+      if (voucherDateInput) {
+        Array.prototype.forEach.call(voucherDateInput.options, function (option) {
+          if (option.value !== '') {
+            hasVoucherDateOptions = true;
+          }
+        });
+      }
+
+      Array.prototype.forEach.call(dateRangeFields, function (field) {
+        field.style.display = isVoucherReport ? 'none' : '';
+        setFieldDisabled(field, isVoucherReport);
+      });
+
+      if (voucherDateField) {
+        voucherDateField.style.display = isVoucherReport ? '' : 'none';
+        setFieldDisabled(voucherDateField, !isVoucherReport || !hasVoucherDateOptions);
+      }
+
+      if (voucherDateInput) {
+        voucherDateInput.required = isVoucherReport && hasVoucherDateOptions;
+      }
+
+      syncVoucherToDate();
+    }
 
     function parseSupports(value) {
       return value.split(',').map(function (item) {
@@ -2919,10 +3015,12 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
       }
 
       var card = radio.nextElementSibling;
+      var reportKey = radio.value || '';
       var title = card.getAttribute('data-report-title') || 'Selected Report';
       var category = card.getAttribute('data-report-category') || 'Reports';
       var description = card.getAttribute('data-report-description') || 'Choose a report template, adjust the scope, then generate the preview below.';
       var supports = parseSupports(card.getAttribute('data-report-supports') || '');
+      updateDateMode(reportKey);
 
       if (selectedCategory) {
         selectedCategory.textContent = category + ' Report';
@@ -2960,6 +3058,10 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
         updateReportSummary(radio);
       });
     });
+
+    if (voucherDateInput) {
+      voucherDateInput.addEventListener('change', syncVoucherToDate);
+    }
 
     updateReportSummary(reportBuilder.querySelector('.analytics-report-option-input[name="report_key"]:checked') || reportRadios[0]);
   }());

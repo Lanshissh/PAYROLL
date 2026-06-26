@@ -206,6 +206,9 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
     ));
 
     if ($segmentPunches === []) {
+      if ($nowTs < (int)$segment['start']) {
+        continue;
+      }
       $statuses[$segment['key']] = 'Missed (' . $fmtDuration((int)$segment['minutes']) . ' scheduled)';
       continue;
     }

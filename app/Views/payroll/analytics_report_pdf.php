@@ -325,7 +325,11 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
       <?php endif; ?>
 
       <div class="scope-row">
-        <span class="scope-pill"><strong>Date</strong> <?= e((string)($reportFilters['from'] ?? '') . ' to ' . (string)($reportFilters['to'] ?? '')) ?></span>
+        <?php if ((string)($report['key'] ?? '') === 'payroll_voucher'): ?>
+          <span class="scope-pill"><strong>Cutoff</strong> <?= e((string)($reportFilters['from'] ?? '')) ?></span>
+        <?php else: ?>
+          <span class="scope-pill"><strong>Date</strong> <?= e((string)($reportFilters['from'] ?? '') . ' to ' . (string)($reportFilters['to'] ?? '')) ?></span>
+        <?php endif; ?>
         <span class="scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
         <span class="scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
         <span class="scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
