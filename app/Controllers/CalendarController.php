@@ -3,15 +3,18 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\DB;
+use App\Core\Response;
 use App\Models\Agency;
+use App\Models\ChangeDayOffRequest;
 use App\Models\EmployeeSchedule;
 use App\Models\Holiday;
+use App\Models\RelieverPostingRequest;
 
 final class CalendarController extends BaseController
 {
   public function index(): void
   {
-    Auth::requireRole('admin', 'operation', 'agency', 'finance', 'bu_head');
+    Auth::requireRole('admin', 'operation', 'agency', 'finance', 'finance_supervisor', 'bu_head', 'security_head');
 
     $u = Auth::user();
     $role = (string)($u['role'] ?? '');
@@ -328,7 +331,7 @@ final class CalendarController extends BaseController
       FROM overtime_requests otr
       JOIN employees e ON e.id = otr.employee_id
       WHERE otr.work_date BETWEEN ? AND ?
-        AND otr.status IN ('pending', 'pending_bu_head')
+        AND otr.status IN ('pending', 'pending_bu_head', 'approved')
     ";
     $params = [$from, $to];
 
@@ -353,28 +356,35 @@ final class CalendarController extends BaseController
 
       $status = strtolower(trim((string)($row['status'] ?? '')));
       $minutes = (int)($row['minutes_ot'] ?? 0);
+      $approvedMinutes = (int)($row['approved_minutes'] ?? 0);
       if ($minutes <= 0) {
         $minutes = (int)($row['minutes_ot'] ?? 0);
       }
 
       $timeText = $this->timeOrMinutes($row['start_time'] ?? null, $row['end_time'] ?? null, $minutes);
       $reason = trim((string)($row['reason'] ?? ''));
+      $isApproved = $status === 'approved';
       $metaParts = [
-        'New Overtime',
+        $isApproved ? 'Approved Overtime' : 'Overtime Approval',
         $timeText,
         $this->statusLabel($status),
       ];
+      if ($isApproved && $approvedMinutes > 0) {
+        $metaParts[] = 'Approved: ' . $this->formatMinutes($approvedMinutes);
+      }
       if ($reason !== '') {
         $metaParts[] = 'Reason: ' . $reason;
       }
 
       $events[] = [
         'type' => 'overtime',
-        'variant' => 'overtime-pending',
-        'title' => $this->employeeName($row) . ' - New OT',
+        'variant' => $isApproved ? 'overtime-approved' : 'overtime-pending',
+        'title' => $this->employeeName($row) . ($isApproved ? ' - OT Approved' : ' - OT Pending'),
         'start' => $date,
         'end' => $date,
         'meta' => implode(' | ', array_filter($metaParts, static fn($part) => trim((string)$part) !== '')),
+        'url' => $this->requestQueueUrl('/attendance/overtime', $status, $date, (int)($row['agency_id'] ?? 0)),
+        'action_label' => $isApproved ? 'Open approved OT' : 'Open OT approval',
       ];
     }
 
@@ -383,6 +393,8 @@ final class CalendarController extends BaseController
 
   private function relieverEvents(?int $agencyId, ?int $employeeId, string $from, string $to, array $scopeAgencyIds = []): array
   {
+    RelieverPostingRequest::ensureRelieverEmployeeColumn();
+
     $sql = "
       SELECT
         rpr.id,
@@ -393,6 +405,7 @@ final class CalendarController extends BaseController
         rpr.reliever_name,
         rpr.reliever_contact,
         rpr.reason,
+        rpr.status,
         e.first_name,
         e.last_name,
         rel.first_name AS reliever_first_name,
@@ -401,7 +414,7 @@ final class CalendarController extends BaseController
       JOIN employees e ON e.id = rpr.employee_id
       LEFT JOIN employees rel ON rel.id = rpr.reliever_employee_id
       WHERE rpr.duty_date BETWEEN ? AND ?
-        AND rpr.status = 'approved'
+        AND rpr.status IN ('pending', 'approved')
     ";
     $params = [$from, $to];
 
@@ -425,6 +438,8 @@ final class CalendarController extends BaseController
         continue;
       }
 
+      $status = strtolower(trim((string)($row['status'] ?? '')));
+      $isApproved = $status === 'approved';
       $coveredName = $this->employeeName($row);
       $relieverName = trim((string)($row['reliever_first_name'] ?? '') . ' ' . (string)($row['reliever_last_name'] ?? ''));
       if ($relieverName === '') {
@@ -433,7 +448,8 @@ final class CalendarController extends BaseController
       $reason = trim((string)($row['reason'] ?? ''));
 
       $metaParts = [
-        'Approved Reliever',
+        $isApproved ? 'Approved Reliever' : 'Reliever Approval',
+        $this->statusLabel($status),
         $relieverName !== '' ? 'Reliever: ' . $relieverName : '',
       ];
       if ($reason !== '') {
@@ -442,11 +458,13 @@ final class CalendarController extends BaseController
 
       $events[] = [
         'type' => 'reliever',
-        'variant' => 'reliever',
-        'title' => $coveredName . ' - Reliever Approved',
+        'variant' => $isApproved ? 'reliever-approved' : 'reliever-pending',
+        'title' => $coveredName . ($isApproved ? ' - Reliever Approved' : ' - Reliever Pending'),
         'start' => $date,
         'end' => $date,
         'meta' => implode(' | ', array_filter($metaParts, static fn($part) => trim((string)$part) !== '')),
+        'url' => $this->requestQueueUrl('/attendance/reliever', $status, $date, (int)($row['agency_id'] ?? 0)),
+        'action_label' => $isApproved ? 'Open approved reliever' : 'Open reliever approval',
       ];
     }
 
@@ -455,6 +473,8 @@ final class CalendarController extends BaseController
 
   private function changeDayOffEvents(?int $agencyId, ?int $employeeId, string $from, string $to, array $scopeAgencyIds = []): array
   {
+    ChangeDayOffRequest::ensureSchema();
+
     $sql = "
       SELECT
         cdr.id,
@@ -464,12 +484,13 @@ final class CalendarController extends BaseController
         cdr.requested_rest_days,
         cdr.effective_date,
         cdr.reason,
+        cdr.status,
         e.first_name,
         e.last_name
       FROM change_dayoff_requests cdr
       JOIN employees e ON e.id = cdr.employee_id
       WHERE cdr.effective_date BETWEEN ? AND ?
-        AND cdr.status = 'approved'
+        AND cdr.status IN ('pending', 'approved')
     ";
     $params = [$from, $to];
 
@@ -495,8 +516,13 @@ final class CalendarController extends BaseController
       $currentRestDate = trim((string)($row['current_rest_date'] ?? ''));
       $requestedRestDays = trim((string)($row['requested_rest_days'] ?? ''));
       $reason = trim((string)($row['reason'] ?? ''));
+      $status = strtolower(trim((string)($row['status'] ?? '')));
+      $isApproved = $status === 'approved';
 
-      $metaParts = ['Approved Change Day-Off'];
+      $metaParts = [
+        $isApproved ? 'Approved Change Day-Off' : 'Change Day-Off Approval',
+        $this->statusLabel($status),
+      ];
       if ($currentRestDate !== '') {
         $metaParts[] = 'From: ' . $currentRestDate;
       }
@@ -509,11 +535,13 @@ final class CalendarController extends BaseController
 
       $events[] = [
         'type' => 'change_dayoff',
-        'variant' => 'change-dayoff',
-        'title' => $this->employeeName($row) . ' - Day-Off Changed',
+        'variant' => $isApproved ? 'change-dayoff-approved' : 'change-dayoff-pending',
+        'title' => $this->employeeName($row) . ($isApproved ? ' - Day-Off Changed' : ' - Day-Off Pending'),
         'start' => $date,
         'end' => $date,
         'meta' => implode(' | ', array_filter($metaParts, static fn($part) => trim((string)$part) !== '')),
+        'url' => $this->requestQueueUrl('/attendance/dayoff', $status, $date, (int)($row['agency_id'] ?? 0)),
+        'action_label' => $isApproved ? 'Open approved day-off' : 'Open day-off approval',
       ];
     }
 
@@ -655,6 +683,21 @@ final class CalendarController extends BaseController
     return $status !== '' ? ucwords($status) : 'Pending';
   }
 
+  private function requestQueueUrl(string $path, string $status, string $date, int $agencyId): string
+  {
+    $query = [
+      'status' => $status,
+      'from' => $date,
+      'to' => $date,
+    ];
+
+    if ($agencyId > 0) {
+      $query['agency_id'] = $agencyId;
+    }
+
+    return Response::url($path . '?' . http_build_query($query));
+  }
+
   private function buildSegmentsForWeeks(array $weeks, array $events): array
   {
     $segmentsByWeek = [];
@@ -722,6 +765,8 @@ final class CalendarController extends BaseController
           'variant' => (string)$event['variant'],
           'title' => (string)$event['title'],
           'meta' => (string)($event['meta'] ?? ''),
+          'url' => (string)($event['url'] ?? ''),
+          'action_label' => (string)($event['action_label'] ?? ''),
         ];
 
         $start = $start->modify('+1 day');

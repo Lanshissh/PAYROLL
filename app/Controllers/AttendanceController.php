@@ -476,7 +476,7 @@ final class AttendanceController extends BaseController {
 
     $canSubmitAttendance = $this->userHasAnyRole($u, 'agency', 'admin');
     $canOperationApproveAttendance = $this->userHasAnyRole($u, 'operation', 'admin');
-    $canBuHeadFinalApproveAttendance = $this->userHasAnyRole($u, 'bu_head', 'admin', 'security_head');
+    $canSecurityHeadApproveAttendance = $this->userHasAnyRole($u, 'security_head', 'admin');
 
     $canSubmitNow =
       $canSubmitAttendance &&
@@ -493,76 +493,39 @@ final class AttendanceController extends BaseController {
       $hasSelectedBuilding &&
       $attendanceWorkflowStage === 'agency_submitted';
 
-    $canFinalApproveNow =
-      $useTwoStepWorkflow &&
-      $canBuHeadFinalApproveAttendance &&
-      !empty($agencyId) &&
-      $hasSelectedBuilding &&
-      $attendanceWorkflowStage === 'operation_approved';
+    $canFinalApproveNow = false;
 
     $canRejectNow =
       !empty($agencyId) &&
       $hasSelectedBuilding &&
       (
         ($canOperationApproveAttendance && $attendanceWorkflowStage === 'agency_submitted') ||
-        ($useTwoStepWorkflow && $canBuHeadFinalApproveAttendance && $attendanceWorkflowStage === 'operation_approved')
+        ($canSecurityHeadApproveAttendance && $attendanceWorkflowStage === 'agency_submitted')
       );
 
-    if ($useTwoStepWorkflow) {
-      $workflowSteps = [
-        [
-          'key' => 'draft',
-          'label' => 'Draft / Generated',
-          'time' => $attendanceApproval['generated_at'] ?? null,
-        ],
-        [
-          'key' => 'agency_submitted',
-          'label' => 'Submitted by Agency',
-          'time' => $attendanceApproval['submitted_at'] ?? null,
-        ],
-        [
-          'key' => 'operation_approved',
-          'label' => 'Approved by BU Operation',
-          'time' => $attendanceApproval['operation_approved_at'] ?? null,
-        ],
-        [
-          'key' => 'bu_head_approved',
-          'label' => 'Approved Schedule Period / Ready for Payroll',
-          'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
-        ],
-      ];
+    $workflowSteps = [
+      [
+        'key' => 'draft',
+        'label' => 'Draft / Generated',
+        'time' => $attendanceApproval['generated_at'] ?? null,
+      ],
+      [
+        'key' => 'agency_submitted',
+        'label' => 'Submitted by Agency',
+        'time' => $attendanceApproval['submitted_at'] ?? null,
+      ],
+      [
+        'key' => 'bu_head_approved',
+        'label' => 'Approved / Ready for Payroll',
+        'time' => $attendanceApproval['bu_head_approved_at'] ?? ($attendanceApproval['operation_approved_at'] ?? null),
+      ],
+    ];
 
-      $stageOrder = [
-        'draft' => 1,
-        'agency_submitted' => 2,
-        'operation_approved' => 3,
-        'bu_head_approved' => 4,
-      ];
-    } else {
-      $workflowSteps = [
-        [
-          'key' => 'draft',
-          'label' => 'Draft / Generated',
-          'time' => $attendanceApproval['generated_at'] ?? null,
-        ],
-        [
-          'key' => 'agency_submitted',
-          'label' => 'Submitted by Agency',
-          'time' => $attendanceApproval['submitted_at'] ?? null,
-        ],
-        [
-          'key' => 'bu_head_approved',
-          'label' => 'Approved by BU Operation / Ready for Payroll',
-          'time' => $attendanceApproval['bu_head_approved_at'] ?? ($attendanceApproval['operation_approved_at'] ?? null),
-        ],
-      ];
-
-      $stageOrder = [
-        'draft' => 1,
-        'agency_submitted' => 2,
-        'bu_head_approved' => 3,
-      ];
-    }
+    $stageOrder = [
+      'draft' => 1,
+      'agency_submitted' => 2,
+      'bu_head_approved' => 3,
+    ];
 
     $selectedAgencyName = '-';
     foreach ($agencies as $agency) {
@@ -644,7 +607,7 @@ final class AttendanceController extends BaseController {
    */
   public function scheduling(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('admin', 'agency', 'operation', 'bu_head');
+    Auth::requireRole('admin', 'agency', 'operation', 'bu_head', 'security_head');
 
     $u = Auth::user();
     $isScheduleReviewer = in_array((string)($u['role'] ?? ''), ['operation', 'bu_head', 'security_head'], true);
@@ -765,6 +728,13 @@ final class AttendanceController extends BaseController {
       array_map(static fn(array $agency): int => (int)($agency['id'] ?? 0), $agencies),
       static fn(int $agencyId): bool => $agencyId > 0
     )));
+    $agenciesById = [];
+    foreach ($agencies as $agencyRow) {
+      $agencyRowId = (int)($agencyRow['id'] ?? 0);
+      if ($agencyRowId > 0) {
+        $agenciesById[$agencyRowId] = $agencyRow;
+      }
+    }
     $viewerSchedules = $viewerAgencyIds !== []
       ? EmployeeSchedule::allForAgencies($viewerAgencyIds, $from, $to)
       : [];
@@ -785,8 +755,8 @@ final class AttendanceController extends BaseController {
           $viewerBuildingId = count($viewerBuildingIds) === 1 ? (int)$viewerBuildingIds[0] : 0;
         }
         $viewerApproval = $this->findAttendanceApproval($viewerAgencyId, $from, $to, $viewerBuildingId > 0 ? $viewerBuildingId : null);
-        $viewerWorkflowStages[$viewerAgencyId] = $this->attendanceWorkflowStage($viewerApproval, true);
-        $viewerWorkflowLabels[$viewerAgencyId] = $this->attendanceWorkflowLabel($viewerApproval, true);
+        $viewerWorkflowStages[$viewerAgencyId] = $this->scheduleWorkflowStage($viewerApproval, $agenciesById[$viewerAgencyId] ?? null);
+        $viewerWorkflowLabels[$viewerAgencyId] = $this->scheduleWorkflowLabel($viewerApproval, $agenciesById[$viewerAgencyId] ?? null);
       } else {
         $viewerWorkflowStages[$viewerAgencyId] = 'all_dates';
         $viewerWorkflowLabels[$viewerAgencyId] = 'Select dates for workflow';
@@ -903,10 +873,10 @@ final class AttendanceController extends BaseController {
       'scheduleSummary' => $scheduleSummary,
       'attendanceApproval' => $attendanceApproval,
       'attendanceWorkflowStage' => $hasSelectedScheduleRange
-        ? $this->attendanceWorkflowStage($attendanceApproval, true)
+        ? $this->scheduleWorkflowStage($attendanceApproval, $agencyId !== null ? ($agenciesById[(int)$agencyId] ?? null) : null)
         : 'all_dates',
       'attendanceWorkflowLabel' => $hasSelectedScheduleRange
-        ? $this->attendanceWorkflowLabel($attendanceApproval, true)
+        ? $this->scheduleWorkflowLabel($attendanceApproval, $agencyId !== null ? ($agenciesById[(int)$agencyId] ?? null) : null)
         : 'Select dates for workflow',
       'attendanceSummary' => $attendanceSummary,
       'pendingScheduleApprovals' => $pendingScheduleApprovals,
@@ -922,7 +892,7 @@ final class AttendanceController extends BaseController {
 
   public function schedulingStream(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('admin', 'agency', 'operation', 'bu_head');
+    Auth::requireRole('admin', 'agency', 'operation', 'bu_head', 'security_head');
 
     $user = Auth::user();
     $input = $_GET;
@@ -1035,8 +1005,8 @@ final class AttendanceController extends BaseController {
       SELECT
         COUNT(*) AS total_rows,
         COALESCE(SUM(CASE WHEN status = 'agency_submitted' AND operation_approved_at IS NULL THEN 1 ELSE 0 END), 0) AS submitted_count,
-        COALESCE(SUM(CASE WHEN status = 'agency_submitted' AND operation_approved_at IS NOT NULL AND bu_head_approved_at IS NULL THEN 1 ELSE 0 END), 0) AS operation_count,
-        COALESCE(SUM(CASE WHEN status = 'bu_head_approved' OR bu_head_approved_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS approved_count,
+        0 AS operation_count,
+        COALESCE(SUM(CASE WHEN status = 'bu_head_approved' OR bu_head_approved_at IS NOT NULL OR operation_approved_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS approved_count,
         COALESCE(MAX(UNIX_TIMESTAMP(COALESCE(updated_at, bu_head_approved_at, operation_approved_at, submitted_at, generated_at, created_at))), 0) AS latest_ts,
         COALESCE(SUM(CRC32(CONCAT_WS('|',
           id,
@@ -4632,7 +4602,8 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $useTwoStepWorkflow = $this->approvalUsesTwoStepWorkflowForRequest($agencyId, $from, $to, $buildingId);
+    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
+    $useTwoStepWorkflow = $returnTo === 'timekeeping';
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
     $stage = $this->attendanceWorkflowStage($approval, $useTwoStepWorkflow);
 
@@ -4711,7 +4682,11 @@ final class AttendanceController extends BaseController {
     }
 
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
-    $stage = $this->attendanceWorkflowStage($approval, true);
+    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
+    $isSchedulePeriod = $returnTo === 'timekeeping';
+    $stage = $isSchedulePeriod
+      ? $this->scheduleWorkflowStage($approval, $agency)
+      : $this->attendanceWorkflowStage($approval, false);
 
     if ($stage !== 'agency_submitted') {
       flash_set('error', 'BU Operation can approve only submitted attendance.');
@@ -4732,21 +4707,33 @@ final class AttendanceController extends BaseController {
       "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
     );
 
-    $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'bu_head'], ['admin'], [(int)Auth::id()]),
-      'attendance_operation_approved',
-      'Schedule Period Approved by BU Operation',
-      "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was approved by BU Operation and is now waiting for BU Head final approval.",
-      '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
-    );
+    if ($isSchedulePeriod) {
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency'], ['admin', 'bu_head'], [(int)Auth::id()]),
+        'schedule_operation_approved',
+        'Schedule Period Waiting for BU Head',
+        "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was approved by BU Operation and is waiting for BU Head final approval.",
+        '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
 
-    flash_set('success', 'Schedule period approved by BU Operation. Forwarded to BU Head for final approval.');
+      flash_set('success', 'Schedule period approved by BU Operation. Forwarded to BU Head for final approval.');
+    } else {
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
+        'attendance_operation_approved',
+        'Attendance Approved by BU Operation',
+        "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was approved by BU Operation and is ready for payroll preparation.",
+        '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      );
+
+      flash_set('success', 'Attendance approved by BU Operation and ready for payroll preparation.');
+    }
     $this->redirect($redirect);
   }
 
   public function approveAttendanceByBuHead(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('security_head', 'bu_head');
+    Auth::requireRole('bu_head', 'security_head');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
@@ -4774,18 +4761,25 @@ final class AttendanceController extends BaseController {
     $agency = Agency::find($agencyId);
     $agencyCategory = strtolower(trim((string)($agency['category'] ?? '')));
 
-    if ($role === 'bu_head') {
-      if (!$agency || $agencyCategory !== 'housekeeping') {
-        flash_set('error', 'BU Head can only final-approve housekeeping agency schedule periods.');
-        $this->redirect($redirect);
-        return;
-      }
-    } else {
-      if (!$agency || $agencyCategory !== 'security') {
-        flash_set('error', 'Security Head can only approve security agency attendance.');
-        $this->redirect($redirect);
-        return;
-      }
+    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
+    $isSchedulePeriod = $returnTo === 'timekeeping';
+
+    if (!$agency) {
+      flash_set('error', 'Agency not found.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($role === 'bu_head' && ($agencyCategory !== 'housekeeping' || !$isSchedulePeriod)) {
+      flash_set('error', 'BU Head can final approve only housekeeping schedule periods.');
+      $this->redirect($redirect);
+      return;
+    }
+
+    if ($role === 'security_head' && $agencyCategory !== 'security') {
+      flash_set('error', 'Security Head can approve only security agency schedule or attendance.');
+      $this->redirect($redirect);
+      return;
     }
 
     if ($buildingId <= 0) {
@@ -4803,20 +4797,16 @@ final class AttendanceController extends BaseController {
 
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
 
-    if ($role === 'bu_head') {
-      $stage = $this->attendanceWorkflowStage($approval, true);
-      if ($stage !== 'operation_approved') {
-        flash_set('error', 'BU Head can only final-approve schedule periods already approved by BU Operation.');
-        $this->redirect($redirect);
-        return;
-      }
-    } else {
-      $stage = $this->attendanceWorkflowStage($approval, false);
-      if ($stage !== 'agency_submitted') {
-        flash_set('error', 'Security Head can approve only submitted attendance.');
-        $this->redirect($redirect);
-        return;
-      }
+    $stage = $isSchedulePeriod
+      ? $this->scheduleWorkflowStage($approval, $agency)
+      : $this->attendanceWorkflowStage($approval, false);
+    $requiredStage = $role === 'bu_head' ? 'operation_approved' : 'agency_submitted';
+    if ($stage !== $requiredStage) {
+      flash_set('error', $role === 'bu_head'
+        ? 'BU Head can final approve only schedule periods already approved by BU Operation.'
+        : 'Security Head can approve only submitted security attendance or schedule periods.');
+      $this->redirect($redirect);
+      return;
     }
 
     if (!$this->hasMinimumDecisionRemarkWords($remarks)) {
@@ -4836,25 +4826,23 @@ final class AttendanceController extends BaseController {
       $buildingId
     );
 
-    if ($role === 'bu_head') {
-      AuditLog::log((int)Auth::id(), 'Schedule Period Final Approved by BU Head',
-        "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
-      );
+    $auditTitle = $role === 'bu_head' ? 'Schedule Approved by BU Head' : 'Attendance Approved by Security Head';
+    AuditLog::log((int)Auth::id(), $auditTitle,
+      "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
+    );
 
+    if ($isSchedulePeriod) {
       $this->pushWorkflowNotification(
-        $this->notificationRecipients($agencyId, ['agency', 'finance', 'operation'], ['admin'], [(int)Auth::id()]),
-        'attendance_approved',
+        $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
+        'schedule_approved',
         'Schedule Period Approved',
-        "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was final-approved by BU Head and is ready for payroll preparation.",
+        "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is final approved and ready for payroll preparation.",
         '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
       );
-
-      $message = 'Schedule period final-approved by BU Head and ready for payroll preparation.';
+      $message = $role === 'bu_head'
+        ? 'Schedule period final approved by BU Head and ready for payroll preparation.'
+        : 'Security schedule period approved by Security Head and ready for payroll preparation.';
     } else {
-      AuditLog::log((int)Auth::id(), 'Attendance Approved by Security Head',
-        "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
-      );
-
       $this->pushWorkflowNotification(
         $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
         'attendance_approved',
@@ -4862,7 +4850,6 @@ final class AttendanceController extends BaseController {
         "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is approved by Security Head and ready for payroll preparation.",
         '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
       );
-
       $message = 'Attendance approved by Security Head and ready for payroll preparation.';
     }
 
@@ -4875,7 +4862,7 @@ final class AttendanceController extends BaseController {
 
   public function rejectAttendance(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('operation', 'security_head', 'bu_head');
+    Auth::requireRole('operation', 'bu_head', 'security_head');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
@@ -4906,10 +4893,12 @@ final class AttendanceController extends BaseController {
       return;
     }
     $agencyCategory = strtolower(trim(($agency['category'] ?? 'housekeeping')));
+    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
+    $isSchedulePeriod = $returnTo === 'timekeeping';
     if (($role === 'operation' && $agencyCategory !== 'housekeeping')
-        || ($role === 'security_head' && $agencyCategory !== 'security')
-        || ($role === 'bu_head' && $agencyCategory !== 'housekeeping')) {
-      flash_set('error', 'You are not allowed to reject attendance for this agency.');
+        || ($role === 'bu_head' && ($agencyCategory !== 'housekeeping' || !$isSchedulePeriod))
+        || ($role === 'security_head' && $agencyCategory !== 'security')) {
+      flash_set('error', 'You are not allowed to reject this agency period.');
       $this->redirect($redirect);
       return;
     }
@@ -4929,20 +4918,16 @@ final class AttendanceController extends BaseController {
 
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
 
-    if ($role === 'bu_head') {
-      $stage = $this->attendanceWorkflowStage($approval, true);
-      if ($stage !== 'operation_approved') {
-        flash_set('error', 'BU Head can only reject schedule periods that are waiting for BU Head final approval.');
-        $this->redirect($redirect);
-        return;
-      }
-    } else {
-      $stage = $this->attendanceWorkflowStage($approval, false);
-      if ($stage !== 'agency_submitted') {
-        flash_set('error', 'You can reject only submitted attendance.');
-        $this->redirect($redirect);
-        return;
-      }
+    $stage = $isSchedulePeriod
+      ? $this->scheduleWorkflowStage($approval, $agency)
+      : $this->attendanceWorkflowStage($approval, false);
+    $rejectableStages = $role === 'bu_head' ? ['operation_approved'] : ['agency_submitted'];
+    if (!in_array($stage, $rejectableStages, true)) {
+      flash_set('error', $isSchedulePeriod
+        ? 'You can reject only schedule periods currently waiting for your review.'
+        : 'You can reject only submitted attendance.');
+      $this->redirect($redirect);
+      return;
     }
 
     if (!$this->hasMinimumDecisionRemarkWords($remarks)) {
@@ -4954,29 +4939,31 @@ final class AttendanceController extends BaseController {
     $this->markAttendanceRejectedToDraft($agencyId, $from, $to, $buildingId);
 
     $roleLabel = match($role) {
-      'security_head' => 'Security Head',
       'bu_head' => 'BU Head',
+      'security_head' => 'Security Head',
       default => 'BU Operation',
     };
+    $periodLabel = $isSchedulePeriod ? 'Schedule period' : 'Attendance';
+    $periodPath = $isSchedulePeriod ? '/timekeeping' : '/attendance';
 
-    AuditLog::log((int)Auth::id(), "Attendance Rejected by {$roleLabel}",
+    AuditLog::log((int)Auth::id(), "{$periodLabel} Rejected by {$roleLabel}",
       "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients($agencyId, ['agency'], ['admin'], [(int)Auth::id()]),
-      'attendance_rejected',
-      'Attendance Rejected',
-      "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was rejected by {$roleLabel} and returned to draft.",
-      '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
+      $isSchedulePeriod ? 'schedule_rejected' : 'attendance_rejected',
+      "{$periodLabel} Rejected",
+      "{$periodLabel} for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was rejected by {$roleLabel} and returned to draft.",
+      $periodPath . '?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
     );
 
-    flash_set('success', "Attendance rejected by {$roleLabel} and returned to draft for agency correction.");
+    flash_set('success', "{$periodLabel} rejected by {$roleLabel} and returned to draft for agency correction.");
     $this->redirect($redirect);
   }
 
   public function overtime(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     $data = $this->buildOvertimeData(Auth::user(), $_GET);
     $data['headerFilter'] = [
@@ -4991,13 +4978,13 @@ final class AttendanceController extends BaseController {
   }
 
   public function overtimeLive(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     Response::json($this->overtimeLivePayload(Auth::user(), $_POST));
   }
 
   public function overtimeStream(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     $user = Auth::user();
     $input = $_GET;
@@ -5465,62 +5452,6 @@ final class AttendanceController extends BaseController {
     $releasedSt->execute($releasedParams);
     $summary['payroll_runs_released'] = (int)($releasedSt->fetchColumn() ?: 0);
 
-    $sql = "
-      SELECT pr.*
-      FROM payroll_runs pr
-      WHERE pr.agency_id = ?
-        AND pr.cutoff_start <= ?
-        AND pr.cutoff_end >= ?
-        AND pr.status <> 'treasury_released'
-    ";
-    $params = [$agencyId, $workDate, $workDate];
-    if ($buildingId > 0) {
-      $sql .= " AND pr.building_id = ? ";
-      $params[] = $buildingId;
-    }
-    $sql .= " ORDER BY pr.id ASC ";
-
-    $st = DB::pdo()->prepare($sql);
-    $st->execute($params);
-
-    foreach ($st->fetchAll() as $run) {
-      $runId = (int)($run['id'] ?? 0);
-      $runBuildingId = (int)($run['building_id'] ?? 0);
-      $cutoffStart = trim((string)($run['cutoff_start'] ?? ''));
-      $cutoffEnd = trim((string)($run['cutoff_end'] ?? ''));
-
-      if ($runId <= 0 || $runBuildingId <= 0 || $cutoffStart === '' || $cutoffEnd === '') {
-        continue;
-      }
-
-      try {
-        $items = PayrollCalculator::computeForAgency($agencyId, $cutoffStart, $cutoffEnd, $runBuildingId);
-        if (empty($items)) {
-          continue;
-        }
-
-        PayrollItem::deleteByRun($runId);
-        PayrollItem::insertMany($runId, $items);
-
-        $update = DB::pdo()->prepare("UPDATE payroll_runs SET updated_at = NOW() WHERE id = ?");
-        $update->execute([$runId]);
-
-        $summary['payroll_runs_adjusted']++;
-        AuditLog::log(
-          $actorId,
-          'Payroll Auto-Adjusted After Overtime Approval',
-          "Run ID: {$runId}\nAgency ID: {$agencyId}\nBuilding ID: {$runBuildingId}\nCutoff: {$cutoffStart} to {$cutoffEnd}\nOvertime Date: {$workDate}\nStatus Kept: " . (string)($run['status'] ?? 'draft')
-        );
-      } catch (\Throwable $e) {
-        $summary['errors']++;
-        AuditLog::log(
-          $actorId,
-          'Payroll Auto-Adjust After Overtime Approval Failed',
-          "Run ID: {$runId}\nAgency ID: {$agencyId}\nBuilding ID: {$runBuildingId}\nCutoff: {$cutoffStart} to {$cutoffEnd}\nOvertime Date: {$workDate}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
-        );
-      }
-    }
-
     return $summary;
   }
 
@@ -5628,7 +5559,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reliever(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     $data = $this->buildRelieverData(Auth::user(), $_GET);
     $data['headerFilter'] = [
@@ -5643,13 +5574,13 @@ final class AttendanceController extends BaseController {
   }
 
   public function relieverLive(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     Response::json($this->relieverLivePayload(Auth::user(), $_POST));
   }
 
   public function relieverStream(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     $user = Auth::user();
     $input = $_GET;
@@ -6000,7 +5931,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function dayoff(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     $data = $this->buildDayoffData(Auth::user(), $_GET);
     $data['headerFilter'] = [
@@ -6015,13 +5946,13 @@ final class AttendanceController extends BaseController {
   }
 
   public function dayoffLive(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     Response::json($this->dayoffLivePayload(Auth::user(), $_POST));
   }
 
   public function dayoffStream(): void {
-    Auth::requireRole('admin','agency','bu_head');
+    Auth::requireRole('admin','agency','bu_head','security_head');
 
     $user = Auth::user();
     $input = $_GET;
@@ -6669,7 +6600,8 @@ final class AttendanceController extends BaseController {
     $role = strtolower(trim((string)($user['role'] ?? '')));
     $approvalCondition = match ($role) {
       'operation' => "aa.status = 'agency_submitted' AND aa.operation_approved_at IS NULL",
-      'bu_head', 'security_head' => "aa.status = 'agency_submitted' AND aa.operation_approved_at IS NOT NULL",
+      'bu_head' => "aa.status = 'agency_submitted' AND aa.operation_approved_at IS NOT NULL AND aa.bu_head_approved_at IS NULL",
+      'security_head' => "aa.status = 'agency_submitted' AND aa.bu_head_approved_at IS NULL",
       'admin' => "aa.status <> 'draft'",
       default => '',
     };
@@ -6810,6 +6742,9 @@ final class AttendanceController extends BaseController {
     if ($role === 'operation' && strtolower(trim(($agency['category'] ?? ''))) !== 'housekeeping') {
       return false;
     }
+    if ($role === 'bu_head' && strtolower(trim(($agency['category'] ?? ''))) !== 'housekeeping') {
+      return false;
+    }
 
     $buildingIds = $this->userBuildingIds($user);
     return Agency::overlapsBuildings($agency, $buildingIds);
@@ -6874,14 +6809,18 @@ final class AttendanceController extends BaseController {
     }
 
     $placeholders = implode(',', array_fill(0, count($agencyIds), '?'));
-    $approvalCondition = $role === 'operation'
-      ? 'aa.operation_approved_at IS NULL'
-      : 'aa.operation_approved_at IS NOT NULL';
+    $approvalCondition = match ($role) {
+      'operation' => 'aa.operation_approved_at IS NULL',
+      'bu_head' => 'aa.operation_approved_at IS NOT NULL AND aa.bu_head_approved_at IS NULL',
+      'security_head' => 'aa.bu_head_approved_at IS NULL',
+      default => '1 = 0',
+    };
     $st = DB::pdo()->prepare("
       SELECT
         aa.*,
         COALESCE(NULLIF(aa.building_id, 0), a.building_id) AS approval_building_id,
         a.name AS agency_name,
+        a.category AS category,
         b.name AS building_name
       FROM attendance_approvals aa
       JOIN agencies a ON a.id = aa.agency_id
@@ -6916,6 +6855,10 @@ final class AttendanceController extends BaseController {
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $periodStart, $periodEnd, $buildingId > 0 ? $buildingId : null);
       $scheduleRows = (int)($scheduleSummary['total_rows'] ?? 0);
       if ($scheduleRows <= 0) {
+        continue;
+      }
+
+      if (!$this->schedulePeriodExists($agencyId, $periodStart, $periodEnd, $buildingId > 0 ? $buildingId : null)) {
         continue;
       }
 
@@ -6975,6 +6918,7 @@ final class AttendanceController extends BaseController {
         aa.*,
         COALESCE(NULLIF(aa.building_id, 0), a.building_id) AS approval_building_id,
         a.name AS agency_name,
+        a.category AS category,
         b.name AS building_name
       FROM attendance_approvals aa
       JOIN agencies a ON a.id = aa.agency_id
@@ -7033,6 +6977,10 @@ final class AttendanceController extends BaseController {
         continue;
       }
 
+      if (!$this->schedulePeriodExists($agencyId, $periodStart, $periodEnd, $buildingId > 0 ? $buildingId : null)) {
+        continue;
+      }
+
       if ($buildingId > 0 && (int)($row['approval_building_id'] ?? 0) !== $buildingId) {
         $building = Building::find($buildingId);
         if ($building) {
@@ -7050,8 +6998,8 @@ final class AttendanceController extends BaseController {
       $row['building_id'] = $buildingId;
       $row['period_start'] = $periodStart;
       $row['period_end'] = $periodEnd;
-      $row['workflow_stage'] = $this->attendanceWorkflowStage($row, true);
-      $row['workflow_label'] = $this->attendanceWorkflowLabel($row, true);
+      $row['workflow_stage'] = $this->scheduleWorkflowStage($row, $row);
+      $row['workflow_label'] = $this->scheduleWorkflowLabel($row, $row);
       $row['schedule_rows'] = $scheduleRows;
       $row['schedule_employees'] = (int)($scheduleSummary['total_employees'] ?? 0);
       $periods[$key] = $row;
@@ -7070,6 +7018,7 @@ final class AttendanceController extends BaseController {
         es.agency_id,
         es.building_id,
         a.name AS agency_name,
+        a.category AS category,
         b.name AS building_name,
         CASE
           WHEN es.pc_from IS NULL OR es.pc_from = '' THEN MIN(es.work_date)
@@ -7122,30 +7071,6 @@ final class AttendanceController extends BaseController {
         continue;
       }
 
-      // Skip this pc_from/pc_to implied period if an attendance_approval period for the
-      // same agency/building already falls within it — that means the import already
-      // created a formal record for a subset of this pc range, so showing both would
-      // produce a redundant duplicate entry in the viewer.
-      $hasContainedApproval = false;
-      foreach ($periods as $existingPeriod) {
-        if ((int)($existingPeriod['agency_id'] ?? 0) !== $agencyId) {
-          continue;
-        }
-        if ((int)($existingPeriod['building_id'] ?? 0) !== $buildingId) {
-          continue;
-        }
-        $existingStart = trim((string)($existingPeriod['period_start'] ?? ''));
-        $existingEnd = trim((string)($existingPeriod['period_end'] ?? ''));
-        if ($existingStart !== '' && $existingEnd !== ''
-            && $existingStart >= $periodStart && $existingEnd <= $periodEnd) {
-          $hasContainedApproval = true;
-          break;
-        }
-      }
-      if ($hasContainedApproval) {
-        continue;
-      }
-
       $row['id'] = 0;
       $row['period_start'] = $periodStart;
       $row['period_end'] = $periodEnd;
@@ -7159,13 +7084,65 @@ final class AttendanceController extends BaseController {
       $row['bu_head_approved_by'] = null;
       $row['bu_head_approved_at'] = null;
       $row['workflow_stage'] = 'draft';
-      $row['workflow_label'] = $this->attendanceWorkflowLabel($row, true);
+      $row['workflow_label'] = $this->scheduleWorkflowLabel($row, $row);
       $row['schedule_rows'] = $scheduleRows;
       $row['schedule_employees'] = (int)($row['schedule_employees'] ?? 0);
       $periods[$key] = $row;
     }
 
     return array_values($periods);
+  }
+
+  private function schedulePeriodExists(int $agencyId, string $from, string $to, ?int $buildingId = null): bool {
+    $agencyId = (int)$agencyId;
+    $from = trim($from);
+    $to = trim($to);
+    $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+
+    if ($agencyId <= 0 || $from === '' || $to === '') {
+      return false;
+    }
+
+    if ($from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    $buildingSql = '';
+    $params = [$agencyId];
+    if ($scopeBuildingId > 0) {
+      $buildingSql = ' AND es.building_id = ?';
+      $params[] = $scopeBuildingId;
+    }
+
+    $params[] = $from;
+    $params[] = $to;
+
+    $st = DB::pdo()->prepare("
+      SELECT 1
+      FROM (
+        SELECT
+          CASE
+            WHEN es.pc_from IS NULL OR es.pc_from = '' THEN MIN(es.work_date)
+            ELSE es.pc_from
+          END AS period_start,
+          CASE
+            WHEN es.pc_to IS NULL OR es.pc_to = '' THEN MAX(es.work_date)
+            ELSE es.pc_to
+          END AS period_end,
+          COUNT(*) AS schedule_rows
+        FROM employee_schedules es
+        WHERE es.agency_id = ?
+          {$buildingSql}
+        GROUP BY es.agency_id, es.building_id, es.pc_from, es.pc_to
+      ) schedule_periods
+      WHERE schedule_periods.period_start = ?
+        AND schedule_periods.period_end = ?
+        AND schedule_periods.schedule_rows > 0
+      LIMIT 1
+    ");
+    $st->execute($params);
+
+    return (bool)$st->fetchColumn();
   }
 
   private function matchingPendingScheduleApprovalForSelection(array $approvals, int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
@@ -8114,7 +8091,7 @@ final class AttendanceController extends BaseController {
     $status = strtolower(trim((string)($approval['status'] ?? '')));
     if (in_array($status, ['draft', 'agency_submitted', 'bu_head_approved'], true)) {
       if ($status === 'agency_submitted' && !empty($approval['operation_approved_at'])) {
-        return $useTwoStepWorkflow ? 'operation_approved' : 'bu_head_approved';
+        return 'bu_head_approved';
       }
       return $status;
     }
@@ -8124,7 +8101,7 @@ final class AttendanceController extends BaseController {
     }
 
     if (!empty($approval['operation_approved_at'])) {
-      return $useTwoStepWorkflow ? 'operation_approved' : 'bu_head_approved';
+      return 'bu_head_approved';
     }
 
     if (!empty($approval['submitted_at'])) {
@@ -8137,10 +8114,43 @@ final class AttendanceController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval, bool $useTwoStepWorkflow = false): string {
     return match ($this->attendanceWorkflowStage($approval, $useTwoStepWorkflow)) {
       'agency_submitted' => 'Submitted by Agency',
+      'operation_approved' => 'Approved / Ready for Payroll',
+      'bu_head_approved' => 'Approved / Ready for Payroll',
+      default => 'Draft',
+    };
+  }
+
+  private function scheduleWorkflowStage(?array $approval, ?array $agency = null): string {
+    if (!$approval) {
+      return 'draft';
+    }
+
+    $status = strtolower(trim((string)($approval['status'] ?? '')));
+    if ($status === 'draft') {
+      return 'draft';
+    }
+
+    if (!empty($approval['bu_head_approved_at']) || $status === 'bu_head_approved') {
+      return 'bu_head_approved';
+    }
+
+    $category = strtolower(trim((string)($agency['category'] ?? $approval['category'] ?? '')));
+    if (!empty($approval['operation_approved_at'])) {
+      return $category === 'security' ? 'bu_head_approved' : 'operation_approved';
+    }
+
+    if ($status === 'agency_submitted' || !empty($approval['submitted_at'])) {
+      return 'agency_submitted';
+    }
+
+    return 'draft';
+  }
+
+  private function scheduleWorkflowLabel(?array $approval, ?array $agency = null): string {
+    return match ($this->scheduleWorkflowStage($approval, $agency)) {
+      'agency_submitted' => 'Submitted by Agency / Waiting for BU Operation',
       'operation_approved' => 'Approved by BU Operation / Waiting for BU Head',
-      'bu_head_approved' => $useTwoStepWorkflow
-        ? 'Approved Schedule Period / Ready for Payroll'
-        : 'Approved by BU Operation / Ready for Payroll',
+      'bu_head_approved' => 'Approved / Ready for Payroll',
       default => 'Draft',
     };
   }
@@ -8150,7 +8160,7 @@ final class AttendanceController extends BaseController {
 
     return match ($stage) {
       'agency_submitted' => $message . ' This attendance is already submitted and waiting for BU Operation review.',
-      'operation_approved' => $message . ' This schedule period is already approved by BU Operation and waiting for BU Head final approval.',
+      'operation_approved' => $message . ' This attendance is already approved and ready for payroll, so it cannot be submitted again.',
       'bu_head_approved' => $message . ' This attendance is already approved and ready for payroll, so it cannot be submitted again.',
       default => $message . ' Agency may now submit attendance to BU Operation for approval. Use the Overtime Request page when OT needs to be routed for review.',
     };
@@ -8159,33 +8169,22 @@ final class AttendanceController extends BaseController {
   private function attendanceSubmitBlockedMessage(string $stage): string {
     return match ($stage) {
       'agency_submitted' => 'This attendance was already submitted and is waiting for BU Operation review.',
-      'operation_approved' => 'This schedule period was already approved by BU Operation and is waiting for BU Head final approval.',
+      'operation_approved' => 'This attendance period is already approved and ready for payroll. Only draft attendance can be submitted.',
       'bu_head_approved' => 'This attendance period is already approved and ready for payroll. Only draft attendance can be submitted.',
       default => 'Only draft attendance can be submitted.',
     };
   }
 
   private function scheduleSummaryUsesTwoStepWorkflow(array $scheduleSummary): bool {
-    return (int)($scheduleSummary['total_rows'] ?? 0) > 0;
+    return false;
   }
 
   private function approvalUsesTwoStepWorkflow(int $agencyId, string $from, string $to, ?int $buildingId = null): bool {
-    if ($agencyId <= 0 || trim($from) === '' || trim($to) === '') {
-      return false;
-    }
-
-    return $this->scheduleSummaryUsesTwoStepWorkflow(
-      EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to, ($buildingId ?? 0) > 0 ? (int)$buildingId : null)
-    );
+    return false;
   }
 
   private function approvalUsesTwoStepWorkflowForRequest(int $agencyId, string $from, string $to, ?int $buildingId = null): bool {
-    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
-    if ($returnTo !== 'timekeeping') {
-      return false;
-    }
-
-    return $this->approvalUsesTwoStepWorkflow($agencyId, $from, $to, $buildingId);
+    return false;
   }
 
   private function normalizeDecisionRemarks(string $remarks): string {
@@ -8198,7 +8197,7 @@ final class AttendanceController extends BaseController {
       return true;
     }
 
-    $matchCount = preg_match_all('/[\p{L}\p{N}]+(?:[\'’-][\p{L}\p{N}]+)*/u', $remarks, $matches);
+    $matchCount = preg_match_all('/[\p{L}\p{N}]+(?:[\'â€™-][\p{L}\p{N}]+)*/u', $remarks, $matches);
     if ($matchCount === false) {
       return false;
     }

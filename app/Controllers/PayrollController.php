@@ -5,6 +5,7 @@ use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Building;
+use App\Models\ChangeDayOffRequest;
 use App\Models\EmployeeSchedule;
 use App\Models\Holiday;
 use App\Models\Notification;
@@ -26,7 +27,7 @@ final class PayrollController extends BaseController {
   private const REPORT_PREVIEW_LIMIT = 120;
 
   public function index(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
 
     $u = Auth::user();
     $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
@@ -63,7 +64,7 @@ final class PayrollController extends BaseController {
   }
 
   public function analytics(): void {
-    Auth::requireRole('admin','finance','bu_head');
+    Auth::requireRole('admin','finance','finance_supervisor','bu_head');
 
     $u = Auth::user();
     $selection = $this->analyticsSelectionContext($u);
@@ -129,7 +130,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportAnalyticsExcel(): void {
-    Auth::requireRole('admin','finance','bu_head');
+    Auth::requireRole('admin','finance','finance_supervisor','bu_head');
 
     $exportContext = $this->analyticsExportContext(Auth::user());
     if ($exportContext === null) {
@@ -145,7 +146,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportAnalyticsPdf(): void {
-    Auth::requireRole('admin','finance','bu_head');
+    Auth::requireRole('admin','finance','finance_supervisor','bu_head');
 
     $exportContext = $this->analyticsExportContext(Auth::user());
     if ($exportContext === null) {
@@ -168,7 +169,7 @@ final class PayrollController extends BaseController {
   }
 
   public function rates(): void {
-    Auth::requireRole('admin','finance','bu_head');
+    Auth::requireRole('admin','finance','finance_supervisor','bu_head');
 
     $this->ensureMultiplierRequestTable();
 
@@ -851,19 +852,40 @@ final class PayrollController extends BaseController {
   public function store(): void {
     Auth::requireRole('admin','agency');
 
-    $agencyId = (int)($_POST['agency_id'] ?? 0);
-    $buildingId = (int)($_POST['building_id'] ?? 0);
-    $from = CutoffPeriod::normalizeDate($_POST['cutoff_start'] ?? '');
-    $to = CutoffPeriod::normalizeCutoffEndDate($_POST['cutoff_end'] ?? '');
+    $attendanceApprovalId = (int)($_POST['attendance_approval_id'] ?? 0);
+    if ($attendanceApprovalId <= 0) {
+      flash_set('error','Please select ready attendance before creating a payroll voucher.');
+      $this->redirect('/payroll');
+      return;
+    }
+
+    $attendanceApproval = $this->findAttendanceApprovalById($attendanceApprovalId);
+    if (!$attendanceApproval) {
+      flash_set('error','Selected ready attendance was not found. Please refresh and try again.');
+      $this->redirect('/payroll');
+      return;
+    }
+
+    $agencyId = (int)($attendanceApproval['agency_id'] ?? 0);
+    $buildingId = (int)($attendanceApproval['building_id'] ?? 0);
+    $from = CutoffPeriod::normalizeDate($attendanceApproval['period_start'] ?? '');
+    $to = CutoffPeriod::normalizeCutoffEndDate($attendanceApproval['period_end'] ?? '');
 
     if ($agencyId <= 0 || $buildingId <= 0 || $from === null || $to === null) {
-      flash_set('error','Please select agency, building, and cutoff dates.');
+      flash_set('error','Selected ready attendance has incomplete agency, building, or cutoff details.');
       $this->redirect('/payroll');
       return;
     }
 
     if ($from > $to) {
       flash_set('error','Cutoff start must not be later than cutoff end.');
+      $this->redirect('/payroll');
+      return;
+    }
+
+    $today = date('Y-m-d');
+    if ($to > $today) {
+      flash_set('error','Payroll cannot be created for an attendance period that has not ended yet.');
       $this->redirect('/payroll');
       return;
     }
@@ -893,16 +915,31 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
     $attendanceStage = $this->attendanceWorkflowStage($attendanceApproval);
 
-    if ($attendanceStage !== 'bu_head_approved') {
+    if (!in_array($attendanceStage, ['operation_approved', 'bu_head_approved'], true)) {
       $label = $this->attendanceWorkflowLabel($attendanceApproval);
       flash_set(
         'error',
-        'Payroll cannot be created yet. Attendance for this agency, building, and cutoff must be fully approved by BU Head first. Current attendance stage: ' . $label . '.'
+        'Payroll cannot be created yet. Attendance for this agency, building, and cutoff must be approved first. Current attendance stage: ' . $label . '.'
       );
       $this->redirect($attendanceRedirect);
+      return;
+    }
+
+    if (!$this->attendanceApprovalIsFreshForPayroll($attendanceApproval, $agencyId, $buildingId, $from, $to)) {
+      flash_set(
+        'error',
+        'Payroll cannot be created yet. Attendance was changed or refreshed after the last approval, so it must be submitted and approved again.'
+      );
+      $this->redirect($attendanceRedirect);
+      return;
+    }
+
+    $pendingRequestBlocker = $this->pendingPayrollRequestBlocker($agencyId, $buildingId, $from, $to);
+    if ($pendingRequestBlocker !== null) {
+      flash_set('error', (string)$pendingRequestBlocker['message']);
+      $this->redirect((string)$pendingRequestBlocker['url']);
       return;
     }
 
@@ -948,6 +985,13 @@ final class PayrollController extends BaseController {
 
     PayrollItem::deleteByRun($runId);
     PayrollItem::insertMany($runId, $items);
+    $paidOvertimeIds = [];
+    foreach ($items as $item) {
+      foreach ((array)($item['_paid_overtime_request_ids'] ?? []) as $overtimeRequestId) {
+        $paidOvertimeIds[] = (int)$overtimeRequestId;
+      }
+    }
+    OvertimeRequest::markPaidByPayrollRun($paidOvertimeIds, $runId);
     PayrollApproval::ensureForRun($runId);
 
     $itemSummary = $this->summarizePayrollItems($items);
@@ -958,7 +1002,7 @@ final class PayrollController extends BaseController {
 
     flash_set(
       'success',
-      'Payroll voucher created in draft status from BU Operation-approved attendance. Employees: '
+      'Payroll voucher created in draft status from approved attendance. Employees: '
       . $itemSummary['employees']
       . ', total amount: '
       . number_format((float)$itemSummary['total_amount'], 2)
@@ -978,7 +1022,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportPdf(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
 
     $viewData = $this->voucherViewData((int)($_GET['id'] ?? 0));
     if ($viewData === null) {
@@ -1227,7 +1271,20 @@ final class PayrollController extends BaseController {
 
   private function applyApprovedOvertime(array $items, string $from, string $to, int $agencyId, ?int $buildingId = null): array {
     foreach ($items as &$it) {
-      $approved = (int)OvertimeRequest::approvedMinutesForEmployeeRange((int)($it['employee_id'] ?? 0), $from, $to, $buildingId);
+      $approvedRequests = OvertimeRequest::approvedUnpaidPayrollRequestsForEmployee(
+        (int)($it['employee_id'] ?? 0),
+        $agencyId,
+        $from,
+        $to,
+        $buildingId
+      );
+      $approved = 0;
+      $paidOvertimeRequestIds = [];
+      foreach ($approvedRequests as $approvedRequest) {
+        $approved += max(0, (int)($approvedRequest['approved_minutes'] ?? 0));
+        $paidOvertimeRequestIds[] = (int)($approvedRequest['id'] ?? 0);
+      }
+      $it['_paid_overtime_request_ids'] = array_values(array_filter($paidOvertimeRequestIds, static fn(int $id): bool => $id > 0));
 
       $oldRegularOtMinutes         = (int)($it['regular_ot_minutes'] ?? 0);
       $oldRegularHolidayOtMinutes  = (int)($it['regular_holiday_ot_minutes'] ?? 0);
@@ -1248,7 +1305,7 @@ final class PayrollController extends BaseController {
         $approved = 0;
       }
 
-      if ($oldTotalOtMinutes <= 0) {
+      if ($oldTotalOtMinutes <= 0 && $approved <= 0) {
         $it['regular_ot_minutes'] = 0;
         $it['regular_holiday_ot_minutes'] = 0;
         $it['special_holiday_ot_minutes'] = 0;
@@ -1259,7 +1316,21 @@ final class PayrollController extends BaseController {
         $it['regular_holiday_ot_pay'] = 0.00;
         $it['special_holiday_ot_pay'] = 0.00;
         $it['sunday_ot_pay'] = 0.00;
+      } elseif ($oldTotalOtMinutes <= 0) {
+        $hourlyRate = max(0.0, (float)($it['hourly_rate'] ?? 0));
+        $regularOtMultiplier = max(0.0, (float)($it['regular_ot_multiplier'] ?? 0));
+        $it['regular_ot_minutes'] = $approved;
+        $it['regular_holiday_ot_minutes'] = 0;
+        $it['special_holiday_ot_minutes'] = 0;
+        $it['sunday_ot_minutes'] = 0;
+        $it['ot_minutes'] = $approved;
+
+        $it['regular_ot_pay'] = round($hourlyRate * ($approved / 60.0) * $regularOtMultiplier, 2);
+        $it['regular_holiday_ot_pay'] = 0.00;
+        $it['special_holiday_ot_pay'] = 0.00;
+        $it['sunday_ot_pay'] = 0.00;
       } else {
+        $carryForwardMinutes = max(0, $approved - $oldTotalOtMinutes);
         $approved = min($approved, $oldTotalOtMinutes);
 
         $ratios = [
@@ -1316,12 +1387,26 @@ final class PayrollController extends BaseController {
         $it['regular_holiday_ot_minutes'] = $newMinutes['regular_holiday_ot'];
         $it['special_holiday_ot_minutes'] = $newMinutes['special_holiday_ot'];
         $it['sunday_ot_minutes'] = $newMinutes['sunday_ot'];
-        $it['ot_minutes'] = array_sum($newMinutes);
 
         $it['regular_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['regular_ot_pay'] ?? 0), $oldRegularOtMinutes, $newMinutes['regular_ot']);
         $it['regular_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['regular_holiday_ot_pay'] ?? 0), $oldRegularHolidayOtMinutes, $newMinutes['regular_holiday_ot']);
         $it['special_holiday_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['special_holiday_ot_pay'] ?? 0), $oldSpecialHolidayOtMinutes, $newMinutes['special_holiday_ot']);
         $it['sunday_ot_pay'] = $this->recomputePayFromMinuteRatio((float)($it['sunday_ot_pay'] ?? 0), $oldSundayOtMinutes, $newMinutes['sunday_ot']);
+
+        if ($carryForwardMinutes > 0) {
+          $hourlyRate = max(0.0, (float)($it['hourly_rate'] ?? 0));
+          $regularOtMultiplier = max(0.0, (float)($it['regular_ot_multiplier'] ?? 0));
+          $it['regular_ot_minutes'] += $carryForwardMinutes;
+          $it['regular_ot_pay'] = round(
+            (float)($it['regular_ot_pay'] ?? 0) + ($hourlyRate * ($carryForwardMinutes / 60.0) * $regularOtMultiplier),
+            2
+          );
+        }
+
+        $it['ot_minutes'] = (int)($it['regular_ot_minutes'] ?? 0)
+          + (int)($it['regular_holiday_ot_minutes'] ?? 0)
+          + (int)($it['special_holiday_ot_minutes'] ?? 0)
+          + (int)($it['sunday_ot_minutes'] ?? 0);
       }
 
       $it['ot_pay'] = round(
@@ -1375,7 +1460,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportCsv(): void {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
 
     $id = (int)($_GET['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -1491,7 +1576,7 @@ final class PayrollController extends BaseController {
   }
 
   private function voucherViewData(int $id): ?array {
-    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury');
+    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
 
     $run = PayrollRun::find($id);
     if (!$run) {
@@ -1649,6 +1734,121 @@ final class PayrollController extends BaseController {
     }
 
     return array_slice(Holiday::allForBuilding($buildingId, $from, $to), 0, 200);
+  }
+
+  private function pendingPayrollRequestBlocker(int $agencyId, int $buildingId, string $from, string $to): ?array {
+    $pendingBuHeadOvertime = $this->countPendingPayrollOvertimeRequests($agencyId, $buildingId, $from, $to, ['pending_bu_head']);
+    if ($pendingBuHeadOvertime > 0) {
+      return [
+        'message' => "Payroll cannot be created yet. {$pendingBuHeadOvertime} overtime request(s) in this cutoff still need approval.",
+        'url' => $this->approvalQueueUrl('/attendance/overtime', 'pending_bu_head', $agencyId, $from, $to),
+      ];
+    }
+
+    $pendingDraftOvertime = $this->countPendingPayrollOvertimeRequests($agencyId, $buildingId, $from, $to, ['pending']);
+    if ($pendingDraftOvertime > 0) {
+      return [
+        'message' => "Payroll cannot be created yet. {$pendingDraftOvertime} overtime request(s) in this cutoff still need agency submission.",
+        'url' => $this->approvalQueueUrl('/attendance/overtime', 'pending', $agencyId, $from, $to),
+      ];
+    }
+
+    $pendingReliever = $this->countPendingPayrollRelieverRequests($agencyId, $buildingId, $from, $to);
+    if ($pendingReliever > 0) {
+      return [
+        'message' => "Payroll cannot be created yet. {$pendingReliever} reliever posting request(s) in this cutoff still need approval.",
+        'url' => $this->approvalQueueUrl('/attendance/reliever', 'pending', $agencyId, $from, $to),
+      ];
+    }
+
+    $pendingDayOff = $this->countPendingPayrollDayOffRequests($agencyId, $buildingId, $from, $to);
+    if ($pendingDayOff > 0) {
+      return [
+        'message' => "Payroll cannot be created yet. {$pendingDayOff} change day-off request(s) in this cutoff still need approval.",
+        'url' => $this->approvalQueueUrl('/attendance/dayoff', 'pending', $agencyId, $from, $to),
+      ];
+    }
+
+    return null;
+  }
+
+  private function approvalQueueUrl(string $path, string $status, int $agencyId, string $from, string $to): string {
+    return $path . '?' . http_build_query([
+      'status' => $status,
+      'agency_id' => $agencyId,
+      'from' => $from,
+      'to' => $to,
+    ]);
+  }
+
+  private function countPendingPayrollOvertimeRequests(int $agencyId, int $buildingId, string $from, string $to, array $statuses): int {
+    $statuses = array_values(array_unique(array_filter(array_map('strval', $statuses), static fn(string $status): bool => trim($status) !== '')));
+    if ($statuses === []) {
+      return 0;
+    }
+
+    $statusPlaceholders = implode(',', array_fill(0, count($statuses), '?'));
+
+    $st = DB::pdo()->prepare("
+      SELECT COUNT(DISTINCT otr.id) AS pending_count
+      FROM overtime_requests otr
+      LEFT JOIN timesheets t ON t.id = otr.timesheet_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = otr.employee_id
+       AND es.agency_id = otr.agency_id
+       AND es.work_date = otr.work_date
+      WHERE otr.agency_id = ?
+        AND otr.work_date BETWEEN ? AND ?
+        AND otr.status IN ({$statusPlaceholders})
+        AND COALESCE(t.building_id, es.building_id, ?) = ?
+    ");
+    $st->execute(array_merge([$agencyId, $from, $to], $statuses, [$buildingId, $buildingId]));
+    return (int)($st->fetch()['pending_count'] ?? 0);
+  }
+
+  private function countPendingPayrollRelieverRequests(int $agencyId, int $buildingId, string $from, string $to): int {
+    RelieverPostingRequest::ensureRelieverEmployeeColumn();
+
+    $st = DB::pdo()->prepare("
+      SELECT COUNT(DISTINCT rpr.id) AS pending_count
+      FROM reliever_posting_requests rpr
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = rpr.employee_id
+       AND es.agency_id = rpr.agency_id
+       AND es.work_date = rpr.duty_date
+      WHERE rpr.agency_id = ?
+        AND rpr.duty_date BETWEEN ? AND ?
+        AND rpr.status = 'pending'
+        AND COALESCE(es.building_id, ?) = ?
+    ");
+    $st->execute([$agencyId, $from, $to, $buildingId, $buildingId]);
+    return (int)($st->fetch()['pending_count'] ?? 0);
+  }
+
+  private function countPendingPayrollDayOffRequests(int $agencyId, int $buildingId, string $from, string $to): int {
+    ChangeDayOffRequest::ensureSchema();
+
+    $st = DB::pdo()->prepare("
+      SELECT COUNT(DISTINCT cdr.id) AS pending_count
+      FROM change_dayoff_requests cdr
+      LEFT JOIN employee_schedules es_effective
+        ON es_effective.employee_id = cdr.employee_id
+       AND es_effective.agency_id = cdr.agency_id
+       AND es_effective.work_date = cdr.effective_date
+      LEFT JOIN employee_schedules es_current
+        ON es_current.employee_id = cdr.employee_id
+       AND es_current.agency_id = cdr.agency_id
+       AND es_current.work_date = cdr.current_rest_date
+      WHERE cdr.agency_id = ?
+        AND (
+          cdr.effective_date BETWEEN ? AND ?
+          OR cdr.current_rest_date BETWEEN ? AND ?
+        )
+        AND cdr.status = 'pending'
+        AND COALESCE(es_effective.building_id, es_current.building_id, ?) = ?
+    ");
+    $st->execute([$agencyId, $from, $to, $from, $to, $buildingId, $buildingId]);
+    return (int)($st->fetch()['pending_count'] ?? 0);
   }
 
   private function voucherSourceOvertimeRequests(
@@ -2045,8 +2245,10 @@ final class PayrollController extends BaseController {
     }
 
     $placeholders = implode(',', array_fill(0, count($agencyIds), '?'));
+    $today = date('Y-m-d');
     $st = DB::pdo()->prepare("
       SELECT
+        aa.id AS approval_id,
         aa.agency_id,
         a.name AS agency_name,
         aa.building_id,
@@ -2064,14 +2266,16 @@ final class PayrollController extends BaseController {
        AND pr.cutoff_end = aa.period_end
       WHERE aa.agency_id IN ({$placeholders})
         AND aa.building_id > 0
+        AND aa.period_end <= ?
         AND pr.id IS NULL
         AND (
           aa.status = 'bu_head_approved'
+          OR aa.operation_approved_at IS NOT NULL
           OR aa.bu_head_approved_at IS NOT NULL
         )
       ORDER BY aa.period_end DESC, aa.period_start DESC, a.name ASC, b.name ASC
     ");
-    $st->execute($agencyIds);
+    $st->execute(array_merge($agencyIds, [$today]));
 
     $periods = [];
     foreach ($st->fetchAll() as $row) {
@@ -2090,7 +2294,18 @@ final class PayrollController extends BaseController {
         continue;
       }
 
+      $approval = $this->findAttendanceApproval($agencyId, $periodStart, $periodEnd, $buildingId);
+      if (!$this->attendanceApprovalIsFreshForPayroll($approval, $agencyId, $buildingId, $periodStart, $periodEnd)) {
+        continue;
+      }
+
+      $attendanceSummary = $this->summaryAttendanceForAgencyRange($agencyId, $periodStart, $periodEnd, $buildingId);
+      if ((int)($attendanceSummary['rows_count'] ?? 0) <= 0 || (int)($attendanceSummary['employees_count'] ?? 0) <= 0) {
+        continue;
+      }
+
       $periods[] = [
+        'approval_id' => (int)($row['approval_id'] ?? 0),
         'agency_id' => $agencyId,
         'agency_name' => (string)($row['agency_name'] ?? 'Agency'),
         'building_id' => $buildingId,
@@ -2110,6 +2325,58 @@ final class PayrollController extends BaseController {
     $st->execute([$agencyId, $scopeBuildingId, $from, $to]);
     $row = $st->fetch();
     return $row ?: null;
+  }
+
+  private function findAttendanceApprovalById(int $approvalId): ?array {
+    if ($approvalId <= 0) {
+      return null;
+    }
+
+    $st = DB::pdo()->prepare("SELECT * FROM attendance_approvals WHERE id = ? LIMIT 1");
+    $st->execute([$approvalId]);
+    $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  private function attendanceApprovalIsFreshForPayroll(?array $approval, int $agencyId, int $buildingId, string $from, string $to): bool {
+    if (!in_array($this->attendanceWorkflowStage($approval), ['operation_approved', 'bu_head_approved'], true)) {
+      return false;
+    }
+
+    $approvedAt = trim((string)(($approval['bu_head_approved_at'] ?? '') ?: ($approval['operation_approved_at'] ?? '')));
+    if ($approvedAt === '') {
+      return false;
+    }
+
+    $latestTimesheetUpdate = $this->latestAttendanceTimesheetTimestamp($agencyId, $buildingId, $from, $to);
+    if ($latestTimesheetUpdate === '') {
+      return false;
+    }
+
+    return strtotime($approvedAt) !== false
+      && strtotime($latestTimesheetUpdate) !== false
+      && strtotime($approvedAt) >= strtotime($latestTimesheetUpdate);
+  }
+
+  private function latestAttendanceTimesheetTimestamp(int $agencyId, int $buildingId, string $from, string $to): string {
+    if ($agencyId <= 0 || $buildingId <= 0 || trim($from) === '' || trim($to) === '') {
+      return '';
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT MAX(COALESCE(t.updated_at, t.created_at)) AS latest_timesheet_at
+      FROM timesheets t
+      JOIN employees e ON e.id = t.employee_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = t.employee_id
+       AND es.work_date = t.work_date
+      WHERE e.agency_id = ?
+        AND t.work_date BETWEEN ? AND ?
+        AND COALESCE(t.building_id, es.building_id) = ?
+    ");
+    $st->execute([$agencyId, $from, $to, $buildingId]);
+
+    return trim((string)($st->fetch()['latest_timesheet_at'] ?? ''));
   }
 
   private function summaryAttendanceForAgencyRange(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
@@ -2141,8 +2408,8 @@ final class PayrollController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval): string {
     return match ($this->attendanceWorkflowStage($approval)) {
       'agency_submitted' => 'Submitted by Agency',
-      'operation_approved' => 'Approved by BU Operation / Waiting for BU Head',
-      'bu_head_approved' => 'Approved Schedule Period / Ready for Payroll',
+      'operation_approved' => 'Approved by BU Operation / Ready for Payroll',
+      'bu_head_approved' => 'Approved / Ready for Payroll',
       default => 'Draft',
     };
   }
@@ -2610,6 +2877,13 @@ final class PayrollController extends BaseController {
         'description' => 'Mapped attendance punches with validation status, device source, and scheduled-building context.',
         'supports' => 'Date range, agency, building, employee',
       ],
+      'attendance_employee' => [
+        'key' => 'attendance_employee',
+        'title' => 'Attendance Report per Employee',
+        'category' => 'Attendance',
+        'description' => 'Daily employee attendance by schedule with time in/out, worked hours, late, undertime, OT, night diff, and status.',
+        'supports' => 'Date range, agency, building, employee',
+      ],
       'payroll_voucher' => [
         'key' => 'payroll_voucher',
         'title' => 'Payroll Voucher',
@@ -2955,6 +3229,7 @@ final class PayrollController extends BaseController {
   private function analyticsGenerateStandardReport(array $template, array $filters): array {
     $report = match ($template['key']) {
       'time_logs' => $this->analyticsReportTimeLogs($filters),
+      'attendance_employee' => $this->analyticsReportAttendancePerEmployee($filters),
       'payroll_voucher' => $this->analyticsReportPayrollVoucher($filters),
       'payroll_summary' => $this->analyticsReportPayrollSummary($filters),
       'employee_ledger' => $this->analyticsReportEmployeeLedger($filters),
@@ -3313,6 +3588,152 @@ final class PayrollController extends BaseController {
       ],
       'empty_message' => 'No attendance logs matched the current report filters.',
       'preview_note' => 'Showing the latest attendance log preview rows for the selected scope.',
+    ];
+  }
+
+  private function analyticsReportAttendancePerEmployee(array $filters): array {
+    $limitClause = $this->analyticsReportLimitClause($filters);
+    $scope = $this->analyticsReportQueryScope(
+      $filters,
+      'a.id',
+      'COALESCE(es.building_id, t.building_id, a.building_id)',
+      'e.id',
+      'es.work_date'
+    );
+
+    $sql = "
+      SELECT
+        es.work_date,
+        es.first_duty_in,
+        es.first_duty_out,
+        es.second_duty_in,
+        es.second_duty_out,
+        es.overtime_in,
+        es.overtime_out,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
+        a.name AS agency_name,
+        COALESCE(b.name, tb.name, ab.name) AS building_name,
+        t.time_in,
+        t.time_out,
+        COALESCE(t.minutes_worked, 0) AS minutes_worked,
+        COALESCE(t.minutes_late, 0) AS minutes_late,
+        COALESCE(t.minutes_ut, 0) AS minutes_ut,
+        COALESCE(t.minutes_ot, 0) AS minutes_ot,
+        COALESCE(t.minutes_nd, 0) AS minutes_nd,
+        t.is_rest_day,
+        t.holiday_type,
+        CASE
+          WHEN t.id IS NULL THEN 'absent'
+          WHEN t.time_in IS NULL AND t.time_out IS NULL THEN 'absent'
+          ELSE COALESCE(t.validation_status, 'valid')
+        END AS attendance_status,
+        CASE
+          WHEN t.id IS NULL THEN 'No timesheet generated for scheduled duty.'
+          WHEN t.time_in IS NULL AND t.time_out IS NULL THEN 'No attendance punch captured.'
+          ELSE t.validation_reason
+        END AS attendance_reason
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      JOIN agencies a ON a.id = es.agency_id
+      LEFT JOIN timesheets t
+        ON t.employee_id = es.employee_id
+       AND t.work_date = es.work_date
+      LEFT JOIN buildings b ON b.id = es.building_id
+      LEFT JOIN buildings tb ON tb.id = t.building_id
+      LEFT JOIN buildings ab ON ab.id = a.building_id
+      {$scope['where']}
+      ORDER BY es.work_date DESC, e.last_name ASC, e.first_name ASC, es.id DESC
+      {$limitClause}";
+
+    $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $employeeSet = [];
+    $presentCount = 0;
+    $absentCount = 0;
+    $exceptionCount = 0;
+    $workedMinutes = 0;
+    $otMinutes = 0;
+
+    $mappedRows = array_map(function (array $row) use (&$employeeSet, &$presentCount, &$absentCount, &$exceptionCount, &$workedMinutes, &$otMinutes): array {
+      $employeeNo = (string)($row['employee_no'] ?? '');
+      if ($employeeNo !== '') {
+        $employeeSet[$employeeNo] = true;
+      }
+
+      $status = strtolower((string)($row['attendance_status'] ?? ''));
+      if ($status === 'absent') {
+        $absentCount++;
+      } else {
+        $presentCount++;
+      }
+      if (!in_array($status, ['valid', 'ot_pending_approval'], true)) {
+        $exceptionCount++;
+      }
+
+      $minutesWorked = (int)($row['minutes_worked'] ?? 0);
+      $minutesOt = (int)($row['minutes_ot'] ?? 0);
+      $workedMinutes += $minutesWorked;
+      $otMinutes += $minutesOt;
+
+      return [
+        'work_date' => $this->reportDate((string)($row['work_date'] ?? '')),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'employee_name' => $this->reportEmployeeName($row),
+        'position' => $this->reportText($row['position'] ?? null),
+        'agency' => $this->reportText($row['agency_name'] ?? null),
+        'building' => $this->reportText($row['building_name'] ?? null),
+        'first_duty' => $this->reportTimeRange($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'Off / Not set'),
+        'second_duty' => $this->reportTimeRange($row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'Off / Not set'),
+        'third_duty' => $this->reportTimeRange($row['overtime_in'] ?? null, $row['overtime_out'] ?? null, 'None'),
+        'time_in' => $this->reportDateTime((string)($row['time_in'] ?? '')),
+        'time_out' => $this->reportDateTime((string)($row['time_out'] ?? '')),
+        'worked_hours' => number_format($minutesWorked / 60, 2),
+        'late_minutes' => $this->reportNumber((int)($row['minutes_late'] ?? 0)),
+        'undertime_minutes' => $this->reportNumber((int)($row['minutes_ut'] ?? 0)),
+        'ot_minutes' => $this->reportNumber($minutesOt),
+        'nd_minutes' => $this->reportNumber((int)($row['minutes_nd'] ?? 0)),
+        'day_type' => $this->reportAttendanceDayType($row),
+        'status' => $this->reportStatusLabel($status),
+        'reason' => $this->reportText($row['attendance_reason'] ?? null),
+      ];
+    }, $rows);
+
+    return [
+      'columns' => [
+        ['key' => 'work_date', 'label' => 'Work Date'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'position', 'label' => 'Position'],
+        ['key' => 'agency', 'label' => 'Agency'],
+        ['key' => 'building', 'label' => 'Building'],
+        ['key' => 'first_duty', 'label' => '1st Duty'],
+        ['key' => 'second_duty', 'label' => '2nd Duty'],
+        ['key' => 'third_duty', 'label' => '3rd Duty'],
+        ['key' => 'time_in', 'label' => 'Time In'],
+        ['key' => 'time_out', 'label' => 'Time Out'],
+        ['key' => 'worked_hours', 'label' => 'Worked Hours'],
+        ['key' => 'late_minutes', 'label' => 'Late Min'],
+        ['key' => 'undertime_minutes', 'label' => 'UT Min'],
+        ['key' => 'ot_minutes', 'label' => 'OT Min'],
+        ['key' => 'nd_minutes', 'label' => 'ND Min'],
+        ['key' => 'day_type', 'label' => 'Day Type'],
+        ['key' => 'status', 'label' => 'Status'],
+        ['key' => 'reason', 'label' => 'Reason'],
+      ],
+      'rows' => $mappedRows,
+      'summary' => [
+        ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Employees', 'value' => $this->reportNumber(count($employeeSet))],
+        ['label' => 'Present', 'value' => $this->reportNumber($presentCount)],
+        ['label' => 'Absent', 'value' => $this->reportNumber($absentCount)],
+        ['label' => 'Exceptions', 'value' => $this->reportNumber($exceptionCount)],
+        ['label' => 'Worked Hours', 'value' => number_format($workedMinutes / 60, 2)],
+        ['label' => 'OT Hours', 'value' => number_format($otMinutes / 60, 2)],
+      ],
+      'empty_message' => 'No employee attendance rows matched the current report filters.',
+      'preview_note' => 'Showing scheduled employee attendance rows with captured timesheet values for the selected scope.',
     ];
   }
 
@@ -4290,6 +4711,20 @@ final class PayrollController extends BaseController {
     }
 
     return $this->reportTime($start) . ' - ' . $this->reportTime($end);
+  }
+
+  private function reportAttendanceDayType(array $row): string {
+    $labels = [];
+    if ((int)($row['is_rest_day'] ?? 0) === 1) {
+      $labels[] = 'Rest Day';
+    }
+
+    $holidayType = strtolower(trim((string)($row['holiday_type'] ?? '')));
+    if ($holidayType !== '') {
+      $labels[] = $this->reportStatusLabel($holidayType) . ' Holiday';
+    }
+
+    return $labels !== [] ? implode(' / ', $labels) : 'Regular';
   }
 
   private function reportStatusLabel(string $status): string {

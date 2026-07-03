@@ -49,6 +49,23 @@ $fmtStatus = static function (?string $value): string {
 
   return ucwords(str_replace('_', ' ', $value));
 };
+$statusSeverity = static function (?string $value): int {
+  $value = strtolower(trim((string)$value));
+  if ($value === 'valid') {
+    return 10;
+  }
+  if ($value === 'ot_pending_approval') {
+    return 20;
+  }
+  if ($value === '' || $value === 'pending') {
+    return 30;
+  }
+  if (str_starts_with($value, 'invalid')) {
+    return 50;
+  }
+
+  return 40;
+};
 $renderDutyCell = static function (?string $status): string {
   $status = trim((string)$status);
   if ($status === '') {
@@ -314,6 +331,12 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
             $repLog = $group['log'];
             $punches = $group['punches'];
             usort($punches, static fn(array $a, array $b): int => strcmp((string)($a['log_time'] ?? ''), (string)($b['log_time'] ?? '')));
+            foreach ($punches as $punch) {
+              if (trim((string)($punch['schedule_work_date'] ?? '')) !== '') {
+                $repLog = $punch;
+                break;
+              }
+            }
 
             $firstName = trim((string)($repLog['first_name'] ?? ''));
             $lastName = trim((string)($repLog['last_name'] ?? ''));
@@ -358,6 +381,19 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
               }
 
               $statusLines = [];
+              $bestStatus = '';
+              $bestStatusSeverity = -1;
+              $groupHasOvertimeSchedule = false;
+              foreach ($punches as $punch) {
+                if (
+                  trim((string)($punch['sched_overtime_in'] ?? '')) !== ''
+                  && trim((string)($punch['sched_overtime_out'] ?? '')) !== ''
+                ) {
+                  $groupHasOvertimeSchedule = true;
+                  break;
+                }
+              }
+
               foreach ($punches as $punch) {
                 $punchStatus = trim((string)($punch['validation_status'] ?? ''));
                 $punchTimesheetStatus = trim((string)($punch['timesheet_validation_status'] ?? ''));
@@ -365,8 +401,19 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
                 if ($punchStatus === 'no_schedule' && $punchTimesheetStatus === 'valid' && $punchShiftDate !== '') {
                   $punchStatus = 'valid';
                 }
+                if ($punchStatus === 'invalid_no_overtime_approved' && !$groupHasOvertimeSchedule) {
+                  $punchStatus = 'outside_schedule';
+                }
 
-                $statusLines[$fmtStatus($punchStatus)] = true;
+                $severity = $statusSeverity($punchStatus);
+                if ($severity >= $bestStatusSeverity) {
+                  $bestStatus = $punchStatus;
+                  $bestStatusSeverity = $severity;
+                }
+              }
+
+              if ($bestStatusSeverity >= 0) {
+                $statusLines[$fmtStatus($bestStatus)] = true;
               }
             ?>
             <td data-label="Device">

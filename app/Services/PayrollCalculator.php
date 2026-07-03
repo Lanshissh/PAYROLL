@@ -370,6 +370,8 @@ final class PayrollCalculator {
         'nd_pay'                         => round($ndPay, 2),
         'adjustments'                    => round($adjustments, 2),
         'gross_pay'                      => round($grossPay, 2),
+        'hourly_rate'                    => round($hourlyRate, 6),
+        'regular_ot_multiplier'          => round((float)($rates['regular_ot'] ?? 0), 6),
       ];
     }
 

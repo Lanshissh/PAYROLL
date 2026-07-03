@@ -716,13 +716,13 @@ final class TimesheetService
         $count = count($logTimes);
 
         for ($i = 0; $i < $count; $i += 2) {
-            $startTs = strtotime((string)$logTimes[$i]);
+            $startTs = self::logTimeToMinuteTimestamp((string)$logTimes[$i]);
             if ($startTs === false) {
                 continue;
             }
 
             $endSource = $logTimes[$i + 1] ?? $logTimes[$i];
-            $endTs = strtotime((string)$endSource);
+            $endTs = self::logTimeToMinuteTimestamp((string)$endSource);
             if ($endTs === false || $endTs < $startTs) {
                 $endTs = $startTs;
             }
@@ -748,7 +748,7 @@ final class TimesheetService
 
         $timestamps = [];
         foreach ($logTimes as $logTime) {
-            $ts = strtotime((string)$logTime);
+            $ts = self::logTimeToMinuteTimestamp((string)$logTime);
             if ($ts !== false) {
                 $timestamps[] = $ts;
             }
@@ -784,6 +784,10 @@ final class TimesheetService
             return [];
         }
 
+        if (count($segments) > 1 && count($candidates) > 2) {
+            return self::buildSegmentMatchedPresenceIntervals($candidates, $segments);
+        }
+
         $start = min($candidates);
         $end = max($candidates);
         $lastSegmentEnd = max(array_column($segments, 'end'));
@@ -799,6 +803,83 @@ final class TimesheetService
         ]];
     }
 
+    private static function buildSegmentMatchedPresenceIntervals(array $timestamps, array $segments): array
+    {
+        $timestamps = array_values(array_unique(array_map('intval', $timestamps)));
+        sort($timestamps);
+        usort($segments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+
+        $boundaries = [];
+        foreach ($segments as $index => $segment) {
+            $boundaries[] = [
+                'segment' => $index,
+                'kind' => 'in',
+                'ts' => (int)$segment['start'],
+            ];
+            $boundaries[] = [
+                'segment' => $index,
+                'kind' => 'out',
+                'ts' => (int)$segment['end'],
+            ];
+        }
+
+        $assigned = [];
+        foreach ($timestamps as $timestamp) {
+            $bestIndex = null;
+            $bestDistance = null;
+
+            foreach ($boundaries as $boundaryIndex => $boundary) {
+                if (isset($assigned[$boundaryIndex])) {
+                    continue;
+                }
+
+                $distance = abs($timestamp - (int)$boundary['ts']);
+                if ($bestDistance === null || $distance < $bestDistance) {
+                    $bestDistance = $distance;
+                    $bestIndex = $boundaryIndex;
+                }
+            }
+
+            if ($bestIndex !== null) {
+                $assigned[$bestIndex] = $timestamp;
+            }
+        }
+
+        $paired = [];
+        foreach ($boundaries as $boundaryIndex => $boundary) {
+            if (!isset($assigned[$boundaryIndex])) {
+                continue;
+            }
+
+            $segmentIndex = (int)$boundary['segment'];
+            $kind = (string)$boundary['kind'];
+            $paired[$segmentIndex][$kind] = $assigned[$boundaryIndex];
+        }
+
+        $intervals = [];
+        foreach ($segments as $index => $segment) {
+            $start = (int)($paired[$index]['in'] ?? 0);
+            $end = (int)($paired[$index]['out'] ?? 0);
+            $segmentStart = (int)($segment['start'] ?? 0);
+            $segmentEnd = (int)($segment['end'] ?? 0);
+
+            if ($start <= 0 || $end <= 0 || $end <= $start || $segmentEnd <= $segmentStart) {
+                continue;
+            }
+
+            if ($end <= $segmentStart || $start >= $segmentEnd) {
+                continue;
+            }
+
+            $intervals[] = [
+                'start' => $start,
+                'end' => $end,
+            ];
+        }
+
+        return $intervals;
+    }
+
     private static function hasOpenRegularShiftInProgress(array $logTimes, array $regularSegments): bool
     {
         if (empty($logTimes) || empty($regularSegments) || (count($logTimes) % 2) === 0) {
@@ -807,7 +888,7 @@ final class TimesheetService
 
         $timestamps = [];
         foreach ($logTimes as $logTime) {
-            $ts = strtotime((string)$logTime);
+            $ts = self::logTimeToMinuteTimestamp((string)$logTime);
             if ($ts !== false) {
                 $timestamps[] = $ts;
             }
@@ -822,6 +903,16 @@ final class TimesheetService
         $now = time();
 
         return $lastPunch <= $now && $now < $lastRegularEnd;
+    }
+
+    private static function logTimeToMinuteTimestamp(string $logTime)
+    {
+        $ts = strtotime($logTime);
+        if ($ts === false) {
+            return false;
+        }
+
+        return $ts - ((int)date('s', $ts));
     }
 
     private static function computeRegularMetrics(array $presenceIntervals, array $regularSegments): array
@@ -863,22 +954,7 @@ final class TimesheetService
             return self::sumOverlapMinutes($presenceIntervals, $overtimeSegments);
         }
 
-        if (empty($regularSegments)) {
-            return 0;
-        }
-
-        $lastRegularEnd = max(array_column($regularSegments, 'end'));
-        $minutes = 0;
-
-        foreach ($presenceIntervals as $interval) {
-            $start = max((int)$interval['start'], $lastRegularEnd);
-            $end = (int)$interval['end'];
-            if ($end > $start) {
-                $minutes += (int)round(($end - $start) / 60);
-            }
-        }
-
-        return $minutes;
+        return 0;
     }
 
     private static function capDutyMinutes(int $regularMinutes, int $overtimeMinutes): array
@@ -1221,11 +1297,19 @@ final class TimesheetService
         array $regularSegments,
         array $overtimeSegments
     ): bool {
-        if (!empty($regularSegments)) {
-            return $logTs > max(array_column($regularSegments, 'end'));
+        if (empty($overtimeSegments)) {
+            return false;
         }
 
-        return !empty($overtimeSegments);
+        foreach ($overtimeSegments as $segment) {
+            $start = (int)($segment['start'] ?? 0);
+            $end = (int)($segment['end'] ?? 0);
+            if ($start > 0 && $end > 0 && $logTs >= $start && $logTs <= $end) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function pendingLogs(array $logs): array

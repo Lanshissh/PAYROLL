@@ -4,6 +4,7 @@ use App\Core\Response;
 use App\Core\Auth;
 
 $u = Auth::user();
+$currentRole = strtolower(trim((string)($u['role'] ?? '')));
 $agencies = $agencies ?? [];
 $agencyId = $agencyId ?? null;
 $employeeId = $employeeId ?? null;
@@ -449,7 +450,11 @@ $canOperationApprovalRole = function_exists('is_role')
   : in_array(strtolower((string)($u['role'] ?? '')), ['operation', 'admin'], true);
 $canBuHeadFinalApprovalRole = function_exists('is_role')
   ? is_role('bu_head', 'admin')
-  : in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin'], true);
+  : in_array($currentRole, ['bu_head', 'admin'], true);
+$canSecurityHeadFinalApprovalRole = function_exists('is_role')
+  ? is_role('security_head')
+  : $currentRole === 'security_head';
+$scheduleFinalApprovalLabel = $canSecurityHeadFinalApprovalRole ? 'Security Head' : 'BU Head';
 $canSubmitApproval = $canSubmitApprovalRole
   && !empty($agencyId)
   && $hasScheduleDateRange
@@ -459,16 +464,20 @@ $canApproveApproval = $canOperationApprovalRole
   && !empty($agencyId)
   && $hasScheduleDateRange
   && $attendanceWorkflowStage === 'agency_submitted';
-$canFinalApproveApproval = $canBuHeadFinalApprovalRole
+$canFinalApproveApproval = ($canBuHeadFinalApprovalRole || $canSecurityHeadFinalApprovalRole)
   && !empty($agencyId)
   && $hasScheduleDateRange
-  && $attendanceWorkflowStage === 'operation_approved';
+  && (
+    ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operation_approved') ||
+    ($canSecurityHeadFinalApprovalRole && $attendanceWorkflowStage === 'agency_submitted')
+  );
 $canRejectApproval =
   !empty($agencyId)
   && $hasScheduleDateRange
   && (
     ($canOperationApprovalRole && $attendanceWorkflowStage === 'agency_submitted') ||
-    ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operation_approved')
+    ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operation_approved') ||
+    ($canSecurityHeadFinalApprovalRole && $attendanceWorkflowStage === 'agency_submitted')
   );
 $approvalUnavailableMessage = 'No approval action is available for your role at this stage.';
 
@@ -1669,6 +1678,60 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     border-radius:20px;
   }
 
+  .scheduling-help-fab{
+    position:fixed;
+    right:24px;
+    bottom:24px;
+    z-index:900;
+    width:52px;
+    height:52px;
+    border-radius:999px;
+    border:1px solid #bfdbfe;
+    background:#2563eb;
+    color:#fff;
+    display:grid;
+    place-items:center;
+    font-size:24px;
+    line-height:1;
+    font-weight:900;
+    box-shadow:0 18px 34px rgba(37,99,235,.28);
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
+  }
+
+  .scheduling-help-fab:hover,
+  .scheduling-help-fab:focus-visible{
+    transform:translateY(-2px);
+    box-shadow:0 22px 42px rgba(37,99,235,.34);
+    background:#1d4ed8;
+    outline:none;
+  }
+
+  .scheduling-guide-modal .modal{
+    width:min(980px, calc(100vw - 32px));
+    border-radius:22px;
+  }
+
+  .scheduling-guide-modal .modal-header{
+    align-items:flex-start;
+  }
+
+  .scheduling-guide-modal .modal-title{
+    font-size:22px;
+    font-weight:900;
+  }
+
+  .scheduling-modal-section{
+    display:grid;
+    gap:12px;
+  }
+
+  .scheduling-modal-section + .scheduling-modal-section{
+    margin-top:24px;
+    padding-top:22px;
+    border-top:1px solid var(--line);
+  }
+
   .scheduling-filter-form{
     display:grid;
     gap:14px;
@@ -1696,6 +1759,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   html[data-theme="dark"] .schedule-browser-period-item,
   html[data-theme="dark"] .schedule-browser-item,
   html[data-theme="dark"] .timekeeping-guide,
+  html[data-theme="dark"] .scheduling-guide-modal .modal-body,
   html[data-theme="dark"] .timekeeping-empty,
   html[data-theme="dark"] .schedule-detail-table-wrap,
   html[data-theme="dark"] .timekeeping-table-wrap,
@@ -1880,6 +1944,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
   html[data-theme="dark"] .timekeeping-page .modal-close{
     color:#cbd5e1 !important;
+  }
+
+  html[data-theme="dark"] .scheduling-help-fab{
+    background:#38bdf8;
+    border-color:rgba(125,211,252,.42);
+    color:#06111f;
+    box-shadow:0 18px 38px rgba(0,0,0,.36);
   }
 
   @media (max-width: 1100px){
@@ -2073,37 +2144,72 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     </div>
   </div>
 
-  <div class="timekeeping-hero">
-    <div class="card" style="grid-column:1 / -1;">
-      <div class="timekeeping-kicker">Scheduling Module</div>
-      <h2 style="margin-bottom:8px;">Employee Scheduling</h2>
-      <div class="small" style="margin-bottom:12px;">
-        This page is for <strong>agency scheduling</strong>. Imported schedule periods follow BU Operation review, then BU Head final approval before payroll preparation.
+  <button class="scheduling-help-fab" type="button" data-open-modal="schedulingGuideModal" aria-label="Show scheduling guide" title="Scheduling guide">?</button>
+
+  <div class="modal-overlay scheduling-guide-modal" id="schedulingGuideModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="schedulingGuideModalTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <div class="timekeeping-kicker">Scheduling Module</div>
+          <h3 class="modal-title" id="schedulingGuideModalTitle">Scheduling guide</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Employee scheduling workflow and page guidance in one place.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close scheduling guide">&times;</button>
       </div>
 
-      <div class="timekeeping-process-grid">
-        <div class="timekeeping-process-step">
-          <div class="timekeeping-process-step-num">1</div>
-          <div style="font-weight:800; margin-bottom:6px;">Agency Submit Schedule Period</div>
-          <div class="small">Agency submits the selected imported schedule period for workflow review.</div>
+      <div class="modal-body">
+        <div class="scheduling-modal-section">
+          <div>
+            <div class="timekeeping-kicker">Scheduling Module</div>
+            <h2 style="margin-bottom:8px;">Employee Scheduling</h2>
+            <div class="small" style="margin-bottom:12px;">
+              This page is for <strong>agency scheduling</strong>. Imported schedule periods follow BU Operation review, then BU Head final approval before payroll preparation.
+            </div>
+          </div>
+
+          <div class="timekeeping-process-grid">
+            <div class="timekeeping-process-step">
+              <div class="timekeeping-process-step-num">1</div>
+              <div style="font-weight:800; margin-bottom:6px;">Agency Submit Schedule Period</div>
+              <div class="small">Agency submits the selected imported schedule period for workflow review.</div>
+            </div>
+
+            <div class="timekeeping-process-step">
+              <div class="timekeeping-process-step-num">2</div>
+              <div style="font-weight:800; margin-bottom:6px;">BU Operation Approval</div>
+              <div class="small">BU Operation checks the submitted schedule period and either approves it or returns it to draft.</div>
+            </div>
+
+            <div class="timekeeping-process-step">
+              <div class="timekeeping-process-step-num">3</div>
+              <div style="font-weight:800; margin-bottom:6px;">BU Head Final Approval</div>
+              <div class="small">BU Head gives the final go signal after BU Operation approval.</div>
+            </div>
+
+            <div class="timekeeping-process-step">
+              <div class="timekeeping-process-step-num">4</div>
+              <div style="font-weight:800; margin-bottom:6px;">Approved Schedule Period</div>
+              <div class="small">The schedule period is fully approved and ready to move forward for payroll preparation.</div>
+            </div>
+          </div>
         </div>
 
-        <div class="timekeeping-process-step">
-          <div class="timekeeping-process-step-num">2</div>
-          <div style="font-weight:800; margin-bottom:6px;">BU Operation Approval</div>
-          <div class="small">BU Operation checks the submitted schedule period and either approves it or returns it to draft.</div>
-        </div>
+        <div class="scheduling-modal-section">
+          <div>
+            <h2>Scheduling Guide</h2>
+          </div>
 
-        <div class="timekeeping-process-step">
-          <div class="timekeeping-process-step-num">3</div>
-          <div style="font-weight:800; margin-bottom:6px;">BU Head Final Approval</div>
-          <div class="small">BU Head gives the final go signal after BU Operation approval.</div>
-        </div>
-
-        <div class="timekeeping-process-step">
-          <div class="timekeeping-process-step-num">4</div>
-          <div style="font-weight:800; margin-bottom:6px;">Approved Schedule Period</div>
-          <div class="small">The schedule period is fully approved and ready to move forward for payroll preparation.</div>
+          <div class="timekeeping-guide">
+            <div style="font-weight:800; margin-bottom:8px;">How to use this page</div>
+            <div class="timekeeping-guide-grid small">
+              <div>1. Open <strong>Filter</strong> in the header and choose an agency. Leave dates blank to browse all schedules, or choose both dates for one schedule period.</div>
+              <div>2. Click <strong>Add Schedule</strong>.</div>
+              <div>3. Agency and building are automatically linked to that employee.</div>
+              <div>4. PC From and PC To are the schedule control dates for the schedule line.</div>
+              <div>5. Save duty schedules for 1st duty, 2nd duty, and overtime.</div>
+              <div>6. Submit imported schedule periods for <strong>BU Operation</strong> review, then <strong>BU Head</strong> final approval.</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -2121,21 +2227,6 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       <strong>Loaded automatically:</strong> <?= e($autoSelectedSchedulePeriodMessage) ?>
     </div>
   <?php endif; ?>
-
-  <div class="card">
-    <h2>Scheduling Guide</h2>
-    <div class="timekeeping-guide">
-      <div style="font-weight:800; margin-bottom:8px;">How to use this page</div>
-      <div class="timekeeping-guide-grid small">
-        <div>1. Open <strong>Filter</strong> in the header and choose an agency. Leave dates blank to browse all schedules, or choose both dates for one schedule period.</div>
-        <div>2. Click <strong>Add Schedule</strong>.</div>
-        <div>3. Agency and building are automatically linked to that employee.</div>
-        <div>4. PC From and PC To are the schedule control dates for the schedule line.</div>
-        <div>5. Save duty schedules for 1st duty, 2nd duty, and overtime.</div>
-        <div>6. Submit imported schedule periods for <strong>BU Operation</strong> review, then <strong>BU Head</strong> final approval.</div>
-      </div>
-    </div>
-  </div>
 
   <?php if ($canManageSchedules): ?>
     <div class="timekeeping-toolbar">
@@ -2346,19 +2437,24 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   && $periodBuildingId > 0
                   && $periodFrom !== ''
                   && $periodTo !== '';
-                $canFinalApprovePeriodApproval = $canBuHeadFinalApprovalRole
-                  && $periodStage === 'operation_approved'
+                $canFinalApprovePeriodApproval = ($canBuHeadFinalApprovalRole || $canSecurityHeadFinalApprovalRole)
+                  && (
+                    ($canBuHeadFinalApprovalRole && $periodStage === 'operation_approved') ||
+                    ($canSecurityHeadFinalApprovalRole && $periodStage === 'agency_submitted')
+                  )
                   && $periodAgencyId > 0
                   && $periodBuildingId > 0
                   && $periodFrom !== ''
                   && $periodTo !== '';
+                $periodFinalApprovalLabel = $canSecurityHeadFinalApprovalRole ? 'Security Head' : 'BU Head';
                 $canRejectPeriodApproval = $periodAgencyId > 0
                   && $periodBuildingId > 0
                   && $periodFrom !== ''
                   && $periodTo !== ''
                   && (
                     ($canOperationApprovalRole && $periodStage === 'agency_submitted') ||
-                    ($canBuHeadFinalApprovalRole && $periodStage === 'operation_approved')
+                    ($canBuHeadFinalApprovalRole && $periodStage === 'operation_approved') ||
+                    ($canSecurityHeadFinalApprovalRole && $periodStage === 'agency_submitted')
                   );
                 $periodSubtitleParts = [];
                 if ($periodFrom !== '' && $periodTo !== '') {
@@ -2457,12 +2553,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                       data-review-building-id="<?= e((string)$periodBuildingId) ?>"
                       data-review-from="<?= e($periodFrom) ?>"
                       data-review-to="<?= e($periodTo) ?>"
-                      data-review-title="Final Approve Schedule Period"
+                      data-review-title="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve Security Schedule Period' : 'Final Approve Schedule Period') ?>"
                       data-review-subtitle="Add final approval remarks before clearing this period for payroll."
                       data-review-placeholder="Add approval remarks, minimum 5 words."
-                      data-review-submit-label="Final Approve as BU Head"
+                      data-review-submit-label="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?>"
                       data-review-tone="primary"
-                    >Final Approve as BU Head</button>
+                    ><?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?></button>
                   <?php endif; ?>
 
                   <?php if ($canRejectPeriodApproval): ?>
@@ -2614,12 +2710,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     data-review-building-id="<?= e((string)$modalBuildingId) ?>"
                     data-review-from="<?= e((string)$from) ?>"
                     data-review-to="<?= e((string)$to) ?>"
-                    data-review-title="Final Approve Schedule Period"
+                    data-review-title="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve Security Schedule Period' : 'Final Approve Schedule Period') ?>"
                     data-review-subtitle="Add final approval remarks before clearing this period for payroll."
                     data-review-placeholder="Add approval remarks, minimum 5 words."
-                    data-review-submit-label="Final Approve as BU Head"
+                    data-review-submit-label="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?>"
                     data-review-tone="primary"
-                  >Final Approve as BU Head</button>
+                  ><?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?></button>
                 <?php endif; ?>
 
                 <?php if ($isCurrentModalAgency && $hasReviewableBuildingScope && $canRejectApproval): ?>

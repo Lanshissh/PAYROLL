@@ -64,7 +64,7 @@ $attendanceSummary = $attendanceSummary ?? [
   'total_minutes_ot' => 0,
   'total_minutes_nd' => 0,
 ];
-$useTwoStepWorkflow = false;
+$useTwoStepWorkflow = (bool)($attendanceUsesTwoStepWorkflow ?? false);
 
 $canSubmitNow = $canSubmitNow ??
 (
@@ -340,26 +340,6 @@ $attendancePartialData = [
     gap:8px;
   }
 
-  .attendance-step-chip{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    padding:6px 10px;
-    border-radius:999px;
-    border:1px solid #dbeafe;
-    background:#eff6ff;
-    color:#1d4ed8;
-    font-size:12px;
-    font-weight:800;
-    white-space:nowrap;
-  }
-
-  .attendance-step-chip.gray{
-    border-color:var(--line);
-    background:#f8fafc;
-    color:var(--muted);
-  }
-
   .attendance-tip-box{
     margin-top:12px;
     padding:12px 14px;
@@ -423,6 +403,66 @@ $attendancePartialData = [
 
   .attendance-sheet-modal .modal-body{
     padding:16px;
+  }
+
+  .attendance-help-fab{
+    position:fixed;
+    right:24px;
+    bottom:24px;
+    z-index:21000;
+    width:52px;
+    height:52px;
+    border-radius:999px;
+    border:1px solid #bfdbfe;
+    background:#2563eb;
+    color:#fff;
+    display:grid;
+    place-items:center;
+    font-size:24px;
+    line-height:1;
+    font-weight:900;
+    box-shadow:0 18px 34px rgba(37,99,235,.28);
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
+  }
+
+  .attendance-help-fab:hover,
+  .attendance-help-fab:focus-visible{
+    transform:translateY(-2px);
+    box-shadow:0 22px 42px rgba(37,99,235,.34);
+    background:#1d4ed8;
+    outline:none;
+  }
+
+  .attendance-workflow-help-modal .modal{
+    max-width:900px;
+    border-radius:20px;
+  }
+
+  .attendance-workflow-help-modal .modal-header{
+    align-items:flex-start;
+    padding:20px 22px;
+  }
+
+  .attendance-workflow-help-modal .modal-title{
+    font-size:22px;
+    font-weight:900;
+  }
+
+  .attendance-workflow-help-modal .modal-body{
+    padding:20px 22px 22px;
+    background:linear-gradient(180deg, #fff, #f8fafc);
+  }
+
+  .attendance-modal-section{
+    display:grid;
+    gap:12px;
+  }
+
+  .attendance-modal-section + .attendance-modal-section{
+    margin-top:24px;
+    padding-top:22px;
+    border-top:1px solid var(--line);
   }
 
   .attendance-submit-form{
@@ -686,7 +726,10 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-submit-modal .modal,
   html[data-theme="dark"] .attendance-review-modal .modal,
   html[data-theme="dark"] .attendance-sheet-modal .modal,
+  html[data-theme="dark"] .attendance-workflow-help-modal .modal,
+  html[data-theme="dark"] .attendance-workflow-help-modal .modal-body,
   html[data-theme="dark"] .attendance-guide,
+  html[data-theme="dark"] .attendance-process-step,
   html[data-theme="dark"] .attendance-period-bar,
   html[data-theme="dark"] .attendance-mini-stat,
   html[data-theme="dark"] .attendance-metric-card,
@@ -701,6 +744,7 @@ $attendancePartialData = [
   }
 
   html[data-theme="dark"] .attendance-section-title h2,
+  html[data-theme="dark"] .attendance-workflow-help-modal :is(h2,h3),
   html[data-theme="dark"] .attendance-guide > div:first-child,
   html[data-theme="dark"] .attendance-period-bar div[style*="font-weight"],
   html[data-theme="dark"] .attendance-empty div[style*="font-weight"],
@@ -710,6 +754,7 @@ $attendancePartialData = [
   }
 
   html[data-theme="dark"] .attendance-guide .small,
+  html[data-theme="dark"] .attendance-workflow-help-modal .small,
   html[data-theme="dark"] .attendance-live-meta,
   html[data-theme="dark"] .attendance-period-bar .small,
   html[data-theme="dark"] .attendance-empty .small,
@@ -736,14 +781,12 @@ $attendancePartialData = [
   }
 
   html[data-theme="dark"] .attendance-kicker,
-  html[data-theme="dark"] .attendance-step-chip,
   html[data-theme="dark"] .time-badge{
     border-color:rgba(93,183,255,.34) !important;
     background:rgba(93,183,255,.14) !important;
     color:#bfdbfe !important;
   }
 
-  html[data-theme="dark"] .attendance-step-chip.gray,
   html[data-theme="dark"] .metric-badge,
   html[data-theme="dark"] .metric-badge.muted{
     border-color:#2b3546 !important;
@@ -1016,47 +1059,72 @@ $attendancePartialData = [
     </div>
   </div>
 
-  <div class="attendance-hero">
-    <div class="card">
-      <div class="attendance-kicker">Attendance Workflow</div>
-      <h2 style="margin-bottom:8px;">Attendance Sheet Workflow</h2>
-      <div class="small" style="margin-bottom:12px;">
-        Attendance sheet approval follows this flow before the cutoff becomes ready for payroll preparation.
+  <button class="attendance-help-fab" type="button" data-open-modal="attendanceWorkflowHelpModal" aria-label="Show attendance workflow guide" title="Attendance workflow guide">?</button>
+
+  <div
+    class="modal-overlay attendance-workflow-help-modal"
+    id="attendanceWorkflowHelpModal"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="attendanceWorkflowHelpTitle"
+    data-modal-static="false"
+  >
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <div class="attendance-kicker">Attendance guide</div>
+          <h3 class="modal-title" id="attendanceWorkflowHelpTitle">Attendance workflow guide</h3>
+          <div class="small" style="margin-top:4px; opacity:.8;">Workflow steps, selected period, and current approval status in one place.</div>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close attendance workflow guide">&times;</button>
       </div>
 
-      <div class="attendance-process-grid">
-        <div class="attendance-process-step">
-          <div class="attendance-process-step-num">1</div>
-          <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
-          <div class="small">Agency representative submits the attendance sheet for the selected period.</div>
+      <div class="modal-body">
+        <div class="attendance-modal-section">
+          <div>
+            <div class="attendance-kicker">Attendance Workflow</div>
+            <h2 style="margin-bottom:8px;">Attendance Sheet Workflow</h2>
+            <div class="small" style="margin-bottom:12px;">
+              Attendance sheet approval follows this flow before the cutoff becomes ready for payroll preparation.
+            </div>
+          </div>
+
+          <div class="attendance-process-grid">
+            <div class="attendance-process-step">
+              <div class="attendance-process-step-num">1</div>
+              <div style="font-weight:800; margin-bottom:6px;">Agency Submission</div>
+              <div class="small">Agency representative submits the attendance sheet for the selected period.</div>
+            </div>
+
+            <div class="attendance-process-step">
+              <div class="attendance-process-step-num">2</div>
+              <div style="font-weight:800; margin-bottom:6px;">BU Operation Approval</div>
+              <div class="small">BU Operation reviews and approves the submitted attendance sheet.</div>
+            </div>
+
+            <div class="attendance-process-step is-final">
+              <div class="attendance-process-step-num">3</div>
+              <div style="font-weight:800; margin-bottom:6px;">Approved Attendance Sheet</div>
+              <div class="small">The approved attendance sheet is finalized and ready for payroll preparation.</div>
+            </div>
+          </div>
         </div>
 
-        <div class="attendance-process-step">
-          <div class="attendance-process-step-num">2</div>
-          <div style="font-weight:800; margin-bottom:6px;">BU Operation Approval</div>
-          <div class="small">BU Operation reviews and approves the submitted attendance sheet.</div>
+        <div class="attendance-modal-section" id="attendance-selected-period">
+          <?= View::capture('attendance/partials/selected_period', array_merge($attendancePartialData, [
+            'liveStatusText' => $canSyncAttendance ? 'Realtime sync every 10 seconds.' : 'Auto-refresh every 10 seconds.',
+            'standaloneLayout' => true,
+          ])) ?>
         </div>
 
-        <div class="attendance-process-step is-final">
-          <div class="attendance-process-step-num">3</div>
-          <div style="font-weight:800; margin-bottom:6px;">Approved Attendance Sheet</div>
-          <div class="small">The approved attendance sheet is finalized and ready for payroll preparation.</div>
+        <div class="attendance-modal-section" id="attendance-workflow-status">
+          <?= View::capture('attendance/partials/workflow_status', array_merge($attendancePartialData, [
+            'standaloneLayout' => true,
+          ])) ?>
         </div>
       </div>
     </div>
-
-    <div class="card" id="attendance-selected-period">
-      <?= View::capture('attendance/partials/selected_period', array_merge($attendancePartialData, [
-        'liveStatusText' => $canSyncAttendance ? 'Realtime sync every 10 seconds.' : 'Auto-refresh every 10 seconds.',
-        'standaloneLayout' => true,
-      ])) ?>
-    </div>
-  </div>
-
-  <div class="card" id="attendance-workflow-status">
-    <?= View::capture('attendance/partials/workflow_status', array_merge($attendancePartialData, [
-      'standaloneLayout' => true,
-    ])) ?>
   </div>
 
   <div class="grid grid-2">
@@ -1067,7 +1135,6 @@ $attendancePartialData = [
             <h2 style="margin:0 0 6px;">Select Biometrics Device</h2>
             <div class="small">Choose which saved biometrics device the realtime attendance check should use.</div>
           </div>
-          <span class="attendance-step-chip">Step 1 of 4</span>
         </div>
 
         <?php $biometricsDevices = $biometricsDevices ?? []; ?>
@@ -1121,7 +1188,6 @@ $attendancePartialData = [
             <h2 style="margin:0 0 6px;">Refresh Timesheets</h2>
             <div class="small">Realtime does this automatically; use this only to refresh an older selected period manually.</div>
           </div>
-          <span class="attendance-step-chip gray">Step 2 of 4</span>
         </div>
 
         <form method="post" action="<?= e(Response::url('/attendance/generate-timesheets')) ?>">

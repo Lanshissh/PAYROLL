@@ -483,9 +483,6 @@ $formatRoleLabel = static function (string $role): string {
   </div>
 
   <h1><?= e($pageTitle) ?></h1>
-  <p class="page-note">
-    This page is for system login accounts only. Employee accounts are removed. Employees are now managed as manpower records under agencies.
-  </p>
 
   <div class="actions page-top-actions">
     <button class="btn primary" id="tourAddUserBtn" type="button" data-open-modal="userCreateModal">

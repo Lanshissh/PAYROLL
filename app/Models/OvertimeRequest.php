@@ -2,6 +2,8 @@
 namespace App\Models;
 
 final class OvertimeRequest extends BaseModel {
+  private static bool $payrollVoucherColumnReady = false;
+
 
   public static function upsertFromTimesheet(array $ts): void {
     $timesheetId = (int)($ts['id'] ?? 0);
@@ -419,9 +421,22 @@ final class OvertimeRequest extends BaseModel {
     Timesheet::ensureValidationColumns();
 
     $pdo = self::pdo();
-    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, GREATEST(COALESCE(t.raw_minutes_ot, 0), COALESCE(t.minutes_ot, 0)) AS minutes_ot, e.agency_id
+    $st = $pdo->prepare("SELECT
+        t.id,
+        t.employee_id,
+        t.work_date,
+        CASE
+          WHEN es.overtime_in IS NOT NULL AND es.overtime_out IS NOT NULL
+          THEN GREATEST(COALESCE(t.raw_minutes_ot, 0), COALESCE(t.minutes_ot, 0))
+          ELSE 0
+        END AS minutes_ot,
+        e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id=t.employee_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = t.employee_id
+       AND es.agency_id = e.agency_id
+       AND es.work_date = t.work_date
       WHERE e.agency_id=? AND t.work_date BETWEEN ? AND ?
       ORDER BY t.work_date ASC");
     $st->execute([$agencyId, $from, $to]);
@@ -449,10 +464,23 @@ final class OvertimeRequest extends BaseModel {
     $params = array_merge($buildingIds, [$from, $to]);
 
     $pdo = self::pdo();
-    $st = $pdo->prepare("SELECT t.id, t.employee_id, t.work_date, GREATEST(COALESCE(t.raw_minutes_ot, 0), COALESCE(t.minutes_ot, 0)) AS minutes_ot, e.agency_id
+    $st = $pdo->prepare("SELECT
+        t.id,
+        t.employee_id,
+        t.work_date,
+        CASE
+          WHEN es.overtime_in IS NOT NULL AND es.overtime_out IS NOT NULL
+          THEN GREATEST(COALESCE(t.raw_minutes_ot, 0), COALESCE(t.minutes_ot, 0))
+          ELSE 0
+        END AS minutes_ot,
+        e.agency_id
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       JOIN agencies a ON a.id = e.agency_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = t.employee_id
+       AND es.agency_id = e.agency_id
+       AND es.work_date = t.work_date
       WHERE " . Agency::buildingExistsCondition('a', count($buildingIds)) . "
         AND t.work_date BETWEEN ? AND ?
       ORDER BY t.work_date ASC");
@@ -878,6 +906,85 @@ final class OvertimeRequest extends BaseModel {
     return (int)($r['m'] ?? 0);
   }
 
+  public static function approvedUnpaidPayrollRequestsForEmployee(int $employeeId, int $agencyId, string $from, string $to, ?int $buildingId = null): array {
+    self::ensurePayrollVoucherColumn();
+
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $from = trim($from);
+    $to = trim($to);
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $from === '' || $to === '') {
+      return [];
+    }
+
+    $sql = "
+      SELECT
+        otr.*,
+        COALESCE(t.building_id, es.building_id) AS payroll_building_id,
+        pr.id AS covering_payroll_run_id,
+        pr.created_at AS covering_payroll_created_at
+      FROM overtime_requests otr
+      LEFT JOIN timesheets t ON t.id = otr.timesheet_id
+      LEFT JOIN employee_schedules es
+        ON es.employee_id = otr.employee_id
+       AND es.agency_id = otr.agency_id
+       AND es.work_date = otr.work_date
+      LEFT JOIN payroll_runs pr
+        ON pr.agency_id = otr.agency_id
+       AND pr.building_id = COALESCE(t.building_id, es.building_id)
+       AND pr.cutoff_start <= otr.work_date
+       AND pr.cutoff_end >= otr.work_date
+      WHERE otr.employee_id = ?
+        AND otr.agency_id = ?
+        AND otr.status = 'approved'
+        AND otr.approved_minutes > 0
+        AND otr.paid_payroll_run_id IS NULL
+        AND otr.work_date <= ?
+        AND (
+          otr.work_date BETWEEN ? AND ?
+          OR (
+            pr.id IS NOT NULL
+            AND pr.cutoff_end < ?
+            AND COALESCE(otr.reviewed_at, otr.updated_at, otr.created_at) > pr.created_at
+          )
+        )
+    ";
+    $params = [$employeeId, $agencyId, $to, $from, $to, $from];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND COALESCE(t.building_id, es.building_id) = ?";
+      $params[] = $buildingId;
+    }
+
+    $sql .= " ORDER BY otr.work_date ASC, otr.id ASC";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
+  public static function markPaidByPayrollRun(array $ids, int $payrollRunId): int {
+    self::ensurePayrollVoucherColumn();
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    $payrollRunId = (int)$payrollRunId;
+    if (empty($ids) || $payrollRunId <= 0) {
+      return 0;
+    }
+
+    $st = self::pdo()->prepare("
+      UPDATE overtime_requests
+      SET paid_payroll_run_id = ?,
+          updated_at = NOW()
+      WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")
+        AND paid_payroll_run_id IS NULL
+    ");
+    $st->execute(array_merge([$payrollRunId], $ids));
+
+    return (int)$st->rowCount();
+  }
+
   public static function approvedMinutesForEmployeeDate(int $employeeId, string $workDate): int {
     $st = self::pdo()->prepare("SELECT COALESCE(SUM(approved_minutes),0) AS m
       FROM overtime_requests
@@ -914,6 +1021,23 @@ final class OvertimeRequest extends BaseModel {
     $row = $st->fetch();
 
     return $row ?: null;
+  }
+
+  private static function ensurePayrollVoucherColumn(): void {
+    if (self::$payrollVoucherColumnReady) {
+      return;
+    }
+
+    $pdo = self::pdo();
+    $pdo->exec("ALTER TABLE overtime_requests ADD COLUMN IF NOT EXISTS paid_payroll_run_id int(11) DEFAULT NULL AFTER approved_minutes");
+
+    $idx = $pdo->prepare("SHOW INDEX FROM overtime_requests WHERE Key_name = ?");
+    $idx->execute(['idx_overtime_paid_payroll_run']);
+    if (!$idx->fetch()) {
+      $pdo->exec("ALTER TABLE overtime_requests ADD KEY idx_overtime_paid_payroll_run (paid_payroll_run_id)");
+    }
+
+    self::$payrollVoucherColumnReady = true;
   }
 
   private static function dutyScheduleExistsSelectSql(): string {

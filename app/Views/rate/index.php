@@ -112,9 +112,84 @@ if (!function_exists('rate_status_label')) {
     margin-bottom:4px;
   }
 
+  .rate-help-fab{
+    position:fixed;
+    right:24px;
+    bottom:24px;
+    z-index:9000;
+    width:52px;
+    height:52px;
+    border-radius:999px;
+    border:1px solid #bfdbfe;
+    background:#2563eb;
+    color:#fff;
+    display:grid;
+    place-items:center;
+    font-size:24px;
+    line-height:1;
+    font-weight:900;
+    box-shadow:0 18px 34px rgba(37,99,235,.28);
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
+  }
+
+  .rate-help-fab:hover,
+  .rate-help-fab:focus-visible{
+    transform:translateY(-2px);
+    box-shadow:0 22px 42px rgba(37,99,235,.34);
+    background:#1d4ed8;
+    outline:none;
+  }
+
+  .rate-guide-modal .modal{
+    max-width:980px;
+    border-radius:20px;
+  }
+
+  .rate-guide-modal .modal-header{
+    align-items:flex-start;
+  }
+
+  .rate-guide-modal .modal-title{
+    font-size:22px;
+    font-weight:900;
+  }
+
+  .rate-guide-section{
+    display:grid;
+    gap:12px;
+  }
+
+  .rate-guide-chip{
+    padding:8px 12px;
+    border-radius:999px;
+    background:#eff6ff;
+    border:1px solid #bfdbfe;
+  }
+
+  .rate-guide-modal .approval-workflow{
+    margin-bottom:0;
+  }
+
+  html[data-theme="dark"] .rate-guide-chip,
+  html[data-theme="dark"] .approval-step{
+    background:#141b26 !important;
+    border-color:#2b3546 !important;
+    color:#e8edf5 !important;
+  }
+
+  html[data-theme="dark"] .rate-guide-section + .rate-guide-section{
+    border-color:#2b3546 !important;
+  }
+
   @media (max-width: 720px){
     .approval-workflow{
       grid-template-columns:1fr;
+    }
+
+    .rate-help-fab{
+      right:18px;
+      bottom:18px;
     }
 
     .rate-actions-cell .row-actions{
@@ -130,33 +205,49 @@ if (!function_exists('rate_status_label')) {
 
 <h1>Payroll Rate Multipliers</h1>
 
-<div class="card" style="margin-bottom:14px;">
-  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
-    <div>
-      <h2 style="margin-bottom:8px;">Rate Multipliers</h2>
-      <div class="small" style="opacity:.9;">
-        Finance submits multiplier changes. BU Head approval applies them to payroll.
+<button class="rate-help-fab" type="button" data-open-modal="rateGuideModal" aria-label="Show rate multiplier guide" title="Rate multiplier guide">?</button>
+
+<div class="modal-overlay rate-guide-modal" id="rateGuideModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title">Rate Multipliers</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Finance submits multiplier changes. BU Head approval applies them to payroll.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close rate multiplier guide">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="rate-guide-section">
+        <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+          <div>
+            <h2 style="margin-bottom:8px;">Rate Multipliers</h2>
+            <div class="small" style="opacity:.9;">
+              Finance submits multiplier changes. BU Head approval applies them to payroll.
+            </div>
+          </div>
+
+          <div class="small rate-guide-chip">
+            Finance Input + BU Head Approval
+          </div>
+        </div>
+
+        <div class="approval-workflow" aria-label="Multiplier approval workflow">
+          <div class="approval-step">
+            <strong>1. Finance Input</strong>
+            <span class="small">Create, update, or inactive request.</span>
+          </div>
+          <div class="approval-step">
+            <strong>2. BU Head Review</strong>
+            <span class="small">Approve or reject pending request.</span>
+          </div>
+          <div class="approval-step">
+            <strong>3. Active Rate</strong>
+            <span class="small">Approved multiplier is applied to payroll.</span>
+          </div>
+        </div>
       </div>
     </div>
-
-    <div class="small" style="padding:8px 12px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe;">
-      Finance Input + BU Head Approval
-    </div>
-  </div>
-</div>
-
-<div class="approval-workflow" aria-label="Multiplier approval workflow">
-  <div class="approval-step">
-    <strong>1. Finance Input</strong>
-    <span class="small">Create, update, or inactive request.</span>
-  </div>
-  <div class="approval-step">
-    <strong>2. BU Head Review</strong>
-    <span class="small">Approve or reject pending request.</span>
-  </div>
-  <div class="approval-step">
-    <strong>3. Active Rate</strong>
-    <span class="small">Approved multiplier is applied to payroll.</span>
   </div>
 </div>
 

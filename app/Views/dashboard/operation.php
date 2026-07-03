@@ -597,6 +597,94 @@ function dash_icon(string $name): string {
     color:var(--muted);
   }
 
+  .main-grid.dashboard-workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-help-fab {
+    position: fixed;
+    right: clamp(18px, 3vw, 32px);
+    bottom: clamp(18px, 3vw, 32px);
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--primary, #2563eb);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 18px 36px rgba(37, 99, 235, 0.32);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 9000;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  .dashboard-help-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 42px rgba(37, 99, 235, 0.38);
+  }
+
+  .dashboard-help-modal {
+    max-width: min(1120px, calc(100vw - 32px));
+    width: 100%;
+  }
+
+  .dashboard-help-modal .modal-body {
+    display: grid;
+    gap: 18px;
+    max-height: min(72vh, 760px);
+    overflow: auto;
+  }
+
+  .dashboard-help-modal .dashboard-help-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .main-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .panel,
+  .dashboard-help-modal .main-grid > .panel {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .dark-mode .dashboard-help-fab {
+    background: var(--primary, #4f8cff);
+    box-shadow: 0 18px 36px rgba(79, 140, 255, 0.28);
+  }
+
+  .dark-mode .dashboard-help-modal .panel,
+  .dark-mode .dashboard-help-modal .main-grid > .panel {
+    background: #151c28;
+    border-color: #273449;
+  }
+
+  @media (max-width: 900px) {
+    .dashboard-help-modal .dashboard-help-grid,
+    .dashboard-help-modal .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dashboard-help-fab {
+      right: 16px;
+      bottom: 16px;
+      width: 50px;
+      height: 50px;
+      font-size: 25px;
+    }
+  }
   .checklist{
     display:grid;
     gap:10px;
@@ -764,7 +852,7 @@ function dash_icon(string $name): string {
     </a>
   </section>
 
-  <section class="main-grid">
+  <section class="main-grid dashboard-workbench-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -845,7 +933,23 @@ function dash_icon(string $name): string {
       </div>
     </div>
 
-    <div class="panel">
+
+  </section>
+
+
+<button type="button" class="dashboard-help-fab" data-open-modal="operationDashboardHelpModal" aria-label="Open dashboard guide">?</button>
+<div class="modal-overlay" id="operationDashboardHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal dashboard-help-modal" aria-labelledby="operationDashboardHelpModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="operationDashboardHelpModalTitle">Operation dashboard guide</h2>
+        <p>Operation queue, daily workflow, and reminders in one place.</p>
+      </div>
+      <button type="button" class="modal-close" data-close-modal aria-label="Close dashboard guide">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dashboard-help-grid">
+<div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Queue</div>
@@ -907,9 +1011,8 @@ function dash_icon(string $name): string {
         </div>
       </div>
     </div>
-  </section>
-
-  <section class="main-grid">
+      </div>
+<section class="main-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -1002,4 +1105,7 @@ function dash_icon(string $name): string {
       </div>
     </div>
   </section>
+    </div>
+  </div>
+</div>
 </div>

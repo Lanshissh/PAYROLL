@@ -334,7 +334,6 @@ if ($selectedReportTemplate === null) {
 
 $selectedReportSupportItems = analytics_report_support_items((string)($selectedReportTemplate['supports'] ?? ''));
 $reportHasAdvancedFilters = !empty($reportFilters['building_id']) || !empty($reportFilters['employee_id']);
-$reportFeaturedKeys = ['time_logs', 'payroll_voucher', 'payroll_summary', 'reliever_approval'];
 $reportSubmitLabel = 'Generate ' . (string)($selectedReportTemplate['title'] ?? 'Report');
 $reportExportParams = $reportBaseParams;
 $reportExportParams['report_key'] = (string)($reportFilters['key'] ?? '');
@@ -1521,6 +1520,80 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     align-items:start;
   }
 
+  .analytics-report-launch-panel{
+    margin-bottom:16px;
+  }
+
+  .analytics-report-launch{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    flex-wrap:wrap;
+    padding:18px;
+    border-radius:22px;
+    border:1px solid rgba(148, 163, 184, .18);
+    background:
+      linear-gradient(135deg, rgba(37, 99, 235, .08), rgba(16, 185, 129, .06)),
+      linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    box-shadow:0 14px 32px rgba(15, 23, 42, .06);
+  }
+
+  .analytics-report-launch-copy{
+    display:grid;
+    gap:6px;
+    min-width:min(100%, 420px);
+  }
+
+  .analytics-report-launch-copy h2{
+    margin:0;
+    color:#0f172a;
+    font-size:22px;
+    line-height:1.25;
+  }
+
+  .analytics-report-launch-copy p{
+    margin:0;
+    color:#64748b;
+    font-size:13px;
+    line-height:1.7;
+  }
+
+  .analytics-standard-report-modal{
+    background:rgba(15, 23, 42, .48);
+  }
+
+  .analytics-standard-report-modal .modal{
+    width:min(1180px, calc(100vw - 32px));
+    max-width:none;
+    border-radius:24px;
+  }
+
+  .analytics-standard-report-modal .modal-header{
+    align-items:flex-start;
+    padding:20px 22px;
+  }
+
+  .analytics-standard-report-modal .modal-title{
+    font-size:22px;
+    font-weight:900;
+  }
+
+  .analytics-standard-report-modal .modal-intro{
+    margin:4px 0 0;
+    color:#64748b;
+    font-size:13px;
+    line-height:1.7;
+  }
+
+  .analytics-standard-report-modal .modal-body{
+    padding:18px 22px 22px;
+  }
+
+  .analytics-standard-report-modal .analytics-report-hub{
+    margin-bottom:0;
+  }
+
   .analytics-report-side-panel{
     position:sticky;
     top:18px;
@@ -1701,19 +1774,6 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     color:#475569;
     font-size:12px;
     line-height:1.65;
-  }
-
-  .analytics-report-feature{
-    display:inline-flex;
-    align-items:center;
-    padding:4px 8px;
-    border-radius:999px;
-    background:rgba(245, 158, 11, .14);
-    color:#b45309;
-    font-size:11px;
-    font-weight:700;
-    letter-spacing:.03em;
-    text-transform:uppercase;
   }
 
   .analytics-report-tag{
@@ -2043,11 +2103,6 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     background:linear-gradient(180deg, rgba(37, 99, 235, .16) 0%, rgba(16, 185, 129, .10) 100%);
   }
 
-  html[data-theme="dark"] .analytics-report-feature{
-    background:rgba(245, 158, 11, .16);
-    color:#fbbf24;
-  }
-
   html[data-theme="dark"] .analytics-report-tag,
   html[data-theme="dark"] .analytics-report-kicker{
     background:rgba(93, 183, 255, .12);
@@ -2224,24 +2279,62 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
   }
 
   html[data-theme="dark"] .analytics-report-section,
-  html[data-theme="dark"] .analytics-report-count{
+  html[data-theme="dark"] .analytics-report-count,
+  html[data-theme="dark"] .analytics-report-launch,
+  html[data-theme="dark"] .analytics-standard-report-modal .modal{
     background:#10131b;
     border-color:#2b3546;
     color:#9aa7b8;
     box-shadow:none;
   }
 
-  html[data-theme="dark"] .analytics-report-section-head strong{
+  html[data-theme="dark"] .analytics-report-section-head strong,
+  html[data-theme="dark"] .analytics-report-launch-copy h2,
+  html[data-theme="dark"] .analytics-standard-report-modal .modal-title{
     color:#e8edf5;
+  }
+
+  html[data-theme="dark"] .analytics-report-launch-copy p,
+  html[data-theme="dark"] .analytics-standard-report-modal .modal-intro{
+    color:#9aa7b8;
   }
 
   @media (max-width: 960px){
     .analytics-report-filter-grid{
       grid-template-columns:repeat(2, minmax(0, 1fr));
     }
+
+    .analytics-standard-report-modal .modal{
+      width:calc(100vw - 20px);
+    }
   }
 
   @media (max-width: 720px){
+    .analytics-report-launch{
+      padding:16px;
+      align-items:stretch;
+    }
+
+    .analytics-report-launch .btn{
+      width:100%;
+      justify-content:center;
+    }
+
+    .analytics-standard-report-modal{
+      padding:10px;
+    }
+
+    .analytics-standard-report-modal .modal{
+      width:100%;
+      border-radius:18px;
+    }
+
+    .analytics-standard-report-modal .modal-header,
+    .analytics-standard-report-modal .modal-body{
+      padding-left:16px;
+      padding-right:16px;
+    }
+
     .analytics-report-section{
       padding:14px 16px;
     }
@@ -2407,17 +2500,30 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     <?php endforeach; ?>
   </section>
 
+  <section class="analytics-report-launch-panel">
+    <div class="analytics-report-launch">
+      <div class="analytics-report-launch-copy">
+        <span class="analytics-report-kicker">Standard Reports</span>
+        <h2>Generate Standard Reports</h2>
+        <p>Choose a report template, set the scope, and generate a clean preview without crowding the analytics dashboard.</p>
+      </div>
+      <button class="btn primary" type="button" data-open-modal="analyticsStandardReportModal">Generate Standard Reports</button>
+    </div>
+  </section>
+
+  <div class="modal-overlay analytics-standard-report-modal" id="analyticsStandardReportModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="analyticsStandardReportTitle" data-modal-static="false">
+    <div class="modal" role="document">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="analyticsStandardReportTitle">Generate Standard Reports</h2>
+          <p class="modal-intro">Pick a report, keep the scope broad or narrow it if needed, then generate the preview below.</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close standard reports">&times;</button>
+      </div>
+      <div class="modal-body">
   <section class="analytics-report-hub">
     <article class="analytics-panel">
       <div class="analytics-panel-body">
-        <div class="analytics-panel-head">
-          <div>
-            <h2>Generate Standard Report</h2>
-            <p>Pick a report, keep the scope broad or narrow it if needed, then generate the preview below.</p>
-          </div>
-          <span class="analytics-pill"><?= e((string)count($reportCatalogList)) ?> templates</span>
-        </div>
-
         <form method="get" action="<?= e(Response::url('/payroll/analytics')) ?>" class="analytics-report-builder-form" id="analyticsReportBuilder">
           <input type="hidden" name="year" value="<?= e((string)$selectedYear) ?>">
           <?php if ($selectedAgencyId !== null && $selectedAgencyId > 0): ?>
@@ -2463,9 +2569,6 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
                       >
                         <span class="analytics-report-option-top">
                           <span class="analytics-report-tag"><?= e((string)($reportTemplate['category'] ?? 'Reports')) ?></span>
-                          <?php if (in_array($reportKey, $reportFeaturedKeys, true)): ?>
-                            <span class="analytics-report-feature">Popular</span>
-                          <?php endif; ?>
                         </span>
                         <span class="analytics-report-option-title"><?= e((string)($reportTemplate['title'] ?? 'Standard Report')) ?></span>
                         <span class="analytics-report-option-text"><?= e((string)($reportTemplate['description'] ?? '')) ?></span>
@@ -2606,6 +2709,11 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     </article>
   </section>
 
+
+      </div>
+    </div>
+  </div>
+
   <section class="analytics-panel analytics-report-output">
     <div class="analytics-panel-body">
       <?php if ($activeReport !== null): ?>
@@ -2678,7 +2786,7 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
         <?php endif; ?>
       <?php else: ?>
         <div class="analytics-report-empty">
-          Select a standard report above, then click <strong>Generate Report</strong> to preview a clean table for payroll, workforce, scheduling, overtime, day-off, or reliever approvals.
+          Open <strong>Generate Standard Reports</strong>, choose a template, then generate a clean table for payroll, workforce, scheduling, overtime, day-off, or reliever approvals.
         </div>
       <?php endif; ?>
     </div>

@@ -29,7 +29,7 @@ final class PayrollRun extends BaseModel {
       return $st->fetchAll();
     }
 
-    if (in_array($role, ['operation', 'finance', 'bu_head', 'treasury'], true)) {
+    if (in_array($role, ['operation', 'finance', 'finance_supervisor', 'bu_head', 'treasury', 'security_head'], true)) {
       $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
 
       if (empty($buildingIds)) {

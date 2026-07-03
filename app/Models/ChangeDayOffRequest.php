@@ -4,7 +4,7 @@ namespace App\Models;
 final class ChangeDayOffRequest extends BaseModel {
   private static bool $currentRestDateColumnReady = false;
 
-  private static function ensureSchema(): void {
+  public static function ensureSchema(): void {
     if (self::$currentRestDateColumnReady) {
       return;
     }

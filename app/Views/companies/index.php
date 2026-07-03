@@ -224,7 +224,7 @@ if (!empty($companies) && is_array($companies)) {
 </style>
 <div class="companies-page">
 <div class="actions page-top-actions">
-  <button class="btn primary" id="tourAddCompanyBtn" type="button" data-open-modal="companyCreateModal">+ Add Company</button>
+  <button class="btn primary" type="button" data-open-modal="companyCreateModal">+ Add Company</button>
 </div>
 
 <div class="companies-overview-grid">
@@ -237,7 +237,7 @@ if (!empty($companies) && is_array($companies)) {
       <span class="companies-count-pill"><?= e((string)count($companies)) ?> shown</span>
     </div>
 
-  <div class="table-wrap companies-scroll companies-table-compact" id="tourCompaniesTable">
+  <div class="table-wrap companies-scroll companies-table-compact">
     <table class="table responsive-table">
       <thead>
         <tr>
@@ -280,7 +280,7 @@ if (!empty($companies) && is_array($companies)) {
           <td data-label="Actions" class="companies-actions-cell">
             <div class="actions row-actions companies-actions-inner">
               <button
-                class="btn tour-edit-btn"
+                class="btn"
                 type="button"
                 data-open-modal="companyEditModal"
                 data-id="<?= e((string)$c['id']) ?>"
@@ -292,7 +292,7 @@ if (!empty($companies) && is_array($companies)) {
               <form method="post" action="<?= e(Response::url('/companies/inactive')) ?>" data-confirm="<?= e($inactiveCompanyMessage) ?>">
                 <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
                 <input type="hidden" name="id" value="<?= e((string)$c['id']) ?>">
-                <button class="btn danger tour-delete-btn" type="submit" title="<?= e($inactiveCompanyMessage) ?>">Inactive</button>
+                <button class="btn danger" type="submit" title="<?= e($inactiveCompanyMessage) ?>">Inactive</button>
               </form>
             </div>
           </td>
@@ -306,41 +306,6 @@ if (!empty($companies) && is_array($companies)) {
       </tbody>
     </table>
   </div>
-  </div>
-</div>
-
-<!-- Help Floating Button -->
-<button
-  type="button"
-  class="help-fab"
-  id="companiesHelpFab"
-  aria-label="Companies help"
-  title="How to use Companies"
->?</button>
-
-<!-- Guided Tour Overlay -->
-<div class="tour-overlay" id="companiesTour" aria-hidden="true" style="--hole-x: 0px; --hole-y: 0px; --hole-w: 0px; --hole-h: 0px; --hole-r: 14px;">
-  <div class="tour-spotlight" id="companiesTourSpotlight" aria-hidden="true"></div>
-
-  <div class="tour-tooltip" id="companiesTourTooltip" role="dialog" aria-modal="true" aria-labelledby="companiesTourTitle">
-    <div class="tour-tooltip__header">
-      <h3 class="tour-tooltip__title" id="companiesTourTitle">How to use Companies</h3>
-      <button type="button" class="tour-x" id="companiesTourExitTop" aria-label="Exit tour">✕</button>
-    </div>
-
-    <div class="tour-tooltip__body">
-      <div class="tour-tooltip__stepTitle" id="companiesTourStepTitle">Step</div>
-      <div class="tour-tooltip__text" id="companiesTourText"></div>
-      <div class="tour-tooltip__progress" id="companiesTourProgress">Step 1 of 5</div>
-    </div>
-
-    <div class="tour-tooltip__footer">
-      <button class="btn" type="button" id="companiesTourBack">Back</button>
-      <div class="tour-tooltip__footerRight">
-        <button class="btn" type="button" id="companiesTourExit">Exit</button>
-        <button class="btn primary" type="button" id="companiesTourNext">Next</button>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -547,236 +512,6 @@ if (!empty($companies) && is_array($companies)) {
     if(form && form.hasAttribute('data-confirm')){
       var msg = form.getAttribute('data-confirm') || 'Are you sure?';
       if(!confirm(msg)) e.preventDefault();
-    }
-  });
-
-  var tour = {
-    isOpen: false,
-    current: 0,
-    steps: [],
-    overlay: document.getElementById('companiesTour'),
-    spotlight: document.getElementById('companiesTourSpotlight'),
-    tooltip: document.getElementById('companiesTourTooltip'),
-    stepTitleEl: document.getElementById('companiesTourStepTitle'),
-    textEl: document.getElementById('companiesTourText'),
-    progressEl: document.getElementById('companiesTourProgress'),
-    btnBack: document.getElementById('companiesTourBack'),
-    btnNext: document.getElementById('companiesTourNext'),
-    btnExit: document.getElementById('companiesTourExit'),
-    btnExitTop: document.getElementById('companiesTourExitTop'),
-    helpFab: document.getElementById('companiesHelpFab')
-  };
-
-  function findFirst(sel){ return document.querySelector(sel); }
-
-  function buildTourSteps(){
-    tour.steps = [
-      {
-        title: "Step 1: Add a company",
-        text: "Click “+ Add Company” to open the form. Enter the company name, then choose from buildings that are not yet assigned.",
-        getTarget: function(){ return document.getElementById('tourAddCompanyBtn'); }
-      },
-      {
-        title: "Step 2: View the company list",
-        text: "This table shows all companies and their assigned buildings. On mobile, it becomes cards. Scroll if there are many records.",
-        getTarget: function(){ return document.getElementById('tourCompaniesTable'); }
-      },
-      {
-        title: "Step 3: Edit a company",
-        text: "Click Edit to update the company name or manage only the buildings available to this company.",
-        getTarget: function(){ return findFirst('.tour-edit-btn'); }
-      },
-      {
-        title: "Step 4: Mark a company inactive",
-        text: "Click Inactive to remove a company from active selections without deleting its history.",
-        getTarget: function(){ return findFirst('.tour-delete-btn'); }
-      },
-      {
-        title: "Step 5: Help anytime",
-        text: "Click the “?” button anytime to re-open this guide.",
-        getTarget: function(){ return document.getElementById('companiesHelpFab'); }
-      }
-    ];
-  }
-
-  function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
-
-  function openTour(){
-    if(!tour.overlay || !tour.tooltip || !tour.spotlight) return;
-
-    buildTourSteps();
-    tour.current = 0;
-    tour.isOpen = true;
-
-    tour.overlay.classList.add('is-open');
-    tour.overlay.setAttribute('aria-hidden', 'false');
-
-    renderTour();
-
-    window.addEventListener('resize', renderTour, {passive:true});
-    window.addEventListener('scroll', renderTour, {passive:true});
-
-    setTimeout(function(){ if(tour.btnNext) tour.btnNext.focus(); }, 0);
-  }
-
-  function closeTour(){
-    tour.isOpen = false;
-    if(!tour.overlay) return;
-
-    tour.overlay.classList.remove('is-open');
-    tour.overlay.setAttribute('aria-hidden', 'true');
-
-    tour.overlay.style.setProperty('--hole-x', '0px');
-    tour.overlay.style.setProperty('--hole-y', '0px');
-    tour.overlay.style.setProperty('--hole-w', '0px');
-    tour.overlay.style.setProperty('--hole-h', '0px');
-
-    tour.spotlight.style.top = '0px';
-    tour.spotlight.style.left = '0px';
-    tour.spotlight.style.width = '0px';
-    tour.spotlight.style.height = '0px';
-
-    window.removeEventListener('resize', renderTour);
-    window.removeEventListener('scroll', renderTour);
-  }
-
-  function placeTooltip(rect){
-    var tip = tour.tooltip;
-    if(!tip) return;
-
-    tip.style.visibility = 'hidden';
-    tip.style.display = 'block';
-
-    var tipRect = tip.getBoundingClientRect();
-    var vw = window.innerWidth;
-    var vh = window.innerHeight;
-    var gap = 12;
-
-    var top = rect.bottom + gap;
-    if(top + tipRect.height > vh - 10){
-      top = rect.top - tipRect.height - gap;
-    }
-    top = clamp(top, 10, vh - tipRect.height - 10);
-
-    var left = rect.left;
-    if(left + tipRect.width > vw - 10){
-      left = vw - tipRect.width - 10;
-    }
-    left = clamp(left, 10, vw - tipRect.width - 10);
-
-    tip.style.top = top + 'px';
-    tip.style.left = left + 'px';
-
-    tip.style.visibility = 'visible';
-  }
-
-  function renderCutout(targetEl){
-    var pad = 10;
-    if(!tour.overlay || !tour.spotlight) return;
-
-    if(!targetEl){
-      var vw = window.innerWidth, vh = window.innerHeight;
-      var w = Math.min(520, vw - 40), h = 90;
-      var left = (vw - w)/2, top = (vh - h)/2;
-
-      tour.overlay.style.setProperty('--hole-x', left + 'px');
-      tour.overlay.style.setProperty('--hole-y', top + 'px');
-      tour.overlay.style.setProperty('--hole-w', w + 'px');
-      tour.overlay.style.setProperty('--hole-h', h + 'px');
-      tour.overlay.style.setProperty('--hole-r', '14px');
-
-      tour.spotlight.style.top = top + 'px';
-      tour.spotlight.style.left = left + 'px';
-      tour.spotlight.style.width = w + 'px';
-      tour.spotlight.style.height = h + 'px';
-
-      placeTooltip({top: top, left: left, bottom: top+h, right: left+w});
-      return;
-    }
-
-    try{ targetEl.scrollIntoView({behavior:'smooth', block:'center', inline:'center'}); }catch(_){}
-
-    var r = targetEl.getBoundingClientRect();
-    var x = Math.max(8, r.left - pad);
-    var y = Math.max(8, r.top - pad);
-    var w2 = Math.min(window.innerWidth - x - 8, r.width + pad*2);
-    var h2 = Math.min(window.innerHeight - y - 8, r.height + pad*2);
-
-    tour.overlay.style.setProperty('--hole-x', x + 'px');
-    tour.overlay.style.setProperty('--hole-y', y + 'px');
-    tour.overlay.style.setProperty('--hole-w', w2 + 'px');
-    tour.overlay.style.setProperty('--hole-h', h2 + 'px');
-    tour.overlay.style.setProperty('--hole-r', '14px');
-
-    tour.spotlight.style.top = y + 'px';
-    tour.spotlight.style.left = x + 'px';
-    tour.spotlight.style.width = w2 + 'px';
-    tour.spotlight.style.height = h2 + 'px';
-
-    placeTooltip({top: y, left: x, bottom: y+h2, right: x+w2});
-  }
-
-  function renderTour(){
-    if(!tour.isOpen) return;
-    var step = tour.steps[tour.current];
-    if(!step) return;
-
-    var target = step.getTarget ? step.getTarget() : null;
-
-    if(tour.stepTitleEl) tour.stepTitleEl.textContent = step.title || ('Step ' + (tour.current+1));
-    if(tour.textEl) tour.textEl.textContent = step.text || '';
-    if(tour.progressEl) tour.progressEl.textContent = 'Step ' + (tour.current+1) + ' of ' + tour.steps.length;
-
-    if(tour.btnBack) tour.btnBack.disabled = tour.current === 0;
-    if(tour.btnNext) tour.btnNext.textContent = (tour.current === tour.steps.length - 1) ? 'Finish' : 'Next';
-
-    renderCutout(target);
-  }
-
-  function nextStep(){
-    if(tour.current < tour.steps.length - 1){
-      tour.current++;
-      renderTour();
-    }else{
-      closeTour();
-    }
-  }
-
-  function prevStep(){
-    if(tour.current > 0){
-      tour.current--;
-      renderTour();
-    }
-  }
-
-  if(tour.helpFab){
-    tour.helpFab.addEventListener('click', function(){
-      if(tour.isOpen) return;
-      openTour();
-    });
-  }
-
-  if(tour.btnNext) tour.btnNext.addEventListener('click', nextStep);
-  if(tour.btnBack) tour.btnBack.addEventListener('click', prevStep);
-  if(tour.btnExit) tour.btnExit.addEventListener('click', closeTour);
-  if(tour.btnExitTop) tour.btnExitTop.addEventListener('click', closeTour);
-
-  if(tour.overlay){
-    tour.overlay.addEventListener('click', function(e){
-      e.preventDefault();
-      e.stopPropagation();
-    });
-  }
-
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      if(tour && tour.isOpen){
-        closeTour();
-      }
-    }
-    if(tour && tour.isOpen){
-      if(e.key === 'ArrowRight'){ nextStep(); }
-      if(e.key === 'ArrowLeft'){ prevStep(); }
     }
   });
 })();

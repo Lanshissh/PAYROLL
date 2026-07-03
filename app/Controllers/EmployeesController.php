@@ -40,7 +40,6 @@ final class EmployeesController extends BaseController {
       unset($employee);
     }
 
-    $canSeeProposalLists = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
     $canSeePostingQueue  = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
 
     $this->view('employees/index', [
@@ -56,12 +55,6 @@ final class EmployeesController extends BaseController {
       'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,
       'selectedAgencyId' => $agencyId,
       'selectedStatus' => $statusFilter ?? 'all',
-      'scheduleProposals' => $canSeeProposalLists
-        ? ManpowerScheduleProposal::all($agencyId)
-        : [],
-      'pendingScheduleProposals' => $canSeeProposalLists
-        ? ManpowerScheduleProposal::pending($agencyId)
-        : [],
       'pendingPostingRequests' => $canSeePostingQueue
         ? ManpowerPostingRequest::pendingQueue($role === 'agency' ? (int)($u['agency_id'] ?? 0) : ($agencyId ?? null))
         : [],

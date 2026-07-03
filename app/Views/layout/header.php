@@ -2213,6 +2213,243 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         width:100%;
       }
     }
+    /* Cleaner shared header */
+    .topbar{
+      min-height:68px;
+      gap:18px;
+      padding:10px 24px;
+      border-radius:0;
+      background:var(--chrome-surface-bg);
+      background-size:100vw 100vh;
+      background-position:0 0;
+      background-repeat:no-repeat;
+      border-bottom:1px solid rgba(255,255,255,.14);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.12),
+        0 8px 24px rgba(0,34,138,.18);
+    }
+
+    .topbar-left{
+      gap:12px;
+    }
+
+    .ptitle{
+      gap:12px;
+      align-items:center;
+    }
+
+    .topbar-brand-chip{
+      width:42px;
+      height:42px;
+      padding:0;
+      justify-content:center;
+      border-radius:14px;
+      max-width:42px;
+      background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+      color:#ffffff;
+    }
+
+    .topbar-brand-mark{
+      width:34px;
+      height:34px;
+      border-radius:12px;
+      background:rgba(255,255,255,.16);
+      border:1px solid rgba(255,255,255,.22);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+    }
+
+    .topbar-brand-copy{
+      display:none;
+    }
+
+    .topbar-title-panel{
+      padding:0;
+      border:0;
+      border-radius:0;
+      background:transparent;
+      box-shadow:none;
+      gap:3px;
+    }
+
+    .topbar-title-kicker{
+      color:rgba(255,255,255,.68);
+      font-size:10px;
+      letter-spacing:.12em;
+    }
+
+    .ptitle h1{
+      color:#ffffff;
+      font-size:clamp(22px, 1.7vw, 28px);
+      line-height:1.08;
+      letter-spacing:-.025em;
+      text-shadow:0 1px 2px rgba(0,0,0,.16);
+    }
+
+    .topbar-right{
+      padding:0;
+      gap:10px;
+      border:0;
+      border-radius:0;
+      background:transparent;
+      box-shadow:none;
+      flex-wrap:nowrap;
+    }
+
+    .topbar-filter-btn,
+    .att-topdrop > summary,
+    .chip-menu-btn{
+      min-height:42px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.18);
+      background:rgba(255,255,255,.12);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+    }
+
+    .topbar-filter-btn{
+      padding:0 14px;
+      font-size:13px;
+    }
+
+    .topbar-filter-btn svg,
+    .att-topdrop > summary svg,
+    .chip-menu-btn svg{
+      color:#ffffff;
+    }
+
+    .topbar-filter-btn:hover,
+    .att-topdrop > summary:hover,
+    .att-topdrop[open] > summary,
+    .chip-menu-btn:hover,
+    .chip-menu-btn[aria-expanded="true"]{
+      background:rgba(255,255,255,.18);
+      border-color:rgba(255,255,255,.26);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+      transform:none;
+    }
+
+    .topbar-filter-btn.is-active{
+      background:rgba(255,255,255,.22);
+      color:#ffffff;
+      border-color:rgba(255,255,255,.32);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+    }
+
+    .chip-menu-avatar{
+      width:30px;
+      height:30px;
+      border-radius:10px;
+      background:rgba(255,255,255,.16);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+    }
+
+    .chip-menu-role{
+      color:#ffffff;
+      font-size:14px;
+    }
+
+    .chip-menu-hint{
+      color:rgba(255,255,255,.72);
+      font-size:9px;
+      letter-spacing:.08em;
+    }
+
+    .chip-menu-caret{
+      color:rgba(255,255,255,.72);
+    }
+
+    .att-header-agency label{
+      color:rgba(255,255,255,.72);
+    }
+
+    .toggle-btn{
+      border-color:rgba(255,255,255,.18);
+      background:rgba(255,255,255,.12);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+    }
+
+    html[data-theme="dark"] .topbar{
+      background:var(--chrome-surface-bg-dark);
+      background-size:100vw 100vh;
+      background-position:0 0;
+      background-repeat:no-repeat;
+      border-bottom-color:rgba(255,255,255,.08);
+      box-shadow:0 8px 24px rgba(0,0,0,.28);
+    }
+
+    html[data-theme="dark"] .topbar-brand-chip,
+    html[data-theme="dark"] .topbar-filter-btn,
+    html[data-theme="dark"] .att-topdrop > summary,
+    html[data-theme="dark"] .chip-menu-btn,
+    html[data-theme="dark"] .toggle-btn{
+      background:#171f2c !important;
+      border-color:#2b3546 !important;
+      color:#e8edf5 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .topbar-brand-mark,
+    html[data-theme="dark"] .chip-menu-avatar{
+      background:#1d2b43 !important;
+      border-color:#334155 !important;
+      color:#8ecbff !important;
+    }
+
+    html[data-theme="dark"] .topbar-title-panel{
+      background:transparent !important;
+      border:0 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .topbar-title-kicker,
+    html[data-theme="dark"] .chip-menu-hint,
+    html[data-theme="dark"] .chip-menu-caret,
+    html[data-theme="dark"] .att-header-agency label{
+      color:#9aa7b8 !important;
+    }
+
+    html[data-theme="dark"] .ptitle h1,
+    html[data-theme="dark"] .chip-menu-role{
+      color:#f4f7fb !important;
+    }
+
+    @media (max-width:980px){
+      .topbar{
+        border-radius:0;
+        padding:10px 14px;
+      }
+
+      .topbar-right{
+        flex-wrap:wrap;
+      }
+    }
+
+    @media (max-width:640px){
+      .topbar{
+        gap:10px;
+      }
+
+      .topbar-brand-chip{
+        width:38px;
+        height:38px;
+        max-width:38px;
+        border-radius:12px;
+      }
+
+      .topbar-brand-mark{
+        width:30px;
+        height:30px;
+      }
+
+      .ptitle h1{
+        font-size:19px;
+      }
+    }
   </style>
 </head>
 
@@ -2437,7 +2674,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
               </span>
             </a>
             <div class="topbar-title-panel">
-              <span class="topbar-title-kicker">Current View</span>
+              <span class="topbar-title-kicker">Timekeeping Management System</span>
               <h1><?= e($title) ?></h1>
             </div>
           </div>

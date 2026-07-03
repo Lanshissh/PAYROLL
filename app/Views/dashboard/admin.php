@@ -398,6 +398,10 @@ function dash_icon(string $name): string {
     align-items:start;
   }
 
+  .main-grid.admin-single-grid{
+    grid-template-columns:1fr;
+  }
+
   @media (max-width: 980px){
     .main-grid{
       grid-template-columns:1fr;
@@ -638,6 +642,76 @@ function dash_icon(string $name): string {
     color:var(--muted);
   }
 
+  .admin-help-fab{
+    position:fixed;
+    right:24px;
+    bottom:24px;
+    z-index:21000;
+    width:52px;
+    height:52px;
+    border-radius:999px;
+    border:1px solid var(--accent-border);
+    background:var(--accent);
+    color:#fff;
+    display:grid;
+    place-items:center;
+    font-size:24px;
+    line-height:1;
+    font-weight:900;
+    box-shadow:0 18px 34px rgba(37,99,235,.28);
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
+  }
+
+  .admin-help-fab:hover,
+  .admin-help-fab:focus-visible{
+    transform:translateY(-2px);
+    box-shadow:0 22px 42px rgba(37,99,235,.34);
+    background:#1d4ed8;
+    outline:none;
+  }
+
+  .admin-workflow-modal .modal{
+    max-width:720px;
+    border-radius:22px;
+  }
+
+  .admin-workflow-modal .modal-header{
+    align-items:flex-start;
+    padding:20px 22px;
+  }
+
+  .admin-workflow-modal .modal-title{
+    font-size:22px;
+    font-weight:900;
+    letter-spacing:-.02em;
+    color:var(--text);
+  }
+
+  .admin-workflow-modal .modal-body{
+    padding:20px 22px 22px;
+    background:linear-gradient(180deg, #fff, var(--page-tint));
+  }
+
+  .admin-workflow-modal .workflow-step{
+    border-radius:16px;
+  }
+
+  .admin-modal-section{
+    display:grid;
+    gap:12px;
+  }
+
+  .admin-modal-section + .admin-modal-section{
+    margin-top:24px;
+    padding-top:22px;
+    border-top:1px solid var(--panel-border);
+  }
+
+  .admin-modal-section-head{
+    margin-bottom:2px;
+  }
+
   .checklist{
     display:grid;
     gap:10px;
@@ -735,6 +809,24 @@ function dash_icon(string $name): string {
     background:rgba(93,183,255,.12) !important;
     border-color:rgba(93,183,255,.32) !important;
     color:#bfdbfe !important;
+  }
+
+  html[data-theme="dark"] .admin-db .admin-help-fab{
+    background:#38bdf8;
+    border-color:rgba(125,211,252,.42);
+    color:#06111f;
+    box-shadow:0 18px 38px rgba(0,0,0,.36);
+  }
+
+  html[data-theme="dark"] .admin-db .admin-workflow-modal .modal{
+    background:#151c28 !important;
+    border-color:var(--panel-border) !important;
+  }
+
+  html[data-theme="dark"] .admin-db .admin-workflow-modal .modal-header,
+  html[data-theme="dark"] .admin-db .admin-workflow-modal .modal-body{
+    background:#151c28 !important;
+    border-color:var(--panel-border) !important;
   }
 
   html[data-theme="dark"] .admin-db .text-link,
@@ -889,7 +981,7 @@ function dash_icon(string $name): string {
     </a>
   </section>
 
-  <section class="main-grid">
+  <section class="main-grid admin-single-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -960,155 +1052,159 @@ function dash_icon(string $name): string {
       </div>
     </div>
 
-    <div class="panel">
-      <div class="panel-head">
-        <div>
-          <div class="section-eyebrow">Queue</div>
-          <h2 class="panel-title">Admin workflow queue</h2>
-          <p class="panel-sub">System-wide items that usually need monitoring or action from admin.</p>
-        </div>
-      </div>
-
-      <div class="panel-body">
-        <div class="list">
-          <div class="list-item" role="link" tabindex="0" onclick="window.location.href='<?= e(Response::url('/payroll')) ?>'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= e(Response::url('/payroll')) ?>';}">
-            <div class="list-icon"><?= dash_icon('inbox') ?></div>
-            <div>
-              <h3 class="item-title">Pending payroll submissions</h3>
-              <div class="item-text">
-                Payroll runs still in draft and waiting for submission:
-                <b><?= e((string) $pendingSubmit) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="list-item" role="link" tabindex="0" onclick="window.location.href='<?= e(Response::url('/payroll')) ?>'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= e(Response::url('/payroll')) ?>';}">
-            <div class="list-icon"><?= dash_icon('file') ?></div>
-            <div>
-              <h3 class="item-title">Pending finance review</h3>
-              <div class="item-text">
-                Agency-submitted payroll runs waiting for finance review:
-                <b><?= e((string) $pendingFinanceReview) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Track Runs</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="list-item" role="link" tabindex="0" onclick="window.location.href='<?= e(Response::url('/payroll')) ?>'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= e(Response::url('/payroll')) ?>';}">
-            <div class="list-icon"><?= dash_icon('check') ?></div>
-            <div>
-              <h3 class="item-title">Pending BU and treasury stages</h3>
-              <div class="item-text">
-                Waiting for BU Head approval:
-                <b><?= e((string) $forBuApproval) ?></b>
-                • Waiting for treasury release:
-                <b><?= e((string) $forTreasuryRelease) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="footer-note" style="margin-top:14px;">
-          This admin dashboard is intended for full operational visibility. It should surface system-wide queues,
-          while role-specific execution remains inside agency, finance, operation, BU head, and treasury dashboards.
-        </div>
-      </div>
-    </div>
   </section>
 
-  <section class="main-grid">
-    <div class="panel">
-      <div class="panel-head">
+  <button class="admin-help-fab" type="button" data-open-modal="adminWorkflowHelpModal" aria-label="Show admin workflow guide" title="Admin workflow guide">?</button>
+
+  <div class="modal-overlay admin-workflow-modal" id="adminWorkflowHelpModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="adminWorkflowHelpTitle" data-modal-static="false">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
         <div>
-          <div class="section-eyebrow">Lifecycle</div>
-          <h2 class="panel-title">Payroll workflow overview</h2>
-          <p class="panel-sub">A clear view of the admin-side payroll flow from preparation to completion.</p>
+          <div class="section-eyebrow">Admin guide</div>
+          <h2 class="modal-title" id="adminWorkflowHelpTitle">Admin workflow guide</h2>
+          <p class="panel-sub">Payroll lifecycle, queue visibility, and reminders in one place.</p>
         </div>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close admin workflow guide">&times;</button>
       </div>
 
-      <div class="panel-body">
-        <div class="workflow">
-          <div class="workflow-step">
-            <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">1. Validate workforce records</h3>
-            <div class="workflow-text">
-              Review employee records, manpower structure, and attendance data before processing begins.
+      <div class="modal-body">
+        <div class="admin-modal-section">
+          <div class="admin-modal-section-head">
+            <div class="section-eyebrow">Lifecycle</div>
+            <h3 class="panel-title">Payroll workflow overview</h3>
+            <p class="panel-sub">A clear view of the admin-side payroll flow from preparation to completion.</p>
+          </div>
+
+          <div class="workflow">
+            <div class="workflow-step">
+              <div class="workflow-bullet"></div>
+              <h3 class="workflow-title">1. Validate workforce records</h3>
+              <div class="workflow-text">
+                Review employee records, manpower structure, and attendance data before processing begins.
+              </div>
+            </div>
+
+            <div class="workflow-step">
+              <div class="workflow-bullet"></div>
+              <h3 class="workflow-title">2. Submit payroll runs</h3>
+              <div class="workflow-text">
+                Monitor payroll batches that are still in draft and move them into the active workflow.
+              </div>
+            </div>
+
+            <div class="workflow-step">
+              <div class="workflow-bullet"></div>
+              <h3 class="workflow-title">3. Track finance and BU stages</h3>
+              <div class="workflow-text">
+                Follow payroll runs through finance review and BU Head approval without losing visibility.
+              </div>
+            </div>
+
+            <div class="workflow-step">
+              <div class="workflow-bullet"></div>
+              <h3 class="workflow-title">4. Watch treasury release completion</h3>
+              <div class="workflow-text">
+                Keep visibility on BU Head-approved runs as they move into treasury release and completion.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-modal-section">
+          <div class="admin-modal-section-head">
+            <div class="section-eyebrow">Queue</div>
+            <h3 class="panel-title">Admin workflow queue</h3>
+            <p class="panel-sub">System-wide items that usually need monitoring or action from admin.</p>
+          </div>
+
+          <div class="list">
+            <div class="list-item" role="link" tabindex="0" onclick="window.location.href='<?= e(Response::url('/payroll')) ?>'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= e(Response::url('/payroll')) ?>';}">
+              <div class="list-icon"><?= dash_icon('inbox') ?></div>
+              <div>
+                <h3 class="item-title">Pending payroll submissions</h3>
+                <div class="item-text">
+                  Payroll runs still in draft and waiting for submission:
+                  <b><?= e((string) $pendingSubmit) ?></b>
+                  &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="list-item" role="link" tabindex="0" onclick="window.location.href='<?= e(Response::url('/payroll')) ?>'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= e(Response::url('/payroll')) ?>';}">
+              <div class="list-icon"><?= dash_icon('file') ?></div>
+              <div>
+                <h3 class="item-title">Pending finance review</h3>
+                <div class="item-text">
+                  Agency-submitted payroll runs waiting for finance review:
+                  <b><?= e((string) $pendingFinanceReview) ?></b>
+                  &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Track Runs</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="list-item" role="link" tabindex="0" onclick="window.location.href='<?= e(Response::url('/payroll')) ?>'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='<?= e(Response::url('/payroll')) ?>';}">
+              <div class="list-icon"><?= dash_icon('check') ?></div>
+              <div>
+                <h3 class="item-title">Pending BU and treasury stages</h3>
+                <div class="item-text">
+                  Waiting for BU Head approval:
+                  <b><?= e((string) $forBuApproval) ?></b>
+                  &bull; Waiting for treasury release:
+                  <b><?= e((string) $forTreasuryRelease) ?></b>
+                  &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Review Payroll</a>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="workflow-step">
-            <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">2. Submit payroll runs</h3>
-            <div class="workflow-text">
-              Monitor payroll batches that are still in draft and move them into the active workflow.
-            </div>
+          <div class="footer-note">
+            This admin dashboard is intended for full operational visibility. It should surface system-wide queues,
+            while role-specific execution remains inside agency, finance, operation, BU head, and treasury dashboards.
+          </div>
+        </div>
+
+        <div class="admin-modal-section">
+          <div class="admin-modal-section-head">
+            <div class="section-eyebrow">Checklist</div>
+            <h3 class="panel-title">Admin reminders</h3>
+            <p class="panel-sub">Critical checks to keep payroll operations accurate, complete, and on time.</p>
           </div>
 
-          <div class="workflow-step">
-            <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">3. Track finance and BU stages</h3>
-            <div class="workflow-text">
-              Follow payroll runs through finance review and BU Head approval without losing visibility.
+          <div class="checklist">
+            <div class="check-item">
+              <div class="check-mark"><?= dash_icon('check') ?></div>
+              <div class="check-copy">
+                <strong>Validate attendance before payroll generation</strong>
+                <span>Review missing logs, invalid punches, and attendance exceptions before creating or forwarding payroll.</span>
+              </div>
             </div>
-          </div>
 
-          <div class="workflow-step">
-            <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">4. Watch treasury release completion</h3>
-            <div class="workflow-text">
-              Keep visibility on BU Head-approved runs as they move into treasury release and completion.
+            <div class="check-item">
+              <div class="check-mark"><?= dash_icon('check') ?></div>
+              <div class="check-copy">
+                <strong>Confirm validated records before review</strong>
+                <span>Make sure attendance totals and workflow updates are reflected before payroll figures are reviewed.</span>
+              </div>
+            </div>
+
+            <div class="check-item">
+              <div class="check-mark"><?= dash_icon('check') ?></div>
+              <div class="check-copy">
+                <strong>Monitor payroll flow end to end</strong>
+                <span>Keep visibility on submission, finance review, BU approval, and treasury release stages.</span>
+              </div>
+            </div>
+
+            <div class="check-item">
+              <div class="check-mark"><?= dash_icon('check') ?></div>
+              <div class="check-copy">
+                <strong>Keep manpower records clean</strong>
+                <span>Updated employee data helps reduce payroll errors and improves downstream review accuracy.</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <div>
-          <div class="section-eyebrow">Checklist</div>
-          <h2 class="panel-title">Admin reminders</h2>
-          <p class="panel-sub">Critical checks to keep payroll operations accurate, complete, and on time.</p>
-        </div>
-      </div>
-
-      <div class="panel-body">
-        <div class="checklist">
-          <div class="check-item">
-            <div class="check-mark"><?= dash_icon('check') ?></div>
-            <div class="check-copy">
-              <strong>Validate attendance before payroll generation</strong>
-              <span>Review missing logs, invalid punches, and attendance exceptions before creating or forwarding payroll.</span>
-            </div>
-          </div>
-
-          <div class="check-item">
-            <div class="check-mark"><?= dash_icon('check') ?></div>
-            <div class="check-copy">
-              <strong>Confirm validated records before review</strong>
-              <span>Make sure attendance totals and workflow updates are reflected before payroll figures are reviewed.</span>
-            </div>
-          </div>
-
-          <div class="check-item">
-            <div class="check-mark"><?= dash_icon('check') ?></div>
-            <div class="check-copy">
-              <strong>Monitor payroll flow end to end</strong>
-              <span>Keep visibility on submission, finance review, BU approval, and treasury release stages.</span>
-            </div>
-          </div>
-
-          <div class="check-item">
-            <div class="check-mark"><?= dash_icon('check') ?></div>
-            <div class="check-copy">
-              <strong>Keep manpower records clean</strong>
-              <span>Updated employee data helps reduce payroll errors and improves downstream review accuracy.</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+  </div>
 </div>
