@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\DB;
 use App\Models\Agency;
+use App\Models\AttendanceLog;
 use App\Models\Building;
 use App\Models\ChangeDayOffRequest;
 use App\Models\EmployeeSchedule;
@@ -1676,6 +1677,7 @@ final class PayrollController extends BaseController {
     $sourceAttendanceRows = [];
     $sourceScheduleRows = [];
     $sourceHolidays = [];
+    $sourceAttendanceLogRows = [];
     $sourceOvertimeRows = [];
     $sourceRelieverRows = [];
     $sourceDayOffRows = [];
@@ -1686,6 +1688,7 @@ final class PayrollController extends BaseController {
         ? Timesheet::payrollRangeForAgencyWithEmployee($agencyId, $cutoffStart, $cutoffEnd, $sourceBuildingId, $sourceEmployeeIds)
         : [];
       $sourceScheduleRows = EmployeeSchedule::all($agencyId, $cutoffStart, $cutoffEnd, null, $sourceBuildingId);
+      $sourceAttendanceLogRows = AttendanceLog::range($cutoffStart, $cutoffEnd, $agencyId, $sourceBuildingId ? [$sourceBuildingId] : []);
       $sourceHolidays = $this->voucherSourceHolidays($cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceOvertimeRows = $this->voucherSourceOvertimeRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
       $sourceRelieverRows = $this->voucherSourceRelieverRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
@@ -1701,6 +1704,7 @@ final class PayrollController extends BaseController {
       'nextActionLabel' => PayrollApproval::nextActionLabel($approval),
       'sourceAttendanceRows' => $sourceAttendanceRows,
       'sourceScheduleRows' => $sourceScheduleRows,
+      'sourceAttendanceLogRows' => $sourceAttendanceLogRows,
       'sourceHolidays' => $sourceHolidays,
       'sourceOvertimeRows' => $sourceOvertimeRows,
       'sourceRelieverRows' => $sourceRelieverRows,

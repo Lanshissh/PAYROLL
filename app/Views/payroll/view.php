@@ -11,6 +11,7 @@ $workflowTimeline = $workflowTimeline ?? [];
 $nextActionLabel = $nextActionLabel ?? '';
 $sourceAttendanceRows = $sourceAttendanceRows ?? [];
 $sourceScheduleRows = $sourceScheduleRows ?? [];
+$sourceAttendanceLogRows = $sourceAttendanceLogRows ?? [];
 $sourceHolidays = $sourceHolidays ?? [];
 $sourceOvertimeRows = $sourceOvertimeRows ?? [];
 $sourceRelieverRows = $sourceRelieverRows ?? [];
@@ -200,9 +201,484 @@ $sourceCompactOvertime = static function (array $row) use ($sourceTimeRange): st
   return $sourceTimeRange($row['overtime_in'] ?? null, $row['overtime_out'] ?? null);
 };
 
+$sourceLogPunchesByKey = [];
+foreach ($sourceAttendanceLogRows as $logRow) {
+  $employeeId = (int)($logRow['employee_id'] ?? 0);
+  $workDate = trim((string)($logRow['schedule_work_date'] ?? ''));
+  if ($workDate === '') {
+    $logTime = trim((string)($logRow['log_time'] ?? ''));
+    $workDate = $logTime !== '' ? substr($logTime, 0, 10) : '';
+  }
+  if ($employeeId <= 0 || $workDate === '') {
+    continue;
+  }
+
+  $key = $workDate . '|id:' . $employeeId;
+  if (!isset($sourceLogPunchesByKey[$key])) {
+    $sourceLogPunchesByKey[$key] = [];
+  }
+
+  $dailyLogTimes = trim((string)($logRow['daily_log_times'] ?? ''));
+  $logTimes = $dailyLogTimes !== ''
+    ? array_filter(array_map('trim', explode('|', $dailyLogTimes)))
+    : [trim((string)($logRow['log_time'] ?? ''))];
+
+  foreach ($logTimes as $logTime) {
+    $ts = strtotime((string)$logTime);
+    if ($ts !== false) {
+      $sourceLogPunchesByKey[$key][$ts] = date('Y-m-d H:i:s', $ts);
+    }
+  }
+}
+
+foreach ($sourceLogPunchesByKey as $key => $punches) {
+  ksort($punches);
+  $sourceLogPunchesByKey[$key] = array_values($punches);
+}
+
+$sourceScheduleSegments = static function (array $row): array {
+  $segments = [];
+  foreach ([
+    ['first_duty_in', 'first_duty_out'],
+    ['second_duty_in', 'second_duty_out'],
+    ['overtime_in', 'overtime_out'],
+  ] as $pair) {
+    $start = trim((string)($row[$pair[0]] ?? ''));
+    $end = trim((string)($row[$pair[1]] ?? ''));
+    if ($start !== '' || $end !== '') {
+      $segments[] = ['start' => $start, 'end' => $end];
+    }
+  }
+  return $segments;
+};
+
+$sourceTimestampForScheduleTime = static function (string $workDate, string $time): int {
+  $ts = strtotime($workDate . ' ' . $time);
+  return $ts !== false ? $ts : 0;
+};
+
+$sourceOrdinalLabel = static function (int $index): string {
+  return match ($index) {
+    0 => '1st',
+    1 => '2nd',
+    2 => '3rd',
+    default => (string)($index + 1) . 'th',
+  };
+};
+
+$sourceAttendancePairLines = static function (int $index, int $inTs, int $outTs) use ($fmtSourceTime, $sourceOrdinalLabel): array {
+  $label = $sourceOrdinalLabel($index);
+  $lines = [
+    $label . ' In: ' . ($inTs > 0 ? $fmtSourceTime(date('Y-m-d H:i:s', $inTs)) : '-'),
+    $label . ' Out: ' . ($outTs > 0 ? $fmtSourceTime(date('Y-m-d H:i:s', $outTs)) : '-'),
+  ];
+
+  if ($inTs <= 0) {
+    $lines[] = 'Missing in';
+  }
+  if ($outTs <= 0) {
+    $lines[] = 'Missing out';
+  }
+
+  return $lines;
+};
+
+$sourceAttendanceFromTimesheet = static function ($start, $end) use ($sourceAttendancePairLines): string {
+  $startTs = strtotime((string)$start);
+  $endTs = strtotime((string)$end);
+  if ($startTs === false && $endTs === false) {
+    return '-';
+  }
+
+  return implode("\n", $sourceAttendancePairLines(
+    0,
+    $startTs !== false ? $startTs : 0,
+    $endTs !== false ? $endTs : 0
+  ));
+};
+
+$sourceAttendanceFromPunches = static function (array $scheduleRow, array $punches) use ($sourceScheduleSegments, $sourceTimestampForScheduleTime, $sourceAttendancePairLines): string {
+  if (empty($punches)) {
+    return '-';
+  }
+
+  $workDate = trim((string)($scheduleRow['work_date'] ?? ''));
+  $punchTs = [];
+  foreach ($punches as $punch) {
+    $ts = strtotime((string)$punch);
+    if ($ts !== false) {
+      $punchTs[] = $ts - (int)date('s', $ts);
+    }
+  }
+  sort($punchTs);
+
+  $segments = $sourceScheduleSegments($scheduleRow);
+  if ($workDate === '' || empty($segments) || count($segments) === 1) {
+    if (empty($punchTs)) {
+      return '-';
+    }
+
+    $lines = [];
+    $pairs = array_chunk($punchTs, 2);
+    foreach ($pairs as $index => $pair) {
+      $lines = array_merge($lines, $sourceAttendancePairLines($index, (int)($pair[0] ?? 0), (int)($pair[1] ?? 0)));
+    }
+    return implode("\n", $lines);
+  }
+
+  $segmentSlots = [];
+  foreach ($segments as $index => $segment) {
+    $startTs = $sourceTimestampForScheduleTime($workDate, (string)($segment['start'] ?? ''));
+    $endTs = $sourceTimestampForScheduleTime($workDate, (string)($segment['end'] ?? ''));
+    if ($startTs > 0 && $endTs > 0 && $endTs <= $startTs) {
+      $endTs = strtotime('+1 day', $endTs) ?: $endTs;
+    }
+
+    $prevEnd = $index > 0 ? ($segmentSlots[$index - 1]['end_ts'] ?? 0) : 0;
+    $nextStart = 0;
+    if (isset($segments[$index + 1])) {
+      $nextStart = $sourceTimestampForScheduleTime($workDate, (string)($segments[$index + 1]['start'] ?? ''));
+      if ($nextStart > 0 && $startTs > 0 && $nextStart <= $startTs) {
+        $nextStart = strtotime('+1 day', $nextStart) ?: $nextStart;
+      }
+    }
+
+    $windowStart = $startTs > 0 ? $startTs - 14400 : 0;
+    if ($prevEnd > 0 && $startTs > 0) {
+      $windowStart = max($windowStart, intdiv($prevEnd + $startTs, 2));
+    }
+
+    $windowEnd = $endTs > 0 ? $endTs + 14400 : PHP_INT_MAX;
+    if ($nextStart > 0 && $endTs > 0) {
+      $windowEnd = min($windowEnd, intdiv($endTs + $nextStart, 2));
+    }
+
+    $segmentSlots[$index] = [
+      'start_ts' => $startTs,
+      'end_ts' => $endTs,
+      'window_start' => $windowStart,
+      'window_end' => $windowEnd,
+      'in' => 0,
+      'out' => 0,
+    ];
+  }
+
+  foreach ($punchTs as $ts) {
+    foreach ($segmentSlots as $index => $slot) {
+      if ($ts < (int)$slot['window_start'] || $ts > (int)$slot['window_end']) {
+        continue;
+      }
+
+      $startTs = (int)$slot['start_ts'];
+      $endTs = (int)$slot['end_ts'];
+      $assignToOut = $endTs > 0 && ($startTs <= 0 || abs($ts - $endTs) < abs($ts - $startTs));
+      if ($assignToOut) {
+        $segmentSlots[$index]['out'] = (int)$ts;
+      } else {
+        $segmentSlots[$index]['in'] = (int)$ts;
+      }
+      break;
+    }
+  }
+
+  $lines = [];
+  foreach ($segmentSlots as $index => $slot) {
+    $inTs = (int)($slot['in'] ?? 0);
+    $outTs = (int)($slot['out'] ?? 0);
+    if ($inTs <= 0 && $outTs <= 0) {
+      continue;
+    }
+
+    $lines = array_merge($lines, $sourceAttendancePairLines($index, $inTs, $outTs));
+  }
+
+  return !empty($lines) ? implode("\n", $lines) : '-';
+};
+
+$sourcePayableMinutesFromPunches = static function (array $scheduleRow, array $punches) use ($sourceScheduleSegments, $sourceTimestampForScheduleTime): ?int {
+  if (empty($punches)) {
+    return null;
+  }
+
+  $workDate = trim((string)($scheduleRow['work_date'] ?? ''));
+  $punchTs = [];
+  foreach ($punches as $punch) {
+    $ts = strtotime((string)$punch);
+    if ($ts !== false) {
+      $punchTs[] = $ts - (int)date('s', $ts);
+    }
+  }
+  sort($punchTs);
+  if ($workDate === '' || empty($punchTs)) {
+    return null;
+  }
+
+  $segments = $sourceScheduleSegments($scheduleRow);
+  if (empty($segments)) {
+    return null;
+  }
+
+  if (count($segments) === 1) {
+    $segment = $segments[0];
+    $segmentStart = $sourceTimestampForScheduleTime($workDate, (string)($segment['start'] ?? ''));
+    $segmentEnd = $sourceTimestampForScheduleTime($workDate, (string)($segment['end'] ?? ''));
+    if ($segmentStart > 0 && $segmentEnd > 0 && $segmentEnd <= $segmentStart) {
+      $segmentEnd = strtotime('+1 day', $segmentEnd) ?: $segmentEnd;
+    }
+    if ($segmentStart <= 0 || $segmentEnd <= $segmentStart) {
+      return null;
+    }
+
+    $minutes = 0;
+    foreach (array_chunk($punchTs, 2) as $pair) {
+      $inTs = (int)($pair[0] ?? 0);
+      $outTs = (int)($pair[1] ?? 0);
+      if ($inTs <= 0 || $outTs <= 0 || $outTs <= $inTs) {
+        continue;
+      }
+      $start = max($inTs, $segmentStart);
+      $end = min($outTs, $segmentEnd);
+      if ($end > $start) {
+        $minutes += intdiv($end - $start, 60);
+      }
+    }
+
+    return $minutes;
+  }
+
+  $segmentSlots = [];
+  foreach ($segments as $index => $segment) {
+    $startTs = $sourceTimestampForScheduleTime($workDate, (string)($segment['start'] ?? ''));
+    $endTs = $sourceTimestampForScheduleTime($workDate, (string)($segment['end'] ?? ''));
+    if ($startTs > 0 && $endTs > 0 && $endTs <= $startTs) {
+      $endTs = strtotime('+1 day', $endTs) ?: $endTs;
+    }
+
+    $prevEnd = $index > 0 ? ($segmentSlots[$index - 1]['end_ts'] ?? 0) : 0;
+    $nextStart = 0;
+    if (isset($segments[$index + 1])) {
+      $nextStart = $sourceTimestampForScheduleTime($workDate, (string)($segments[$index + 1]['start'] ?? ''));
+      if ($nextStart > 0 && $startTs > 0 && $nextStart <= $startTs) {
+        $nextStart = strtotime('+1 day', $nextStart) ?: $nextStart;
+      }
+    }
+
+    $windowStart = $startTs > 0 ? $startTs - 14400 : 0;
+    if ($prevEnd > 0 && $startTs > 0) {
+      $windowStart = max($windowStart, intdiv($prevEnd + $startTs, 2));
+    }
+
+    $windowEnd = $endTs > 0 ? $endTs + 14400 : PHP_INT_MAX;
+    if ($nextStart > 0 && $endTs > 0) {
+      $windowEnd = min($windowEnd, intdiv($endTs + $nextStart, 2));
+    }
+
+    $segmentSlots[$index] = [
+      'start_ts' => $startTs,
+      'end_ts' => $endTs,
+      'window_start' => $windowStart,
+      'window_end' => $windowEnd,
+      'in' => 0,
+      'out' => 0,
+    ];
+  }
+
+  foreach ($punchTs as $ts) {
+    foreach ($segmentSlots as $index => $slot) {
+      if ($ts < (int)$slot['window_start'] || $ts > (int)$slot['window_end']) {
+        continue;
+      }
+
+      $startTs = (int)$slot['start_ts'];
+      $endTs = (int)$slot['end_ts'];
+      $assignToOut = $endTs > 0 && ($startTs <= 0 || abs($ts - $endTs) < abs($ts - $startTs));
+      if ($assignToOut) {
+        $segmentSlots[$index]['out'] = (int)$ts;
+      } else {
+        $segmentSlots[$index]['in'] = (int)$ts;
+      }
+      break;
+    }
+  }
+
+  $minutes = 0;
+  foreach ($segmentSlots as $slot) {
+    $inTs = (int)($slot['in'] ?? 0);
+    $outTs = (int)($slot['out'] ?? 0);
+    $segmentStart = (int)($slot['start_ts'] ?? 0);
+    $segmentEnd = (int)($slot['end_ts'] ?? 0);
+    if ($inTs <= 0 || $outTs <= 0 || $outTs <= $inTs || $segmentStart <= 0 || $segmentEnd <= $segmentStart) {
+      continue;
+    }
+
+    $start = max($inTs, $segmentStart);
+    $end = min($outTs, $segmentEnd);
+    if ($end > $start) {
+      $minutes += intdiv($end - $start, 60);
+    }
+  }
+
+  return $minutes;
+};
+
+$sourceFormatDuration = static function (int $minutes): string {
+  $minutes = max(0, $minutes);
+  $hours = intdiv($minutes, 60);
+  $mins = $minutes % 60;
+
+  if ($hours > 0 && $mins > 0) {
+    return $hours . 'h ' . $mins . 'm';
+  }
+  if ($hours > 0) {
+    return $hours . 'h';
+  }
+  return $mins . 'm';
+};
+
+$payrollItemsByEmployee = [];
+foreach ($items as $itemRow) {
+  $employeeId = (int)($itemRow['employee_id'] ?? 0);
+  if ($employeeId > 0) {
+    $payrollItemsByEmployee[$employeeId] = $itemRow;
+  }
+}
+
+$sourcePayrollRatesByPosition = [];
+$sourceRatesForPosition = static function ($position) use (&$sourcePayrollRatesByPosition): ?array {
+  $position = trim((string)$position);
+  if ($position === '') {
+    return null;
+  }
+
+  if (!array_key_exists($position, $sourcePayrollRatesByPosition)) {
+    $sourcePayrollRatesByPosition[$position] = \App\Services\PayrollCalculator::getRatesForPosition($position);
+  }
+
+  return is_array($sourcePayrollRatesByPosition[$position]) ? $sourcePayrollRatesByPosition[$position] : null;
+};
+
+$sourcePayableMinutesByKey = [];
+foreach ($sourceScheduleRows as $row) {
+  $key = $sourceCompareKey($row);
+  $minutes = $sourcePayableMinutesFromPunches($row, $sourceLogPunchesByKey[$key] ?? []);
+  if ($minutes !== null) {
+    $sourcePayableMinutesByKey[$key] = $minutes;
+  }
+}
+
+$dailyPaymentStatsByEmployee = [];
+foreach ($sourceAttendanceRows as $row) {
+  $employeeId = (int)($row['employee_id'] ?? 0);
+  if ($employeeId <= 0) {
+    continue;
+  }
+
+  if (!isset($dailyPaymentStatsByEmployee[$employeeId])) {
+    $dailyPaymentStatsByEmployee[$employeeId] = [
+      'worked_days' => 0,
+      'base_minutes' => 0,
+      'holiday_minutes' => 0,
+      'ot_minutes' => 0,
+      'nd_minutes' => 0,
+    ];
+  }
+
+  $key = $sourceCompareKey($row);
+  $workedMinutes = array_key_exists($key, $sourcePayableMinutesByKey)
+    ? max(0, (int)$sourcePayableMinutesByKey[$key])
+    : max(0, (int)($row['minutes_worked'] ?? 0));
+  $otMinutes = max(0, (int)($row['minutes_ot'] ?? 0));
+  $baseMinutes = max(0, $workedMinutes - min($workedMinutes, $otMinutes));
+  $holidayType = trim((string)($row['holiday_type'] ?? ''));
+  if ($workedMinutes > 0) {
+    $dailyPaymentStatsByEmployee[$employeeId]['worked_days']++;
+  }
+  if (in_array($holidayType, ['regular', 'special'], true)) {
+    $dailyPaymentStatsByEmployee[$employeeId]['holiday_minutes'] += $baseMinutes;
+  } else {
+    $dailyPaymentStatsByEmployee[$employeeId]['base_minutes'] += $baseMinutes;
+  }
+  $dailyPaymentStatsByEmployee[$employeeId]['ot_minutes'] += $otMinutes;
+  $dailyPaymentStatsByEmployee[$employeeId]['nd_minutes'] += max(0, (int)($row['minutes_nd'] ?? 0));
+}
+
+$sourceDailyPaymentBreakdown = static function (array $row) use ($payrollItemsByEmployee, $dailyPaymentStatsByEmployee, $sourcePayableMinutesByKey, $sourceCompareKey, $sourceFormatDuration, $sourceRatesForPosition): array {
+  $employeeId = (int)($row['employee_id'] ?? 0);
+  $item = $employeeId > 0 ? ($payrollItemsByEmployee[$employeeId] ?? null) : null;
+  if (!$item) {
+    return [
+      'has_payment' => false,
+      'payable_minutes' => 0,
+      'payable_time' => '0m',
+      'base' => 0.0,
+      'holiday' => 0.0,
+      'ot' => 0.0,
+      'nd' => 0.0,
+      'fee_tax' => 0.0,
+      'adjustments' => 0.0,
+      'gross' => 0.0,
+    ];
+  }
+
+  $stats = $dailyPaymentStatsByEmployee[$employeeId] ?? [];
+  $key = $sourceCompareKey($row);
+  $workedMinutes = array_key_exists($key, $sourcePayableMinutesByKey)
+    ? max(0, (int)$sourcePayableMinutesByKey[$key])
+    : max(0, (int)($row['minutes_worked'] ?? 0));
+  $otMinutes = max(0, (int)($row['minutes_ot'] ?? 0));
+  $ndMinutes = max(0, (int)($row['minutes_nd'] ?? 0));
+  $holidayType = trim((string)($row['holiday_type'] ?? ''));
+  $baseMinutes = max(0, $workedMinutes - min($workedMinutes, $otMinutes));
+  $base = 0.0;
+  if (!in_array($holidayType, ['regular', 'special'], true)) {
+    $rates = $sourceRatesForPosition($item['position'] ?? '');
+    $hourlyRate = max(0.0, (float)($rates['hourly_rate'] ?? 0));
+    $regularMultiplier = max(0.0, (float)($rates['regular'] ?? 1));
+    if ($hourlyRate > 0) {
+      $base = $hourlyRate * ($baseMinutes / 60.0) * $regularMultiplier;
+    } else {
+      $baseTotalMinutes = max(1, (int)($stats['base_minutes'] ?? 0));
+      $base = (float)($item['base_pay'] ?? 0) * ($baseMinutes / $baseTotalMinutes);
+    }
+  }
+  $holiday = 0.0;
+  if (in_array($holidayType, ['regular', 'special'], true)) {
+    $holidayMinutes = max(1, (int)($stats['holiday_minutes'] ?? 0));
+    $holiday = (float)($item['holiday_pay'] ?? 0) * ($baseMinutes / $holidayMinutes);
+  }
+  $otTotalMinutes = max(1, (int)($item['ot_minutes'] ?? 0), (int)($stats['ot_minutes'] ?? 0));
+  $ndTotalMinutes = max(1, (int)($item['nd_minutes'] ?? 0), (int)($stats['nd_minutes'] ?? 0));
+  $ot = (float)($item['ot_pay'] ?? 0) * ($otMinutes / $otTotalMinutes);
+  $nd = (float)($item['nd_pay'] ?? 0) * ($ndMinutes / $ndTotalMinutes);
+  $subtotal = $base + $holiday + $ot + $nd;
+  $cutoffSubtotal = max(0.01, (float)($item['subtotal_pay'] ?? 0));
+  $share = $subtotal > 0 ? min(1.0, $subtotal / $cutoffSubtotal) : 0.0;
+  $feeTax = (
+    (float)($item['admin_fee'] ?? 0)
+    + (float)($item['vat_amount'] ?? 0)
+    - (float)($item['withholding_tax'] ?? 0)
+  ) * $share;
+  $adjustments = (float)($item['adjustments'] ?? 0) * $share;
+  $gross = max(0.0, $subtotal + $feeTax + $adjustments);
+
+  return [
+    'has_payment' => true,
+    'payable_minutes' => $workedMinutes,
+    'payable_time' => $sourceFormatDuration($workedMinutes),
+    'base' => round($base, 2),
+    'holiday' => round($holiday, 2),
+    'ot' => round($ot, 2),
+    'nd' => round($nd, 2),
+    'fee_tax' => round($feeTax, 2),
+    'adjustments' => round($adjustments, 2),
+    'gross' => round($gross, 2),
+  ];
+};
+
 $sourceComparisonRows = [];
 foreach ($sourceScheduleRows as $row) {
   $key = $sourceCompareKey($row);
+  $logAttendance = $sourceAttendanceFromPunches($row, $sourceLogPunchesByKey[$key] ?? []);
   if (!isset($sourceComparisonRows[$key])) {
     $sourceComparisonRows[$key] = [
       'sort_date' => trim((string)($row['work_date'] ?? '')),
@@ -210,22 +686,24 @@ foreach ($sourceScheduleRows as $row) {
       'date' => $fmtSourceDate((string)($row['work_date'] ?? '')),
       'employee' => $sourceEmployeeName($row),
       'employee_no' => $sourceText($row['employee_no'] ?? ''),
-      'attendance' => '-',
+      'attendance' => $logAttendance,
       'schedule' => '-',
       'scheduled_ot' => '-',
-      'result' => 'No Attendance',
+      'payment_breakdown' => ['has_payment' => false],
       'has_schedule' => true,
     ];
   }
 
   $sourceComparisonRows[$key]['schedule'] = $sourceCompactSchedule($row);
   $sourceComparisonRows[$key]['scheduled_ot'] = $sourceCompactOvertime($row);
+  if (($sourceComparisonRows[$key]['attendance'] ?? '-') === '-' && $logAttendance !== '-') {
+    $sourceComparisonRows[$key]['attendance'] = $logAttendance;
+  }
   $sourceComparisonRows[$key]['has_schedule'] = true;
 }
 
 foreach ($sourceAttendanceRows as $row) {
   $key = $sourceCompareKey($row);
-  $attendanceStatus = trim((string)($row['validation_status'] ?? 'valid'));
   if (!isset($sourceComparisonRows[$key])) {
     $sourceComparisonRows[$key] = [
       'sort_date' => trim((string)($row['work_date'] ?? '')),
@@ -236,15 +714,16 @@ foreach ($sourceAttendanceRows as $row) {
       'attendance' => '-',
       'schedule' => '-',
       'scheduled_ot' => '-',
-      'result' => 'No Schedule',
+      'payment_breakdown' => ['has_payment' => false],
       'has_schedule' => false,
     ];
   }
 
-  $sourceComparisonRows[$key]['attendance'] = $sourceTimeRange($row['time_in'] ?? null, $row['time_out'] ?? null);
-  $sourceComparisonRows[$key]['result'] = !empty($sourceComparisonRows[$key]['has_schedule'])
-    ? $sourceStatusLabel($attendanceStatus !== '' ? $attendanceStatus : 'valid')
-    : 'No Schedule';
+  $timesheetAttendance = $sourceAttendanceFromTimesheet($row['time_in'] ?? null, $row['time_out'] ?? null);
+  if (($sourceComparisonRows[$key]['attendance'] ?? '-') === '-' && $timesheetAttendance !== '-') {
+    $sourceComparisonRows[$key]['attendance'] = $timesheetAttendance;
+  }
+  $sourceComparisonRows[$key]['payment_breakdown'] = $sourceDailyPaymentBreakdown($row);
 }
 
 $sourceComparisonRows = array_values($sourceComparisonRows);
@@ -261,7 +740,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
 <style>
   .payroll-source-modal .modal{
-    max-width:min(1180px, calc(100vw - 36px));
+    max-width:min(1420px, calc(100vw - 36px));
   }
 
   .payroll-source-modal .modal-body{
@@ -331,6 +810,34 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
   .payroll-compare-employee .small{
     font-size:.78rem;
+  }
+
+  .payroll-compare-attendance{
+    white-space:pre-line;
+    line-height:1.55;
+  }
+
+  .payroll-payment-breakdown{
+    min-width:190px;
+    display:grid;
+    gap:4px;
+    font-size:.82rem;
+    color:#334155;
+  }
+
+  .payroll-payment-breakdown-row{
+    display:flex;
+    justify-content:space-between;
+    gap:12px;
+    white-space:nowrap;
+  }
+
+  .payroll-payment-breakdown-row span:first-child{
+    color:#64748b;
+  }
+
+  .payroll-payment-breakdown-row strong{
+    color:#0f172a;
   }
 </style>
 
@@ -421,7 +928,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                   <th>Attendance</th>
                   <th>Schedule</th>
                   <th>Sched OT</th>
-                  <th>Result</th>
+                  <th>Pay/Day</th>
                 </tr>
               </thead>
               <tbody>
@@ -434,10 +941,46 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                         <span class="small"><?= e((string)$row['employee_no']) ?></span>
                       </div>
                     </td>
-                    <td data-label="Attendance"><?= e((string)$row['attendance']) ?></td>
+                    <td data-label="Attendance" class="payroll-compare-attendance"><?= e((string)$row['attendance']) ?></td>
                     <td data-label="Schedule"><?= e((string)$row['schedule']) ?></td>
                     <td data-label="Sched OT"><?= e((string)$row['scheduled_ot']) ?></td>
-                    <td data-label="Result"><span class="badge"><?= e((string)$row['result']) ?></span></td>
+                    <td data-label="Pay/Day">
+                      <?php $paymentBreakdown = $row['payment_breakdown'] ?? ['has_payment' => false]; ?>
+                      <?php if (!empty($paymentBreakdown['has_payment'])): ?>
+                        <div class="payroll-payment-breakdown">
+                          <div class="payroll-payment-breakdown-row">
+                            <span>Payable Time</span>
+                            <strong><?= e((string)($paymentBreakdown['payable_time'] ?? '0m')) ?></strong>
+                          </div>
+                          <div class="payroll-payment-breakdown-row">
+                            <span>Base</span>
+                            <strong><?= e($fmt($paymentBreakdown['base'] ?? 0)) ?></strong>
+                          </div>
+                          <div class="payroll-payment-breakdown-row">
+                            <span>Holiday</span>
+                            <strong><?= e($fmt($paymentBreakdown['holiday'] ?? 0)) ?></strong>
+                          </div>
+                          <div class="payroll-payment-breakdown-row">
+                            <span>OT / ND</span>
+                            <strong><?= e($fmt((float)($paymentBreakdown['ot'] ?? 0) + (float)($paymentBreakdown['nd'] ?? 0))) ?></strong>
+                          </div>
+                          <div class="payroll-payment-breakdown-row">
+                            <span>Fee/VAT/Tax</span>
+                            <strong><?= e($fmt($paymentBreakdown['fee_tax'] ?? 0)) ?></strong>
+                          </div>
+                          <div class="payroll-payment-breakdown-row">
+                            <span>Adjustments</span>
+                            <strong><?= e($fmt($paymentBreakdown['adjustments'] ?? 0)) ?></strong>
+                          </div>
+                          <div class="payroll-payment-breakdown-row">
+                            <span>Gross</span>
+                            <strong><?= e($fmt($paymentBreakdown['gross'] ?? 0)) ?></strong>
+                          </div>
+                        </div>
+                      <?php else: ?>
+                        <span class="small">-</span>
+                      <?php endif; ?>
+                    </td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
