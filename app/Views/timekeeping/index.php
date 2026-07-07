@@ -2911,12 +2911,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
             <div class="timekeeping-mini-stat">
               <div class="small">PC From</div>
-              <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)($agencyGroup['pc_from_label'] ?? '-')) ?></div>
+              <div class="timekeeping-mini-stat-value" data-schedule-summary="pc-from" style="font-size:16px;"><?= e((string)($agencyGroup['pc_from_label'] ?? '-')) ?></div>
             </div>
 
             <div class="timekeeping-mini-stat">
               <div class="small">PC To</div>
-              <div class="timekeeping-mini-stat-value" style="font-size:16px;"><?= e((string)($agencyGroup['pc_to_label'] ?? '-')) ?></div>
+              <div class="timekeeping-mini-stat-value" data-schedule-summary="pc-to" style="font-size:16px;"><?= e((string)($agencyGroup['pc_to_label'] ?? '-')) ?></div>
             </div>
           </div>
 
@@ -3050,6 +3050,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         data-filter-row="<?= e($rowFilterText) ?>"
                         data-schedule-date="<?= e((string)($row['work_date'] ?? '')) ?>"
                         data-schedule-building-id="<?= e((string)((int)($row['building_id'] ?? 0))) ?>"
+                        data-schedule-pc-from="<?= e((string)($row['pc_from'] ?? '')) ?>"
+                        data-schedule-pc-to="<?= e((string)($row['pc_to'] ?? '')) ?>"
                       >
                         <td data-label="Date">
                           <?= e($fmtDate((string)($row['work_date'] ?? ''))) ?>
@@ -3789,6 +3791,30 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     applyScheduleDetailFilter();
   }
 
+  function formatScheduleDateLabel(value){
+    value = (value || '').trim();
+    if(value === '') return '-';
+
+    var parts = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(!parts) return value;
+
+    var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var monthIndex = parseInt(parts[2], 10) - 1;
+    var day = parseInt(parts[3], 10);
+    if(monthIndex < 0 || monthIndex >= monthNames.length || !day) return value;
+
+    return monthNames[monthIndex] + ' ' + String(day).padStart(2, '0') + ', ' + parts[1];
+  }
+
+  function scheduleUniqueDateLabel(values){
+    var keys = Object.keys(values || {}).filter(function(value){
+      return (value || '').trim() !== '';
+    });
+
+    if(keys.length === 0) return '-';
+    return keys.length === 1 ? formatScheduleDateLabel(keys[0]) : 'Multiple values';
+  }
+
   function applyScheduleDetailFilter(){
     var body = document.getElementById('scheduleAgencyDetailBody');
     if(!body) return;
@@ -3805,6 +3831,10 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     var availableEmployeeCount = 0;
     var availableScheduleRows = 0;
     var availableEmployees = Object.create(null);
+    var availablePcFromValues = Object.create(null);
+    var availablePcToValues = Object.create(null);
+    var visiblePcFromValues = Object.create(null);
+    var visiblePcToValues = Object.create(null);
 
     blocks.forEach(function(block){
       var blockEmployee = (block.getAttribute('data-employee-name') || '').trim().toLowerCase();
@@ -3824,11 +3854,19 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         if(availableMatch){
           availableRows++;
           availableScheduleRows++;
+          var availablePcFrom = (row.getAttribute('data-schedule-pc-from') || '').trim();
+          var availablePcTo = (row.getAttribute('data-schedule-pc-to') || '').trim();
+          if(availablePcFrom !== '') availablePcFromValues[availablePcFrom] = true;
+          if(availablePcTo !== '') availablePcToValues[availablePcTo] = true;
         }
         row.style.display = rowMatches ? '' : 'none';
         if(rowMatches){
           visibleRows++;
           visibleScheduleRows++;
+          var visiblePcFrom = (row.getAttribute('data-schedule-pc-from') || '').trim();
+          var visiblePcTo = (row.getAttribute('data-schedule-pc-to') || '').trim();
+          if(visiblePcFrom !== '') visiblePcFromValues[visiblePcFrom] = true;
+          if(visiblePcTo !== '') visiblePcToValues[visiblePcTo] = true;
         }
       });
 
@@ -3861,8 +3899,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     var rowsSummary = body.querySelector('[data-schedule-summary="rows"]');
     var employeesSummary = body.querySelector('[data-schedule-summary="employees"]');
+    var pcFromSummary = body.querySelector('[data-schedule-summary="pc-from"]');
+    var pcToSummary = body.querySelector('[data-schedule-summary="pc-to"]');
     if(rowsSummary) rowsSummary.textContent = String(employeeQuery !== '' ? visibleScheduleRows : availableScheduleRows);
     if(employeesSummary) employeesSummary.textContent = String(employeeQuery !== '' ? visibleEmployeeCount : availableEmployeeCount);
+    if(pcFromSummary) pcFromSummary.textContent = scheduleUniqueDateLabel(employeeQuery !== '' ? visiblePcFromValues : availablePcFromValues);
+    if(pcToSummary) pcToSummary.textContent = scheduleUniqueDateLabel(employeeQuery !== '' ? visiblePcToValues : availablePcToValues);
   }
 
   var createEmployeeSelect = document.getElementById('tk_employee_id');

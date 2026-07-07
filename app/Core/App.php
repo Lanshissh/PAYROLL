@@ -174,6 +174,8 @@ final class App {
     $this->router->post('/agencies/delete', fn() => $agencies->delete());
 
     $this->router->get('/employees', fn() => $employees->index());
+    $this->router->get('/employees/bulk-template', fn() => $employees->downloadBulkTemplate());
+    $this->router->post('/employees/bulk-import', fn() => $employees->bulkImport());
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
     $this->router->post('/employees/update-rates', fn() => $employees->updateRates());
@@ -190,6 +192,8 @@ final class App {
     $this->router->post('/employees/postings/reject', fn() => $employees->rejectPosting());
 
     $this->router->get('/manpower', fn() => $employees->index());
+    $this->router->get('/manpower/bulk-template', fn() => $employees->downloadBulkTemplate());
+    $this->router->post('/manpower/bulk-import', fn() => $employees->bulkImport());
     $this->router->post('/manpower/store', fn() => $employees->store());
     $this->router->post('/manpower/update', fn() => $employees->update());
     $this->router->post('/manpower/update-rates', fn() => $employees->updateRates());

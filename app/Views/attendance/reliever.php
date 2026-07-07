@@ -206,44 +206,23 @@ if ($totalRequests <= 0) {
     </div>
   </div>
 
-  <section class="approval-hero<?= $showFilterCard ? '' : ' approval-hero--single' ?>" aria-labelledby="reliever-page-title">
-    <div class="card approval-hero-card">
-      <div class="approval-hero-content">
-        <p class="approval-kicker">Timekeeping Workflow</p>
-        <h1 id="reliever-page-title"><?= $isAgencyRequestMode ? 'Reliever Requests' : 'Reliever Approvals' ?></h1>
-        <p class="approval-hero-lead">
-          Review, approve, and track reliever posting requests with the same clean approval flow used in Overtime.
-          Approved reliever requests confirm duty coverage for the assigned date.
-        </p>
-
-        <div class="approval-process-grid" aria-label="Reliever approval flow">
-          <div class="approval-process-step">
-            <span class="approval-process-step-num">1</span>
-            <strong>Agency files request</strong>
-            <span>Agency enters the employee, duty date, and the assigned reliever details.</span>
-          </div>
-          <div class="approval-process-step">
-            <span class="approval-process-step-num">2</span>
-            <strong>BU Head reviews</strong>
-            <span>Approval or decline requires remarks for a clean audit trail.</span>
-          </div>
-          <div class="approval-process-step">
-            <span class="approval-process-step-num">3</span>
-            <strong>Coverage is confirmed</strong>
-            <span>Approved requests lock in the reliever arrangement for duty coverage.</span>
-          </div>
-        </div>
-
-        <div id="reliever-summary-section">
-          <?= View::capture('attendance/partials/reliever_summary', [
-            'rows' => $rows,
-            'statusCounts' => $statusCounts,
-            'standaloneLayout' => true,
-          ]) ?>
-        </div>
+  <section class="card approval-workflow-summary-card" aria-labelledby="reliever-page-title">
+    <div class="approval-section-title">
+      <div>
+        <p class="approval-kicker">Request Queue</p>
+        <h2 id="reliever-page-title"><?= $isAgencyRequestMode ? 'Reliever Requests' : 'Reliever Approvals' ?></h2>
+        <p>Review, approve, and track reliever posting requests.</p>
       </div>
+      <button class="btn" type="button" onclick="openRelieverWorkflowModal()">Workflow Help</button>
     </div>
 
+    <div id="reliever-summary-section">
+      <?= View::capture('attendance/partials/reliever_summary', [
+        'rows' => $rows,
+        'statusCounts' => $statusCounts,
+        'standaloneLayout' => true,
+      ]) ?>
+    </div>
   </section>
 
   <?php if (is_role('admin','agency')): ?>
@@ -285,6 +264,51 @@ if ($totalRequests <= 0) {
 
   <div class="field-hint">
     Open the reliever viewer first, then use the actions inside it to approve or decline reliever posting requests.
+  </div>
+</div>
+
+<button
+  class="approval-workflow-help-button"
+  type="button"
+  onclick="openRelieverWorkflowModal()"
+  aria-label="Open timekeeping workflow help"
+  title="Timekeeping workflow"
+>?</button>
+
+<div id="relieverWorkflowModal" class="modal-overlay approval-modal approval-modal--workflow" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="relieverWorkflowModalTitle">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <p class="approval-kicker">Timekeeping Workflow</p>
+        <h2 id="relieverWorkflowModalTitle"><?= $isAgencyRequestMode ? 'Reliever Requests' : 'Reliever Approvals' ?></h2>
+      </div>
+      <button class="modal-close" type="button" aria-label="Close workflow help" onclick="closeRelieverWorkflowModal()">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <p class="approval-hero-lead">
+        Review, approve, and track reliever posting requests with the same clean approval flow used in Overtime.
+        Approved reliever requests confirm duty coverage for the assigned date.
+      </p>
+
+      <div class="approval-process-grid" aria-label="Reliever approval flow">
+        <div class="approval-process-step">
+          <span class="approval-process-step-num">1</span>
+          <strong>Agency files request</strong>
+          <span>Agency enters the employee, duty date, and the assigned reliever details.</span>
+        </div>
+        <div class="approval-process-step">
+          <span class="approval-process-step-num">2</span>
+          <strong>BU Head reviews</strong>
+          <span>Approval or decline requires remarks for a clean audit trail.</span>
+        </div>
+        <div class="approval-process-step">
+          <span class="approval-process-step-num">3</span>
+          <strong>Coverage is confirmed</strong>
+          <span>Approved requests lock in the reliever arrangement for duty coverage.</span>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -442,6 +466,20 @@ if ($totalRequests <= 0) {
 </div>
 
 <script>
+function openRelieverWorkflowModal() {
+  var modal = document.getElementById('relieverWorkflowModal');
+  if (!modal) return;
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeRelieverWorkflowModal() {
+  var modal = document.getElementById('relieverWorkflowModal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
 function openRelieverViewerModal(targetStatus, titleText) {
   var modal = document.getElementById('relieverViewerModal');
   var page = document.getElementById('reliever-page');
@@ -633,6 +671,7 @@ syncRelieverEmployeeChoices();
 
 document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') {
+    closeRelieverWorkflowModal();
     closeRelieverViewerModal();
     closeRelieverRequestModal();
     closeRelieverRemarksModal();
@@ -640,6 +679,7 @@ document.addEventListener('keydown', function (event) {
 });
 
 [
+  { id: 'relieverWorkflowModal', close: closeRelieverWorkflowModal },
   { id: 'relieverViewerModal', close: closeRelieverViewerModal },
   { id: 'relieverRequestModal', close: closeRelieverRequestModal },
   { id: 'relieverRemarksModal', close: closeRelieverRemarksModal }

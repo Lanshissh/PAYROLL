@@ -196,6 +196,55 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
   $latestPunch = max($logTimestamps);
   $nowTs = time();
   $statuses = $empty;
+  $pairedPunchesBySegment = [];
+
+  if (count($segments) > 1) {
+    $boundaries = [];
+    foreach ($segments as $index => $segment) {
+      $boundaries[] = [
+        'segment' => $index,
+        'kind' => 'in',
+        'ts' => (int)$segment['start'],
+      ];
+      $boundaries[] = [
+        'segment' => $index,
+        'kind' => 'out',
+        'ts' => (int)$segment['end'],
+      ];
+    }
+
+    $assignedBoundaries = [];
+    foreach (array_values(array_unique($logTimestamps)) as $timestamp) {
+      $bestIndex = null;
+      $bestDistance = null;
+
+      foreach ($boundaries as $boundaryIndex => $boundary) {
+        if (isset($assignedBoundaries[$boundaryIndex])) {
+          continue;
+        }
+
+        $distance = abs($timestamp - (int)$boundary['ts']);
+        if ($bestDistance === null || $distance < $bestDistance) {
+          $bestDistance = $distance;
+          $bestIndex = $boundaryIndex;
+        }
+      }
+
+      if ($bestIndex !== null) {
+        $assignedBoundaries[$bestIndex] = $timestamp;
+      }
+    }
+
+    foreach ($boundaries as $boundaryIndex => $boundary) {
+      if (!isset($assignedBoundaries[$boundaryIndex])) {
+        continue;
+      }
+
+      $segmentIndex = (int)$boundary['segment'];
+      $kind = (string)$boundary['kind'];
+      $pairedPunchesBySegment[$segmentIndex][$kind] = $assignedBoundaries[$boundaryIndex];
+    }
+  }
 
   foreach ($segments as $index => $segment) {
     $windowStart = (int)$segment['start'] - $beforeSeconds;
@@ -217,10 +266,12 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
       }
     }
 
-    $segmentPunches = array_values(array_filter(
-      $logTimestamps,
-      static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
-    ));
+    $segmentPunches = count($segments) > 1
+      ? array_values($pairedPunchesBySegment[$index] ?? [])
+      : array_values(array_filter(
+        $logTimestamps,
+        static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
+      ));
 
     if ($segmentPunches === []) {
       if ($nowTs < (int)$segment['start']) {
@@ -230,25 +281,35 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
       continue;
     }
 
-    $segmentFirst = min($segmentPunches);
-    $segmentLast = max($segmentPunches);
-    $inLabel = 'In: ' . date('h:i A', $segmentFirst);
-    $outLabel = 'Out: ' . ($segmentLast !== $segmentFirst ? date('h:i A', $segmentLast) : '-');
+    $pairedPunches = count($segments) > 1 ? ($pairedPunchesBySegment[$index] ?? []) : [];
+    $segmentFirst = count($segments) > 1
+      ? (int)($pairedPunches['in'] ?? 0)
+      : min($segmentPunches);
+    $segmentLast = count($segments) > 1
+      ? (int)($pairedPunches['out'] ?? 0)
+      : max($segmentPunches);
+    $inLabel = 'In: ' . ($segmentFirst > 0 ? date('h:i A', $segmentFirst) : '-');
+    $outLabel = 'Out: ' . ($segmentLast > 0 && $segmentLast !== $segmentFirst ? date('h:i A', $segmentLast) : '-');
 
     $lines = [];
 
-    if ($segmentFirst > $segment['start']) {
+    if ($segmentFirst <= 0) {
+      $lines[] = 'Missing in';
+    } elseif ($segmentFirst > $segment['start']) {
       $lateMinutes = intdiv((int)($segmentFirst - $segment['start']), 60);
       if ($lateMinutes > 0) {
         $lines[] = 'Late ' . $fmtDuration($lateMinutes);
       }
     }
 
-    $isOpenSegment = $latestPunch === $segmentLast
+    $isOpenSegment = $segmentLast > 0
+      && $latestPunch === $segmentLast
       && $nowTs > $segmentLast
       && $nowTs < (int)$segment['end'];
 
-    if (!$isOpenSegment && $segmentLast < $segment['end']) {
+    if ($segmentLast <= 0) {
+      $lines[] = 'Missing out';
+    } elseif (!$isOpenSegment && $segmentLast < $segment['end']) {
       $remainingMinutes = intdiv((int)($segment['end'] - $segmentLast), 60);
       if ($remainingMinutes > 0) {
         $lines[] = 'Left early ' . $fmtDuration($remainingMinutes);

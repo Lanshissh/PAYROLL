@@ -2,7 +2,6 @@
 use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\Auth;
-use App\Models\ManpowerPostingRequest;
 
 $u = Auth::user();
 $lockedAgencyId = $lockedAgencyId ?? null;
@@ -287,8 +286,87 @@ function employee_status_badge_class(string $status): string {
     max-width:560px;
     border-radius:22px;
   }
-  .employee-page-actions{
+  .employee-bulk-modal .modal,
+  .employee-entry-choice-modal .modal{
+    max-width:650px;
+    border-radius:22px;
+  }
+  .employee-entry-choice-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+  }
+  .employee-entry-choice-btn{
+    width:100%;
+    display:grid;
+    gap:8px;
+    padding:18px;
+    border-radius:18px;
+    border:1px solid #dbe5f2;
+    background:linear-gradient(135deg, #f8fbff 0%, #eef6ff 100%);
+    color:#10213d;
+    text-align:left;
+    cursor:pointer;
+    transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .employee-entry-choice-btn:hover{
+    transform:translateY(-1px);
+    border-color:#93c5fd;
+    box-shadow:0 18px 32px rgba(59, 130, 246, 0.12);
+  }
+  .employee-entry-choice-btn strong{
+    font-size:16px;
+    line-height:1.25;
+  }
+  .employee-entry-choice-btn .small{
+    color:#475569;
+  }
+    .employee-import-box{
+    padding:16px 18px;
+    border:1px solid #dbe5f2;
+    border-radius:18px;
+    background:linear-gradient(135deg, #f8fbff 0%, #f1f7ff 100%);
+  }
+  .employee-import-box label{
+    display:block;
+    margin-bottom:8px;
+    font-size:12px;
+    font-weight:800;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    color:#52647f;
+  }
+  .employee-import-actions{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:center;
+    margin-top:14px;
+  }.employee-page-actions{
     justify-content:flex-end;
+  }
+  .employee-summary-fab{
+    position:fixed;
+    right:24px;
+    bottom:24px;
+    z-index:80;
+    width:52px;
+    height:52px;
+    border-radius:50%;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border:1px solid rgba(255,255,255,.45);
+    background:#0b3bb8;
+    color:#fff;
+    font-size:26px;
+    font-weight:900;
+    line-height:1;
+    box-shadow:0 18px 36px rgba(15, 23, 42, .24);
+    cursor:pointer;
+  }
+  .employee-summary-fab:hover{
+    background:#082f9c;
   }
   .employee-summary-modal .modal{
     max-width:860px;
@@ -398,6 +476,27 @@ function employee_status_badge_class(string $status): string {
     background:#171e2a !important;
     color:#e8edf5 !important;
   }
+  html[data-theme="dark"] .employee-bulk-modal .modal,
+  html[data-theme="dark"] .employee-entry-choice-modal .modal{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+  }
+  html[data-theme="dark"] .employee-entry-choice-btn{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+    color:#f4f7fb !important;
+  }
+  html[data-theme="dark"] .employee-entry-choice-btn .small{
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .employee-import-box{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+  }
+  html[data-theme="dark"] .employee-import-box label{
+    color:#9aa7b8 !important;
+  }
   html[data-theme="dark"] .employee-summary-modal .modal{
     border-color:#2b3546 !important;
     background:#171e2a !important;
@@ -414,6 +513,17 @@ function employee_status_badge_class(string $status): string {
     .employee-page-actions{
       justify-content:stretch;
     }
+    .employee-page-actions .btn{
+      width:100%;
+      justify-content:center;
+    }
+    .employee-summary-fab{
+      right:16px;
+      bottom:16px;
+      width:48px;
+      height:48px;
+      font-size:24px;
+    }
     .employee-summary-calendar{
       align-items:stretch;
       flex-direction:column;
@@ -425,7 +535,8 @@ function employee_status_badge_class(string $status): string {
     .employee-summary-grid{
       grid-template-columns:1fr;
     }
-    .employee-filter-grid{
+    .employee-filter-grid,
+    .employee-entry-choice-grid{
       grid-template-columns:1fr;
     }
     .employee-actions-cell{
@@ -480,6 +591,8 @@ function employee_status_badge_class(string $status): string {
     </div>
   </div>
 </div>
+
+<button class="employee-summary-fab" type="button" data-open-modal="employeeSummaryModal" aria-label="Open employee summary" title="Employee summary">?</button>
 
 <?php if ($isFinance): ?>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
@@ -548,11 +661,84 @@ function employee_status_badge_class(string $status): string {
   </div>
 </div>
 
+<?php if ($canPostManpower): ?>
+<div class="modal-overlay employee-entry-choice-modal" id="employeeEntryChoiceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeEntryChoiceTitle" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeEntryChoiceTitle">Add Manpower</h3>
+        <div class="small">Choose how you want to create manpower records.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close add manpower">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="employee-entry-choice-grid">
+        <button class="employee-entry-choice-btn" type="button" data-open-modal="empCreateModal" data-close-current-modal="true">
+          <strong>Single Manpower</strong>
+          <div class="small">Open the manual entry form to create one manpower record at a time.</div>
+        </button>
+
+        <button class="employee-entry-choice-btn" type="button" data-open-modal="employeeBulkModal" data-close-current-modal="true">
+          <strong>Bulk Import</strong>
+          <div class="small">Upload the completed template to import multiple manpower rows in one go.</div>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
+<?php if ($canPostManpower): ?>
+<div class="modal-overlay employee-bulk-modal" id="employeeBulkModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeBulkTitle" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeBulkTitle">Bulk Import Manpower</h3>
+        <div class="small">Upload your manpower template in CSV, XLSX, or XLS format.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close bulk manpower">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/employees/bulk-import')) ?>" enctype="multipart/form-data">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <div class="employee-import-box">
+          <label>Import File</label>
+          <input class="input" type="file" name="manpower_import_file" accept=".csv,.xlsx,.xls" required>
+
+          <div class="field-hint">
+            Expected columns:
+            <strong>Agency ID, First Name, Last Name, Position / Designation, Daily Rate, Hourly Rate, Biometrics UID, Status, Remarks</strong>
+          </div>
+
+          <div class="field-hint">
+            Agency users may leave <strong>Agency ID</strong> blank; the system will use their assigned agency.
+          </div>
+
+          <div class="field-hint">
+            <strong>Biometrics UID</strong> is optional. Leave it blank when the employee is not enrolled yet.
+          </div>
+
+          <div class="field-hint">
+            You may upload a completed XLSX, XLS, or CSV file created from the manpower template.
+          </div>
+
+          <div class="employee-import-actions">
+            <button class="btn primary" type="submit">Import Manpower File</button>
+            <a class="btn" href="<?= e(Response::url('/employees/bulk-template')) ?>">Download Template</a>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
 <div class="actions page-top-actions employee-page-actions">
-  <button class="btn" type="button" data-open-modal="employeeSummaryModal">Employee summary</button>
   <?php if ($canPostManpower): ?>
-    <button class="btn primary" type="button" data-open-modal="empCreateModal">
-      <?= $isAgency ? '+ Post Manpower' : '+ Add Manpower' ?>
+    <button class="btn primary" type="button" data-open-modal="employeeEntryChoiceModal">
+      + Add Manpower
     </button>
   <?php endif; ?>
 </div>
@@ -571,7 +757,7 @@ function employee_status_badge_class(string $status): string {
           ? 'Review manpower records and update employee daily/hourly rates.'
           : (($isBuHead || $isOperation)
             ? 'Review employee schedule details.'
-            : ($isAgency ? 'View existing manpower records and submit new manpower posts.' : 'Manage manpower profile.')) ?>
+            : ($isAgency ? 'View existing manpower records and add new manpower directly.' : 'Manage manpower profile.')) ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
@@ -703,132 +889,6 @@ function employee_status_badge_class(string $status): string {
   </div>
   </div>
 </div>
-
-
-<?php
-$pendingPostingRequests = $pendingPostingRequests ?? [];
-$canSeePostingQueue = $isAdmin || $isOperation || $isAgency || $isBuHeadOnly || $isSecurityHead;
-$showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
-?>
-
-<?php if ($showPostingSection): ?>
-<div class="card" style="margin-bottom:14px;">
-  <div style="margin-bottom:12px;">
-    <h2 style="margin-bottom:6px;">Manpower Posting Requests</h2>
-    <div class="small" style="opacity:.85;">
-      Personnel posting requests awaiting approval.
-    </div>
-  </div>
-
-  <div class="table-wrap">
-    <table class="table responsive-table">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Position</th>
-          <th>Agency</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-      <?php foreach ($pendingPostingRequests as $pr):
-        $prStatus  = (string)($pr['status'] ?? '');
-        $prCat     = strtolower(trim((string)($pr['agency_category'] ?? 'housekeeping')));
-        $prIsSec   = $prCat === 'security';
-        $prIsHk    = !$prIsSec;
-        $prName    = trim((string)($pr['first_name'] ?? '') . ' ' . (string)($pr['last_name'] ?? ''));
-        $prBadge   = match($prStatus) {
-          'pending_operation'     => 'badge info',
-          'pending_bu_head'       => 'badge warning',
-          'pending_security_head' => 'badge warning',
-          default                 => 'badge',
-        };
-      ?>
-        <tr>
-          <td data-label="Name"><strong><?= e($prName) ?></strong></td>
-          <td data-label="Position"><?= e($pr['position'] ?? '—') ?></td>
-          <td data-label="Agency">
-            <?= e($pr['agency_name'] ?? '—') ?>
-            <div class="small"><?= e(ucfirst($prCat)) ?></div>
-          </td>
-          <td data-label="Status">
-            <span class="<?= $prBadge ?>">
-              <?= e(ManpowerPostingRequest::stageLabel($prStatus)) ?>
-            </span>
-          </td>
-          <td data-label="Actions">
-            <div class="actions" style="gap:6px; flex-wrap:wrap;">
-              <?php if ($isOperation && $prStatus === 'pending_operation' && $prIsHk): ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/operation-approve')) ?>" data-confirm="Approve this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn" type="submit">Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php elseif ($isSecurityHead && $prStatus === 'pending_security_head' && $prIsSec): ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/security-head-approve')) ?>" data-confirm="Approve this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn" type="submit">Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php elseif ($isBuHeadOnly && $prStatus === 'pending_bu_head' && $prIsHk): ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn primary" type="submit">Final Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php elseif ($isAdmin): ?>
-                <?php if ($prStatus === 'pending_operation'): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/operation-approve')) ?>" data-confirm="Approve as Operation?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                    <button class="btn" type="submit">Op. Approve</button>
-                  </form>
-                <?php elseif ($prStatus === 'pending_security_head'): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/security-head-approve')) ?>" data-confirm="Approve as Security Head?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                    <button class="btn" type="submit">Sec. Approve</button>
-                  </form>
-                <?php elseif ($prStatus === 'pending_bu_head'): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve as BU Head?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                    <button class="btn primary" type="submit">BU Approve</button>
-                  </form>
-                <?php endif; ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php else: ?>
-                <span class="small">—</span>
-              <?php endif; ?>
-            </div>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-<?php endif; ?>
 
 
 <?php if ($canPostManpower): ?>
@@ -1212,6 +1272,13 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
         if(sel) sel.value = agencyId;
       }
 
+      if(openBtn.getAttribute('data-close-current-modal') === 'true'){
+        var currentOverlay = openBtn.closest('.modal-overlay');
+        if(currentOverlay && currentOverlay.id !== modalId){
+          closeModal(currentOverlay);
+        }
+      }
+
       openModal(modalId);
       return;
     }
@@ -1225,3 +1292,5 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
 })();
 
 </script>
+
+

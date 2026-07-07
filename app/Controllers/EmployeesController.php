@@ -40,8 +40,6 @@ final class EmployeesController extends BaseController {
       unset($employee);
     }
 
-    $canSeePostingQueue  = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
-
     $this->view('employees/index', [
       'title' => 'Manpower & Schedule Management',
       'headerFilter' => [
@@ -55,9 +53,7 @@ final class EmployeesController extends BaseController {
       'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,
       'selectedAgencyId' => $agencyId,
       'selectedStatus' => $statusFilter ?? 'all',
-      'pendingPostingRequests' => $canSeePostingQueue
-        ? ManpowerPostingRequest::pendingQueue($role === 'agency' ? (int)($u['agency_id'] ?? 0) : ($agencyId ?? null))
-        : [],
+      'pendingPostingRequests' => [],
       'agencyCategoryMap' => $this->agencyCategoryMap(),
       'positionProfiles' => $this->payrollPositionProfiles(),
     ]);
@@ -168,6 +164,430 @@ final class EmployeesController extends BaseController {
     ]);
   }
 
+  public function downloadBulkTemplate(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+    $role = strtolower((string)($u['role'] ?? ''));
+    $agencies = $this->agenciesForUser($u);
+    $positionProfiles = $this->payrollPositionProfiles();
+
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $spreadsheet->getProperties()
+      ->setCreator('JDN Payroll')
+      ->setTitle('Manpower Bulk Template')
+      ->setSubject('Bulk manpower import template');
+
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Manpower Template');
+
+    $headers = [
+      'Agency ID',
+      'First Name',
+      'Last Name',
+      'Position / Designation',
+      'Daily Rate',
+      'Hourly Rate',
+      'Biometrics UID',
+      'Status',
+      'Remarks',
+    ];
+
+    foreach ($headers as $index => $header) {
+      $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . '1';
+      $sheet->setCellValueExplicit($cell, $header, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    }
+
+    $sampleAgencyId = '';
+    if ($role === 'agency') {
+      $sampleAgencyId = (string)((int)($u['agency_id'] ?? 0) ?: '');
+    } elseif (!empty($agencies)) {
+      $sampleAgencyId = (string)((int)($agencies[0]['id'] ?? 0) ?: '');
+    }
+
+    $samplePosition = (string)($positionProfiles[0]['position_name'] ?? 'Utility Messenger');
+    $sampleDailyRate = (string)($positionProfiles[0]['daily_rate'] ?? '0');
+    $sampleHourlyRate = (string)($positionProfiles[0]['hourly_rate'] ?? '0');
+
+    $sampleRows = [
+      [$sampleAgencyId, 'Juan', 'Dela Cruz', $samplePosition, $sampleDailyRate, $sampleHourlyRate, '', 'active', 'Sample row. Delete before upload.'],
+      [$sampleAgencyId, 'Maria', 'Santos', $samplePosition, $sampleDailyRate, $sampleHourlyRate, '', 'active', 'Optional note.'],
+    ];
+
+    $rowIndex = 2;
+    foreach ($sampleRows as $row) {
+      foreach ($row as $index => $value) {
+        $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . $rowIndex;
+        $sheet->setCellValueExplicit($cell, (string)$value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      }
+      $rowIndex++;
+    }
+
+    $lastColumn = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+    $headerRange = 'A1:' . $lastColumn . '1';
+    $sheet->getStyle($headerRange)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+    $sheet->getStyle($headerRange)->getFill()
+      ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+      ->getStartColor()->setRGB('1D4ED8');
+    $sheet->getStyle($headerRange)->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+    $sheet->freezePane('A2');
+    $sheet->setAutoFilter('A1:' . $lastColumn . '1');
+
+    foreach (range(1, count($headers)) as $columnIndex) {
+      $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex))->setAutoSize(true);
+    }
+
+    $sheet->getStyle('E2:F200')->getNumberFormat()->setFormatCode('#,##0.00');
+
+    $validation = $sheet->getCell('H2')->getDataValidation();
+    $validation->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST);
+    $validation->setErrorStyle(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::STYLE_STOP);
+    $validation->setAllowBlank(false);
+    $validation->setShowDropDown(true);
+    $validation->setFormula1('"active,inactive"');
+
+    for ($i = 3; $i <= 200; $i++) {
+      $sheet->getCell('H' . $i)->setDataValidation(clone $validation);
+    }
+
+    $instructions = $spreadsheet->createSheet();
+    $instructions->setTitle('Instructions');
+    $instructionRows = [
+      ['Column', 'Required', 'Notes'],
+      ['Agency ID', $role === 'agency' ? 'Optional' : 'Yes', $role === 'agency' ? 'Agency users can leave this blank; their own agency will be used.' : 'Use an ID from the Agencies sheet.'],
+      ['First Name', 'Yes', 'Employee first name.'],
+      ['Last Name', 'Yes', 'Employee last name.'],
+      ['Position / Designation', 'Yes', 'Use a value from the Positions sheet when possible.'],
+      ['Daily Rate', 'Yes', 'Numeric value only.'],
+      ['Hourly Rate', 'Yes', 'Numeric value only.'],
+      ['Biometrics UID', 'No', 'K40 numeric internal UID. Leave blank when not enrolled yet.'],
+      ['Status', 'Yes', 'Use active or inactive.'],
+      ['Remarks', 'No', 'For reviewer notes only.'],
+    ];
+
+    foreach ($instructionRows as $rowNumber => $row) {
+      foreach ($row as $index => $value) {
+        $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . ($rowNumber + 1);
+        $instructions->setCellValueExplicit($cell, (string)$value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      }
+    }
+    $instructions->getStyle('A1:C1')->getFont()->setBold(true);
+    foreach (range('A', 'C') as $column) {
+      $instructions->getColumnDimension($column)->setAutoSize(true);
+    }
+
+    $agencySheet = $spreadsheet->createSheet();
+    $agencySheet->setTitle('Agencies');
+    $agencySheet->setCellValueExplicit('A1', 'Agency ID', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    $agencySheet->setCellValueExplicit('B1', 'Agency Name', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    $agencySheet->getStyle('A1:B1')->getFont()->setBold(true);
+    $agencyRow = 2;
+    foreach ($agencies as $agency) {
+      $agencySheet->setCellValueExplicit('A' . $agencyRow, (string)($agency['id'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $agencySheet->setCellValueExplicit('B' . $agencyRow, (string)($agency['name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $agencyRow++;
+    }
+    $agencySheet->getColumnDimension('A')->setAutoSize(true);
+    $agencySheet->getColumnDimension('B')->setAutoSize(true);
+
+    $positionSheet = $spreadsheet->createSheet();
+    $positionSheet->setTitle('Positions');
+    $positionHeaders = ['Position / Designation', 'Monthly Salary', 'Daily Rate', 'Hourly Rate'];
+    foreach ($positionHeaders as $index => $header) {
+      $positionSheet->setCellValueExplicit(
+        \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . '1',
+        $header,
+        \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+      );
+    }
+    $positionSheet->getStyle('A1:D1')->getFont()->setBold(true);
+    $positionRow = 2;
+    foreach ($positionProfiles as $profile) {
+      $positionSheet->setCellValueExplicit('A' . $positionRow, (string)($profile['position_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $positionSheet->setCellValueExplicit('B' . $positionRow, (string)($profile['monthly_salary'] ?? '0'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $positionSheet->setCellValueExplicit('C' . $positionRow, (string)($profile['daily_rate'] ?? '0'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $positionSheet->setCellValueExplicit('D' . $positionRow, (string)($profile['hourly_rate'] ?? '0'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $positionRow++;
+    }
+    foreach (range('A', 'D') as $column) {
+      $positionSheet->getColumnDimension($column)->setAutoSize(true);
+    }
+
+    $spreadsheet->setActiveSheetIndex(0);
+
+    while (ob_get_level() > 0) {
+      ob_end_clean();
+    }
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="manpower_bulk_template.xlsx"');
+    header('Cache-Control: max-age=0');
+
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->save('php://output');
+    $spreadsheet->disconnectWorksheets();
+    exit;
+  }
+
+  public function bulkImport(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+    $upload = $_FILES['manpower_import_file'] ?? null;
+    if (!is_array($upload) || (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+      flash_set('error', 'Please choose a manpower Excel or CSV file to upload.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $originalName = (string)($upload['name'] ?? 'manpower_import');
+    $tmpName = (string)($upload['tmp_name'] ?? '');
+    $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+
+    if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
+      flash_set('error', 'Supported manpower import formats are CSV, XLSX, and XLS.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    try {
+      $rows = $this->readManpowerImportRows($tmpName, $ext);
+    } catch (\Throwable $e) {
+      flash_set('error', 'Unable to read manpower import file. ' . $e->getMessage());
+      $this->redirect('/employees');
+      return;
+    }
+
+    if (count($rows) <= 1) {
+      flash_set('error', 'The manpower import file is empty or has no data rows.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $header = $rows[0];
+    $colMap = $this->buildManpowerImportColumnMap($header);
+    $created = 0;
+    $skipped = 0;
+    $errors = [];
+
+    for ($index = 1; $index < count($rows); $index++) {
+      $row = $rows[$index];
+      $lineNo = $index + 1;
+
+      if ($this->isManpowerImportRowEmpty($row)) {
+        continue;
+      }
+
+      $remarks = strtolower(trim($this->getManpowerImportValue($row, $colMap, 'remarks')));
+      if (str_contains($remarks, 'sample row') || str_contains($remarks, 'delete before upload')) {
+        continue;
+      }
+
+      $agencyId = $this->resolveManpowerImportAgencyId($u, $this->getManpowerImportValue($row, $colMap, 'agency_id'));
+      $first = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'first_name'));
+      $last = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'last_name'));
+      $position = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'position'));
+      $dailyRate = max(0, (float)str_replace(',', '', $this->getManpowerImportValue($row, $colMap, 'daily_rate')));
+      $hourlyRate = max(0, (float)str_replace(',', '', $this->getManpowerImportValue($row, $colMap, 'hourly_rate')));
+      $status = $this->normalizeStatus($this->getManpowerImportValue($row, $colMap, 'status') ?: 'active');
+      $bioUidRaw = trim($this->getManpowerImportValue($row, $colMap, 'biometrics_uid'));
+      $bioUid = $bioUidRaw === '' ? null : $bioUidRaw;
+
+      if ($agencyId <= 0 || !$this->canManageAgency($u, $agencyId)) {
+        $errors[] = "Row {$lineNo}: Agency is required or not allowed.";
+        $skipped++;
+        continue;
+      }
+
+      if ($first === '' || $last === '' || $position === '') {
+        $errors[] = "Row {$lineNo}: First name, last name, and position/designation are required.";
+        $skipped++;
+        continue;
+      }
+
+      if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid)) {
+        $errors[] = "Row {$lineNo}: Biometrics UID {$bioUid} is already used by an active employee in this building.";
+        $skipped++;
+        continue;
+      }
+
+      if ($bioUid !== null) {
+        $st = DB::pdo()->prepare("SELECT id, status FROM employees WHERE agency_id=? AND biometrics_uid=? LIMIT 1");
+        $st->execute([$agencyId, $bioUid]);
+        $existing = $st->fetch();
+
+        if ($existing) {
+          $existingStatus = (string)($existing['status'] ?? '');
+          if ($existingStatus === 'active') {
+            $errors[] = "Row {$lineNo}: Biometrics UID {$bioUid} is already used by an ACTIVE employee in this agency.";
+            $skipped++;
+            continue;
+          }
+
+          $clearSt = DB::pdo()->prepare("UPDATE employees SET biometrics_uid=NULL WHERE id=?");
+          $clearSt->execute([(int)$existing['id']]);
+          EmployeeBiometric::deleteByEmployee((int)$existing['id']);
+        }
+      }
+
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
+      $newEmpId = Employee::create([
+        'agency_id' => $agencyId,
+        'employee_no' => $employeeNo,
+        'first_name' => $first,
+        'last_name' => $last,
+        'position' => $position,
+        'daily_rate' => $dailyRate,
+        'hourly_rate' => $hourlyRate,
+        'biometrics_uid' => $bioUid,
+        'status' => $status,
+      ]);
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($newEmpId);
+      $created++;
+
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'create',
+        'description' =>
+          "Manpower Bulk Imported\n" .
+          "Employee ID: {$newEmpId}\n" .
+          "Employee No: {$employeeNo}\n" .
+          "Name: {$first} {$last}\n" .
+          "Position: {$position}\n" .
+          "Agency ID: {$agencyId}\n" .
+          "Daily Rate: {$dailyRate}\n" .
+          "Hourly Rate: {$hourlyRate}\n" .
+          "Biometrics UID: " . ($bioUid ?? 'NULL') . "\n" .
+          "Source File: {$originalName}",
+      ]);
+    }
+
+    if ($created > 0) {
+      flash_set('success', "Bulk manpower import completed. {$created} record(s) created" . ($skipped > 0 ? ", {$skipped} skipped." : '.'));
+    } else {
+      flash_set('error', 'No manpower records were imported.');
+    }
+
+    if ($errors !== []) {
+      flash_set('error', implode(' ', array_slice($errors, 0, 5)) . (count($errors) > 5 ? ' More rows were skipped.' : ''));
+    }
+
+    $this->redirect('/employees');
+  }
+
+  private function readManpowerImportRows(string $tmpName, string $ext): array {
+    if ($ext === 'csv') {
+      $rows = [];
+      if (($handle = fopen($tmpName, 'r')) === false) {
+        throw new \RuntimeException('CSV file could not be opened.');
+      }
+
+      while (($data = fgetcsv($handle)) !== false) {
+        $rows[] = is_array($data) ? $data : [];
+      }
+
+      fclose($handle);
+      return $rows;
+    }
+
+    $ioFactoryClass = '\\PhpOffice\\PhpSpreadsheet\\IOFactory';
+    if (!class_exists($ioFactoryClass)) {
+      throw new \RuntimeException('XLSX/XLS import requires PhpSpreadsheet. Install it or upload the file as CSV.');
+    }
+
+    $spreadsheet = $ioFactoryClass::load($tmpName);
+    $sheet = $spreadsheet->getActiveSheet();
+    $rows = [];
+    foreach ($sheet->toArray(null, true, true, false) as $row) {
+      $rows[] = is_array($row) ? $row : [];
+    }
+    $spreadsheet->disconnectWorksheets();
+
+    return $rows;
+  }
+
+  private function buildManpowerImportColumnMap(array $header): array {
+    $map = [];
+    foreach ($header as $index => $label) {
+      $key = $this->normalizeManpowerImportHeader((string)$label);
+      if ($key !== '') {
+        $map[$key] = (int)$index;
+      }
+    }
+
+    $aliases = [
+      'agency_id' => ['agency_id', 'agencyid', 'agency'],
+      'first_name' => ['first_name', 'firstname', 'first'],
+      'last_name' => ['last_name', 'lastname', 'last', 'surname'],
+      'position' => ['position_designation', 'position', 'designation'],
+      'daily_rate' => ['daily_rate', 'daily'],
+      'hourly_rate' => ['hourly_rate', 'hourly'],
+      'biometrics_uid' => ['biometrics_uid', 'biometric_uid', 'bio_uid', 'uid'],
+      'status' => ['status'],
+      'remarks' => ['remarks', 'notes', 'note'],
+    ];
+
+    $resolved = [];
+    foreach ($aliases as $field => $keys) {
+      foreach ($keys as $key) {
+        if (array_key_exists($key, $map)) {
+          $resolved[$field] = $map[$key];
+          break;
+        }
+      }
+    }
+
+    return $resolved;
+  }
+
+  private function normalizeManpowerImportHeader(string $label): string {
+    $label = strtolower(trim($label));
+    $label = preg_replace('/[^a-z0-9]+/', '_', $label) ?? '';
+    return trim($label, '_');
+  }
+
+  private function getManpowerImportValue(array $row, array $colMap, string $field): string {
+    if (!array_key_exists($field, $colMap)) {
+      return '';
+    }
+
+    $index = (int)$colMap[$field];
+    return trim((string)($row[$index] ?? ''));
+  }
+
+  private function resolveManpowerImportAgencyId(array $user, string $agencyCell): int {
+    if (($user['role'] ?? '') === 'agency') {
+      return (int)($user['agency_id'] ?? 0);
+    }
+
+    $agencyCell = trim($agencyCell);
+    if ($agencyCell === '') {
+      return 0;
+    }
+
+    if (ctype_digit($agencyCell) || is_numeric($agencyCell)) {
+      return (int)$agencyCell;
+    }
+
+    foreach ($this->agenciesForUser($user) as $agency) {
+      if (strcasecmp(trim((string)($agency['name'] ?? '')), $agencyCell) === 0) {
+        return (int)($agency['id'] ?? 0);
+      }
+    }
+
+    return 0;
+  }
+
+  private function isManpowerImportRowEmpty(array $row): bool {
+    foreach ($row as $cell) {
+      if (trim((string)$cell) !== '') {
+        return false;
+      }
+    }
+    return true;
+  }
+
   public function create(): void {
     Auth::requireRole('admin','agency');
     $this->redirect('/employees');
@@ -240,6 +660,14 @@ final class EmployeesController extends BaseController {
           "Hourly Rate: {$hourlyRate}\n" .
           "System User: not created",
       ]);
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, [], ['admin'], [], [(int)Auth::id()]),
+        'manpower_ready_for_biometrics',
+        'New Manpower Ready for Biometrics',
+        "{$first} {$last} was added by the agency as {$position}. Please prepare biometrics enrollment or UID mapping for employee no. {$employeeNo}.",
+        '/biometrics'
+      );
 
       flash_set('success', 'Manpower added successfully. No approval needed.');
       $this->redirect('/employees');

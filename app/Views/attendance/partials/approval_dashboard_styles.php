@@ -55,7 +55,8 @@
 .approval-filter-card,
 .approval-request-card,
 .approval-browser-card,
-.approval-table-card {
+.approval-table-card,
+.approval-workflow-summary-card {
   border-radius: 22px;
   overflow: hidden;
 }
@@ -64,7 +65,8 @@
 .approval-filter-card,
 .approval-request-card,
 .approval-browser-card,
-.approval-table-card {
+.approval-table-card,
+.approval-workflow-summary-card {
   padding: 22px;
 }
 
@@ -174,7 +176,7 @@
   position: relative;
   padding: 18px;
   border: 1px solid rgba(15, 23, 42, .08);
-  border-radius: 18px;
+  border-radius: 20px;
   background: rgba(255, 255, 255, .78);
 }
 
@@ -219,8 +221,9 @@ a.approval-browser-dashboard-card:focus-visible {
 .approval-mini-stat b,
 .approval-browser-dashboard-value {
   display: block;
+  margin-top: 6px;
   color: #0f172a;
-  font-size: 1.9rem;
+  font-size: 2rem;
   line-height: 1;
   font-weight: 900;
 }
@@ -390,23 +393,28 @@ a.approval-browser-dashboard-card:focus-visible {
   gap: 14px;
 }
 
+.approval-browser-meta {
+  gap: 10px;
+  margin-top: 0;
+}
+
 .approval-browser-open {
-  min-width: 320px;
+  min-width: 300px;
   min-height: 68px;
   border-radius: 22px;
   font-size: 1rem;
   font-weight: 800;
 }
 
-.approval-page--approval .btn.primary {
-  background: linear-gradient(135deg, #0f766e, #059669);
+.approval-page--approval .approval-browser-open.btn.primary {
+  background: linear-gradient(135deg, #1238bf 0%, #0630a7 100%);
   color: #ffffff;
-  border-color: #0f766e;
-  box-shadow: 0 10px 20px rgba(15, 118, 110, .18);
+  border-color: #0b3bbd;
+  box-shadow: 0 18px 32px rgba(37, 99, 235, .22);
 }
 
-.approval-page--approval .btn.primary:hover {
-  background: linear-gradient(135deg, #0f766e, #059669);
+.approval-page--approval .approval-browser-open.btn.primary:hover {
+  background: linear-gradient(135deg, #1238bf 0%, #0630a7 100%);
   color: #ffffff;
 }
 
@@ -463,6 +471,54 @@ a.approval-browser-dashboard-card:focus-visible {
 .approval-browser-reminder.is-empty {
   border-color: rgba(148, 163, 184, .28);
   background: rgba(248, 250, 252, .92);
+}
+
+.approval-workflow-help-button {
+  position: fixed;
+  right: clamp(18px, 3vw, 32px);
+  bottom: clamp(18px, 3vw, 32px);
+  z-index: 9000;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--primary, #2563eb);
+  box-shadow: 0 18px 36px rgba(37, 99, 235, .32);
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.approval-workflow-help-button:hover,
+.approval-workflow-help-button:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 42px rgba(37, 99, 235, .38);
+}
+
+.dark-mode .approval-workflow-help-button {
+  background: var(--primary, #4f8cff);
+  box-shadow: 0 18px 36px rgba(79, 140, 255, .28);
+}
+
+.approval-modal--workflow {
+  --approval-accent: #0f766e;
+}
+
+.approval-modal.approval-modal--workflow .modal {
+  width: min(1080px, calc(100vw - 40px));
+  max-width: none;
+}
+
+.approval-modal--workflow .modal-body {
+  padding: 22px;
+}
+
+.approval-modal--workflow .approval-hero-lead {
+  max-width: 760px;
+  margin-top: 8px;
 }
 
 .approval-table-wrap {

@@ -172,6 +172,12 @@ if ($totalRequests <= 0) {
       <div class="ot-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
       <div class="small">Requests that were reviewed and declined, so they stay out of payroll.</div>
     </a>
+
+    <a class="ot-browser-dashboard-card is-total" href="<?= e($buildOvertimeStatusUrl('')) ?>" onclick="return openOtViewerModal('', 'All Overtime Requests')">
+      <div class="small">Total Requests</div>
+      <div class="ot-browser-dashboard-value"><?= e((string)$totalRequests) ?></div>
+      <div class="small">All overtime requests currently visible inside this viewer scope.</div>
+    </a>
   </div>
 
   <?php if ($otViewerReminder !== null): ?>

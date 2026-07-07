@@ -13,3 +13,5 @@ Schedule Period Approved by BU Operation
 This is the plain-text fallback.
 HTML Body:
 <!doctype html><html><body><table><tr><td style="padding:20px;background:#1e3a8a;color:#fff;">Designed workflow email preview</td></tr></table></body></html>
+[2026-07-06 18:55:13] Mail send failed to cabelance2@gmail.com: Unable to connect to SMTP server: A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond
+[2026-07-06 19:01:23] Mail send failed to cabelance2@gmail.com: Unable to connect to SMTP server: A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond

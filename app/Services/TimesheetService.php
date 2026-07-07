@@ -784,7 +784,7 @@ final class TimesheetService
             return [];
         }
 
-        if (count($segments) > 1 && count($candidates) > 2) {
+        if (count($segments) > 1) {
             return self::buildSegmentMatchedPresenceIntervals($candidates, $segments);
         }
 

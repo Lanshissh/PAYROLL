@@ -7273,6 +7273,59 @@ final class AttendanceController extends BaseController {
     ];
   }
 
+  private function latestSchedulingPeriodFromEmployeeRows(int $employeeId, int $agencyId): ?array {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+
+    if ($employeeId <= 0 || $agencyId <= 0) {
+      return null;
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT work_date, pc_from, pc_to
+      FROM employee_schedules
+      WHERE employee_id = ?
+        AND agency_id = ?
+      ORDER BY
+        COALESCE(pc_to, work_date) DESC,
+        COALESCE(updated_at, created_at) DESC,
+        work_date DESC,
+        id DESC
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $agencyId]);
+    $row = $st->fetch();
+
+    if (!$row) {
+      return null;
+    }
+
+    $workDate = trim((string)($row['work_date'] ?? ''));
+    $from = trim((string)($row['pc_from'] ?? ''));
+    $to = trim((string)($row['pc_to'] ?? ''));
+
+    if ($workDate === '') {
+      return null;
+    }
+
+    if ($from === '') {
+      $from = $workDate;
+    }
+
+    if ($to === '') {
+      $to = $workDate;
+    }
+
+    if ($from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    return [
+      'from' => $from,
+      'to' => $to,
+    ];
+  }
+
   private function schedulingAutoSelectionMessage(array $period): string {
     $from = trim((string)($period['from'] ?? ''));
     $to = trim((string)($period['to'] ?? ''));
@@ -7634,6 +7687,23 @@ final class AttendanceController extends BaseController {
         $agencyId,
         (string)($period['from'] ?? ''),
         (string)($period['to'] ?? '')
+      );
+
+      if (!empty($restDates)) {
+        return [
+          'summary' => $this->formatEmployeeRestDaysFromSchedule($restDates),
+          'dates' => array_values(array_unique($restDates)),
+        ];
+      }
+    }
+
+    $employeePeriod = $this->latestSchedulingPeriodFromEmployeeRows($employeeId, $agencyId);
+    if ($employeePeriod) {
+      $restDates = $this->employeeScheduleRestDatesForPeriod(
+        $employeeId,
+        $agencyId,
+        (string)($employeePeriod['from'] ?? ''),
+        (string)($employeePeriod['to'] ?? '')
       );
 
       if (!empty($restDates)) {

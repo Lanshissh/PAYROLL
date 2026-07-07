@@ -207,46 +207,6 @@ if ($totalRequests <= 0) {
     </div>
   </div>
 
-  <section class="approval-hero<?= $showFilterCard ? '' : ' approval-hero--single' ?>" aria-labelledby="dayoff-page-title">
-    <div class="card approval-hero-card">
-      <div class="approval-hero-content">
-        <p class="approval-kicker">Timekeeping Workflow</p>
-        <h1 id="dayoff-page-title"><?= $isAgencyRequestMode ? 'Day-off Requests' : 'Day-off Approvals' ?></h1>
-        <p class="approval-hero-lead">
-          Review, approve, and track day-off swap requests with the same clean approval flow used in Overtime.
-          Approved requests swap the employee's duty date and rest date directly in timekeeping.
-        </p>
-
-        <div class="approval-process-grid" aria-label="Day-off approval flow">
-          <div class="approval-process-step">
-            <span class="approval-process-step-num">1</span>
-            <strong>Agency files request</strong>
-            <span>Agency chooses the employee, the current rest day to move, and the duty date that will become the new day-off.</span>
-          </div>
-          <div class="approval-process-step">
-            <span class="approval-process-step-num">2</span>
-            <strong>BU Head reviews</strong>
-            <span>Approval or decline requires remarks for a clean audit trail.</span>
-          </div>
-          <div class="approval-process-step">
-            <span class="approval-process-step-num">3</span>
-            <strong>Schedule is updated</strong>
-            <span>Approved requests swap the selected dates so the old rest day becomes duty and the new date becomes day-off.</span>
-          </div>
-        </div>
-
-        <div id="dayoff-summary-section">
-          <?= View::capture('attendance/partials/dayoff_summary', [
-            'rows' => $rows,
-            'statusCounts' => $statusCounts,
-            'standaloneLayout' => true,
-          ]) ?>
-        </div>
-      </div>
-    </div>
-
-  </section>
-
   <?php if (is_role('admin','agency')): ?>
     <section class="card approval-request-card">
       <div class="approval-section-title">
@@ -283,9 +243,50 @@ if ($totalRequests <= 0) {
       'standaloneLayout' => true,
     ]) ?>
   </div>
+</div>
 
-  <div class="field-hint">
-    Open the day-off viewer first, then use the actions inside it to approve or decline day-off requests.
+<button
+  class="approval-workflow-help-button"
+  type="button"
+  onclick="openDayoffWorkflowModal()"
+  aria-label="Open timekeeping workflow help"
+  title="Timekeeping workflow"
+>?</button>
+
+<div id="dayoffWorkflowModal" class="modal-overlay approval-modal approval-modal--workflow" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="dayoffWorkflowModalTitle">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <p class="approval-kicker">Timekeeping Workflow</p>
+        <h2 id="dayoffWorkflowModalTitle"><?= $isAgencyRequestMode ? 'Day-off Requests' : 'Day-off Approvals' ?></h2>
+      </div>
+      <button class="modal-close" type="button" aria-label="Close workflow help" onclick="closeDayoffWorkflowModal()">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <p class="approval-hero-lead">
+        Review, approve, and track day-off swap requests with the same clean approval flow used in Overtime.
+        Approved requests swap the employee's duty date and rest date directly in timekeeping.
+      </p>
+
+      <div class="approval-process-grid" aria-label="Day-off approval flow">
+        <div class="approval-process-step">
+          <span class="approval-process-step-num">1</span>
+          <strong>Agency files request</strong>
+          <span>Agency chooses the employee, the current rest day to move, and the duty date that will become the new day-off.</span>
+        </div>
+        <div class="approval-process-step">
+          <span class="approval-process-step-num">2</span>
+          <strong>BU Head reviews</strong>
+          <span>Approval or decline requires remarks for a clean audit trail.</span>
+        </div>
+        <div class="approval-process-step">
+          <span class="approval-process-step-num">3</span>
+          <strong>Schedule is updated</strong>
+          <span>Approved requests swap the selected dates so the old rest day becomes duty and the new date becomes day-off.</span>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -511,6 +512,20 @@ function formatDayoffLongDate(rawValue) {
     + longMonths[dateValue.getMonth()] + ' '
     + String(dateValue.getDate()).padStart(2, '0') + ', '
     + dateValue.getFullYear();
+}
+
+function openDayoffWorkflowModal() {
+  var modal = document.getElementById('dayoffWorkflowModal');
+  if (!modal) return;
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeDayoffWorkflowModal() {
+  var modal = document.getElementById('dayoffWorkflowModal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
 }
 
 function populateDayoffCurrentRestDateOptions(options) {
@@ -787,6 +802,7 @@ function closeDayoffRemarksModal() {
 
 document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') {
+    closeDayoffWorkflowModal();
     closeDayoffViewerModal();
     closeDayoffRequestModal();
     closeDayoffRemarksModal();
@@ -794,6 +810,7 @@ document.addEventListener('keydown', function (event) {
 });
 
 [
+  { id: 'dayoffWorkflowModal', close: closeDayoffWorkflowModal },
   { id: 'dayoffViewerModal', close: closeDayoffViewerModal },
   { id: 'dayoffRequestModal', close: closeDayoffRequestModal },
   { id: 'dayoffRemarksModal', close: closeDayoffRemarksModal }
@@ -834,7 +851,6 @@ if (dayoffEffectiveDateInput) {
   var csrfToken = page.getAttribute('data-csrf') || '';
   var tableSection = document.getElementById('dayoff-table-section');
   var browserSection = document.getElementById('dayoff-browser-section');
-  var summarySection = document.getElementById('dayoff-summary-section');
   if (!liveUrl || !csrfToken || !tableSection) return;
 
   var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
@@ -895,10 +911,6 @@ if (dayoffEffectiveDateInput) {
   function applyPayload(payload) {
     if (!payload || typeof payload !== 'object' || !payload.sections || typeof payload.sections.table !== 'string') {
       throw new Error('Invalid day-off live refresh payload.');
-    }
-
-    if (summarySection && typeof payload.sections.summary === 'string') {
-      summarySection.innerHTML = payload.sections.summary;
     }
 
     if (browserSection && typeof payload.sections.browser === 'string') {
