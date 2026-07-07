@@ -6,6 +6,7 @@ use App\Models\Agency;
 use App\Models\Building;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
+use App\Models\TaxSetting;
 use App\Services\AgencyContractNotificationService;
 
 final class AgenciesController extends BaseController {
@@ -24,6 +25,7 @@ final class AgenciesController extends BaseController {
 
     $agencies = Agency::all();
     $buildings = Building::all();
+    $taxSettings = TaxSetting::all();
 
     $this->view('agencies/index', [
       'title' => 'Agencies',
@@ -35,6 +37,7 @@ final class AgenciesController extends BaseController {
       ],
       'agencies' => $this->filterAgencies($agencies, $agencySearch, $selectedBuildingId),
       'buildings' => $buildings, // REQUIRED for modal dropdown
+      'taxSettings' => $taxSettings,
       'agencySearch' => $agencySearch,
       'selectedBuildingId' => $selectedBuildingId,
       'hasAgencyFilter' => $hasAgencyFilter,
@@ -54,6 +57,8 @@ final class AgenciesController extends BaseController {
     $name = trim($_POST['name'] ?? '');
     $category = trim($_POST['category'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
+    $taxSettingId = (int)($_POST['tax_setting_id'] ?? 0);
+    $taxIncludeSubtotal = !empty($_POST['tax_include_subtotal']);
     $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
 
     if (empty($buildingIds)) {
@@ -73,6 +78,11 @@ final class AgenciesController extends BaseController {
 
     if ($agency_rate === '' || !is_numeric($agency_rate)) {
       flash_set('error', 'Agency rate is required.');
+      $this->redirect('/agencies');
+    }
+
+    if (!$this->taxSettingExists($taxSettingId)) {
+      flash_set('error', 'Please select a valid tax.');
       $this->redirect('/agencies');
     }
 
@@ -96,6 +106,8 @@ final class AgenciesController extends BaseController {
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,
+      'tax_setting_id'  => $taxSettingId,
+      'tax_include_subtotal' => $taxIncludeSubtotal,
       'contract_end_date' => $contractEndDate,
       'contract_path' => null,
       'contract_original_name' => null,
@@ -135,6 +147,8 @@ final class AgenciesController extends BaseController {
     $name = trim($_POST['name'] ?? '');
     $category = trim($_POST['category'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
+    $taxSettingId = (int)($_POST['tax_setting_id'] ?? 0);
+    $taxIncludeSubtotal = !empty($_POST['tax_include_subtotal']);
     $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
 
     if (empty($buildingIds)) {
@@ -154,6 +168,11 @@ final class AgenciesController extends BaseController {
 
     if ($agency_rate === '' || !is_numeric($agency_rate)) {
       flash_set('error', 'Agency rate is required.');
+      $this->redirect('/agencies');
+    }
+
+    if (!$this->taxSettingExists($taxSettingId)) {
+      flash_set('error', 'Please select a valid tax.');
       $this->redirect('/agencies');
     }
 
@@ -201,6 +220,8 @@ final class AgenciesController extends BaseController {
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,
+      'tax_setting_id'  => $taxSettingId,
+      'tax_include_subtotal' => $taxIncludeSubtotal,
       'contract_end_date' => $contractEndDate,
       'contract_path' => $contractPath !== '' ? $contractPath : null,
       'contract_original_name' => $contractOriginalName !== '' ? $contractOriginalName : null,
@@ -275,6 +296,15 @@ final class AgenciesController extends BaseController {
     sort($buildingIds);
 
     return $buildingIds;
+  }
+
+  private function taxSettingExists(int $taxSettingId): bool {
+    if ($taxSettingId <= 0) {
+      return false;
+    }
+
+    $tax = TaxSetting::find($taxSettingId);
+    return !empty($tax['id']);
   }
 
   private function normalizeContractEndDate($value) {

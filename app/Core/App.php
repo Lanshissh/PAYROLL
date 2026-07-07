@@ -300,6 +300,8 @@ final class App {
     $this->router->post('/position/save', fn() => $position->save());
     $this->router->post('/position/inactive', fn() => $position->delete());
     $this->router->post('/position/delete', fn() => $position->delete());
+    $this->router->post('/position/approve', fn() => $position->approve());
+    $this->router->post('/position/reject', fn() => $position->reject());
 
     $this->router->get('/rates', fn() => $payroll->rates());
     $this->router->post('/rates/save', fn() => $payroll->saveRates());

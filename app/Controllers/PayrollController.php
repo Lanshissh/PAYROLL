@@ -1271,6 +1271,8 @@ final class PayrollController extends BaseController {
   }
 
   private function applyApprovedOvertime(array $items, string $from, string $to, int $agencyId, ?int $buildingId = null): array {
+    $taxIncludeSubtotal = $this->agencyTaxIncludesSubtotal($agencyId);
+
     foreach ($items as &$it) {
       $approvedRequests = OvertimeRequest::approvedUnpaidPayrollRequestsForEmployee(
         (int)($it['employee_id'] ?? 0),
@@ -1437,8 +1439,11 @@ final class PayrollController extends BaseController {
       $withholdingRate = $this->normalizeTaxRate($it['withholding_rate'] ?? 0);
 
       $it['admin_fee'] = round((float)($it['subtotal_pay'] ?? 0) * $agencyRate, 2);
-      $it['vat_amount'] = round((float)($it['admin_fee'] ?? 0) * $vatRate, 2);
-      $it['withholding_tax'] = round((float)($it['admin_fee'] ?? 0) * $withholdingRate, 2);
+      $taxBase = $taxIncludeSubtotal
+        ? ((float)($it['subtotal_pay'] ?? 0) + (float)($it['admin_fee'] ?? 0))
+        : (float)($it['admin_fee'] ?? 0);
+      $it['vat_amount'] = round($taxBase * $vatRate, 2);
+      $it['withholding_tax'] = round($taxBase * $withholdingRate, 2);
       $it['total_amount'] = round(
         (float)($it['subtotal_pay'] ?? 0)
         + (float)($it['admin_fee'] ?? 0)
@@ -1478,7 +1483,7 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id));
+    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id), (int)($run['agency_id'] ?? 0));
 
     AuditLog::log((int)Auth::id(), 'Payroll Export CSV',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
@@ -1563,7 +1568,7 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    $hydratedItems = $this->hydratePayrollItemsWithTaxes([$item]);
+    $hydratedItems = $this->hydratePayrollItemsWithTaxes([$item], (int)($run['agency_id'] ?? 0));
     $item = $hydratedItems[0] ?? $item;
 
     AuditLog::log((int)Auth::id(), 'Payslip Viewed',
@@ -1593,7 +1598,7 @@ final class PayrollController extends BaseController {
       exit;
     }
 
-    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id));
+    $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id), (int)($run['agency_id'] ?? 0));
     $approval = PayrollApproval::findByRun($id);
 
     $summary = [
@@ -2054,10 +2059,11 @@ final class PayrollController extends BaseController {
     return $summary;
   }
 
-  private function hydratePayrollItemsWithTaxes(array $items): array {
-    $taxSetting = TaxSetting::current();
+  private function hydratePayrollItemsWithTaxes(array $items, int $agencyId = 0): array {
+    $taxSetting = $this->taxSettingForAgency($agencyId);
     $vatRate = $this->normalizeTaxRate($taxSetting['vat_rate'] ?? 0);
     $withholdingRate = $this->normalizeTaxRate($taxSetting['withholding_rate'] ?? 0);
+    $taxIncludeSubtotal = $this->agencyTaxIncludesSubtotal($agencyId);
 
     foreach ($items as &$item) {
       if (!is_array($item)) {
@@ -2065,10 +2071,12 @@ final class PayrollController extends BaseController {
       }
 
       $adminFee = round((float)($item['admin_fee'] ?? 0), 2);
-      $vatAmount = round($adminFee * $vatRate, 2);
-      $withholdingTax = round($adminFee * $withholdingRate, 2);
+      $subtotalPay = round((float)($item['subtotal_pay'] ?? 0), 2);
+      $taxBase = $taxIncludeSubtotal ? ($subtotalPay + $adminFee) : $adminFee;
+      $vatAmount = round($taxBase * $vatRate, 2);
+      $withholdingTax = round($taxBase * $withholdingRate, 2);
       $totalAmount = round(
-        (float)($item['subtotal_pay'] ?? 0)
+        $subtotalPay
         + $adminFee
         + $vatAmount
         - $withholdingTax,
@@ -2086,6 +2094,23 @@ final class PayrollController extends BaseController {
     unset($item);
 
     return $items;
+  }
+
+  private function taxSettingForAgency(int $agencyId): ?array {
+    $agency = $agencyId > 0 ? Agency::find($agencyId) : null;
+    $taxSettingId = is_array($agency) ? (int)($agency['tax_setting_id'] ?? 0) : 0;
+    $taxSetting = $taxSettingId > 0 ? TaxSetting::find($taxSettingId) : null;
+
+    if (!empty($taxSetting['id'])) {
+      return $taxSetting;
+    }
+
+    return TaxSetting::current();
+  }
+
+  private function agencyTaxIncludesSubtotal(int $agencyId): bool {
+    $agency = $agencyId > 0 ? Agency::find($agencyId) : null;
+    return is_array($agency) && (int)($agency['tax_include_subtotal'] ?? 0) === 1;
   }
 
   private function normalizeTaxRate($value): float {

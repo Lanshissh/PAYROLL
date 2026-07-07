@@ -186,9 +186,6 @@ final class EmployeesController extends BaseController {
       'First Name',
       'Last Name',
       'Position / Designation',
-      'Daily Rate',
-      'Hourly Rate',
-      'Biometrics UID',
       'Status',
       'Remarks',
     ];
@@ -206,12 +203,10 @@ final class EmployeesController extends BaseController {
     }
 
     $samplePosition = (string)($positionProfiles[0]['position_name'] ?? 'Utility Messenger');
-    $sampleDailyRate = (string)($positionProfiles[0]['daily_rate'] ?? '0');
-    $sampleHourlyRate = (string)($positionProfiles[0]['hourly_rate'] ?? '0');
 
     $sampleRows = [
-      [$sampleAgencyId, 'Juan', 'Dela Cruz', $samplePosition, $sampleDailyRate, $sampleHourlyRate, '', 'active', 'Sample row. Delete before upload.'],
-      [$sampleAgencyId, 'Maria', 'Santos', $samplePosition, $sampleDailyRate, $sampleHourlyRate, '', 'active', 'Optional note.'],
+      [$sampleAgencyId, 'Juan', 'Dela Cruz', $samplePosition, 'active', 'Sample row. Delete before upload.'],
+      [$sampleAgencyId, 'Maria', 'Santos', $samplePosition, 'active', 'Optional note.'],
     ];
 
     $rowIndex = 2;
@@ -238,9 +233,7 @@ final class EmployeesController extends BaseController {
       $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex))->setAutoSize(true);
     }
 
-    $sheet->getStyle('E2:F200')->getNumberFormat()->setFormatCode('#,##0.00');
-
-    $validation = $sheet->getCell('H2')->getDataValidation();
+    $validation = $sheet->getCell('E2')->getDataValidation();
     $validation->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST);
     $validation->setErrorStyle(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::STYLE_STOP);
     $validation->setAllowBlank(false);
@@ -248,7 +241,7 @@ final class EmployeesController extends BaseController {
     $validation->setFormula1('"active,inactive"');
 
     for ($i = 3; $i <= 200; $i++) {
-      $sheet->getCell('H' . $i)->setDataValidation(clone $validation);
+      $sheet->getCell('E' . $i)->setDataValidation(clone $validation);
     }
 
     $instructions = $spreadsheet->createSheet();
@@ -258,10 +251,7 @@ final class EmployeesController extends BaseController {
       ['Agency ID', $role === 'agency' ? 'Optional' : 'Yes', $role === 'agency' ? 'Agency users can leave this blank; their own agency will be used.' : 'Use an ID from the Agencies sheet.'],
       ['First Name', 'Yes', 'Employee first name.'],
       ['Last Name', 'Yes', 'Employee last name.'],
-      ['Position / Designation', 'Yes', 'Use a value from the Positions sheet when possible.'],
-      ['Daily Rate', 'Yes', 'Numeric value only.'],
-      ['Hourly Rate', 'Yes', 'Numeric value only.'],
-      ['Biometrics UID', 'No', 'K40 numeric internal UID. Leave blank when not enrolled yet.'],
+      ['Position / Designation', 'Yes', 'Use a value from the Positions sheet. Daily and hourly rates are filled automatically from this position.'],
       ['Status', 'Yes', 'Use active or inactive.'],
       ['Remarks', 'No', 'For reviewer notes only.'],
     ];
@@ -293,7 +283,7 @@ final class EmployeesController extends BaseController {
 
     $positionSheet = $spreadsheet->createSheet();
     $positionSheet->setTitle('Positions');
-    $positionHeaders = ['Position / Designation', 'Monthly Salary', 'Daily Rate', 'Hourly Rate'];
+    $positionHeaders = ['Position / Designation', 'Monthly Salary'];
     foreach ($positionHeaders as $index => $header) {
       $positionSheet->setCellValueExplicit(
         \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . '1',
@@ -301,16 +291,14 @@ final class EmployeesController extends BaseController {
         \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
       );
     }
-    $positionSheet->getStyle('A1:D1')->getFont()->setBold(true);
+    $positionSheet->getStyle('A1:B1')->getFont()->setBold(true);
     $positionRow = 2;
     foreach ($positionProfiles as $profile) {
       $positionSheet->setCellValueExplicit('A' . $positionRow, (string)($profile['position_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
       $positionSheet->setCellValueExplicit('B' . $positionRow, (string)($profile['monthly_salary'] ?? '0'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-      $positionSheet->setCellValueExplicit('C' . $positionRow, (string)($profile['daily_rate'] ?? '0'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-      $positionSheet->setCellValueExplicit('D' . $positionRow, (string)($profile['hourly_rate'] ?? '0'), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
       $positionRow++;
     }
-    foreach (range('A', 'D') as $column) {
+    foreach (range('A', 'B') as $column) {
       $positionSheet->getColumnDimension($column)->setAutoSize(true);
     }
 
@@ -367,6 +355,7 @@ final class EmployeesController extends BaseController {
 
     $header = $rows[0];
     $colMap = $this->buildManpowerImportColumnMap($header);
+    $positionRates = $this->payrollPositionRateMap();
     $created = 0;
     $skipped = 0;
     $errors = [];
@@ -388,11 +377,8 @@ final class EmployeesController extends BaseController {
       $first = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'first_name'));
       $last = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'last_name'));
       $position = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'position'));
-      $dailyRate = max(0, (float)str_replace(',', '', $this->getManpowerImportValue($row, $colMap, 'daily_rate')));
-      $hourlyRate = max(0, (float)str_replace(',', '', $this->getManpowerImportValue($row, $colMap, 'hourly_rate')));
       $status = $this->normalizeStatus($this->getManpowerImportValue($row, $colMap, 'status') ?: 'active');
-      $bioUidRaw = trim($this->getManpowerImportValue($row, $colMap, 'biometrics_uid'));
-      $bioUid = $bioUidRaw === '' ? null : $bioUidRaw;
+      $bioUid = null;
 
       if ($agencyId <= 0 || !$this->canManageAgency($u, $agencyId)) {
         $errors[] = "Row {$lineNo}: Agency is required or not allowed.";
@@ -406,30 +392,14 @@ final class EmployeesController extends BaseController {
         continue;
       }
 
-      if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid)) {
-        $errors[] = "Row {$lineNo}: Biometrics UID {$bioUid} is already used by an active employee in this building.";
+      $positionRate = $positionRates[$this->normalizePositionLookupKey($position)] ?? null;
+      if ($positionRate === null) {
+        $errors[] = "Row {$lineNo}: Position/designation must match an active payroll position.";
         $skipped++;
         continue;
       }
-
-      if ($bioUid !== null) {
-        $st = DB::pdo()->prepare("SELECT id, status FROM employees WHERE agency_id=? AND biometrics_uid=? LIMIT 1");
-        $st->execute([$agencyId, $bioUid]);
-        $existing = $st->fetch();
-
-        if ($existing) {
-          $existingStatus = (string)($existing['status'] ?? '');
-          if ($existingStatus === 'active') {
-            $errors[] = "Row {$lineNo}: Biometrics UID {$bioUid} is already used by an ACTIVE employee in this agency.";
-            $skipped++;
-            continue;
-          }
-
-          $clearSt = DB::pdo()->prepare("UPDATE employees SET biometrics_uid=NULL WHERE id=?");
-          $clearSt->execute([(int)$existing['id']]);
-          EmployeeBiometric::deleteByEmployee((int)$existing['id']);
-        }
-      }
+      $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+      $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
       $employeeNo = Employee::nextEmployeeNo($agencyId);
       $newEmpId = Employee::create([
@@ -458,7 +428,7 @@ final class EmployeesController extends BaseController {
           "Agency ID: {$agencyId}\n" .
           "Daily Rate: {$dailyRate}\n" .
           "Hourly Rate: {$hourlyRate}\n" .
-          "Biometrics UID: " . ($bioUid ?? 'NULL') . "\n" .
+          "Biometrics UID: NULL\n" .
           "Source File: {$originalName}",
       ]);
     }
@@ -2152,6 +2122,30 @@ final class EmployeesController extends BaseController {
     }
 
     return $profiles;
+  }
+
+  private function payrollPositionRateMap(): array {
+    $map = [];
+
+    foreach ($this->payrollPositionProfiles() as $profile) {
+      $key = $this->normalizePositionLookupKey((string)($profile['position_name'] ?? ''));
+      if ($key === '') {
+        continue;
+      }
+
+      $map[$key] = [
+        'daily_rate' => (float)($profile['daily_rate'] ?? 0),
+        'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
+      ];
+    }
+
+    return $map;
+  }
+
+  private function normalizePositionLookupKey(string $position): string {
+    $position = strtolower(trim($position));
+    $position = preg_replace('/\s+/', ' ', $position) ?? '';
+    return $position;
   }
 
   private function findBiometricConflictForAgency(

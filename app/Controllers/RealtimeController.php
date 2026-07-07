@@ -63,6 +63,7 @@ final class RealtimeController extends BaseController {
         'employees',
         'employee_biometrics',
         'payroll_positions',
+        'payroll_position_requests',
         'payroll_multiplier_profiles',
         'payroll_multiplier_profile_requests',
         'tax_settings',

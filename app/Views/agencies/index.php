@@ -4,6 +4,7 @@ use App\Core\Response;
 
 $agencies = $agencies ?? [];
 $buildings = $buildings ?? [];
+$taxSettings = isset($taxSettings) && is_array($taxSettings) ? $taxSettings : [];
 $agencySearch = trim((string)($agencySearch ?? ''));
 $selectedBuildingId = (int)($selectedBuildingId ?? 0);
 $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selectedBuildingId > 0;
@@ -123,6 +124,31 @@ $agencyContractFilesJson = static function (array $files): string {
     border:1px solid #dbe3ef;
     border-radius:10px;
     background:#f8fafc;
+  }
+
+  .agency-tax-base{
+    display:grid;
+    gap:8px;
+    padding:10px 12px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-tax-base label{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin:0;
+    font-weight:700;
+    color:#334155;
+    text-transform:none;
+    letter-spacing:0;
+  }
+
+  .agency-tax-base input{
+    width:16px;
+    height:16px;
   }
 
   .agency-contract-links{
@@ -260,6 +286,15 @@ $agencyContractFilesJson = static function (array $files): string {
     background:#111827;
   }
 
+  html[data-theme="dark"] .agency-tax-base{
+    border-color:#334155;
+    background:#111827;
+  }
+
+  html[data-theme="dark"] .agency-tax-base label{
+    color:#e8edf5;
+  }
+
   @media (max-width: 720px){
     .agency-filter-grid{
       grid-template-columns:1fr;
@@ -330,6 +365,7 @@ $agencyContractFilesJson = static function (array $files): string {
           <th style="width:70px;">ID</th>
           <th style="min-width:180px;">Agency</th>
           <th style="min-width:100px;">Category</th>
+          <th style="min-width:150px;">Tax</th>
           <th style="min-width:160px;">Buildings</th>
           <th style="min-width:160px;">Contact Person</th>
           <th style="min-width:150px;">Contact No.</th>
@@ -355,6 +391,7 @@ $agencyContractFilesJson = static function (array $files): string {
           <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
           <td data-label="Agency"><strong><?= e($a['name'] ?? '') ?></strong></td>
           <td data-label="Category"><?= e(ucfirst($a['category'] ?? '-')) ?></td>
+          <td data-label="Tax"><?= e((string)($a['tax_setting_name'] ?? '-')) ?></td>
           <td data-label="Buildings"><?= e($buildingLabel) ?></td>
           <td data-label="Contact Person"><?= e($a['contact_person'] ?? '-') ?></td>
           <td data-label="Contact No."><?= e($a['contact_number'] ?? '-') ?></td>
@@ -382,6 +419,8 @@ $agencyContractFilesJson = static function (array $files): string {
                 data-building-ids="<?= e(json_encode($buildingIds)) ?>"
                 data-name="<?= e($a['name'] ?? '') ?>"
                 data-category="<?= e($a['category'] ?? '') ?>"
+                data-tax-setting-id="<?= e((string)($a['tax_setting_id'] ?? '')) ?>"
+                data-tax-include-subtotal="<?= (int)($a['tax_include_subtotal'] ?? 0) === 1 ? '1' : '0' ?>"
                 data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
                 data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
                 data-agency-rate="<?= e((string)($a['agency_rate'] ?? '')) ?>"
@@ -401,7 +440,7 @@ $agencyContractFilesJson = static function (array $files): string {
       <?php endforeach; ?>
       <?php if (empty($agencies)): ?>
         <tr>
-          <td colspan="8" class="small" style="padding:18px;">
+          <td colspan="9" class="small" style="padding:18px;">
             <?= $hasAgencyFilter ? 'No agencies matched the selected filter.' : 'No agencies added yet.' ?>
           </td>
         </tr>
@@ -478,6 +517,24 @@ $agencyContractFilesJson = static function (array $files): string {
           <option value="housekeeping">Housekeeping</option>
           <option value="security">Security</option>
         </select>
+
+        <label>Tax</label>
+        <select class="input" name="tax_setting_id" required>
+          <option value="">Select tax...</option>
+          <?php foreach ($taxSettings as $tax): ?>
+            <?php $tax = is_array($tax) ? $tax : []; ?>
+            <option value="<?= e((string)($tax['id'] ?? '')) ?>">
+              <?= e((string)($tax['name'] ?? 'Tax Setting')) ?>
+              (VAT <?= e(number_format((float)($tax['vat_rate'] ?? 0), 2)) ?>, WH <?= e(number_format((float)($tax['withholding_rate'] ?? 0), 2)) ?>)
+            </option>
+          <?php endforeach; ?>
+        </select>
+
+        <label>Tax Computation Base</label>
+        <div class="agency-tax-base">
+          <label><input type="checkbox" checked disabled> Agency Fee</label>
+          <label><input type="checkbox" name="tax_include_subtotal" value="1"> Subtotal</label>
+        </div>
 
         <div class="row">
           <div>
@@ -585,6 +642,24 @@ $agencyContractFilesJson = static function (array $files): string {
           <option value="housekeeping">Housekeeping</option>
           <option value="security">Security</option>
         </select>
+
+        <label>Tax</label>
+        <select class="input" name="tax_setting_id" id="edit_agency_tax_setting_id" required>
+          <option value="">Select tax...</option>
+          <?php foreach ($taxSettings as $tax): ?>
+            <?php $tax = is_array($tax) ? $tax : []; ?>
+            <option value="<?= e((string)($tax['id'] ?? '')) ?>">
+              <?= e((string)($tax['name'] ?? 'Tax Setting')) ?>
+              (VAT <?= e(number_format((float)($tax['vat_rate'] ?? 0), 2)) ?>, WH <?= e(number_format((float)($tax['withholding_rate'] ?? 0), 2)) ?>)
+            </option>
+          <?php endforeach; ?>
+        </select>
+
+        <label>Tax Computation Base</label>
+        <div class="agency-tax-base">
+          <label><input type="checkbox" checked disabled> Agency Fee</label>
+          <label><input type="checkbox" name="tax_include_subtotal" id="edit_agency_tax_include_subtotal" value="1"> Subtotal</label>
+        </div>
 
         <div class="row">
           <div>
@@ -771,6 +846,9 @@ $agencyContractFilesJson = static function (array $files): string {
     setValue('edit_agency_id', button.dataset.id);
     setValue('edit_agency_name', button.dataset.name);
     setValue('edit_agency_category', button.dataset.category);
+    setValue('edit_agency_tax_setting_id', button.dataset.taxSettingId);
+    var taxIncludeSubtotal = document.getElementById('edit_agency_tax_include_subtotal');
+    if (taxIncludeSubtotal) taxIncludeSubtotal.checked = button.dataset.taxIncludeSubtotal === '1';
     setValue('edit_agency_contact_person', button.dataset.contactPerson);
     setValue('edit_agency_contact_number', button.dataset.contactNumber);
     setValue('edit_agency_rate', button.dataset.agencyRate);
@@ -852,3 +930,5 @@ $agencyContractFilesJson = static function (array $files): string {
   });
 })();
 </script>
+
+  

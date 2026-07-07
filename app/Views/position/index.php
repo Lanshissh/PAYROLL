@@ -4,13 +4,35 @@ use App\Core\Response;
 
 $profiles = isset($profiles) && is_array($profiles) ? $profiles : [];
 $multiplierProfiles = isset($multiplierProfiles) && is_array($multiplierProfiles) ? $multiplierProfiles : [];
+$positionRequests = isset($positionRequests) && is_array($positionRequests) ? $positionRequests : [];
 $positionRecord = (isset($position) && is_array($position)) ? $position : null;
+$canInputPositions = function_exists('is_role') && is_role('finance');
+$canApprovePositions = function_exists('is_role') && is_role('finance_supervisor');
 
-function position_value(?array $positionRecord, string $field): string {
-  if ($positionRecord === null || !array_key_exists($field, $positionRecord) || $positionRecord[$field] === null) {
-    return '';
+if (!function_exists('position_value')) {
+  function position_value(?array $positionRecord, string $field): string {
+    if ($positionRecord === null || !array_key_exists($field, $positionRecord) || $positionRecord[$field] === null) {
+      return '';
+    }
+    return (string)$positionRecord[$field];
   }
-  return (string)$positionRecord[$field];
+}
+
+if (!function_exists('position_request_action_label')) {
+  function position_request_action_label(string $action): string {
+    return match ($action) {
+      'create' => 'New Position',
+      'update' => 'Update',
+      'delete', 'inactive' => 'Inactive',
+      default => ucwords(str_replace('_', ' ', $action)),
+    };
+  }
+}
+
+if (!function_exists('position_status_label')) {
+  function position_status_label(string $status): string {
+    return ucwords(str_replace(['_', '-'], ' ', $status !== '' ? $status : 'pending'));
+  }
 }
 ?>
 
@@ -42,11 +64,45 @@ function position_value(?array $positionRecord, string $field): string {
       margin:0;
     }
   }
+
+  .status-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:28px;
+    padding:0 10px;
+    border-radius:999px;
+    font-weight:800;
+    font-size:12px;
+    border:1px solid #dbeafe;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+
+  .status-approved{
+    border-color:#bbf7d0;
+    background:#f0fdf4;
+    color:#15803d;
+  }
+
+  .status-rejected{
+    border-color:#fecaca;
+    background:#fff5f5;
+    color:#b91c1c;
+  }
+
+  .status-pending{
+    border-color:#fde68a;
+    background:#fffbeb;
+    color:#b45309;
+  }
 </style>
 
-<div class="actions page-top-actions">
-  <button class="btn primary" id="tourAddPositionBtn" type="button" data-open-modal="positionCreateModal">+ Add Position / Designation</button>
-</div>
+<?php if ($canInputPositions): ?>
+  <div class="actions page-top-actions">
+    <button class="btn primary" id="tourAddPositionBtn" type="button" data-open-modal="positionCreateModal">+ Add Position / Designation</button>
+  </div>
+<?php endif; ?>
 
 <div class="card">
   <div class="table-wrap" id="tourPositionsTable">
@@ -77,25 +133,29 @@ function position_value(?array $positionRecord, string $field): string {
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
             <td data-label="Actions" class="actions row-actions position-actions-cell" style="justify-content:center;">
-              <button
-                class="btn tour-edit-btn"
-                type="button"
-                data-open-modal="positionEditModal"
-                data-id="<?= e((string)($profile['id'] ?? '')) ?>"
-                data-position-name="<?= e((string)($profile['position_name'] ?? '')) ?>"
-                data-rates-description="<?= e((string)($profile['rates_description'] ?? '')) ?>"
-                data-multiplier-profile-id="<?= e((string)($profile['multiplier_profile_id'] ?? '')) ?>"
-                data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '')) ?>"
-                data-monthly-no-of-days="<?= e((string)($profile['monthly_no_of_days'] ?? '')) ?>"
-                data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '')) ?>"
-                data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
-              >Edit</button>
+              <?php if ($canInputPositions): ?>
+                <button
+                  class="btn tour-edit-btn"
+                  type="button"
+                  data-open-modal="positionEditModal"
+                  data-id="<?= e((string)($profile['id'] ?? '')) ?>"
+                  data-position-name="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-rates-description="<?= e((string)($profile['rates_description'] ?? '')) ?>"
+                  data-multiplier-profile-id="<?= e((string)($profile['multiplier_profile_id'] ?? '')) ?>"
+                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '')) ?>"
+                  data-monthly-no-of-days="<?= e((string)($profile['monthly_no_of_days'] ?? '')) ?>"
+                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '')) ?>"
+                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
+                >Edit</button>
 
-              <form method="post" action="<?= e(Response::url('/position/inactive')) ?>" data-confirm="Mark this position / designation inactive?">
-                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
-                <button class="btn danger" type="submit">Inactive</button>
-              </form>
+                <form method="post" action="<?= e(Response::url('/position/inactive')) ?>" data-confirm="Submit inactive request for Finance Supervisor approval?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
+                  <button class="btn danger" type="submit">Inactive</button>
+                </form>
+              <?php else: ?>
+                <span class="small">View only</span>
+              <?php endif; ?>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -112,6 +172,77 @@ function position_value(?array $positionRecord, string $field): string {
   </div>
 </div>
 
+<div class="card" style="margin-top:14px;">
+  <h2 style="margin-bottom:12px;">Position Approval Requests</h2>
+  <div class="table-wrap">
+    <table class="table responsive-table">
+      <thead>
+        <tr>
+          <th style="min-width:120px;">Action</th>
+          <th style="min-width:170px;">Position</th>
+          <th style="min-width:140px;">Multiplier</th>
+          <th style="min-width:140px;">Monthly Salary</th>
+          <th style="min-width:120px;">Daily Rate</th>
+          <th style="min-width:160px;">Submitted</th>
+          <th style="min-width:110px;">Status</th>
+          <th class="position-actions-col" style="text-align:center;">Review</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php if (!empty($positionRequests)): ?>
+        <?php foreach ($positionRequests as $request): ?>
+          <?php
+            $request = is_array($request) ? $request : [];
+            $status = strtolower((string)($request['status'] ?? 'pending'));
+          ?>
+          <tr>
+            <td data-label="Action"><?= e(position_request_action_label((string)($request['action'] ?? ''))) ?></td>
+            <td data-label="Position"><strong><?= e((string)($request['position_name'] ?? '')) ?></strong></td>
+            <td data-label="Multiplier"><?= e((string)($request['multiplier_name'] ?? '-')) ?></td>
+            <td data-label="Monthly Salary"><?= e(number_format((float)($request['monthly_salary'] ?? 0), 2)) ?></td>
+            <td data-label="Daily Rate"><?= e(number_format((float)($request['daily_rate'] ?? 0), 2)) ?></td>
+            <td data-label="Submitted">
+              <?= e((string)($request['submitted_by_name'] ?? 'Finance')) ?><br>
+              <span class="small"><?= e((string)($request['submitted_at'] ?? '')) ?></span>
+            </td>
+            <td data-label="Status">
+              <span class="status-badge status-<?= e($status) ?>"><?= e(position_status_label($status)) ?></span>
+            </td>
+            <td data-label="Review" class="actions row-actions position-actions-cell" style="justify-content:center;">
+              <?php if ($status === 'pending' && $canApprovePositions): ?>
+                <form method="post" action="<?= e(Response::url('/position/approve')) ?>" data-confirm="Approve this position change?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
+                  <button class="btn primary" type="submit">Approve</button>
+                </form>
+                <form method="post" action="<?= e(Response::url('/position/reject')) ?>" data-confirm="Reject this position change?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
+                  <button class="btn danger" type="submit">Reject</button>
+                </form>
+              <?php elseif (!empty($request['reviewed_by_name'])): ?>
+                <?= e((string)$request['reviewed_by_name']) ?><br>
+                <span class="small"><?= e((string)($request['reviewed_at'] ?? '')) ?></span>
+              <?php else: ?>
+                <span class="small">Waiting</span>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <tr>
+          <td colspan="8" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;">No approval requests.</div>
+            <div class="small" style="opacity:.8;">Finance submissions will appear here for Finance Supervisor review.</div>
+          </td>
+        </tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<?php if ($canInputPositions): ?>
 <!-- CREATE MODAL -->
 <div class="modal-overlay" id="positionCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
@@ -166,7 +297,7 @@ function position_value(?array $positionRecord, string $field): string {
       </div>
 
       <div class="modal-actions">
-        <button class="btn primary" type="submit">Save</button>
+        <button class="btn primary" type="submit">Submit for Approval</button>
       </div>
     </form>
   </div>
@@ -229,11 +360,12 @@ function position_value(?array $positionRecord, string $field): string {
       </div>
 
       <div class="modal-actions">
-        <button class="btn primary" type="submit">Update</button>
+        <button class="btn primary" type="submit">Submit for Approval</button>
       </div>
     </form>
   </div>
 </div>
+<?php endif; ?>
 
 <script>
 (function(){

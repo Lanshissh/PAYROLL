@@ -1,0 +1,475 @@
+<?php
+namespace App\Models;
+
+use RuntimeException;
+
+final class PositionApprovalRequest extends BaseModel {
+  private static bool $tableReady = false;
+  private static bool $requestTableReady = false;
+
+  public static function ensureTable(): void {
+    if (self::$tableReady) {
+      return;
+    }
+
+    $pdo = self::pdo();
+    $pdo->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
+    ");
+
+    $pdo->exec("
+      ALTER TABLE payroll_multiplier_profiles
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
+    ");
+
+    self::$tableReady = true;
+  }
+
+  public static function ensureRequestTable(): void {
+    if (self::$requestTableReady) {
+      return;
+    }
+
+    self::ensureTable();
+
+    self::pdo()->exec("
+      CREATE TABLE IF NOT EXISTS payroll_position_requests (
+        id int(11) NOT NULL AUTO_INCREMENT,
+        target_position_id int(11) DEFAULT NULL,
+        action varchar(20) NOT NULL DEFAULT 'create',
+        position_name varchar(160) NOT NULL,
+        rates_description varchar(255) DEFAULT NULL,
+        monthly_salary decimal(12,2) NOT NULL DEFAULT 0.00,
+        monthly_no_of_days decimal(10,2) NOT NULL DEFAULT 0.00,
+        daily_rate decimal(12,4) NOT NULL DEFAULT 0.0000,
+        hourly_rate decimal(12,4) NOT NULL DEFAULT 0.0000,
+        multiplier_profile_id int(11) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        submitted_by int(11) DEFAULT NULL,
+        submitted_at datetime NOT NULL DEFAULT current_timestamp(),
+        reviewed_by int(11) DEFAULT NULL,
+        reviewed_at datetime DEFAULT NULL,
+        remarks varchar(255) DEFAULT NULL,
+        created_at datetime NOT NULL DEFAULT current_timestamp(),
+        updated_at datetime DEFAULT NULL,
+        PRIMARY KEY (id),
+        KEY idx_ppr_status (status),
+        KEY idx_ppr_target (target_position_id),
+        KEY idx_ppr_submitted_by (submitted_by),
+        KEY idx_ppr_reviewed_by (reviewed_by),
+        KEY idx_ppr_multiplier (multiplier_profile_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    ");
+
+    self::$requestTableReady = true;
+  }
+
+  public static function activePositions(): array {
+    self::ensureRequestTable();
+
+    $rows = self::pdo()->query("
+      SELECT p.*, m.name AS multiplier_name
+      FROM payroll_positions p
+      LEFT JOIN payroll_multiplier_profiles m ON m.id = p.multiplier_profile_id
+      WHERE p.is_active = 1
+      ORDER BY p.position_name ASC
+    ")->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
+  public static function activeMultiplierProfiles(): array {
+    self::ensureRequestTable();
+
+    $rows = self::pdo()->query("
+      SELECT id, name, description
+      FROM payroll_multiplier_profiles
+      WHERE is_active = 1
+      ORDER BY name ASC
+    ")->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
+  public static function findPosition(int $id): ?array {
+    self::ensureRequestTable();
+
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM payroll_positions
+      WHERE id = ?
+        AND is_active = 1
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+    $row = $st->fetch();
+
+    return is_array($row) ? $row : null;
+  }
+
+  public static function requests(): array {
+    self::ensureRequestTable();
+
+    $rows = self::pdo()->query("
+      SELECT
+        r.*,
+        submitter.name AS submitted_by_name,
+        reviewer.name AS reviewed_by_name,
+        target.position_name AS target_name,
+        multiplier.name AS multiplier_name
+      FROM payroll_position_requests r
+      LEFT JOIN users submitter ON submitter.id = r.submitted_by
+      LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
+      LEFT JOIN payroll_positions target ON target.id = r.target_position_id
+      LEFT JOIN payroll_multiplier_profiles multiplier ON multiplier.id = r.multiplier_profile_id
+      ORDER BY
+        CASE r.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
+        r.id DESC
+    ")->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
+  public static function multiplierExists(int $id): bool {
+    self::ensureRequestTable();
+
+    $st = self::pdo()->prepare("
+      SELECT id
+      FROM payroll_multiplier_profiles
+      WHERE id = ?
+        AND is_active = 1
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+
+    return (bool)$st->fetch();
+  }
+
+  public static function positionNameExists(string $name, int $excludeId = 0): bool {
+    self::ensureRequestTable();
+
+    if ($excludeId > 0) {
+      $st = self::pdo()->prepare("
+        SELECT id
+        FROM payroll_positions
+        WHERE position_name = ?
+          AND id <> ?
+          AND is_active = 1
+        LIMIT 1
+      ");
+      $st->execute([$name, $excludeId]);
+    } else {
+      $st = self::pdo()->prepare("
+        SELECT id
+        FROM payroll_positions
+        WHERE position_name = ?
+          AND is_active = 1
+        LIMIT 1
+      ");
+      $st->execute([$name]);
+    }
+
+    return (bool)$st->fetch();
+  }
+
+  public static function hasPendingRequest(?int $targetId, string $positionName): bool {
+    self::ensureRequestTable();
+
+    $sql = "
+      SELECT id
+      FROM payroll_position_requests
+      WHERE status = 'pending'
+        AND (position_name = ?";
+    $params = [$positionName];
+
+    if ($targetId !== null && $targetId > 0) {
+      $sql .= " OR target_position_id = ?";
+      $params[] = $targetId;
+    }
+
+    $sql .= ")
+      LIMIT 1
+    ";
+
+    $st = self::pdo()->prepare($sql);
+    $st->execute($params);
+
+    return (bool)$st->fetch();
+  }
+
+  public static function saveRequest(array $data): int {
+    self::ensureRequestTable();
+
+    $targetId = (int)($data['id'] ?? 0);
+    $action = $targetId > 0 ? 'update' : 'create';
+    $positionName = trim((string)($data['position_name'] ?? ''));
+
+    if ($targetId > 0 && !self::findPosition($targetId)) {
+      throw new RuntimeException('Position / designation was not found.');
+    }
+
+    if (self::positionNameExists($positionName, $targetId)) {
+      throw new RuntimeException('Position / Designation already exists.');
+    }
+
+    if (self::hasPendingRequest($targetId > 0 ? $targetId : null, $positionName)) {
+      throw new RuntimeException('There is already a pending position request for this record or name.');
+    }
+
+    $st = self::pdo()->prepare("
+      INSERT INTO payroll_position_requests (
+        target_position_id,
+        action,
+        position_name,
+        rates_description,
+        monthly_salary,
+        monthly_no_of_days,
+        daily_rate,
+        hourly_rate,
+        multiplier_profile_id,
+        status,
+        submitted_by,
+        submitted_at,
+        created_at,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+    ");
+    $st->execute([
+      $targetId > 0 ? $targetId : null,
+      $action,
+      $positionName,
+      trim((string)($data['rates_description'] ?? '')) !== '' ? trim((string)$data['rates_description']) : null,
+      (float)($data['monthly_salary'] ?? 0),
+      (float)($data['monthly_no_of_days'] ?? 0),
+      (float)($data['daily_rate'] ?? 0),
+      (float)($data['hourly_rate'] ?? 0),
+      (int)($data['multiplier_profile_id'] ?? 0),
+      (int)($data['submitted_by'] ?? 0),
+    ]);
+
+    return (int)self::pdo()->lastInsertId();
+  }
+
+  public static function inactiveRequest(int $id, int $submittedBy): int {
+    self::ensureRequestTable();
+
+    $position = self::findPosition($id);
+    if (!$position) {
+      throw new RuntimeException('Position / designation was not found.');
+    }
+
+    $positionName = (string)($position['position_name'] ?? '');
+    if (self::hasPendingRequest($id, $positionName)) {
+      throw new RuntimeException('There is already a pending position request for this record.');
+    }
+
+    $st = self::pdo()->prepare("
+      INSERT INTO payroll_position_requests (
+        target_position_id,
+        action,
+        position_name,
+        rates_description,
+        monthly_salary,
+        monthly_no_of_days,
+        daily_rate,
+        hourly_rate,
+        multiplier_profile_id,
+        status,
+        submitted_by,
+        submitted_at,
+        created_at,
+        updated_at
+      ) VALUES (?, 'inactive', ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+    ");
+    $st->execute([
+      $id,
+      $positionName,
+      $position['rates_description'] !== '' ? $position['rates_description'] : null,
+      (float)($position['monthly_salary'] ?? 0),
+      (float)($position['monthly_no_of_days'] ?? 0),
+      (float)($position['daily_rate'] ?? 0),
+      (float)($position['hourly_rate'] ?? 0),
+      (int)($position['multiplier_profile_id'] ?? 0),
+      $submittedBy,
+    ]);
+
+    return (int)self::pdo()->lastInsertId();
+  }
+
+  public static function approveRequest(int $id, int $reviewedBy): array {
+    self::ensureRequestTable();
+
+    $pdo = self::pdo();
+    $pdo->beginTransaction();
+
+    try {
+      $st = $pdo->prepare("
+        SELECT *
+        FROM payroll_position_requests
+        WHERE id = ?
+        LIMIT 1
+        FOR UPDATE
+      ");
+      $st->execute([$id]);
+      $request = $st->fetch();
+
+      if (!is_array($request)) {
+        throw new RuntimeException('Position approval request not found.');
+      }
+
+      if ((string)($request['status'] ?? '') !== 'pending') {
+        throw new RuntimeException('Only pending position requests can be approved.');
+      }
+
+      $action = (string)($request['action'] ?? '');
+      $targetId = (int)($request['target_position_id'] ?? 0);
+      $positionName = (string)($request['position_name'] ?? '');
+
+      if ($action === 'create') {
+        if (self::positionNameExists($positionName)) {
+          throw new RuntimeException('Position / Designation already exists.');
+        }
+
+        $apply = $pdo->prepare("
+          INSERT INTO payroll_positions (
+            position_name,
+            rates_description,
+            monthly_salary,
+            monthly_no_of_days,
+            daily_rate,
+            hourly_rate,
+            multiplier_profile_id,
+            created_by,
+            updated_by,
+            created_at,
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+        ");
+        $apply->execute([
+          $request['position_name'],
+          $request['rates_description'],
+          $request['monthly_salary'],
+          $request['monthly_no_of_days'],
+          $request['daily_rate'],
+          $request['hourly_rate'],
+          $request['multiplier_profile_id'],
+          $request['submitted_by'],
+          $reviewedBy,
+        ]);
+      } elseif ($action === 'update') {
+        if ($targetId <= 0 || !self::findPosition($targetId)) {
+          throw new RuntimeException('Target position / designation was not found.');
+        }
+
+        if (self::positionNameExists($positionName, $targetId)) {
+          throw new RuntimeException('Position / Designation already exists.');
+        }
+
+        $apply = $pdo->prepare("
+          UPDATE payroll_positions SET
+            position_name = ?,
+            rates_description = ?,
+            monthly_salary = ?,
+            monthly_no_of_days = ?,
+            daily_rate = ?,
+            hourly_rate = ?,
+            multiplier_profile_id = ?,
+            updated_by = ?,
+            updated_at = NOW()
+          WHERE id = ?
+        ");
+        $apply->execute([
+          $request['position_name'],
+          $request['rates_description'],
+          $request['monthly_salary'],
+          $request['monthly_no_of_days'],
+          $request['daily_rate'],
+          $request['hourly_rate'],
+          $request['multiplier_profile_id'],
+          $reviewedBy,
+          $targetId,
+        ]);
+      } elseif ($action === 'inactive' || $action === 'delete') {
+        if ($targetId <= 0 || !self::findPosition($targetId)) {
+          throw new RuntimeException('Target position / designation was not found.');
+        }
+
+        $apply = $pdo->prepare("
+          UPDATE payroll_positions
+          SET is_active = 0,
+              updated_by = ?,
+              updated_at = NOW()
+          WHERE id = ?
+          LIMIT 1
+        ");
+        $apply->execute([$reviewedBy, $targetId]);
+      } else {
+        throw new RuntimeException('Unsupported position request action.');
+      }
+
+      $mark = $pdo->prepare("
+        UPDATE payroll_position_requests
+        SET status = 'approved',
+            reviewed_by = ?,
+            reviewed_at = NOW(),
+            updated_at = NOW()
+        WHERE id = ?
+      ");
+      $mark->execute([$reviewedBy, $id]);
+
+      $pdo->commit();
+      $request['status'] = 'approved';
+      return $request;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+
+      if ($e instanceof RuntimeException) {
+        throw $e;
+      }
+
+      throw new RuntimeException($e->getMessage(), 0, $e);
+    }
+  }
+
+  public static function rejectRequest(int $id, int $reviewedBy, string $remarks = ''): array {
+    self::ensureRequestTable();
+
+    $st = self::pdo()->prepare("
+      SELECT *
+      FROM payroll_position_requests
+      WHERE id = ?
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+    $request = $st->fetch();
+
+    if (!is_array($request)) {
+      throw new RuntimeException('Position approval request not found.');
+    }
+
+    if ((string)($request['status'] ?? '') !== 'pending') {
+      throw new RuntimeException('Only pending position requests can be rejected.');
+    }
+
+    $update = self::pdo()->prepare("
+      UPDATE payroll_position_requests
+      SET status = 'rejected',
+          reviewed_by = ?,
+          reviewed_at = NOW(),
+          remarks = ?,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
+    $update->execute([
+      $reviewedBy,
+      $remarks !== '' ? $remarks : null,
+      $id,
+    ]);
+
+    $request['status'] = 'rejected';
+    return $request;
+  }
+}

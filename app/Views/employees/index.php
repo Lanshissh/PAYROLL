@@ -709,7 +709,7 @@ function employee_status_badge_class(string $status): string {
 
           <div class="field-hint">
             Expected columns:
-            <strong>Agency ID, First Name, Last Name, Position / Designation, Daily Rate, Hourly Rate, Biometrics UID, Status, Remarks</strong>
+            <strong>Agency ID, First Name, Last Name, Position / Designation, Status, Remarks</strong>
           </div>
 
           <div class="field-hint">
@@ -717,7 +717,11 @@ function employee_status_badge_class(string $status): string {
           </div>
 
           <div class="field-hint">
-            <strong>Biometrics UID</strong> is optional. Leave it blank when the employee is not enrolled yet.
+            Daily and hourly rates are applied automatically from <strong>Position / Designation</strong>.
+          </div>
+
+          <div class="field-hint">
+            <strong>Biometrics UID</strong> is assigned later by the system admin.
           </div>
 
           <div class="field-hint">
@@ -906,7 +910,7 @@ function employee_status_badge_class(string $status): string {
 
         <label>Agency</label>
         <select name="agency_id" id="emp_create_agency" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
-          <option value="" disabled selected>Select agency…</option>
+          <option value="" disabled selected>Select agencyï¿½</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>" <?= ($lockedAgencyId && (int)$lockedAgencyId === (int)$a['id']) ? 'selected' : '' ?>>
               <?= e($a['name']) ?>
@@ -932,7 +936,7 @@ function employee_status_badge_class(string $status): string {
           <div>
             <label>Position / Designation</label>
             <select class="input js-position-select" name="position" id="emp_create_position" required>
-              <option value="" selected disabled>Select position/designation…</option>
+              <option value="" selected disabled>Select position/designationï¿½</option>
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
@@ -1025,7 +1029,7 @@ function employee_status_badge_class(string $status): string {
 
         <label>Agency</label>
         <select name="agency_id" id="emp_edit_agency" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
-          <option value="" disabled>Select agency…</option>
+          <option value="" disabled>Select agencyï¿½</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>"><?= e($a['name']) ?></option>
           <?php endforeach; ?>
@@ -1049,7 +1053,7 @@ function employee_status_badge_class(string $status): string {
           <div>
             <label>Position / Designation</label>
             <select class="input js-position-select" name="position" id="emp_edit_position" required>
-              <option value="" disabled>Select position/designation…</option>
+              <option value="" disabled>Select position/designationï¿½</option>
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
@@ -1291,6 +1295,4 @@ function employee_status_badge_class(string $status): string {
 
 })();
 
-</script>
-
-
+</script>WWWW

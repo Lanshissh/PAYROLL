@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Core\Config;
 use App\Core\DB;
+use App\Models\Agency;
 use App\Models\TaxSetting;
 use App\Models\Timesheet;
 use App\Models\Holiday;
@@ -104,6 +105,7 @@ final class PayrollCalculator {
 
   public static function computeForAgency(int $agencyId, string $from, string $to, ?int $buildingId = null): array {
     $pdo = DB::pdo();
+    Agency::ensureTaxColumn();
 
     $st = $pdo->prepare("SELECT * FROM agencies WHERE id = ? LIMIT 1");
     $st->execute([$agencyId]);
@@ -128,9 +130,14 @@ final class PayrollCalculator {
       }
     }
 
-    $taxSetting = TaxSetting::current();
+    $taxSettingId = (int)($agency['tax_setting_id'] ?? 0);
+    $taxSetting = $taxSettingId > 0 ? TaxSetting::find($taxSettingId) : TaxSetting::current();
+    if (empty($taxSetting['id'])) {
+      $taxSetting = TaxSetting::current();
+    }
     $vatRate = self::normalizeTaxRate($taxSetting['vat_rate'] ?? 0);
     $withholdingRate = self::normalizeTaxRate($taxSetting['withholding_rate'] ?? 0);
+    $taxIncludeSubtotal = (int)($agency['tax_include_subtotal'] ?? 0) === 1;
 
     $rows = [];
     $missingPositions = [];
@@ -294,8 +301,9 @@ final class PayrollCalculator {
       );
 
       $adminFee = $subtotalPay * $agencyAdminRate;
-      $vatAmount = $adminFee * $vatRate;
-      $withholdingTax = $adminFee * $withholdingRate;
+      $taxBase = $taxIncludeSubtotal ? ($subtotalPay + $adminFee) : $adminFee;
+      $vatAmount = $taxBase * $vatRate;
+      $withholdingTax = $taxBase * $withholdingRate;
       $totalAmount = $subtotalPay + $adminFee + $vatAmount - $withholdingTax;
 
       $deductMinutes = max(0, $late + $ut);
