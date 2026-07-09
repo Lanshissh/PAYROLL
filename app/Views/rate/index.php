@@ -3,9 +3,11 @@ use App\Core\CSRF;
 use App\Core\Response;
 
 $rateProfiles = isset($rateProfiles) && is_array($rateProfiles) ? $rateProfiles : [];
+$inactiveRateProfiles = isset($inactiveRateProfiles) && is_array($inactiveRateProfiles) ? $inactiveRateProfiles : [];
 $rateRequests = isset($rateRequests) && is_array($rateRequests) ? $rateRequests : [];
 $rateSettings = (isset($rateSettings) && is_array($rateSettings)) ? $rateSettings : null;
-$canInputRates = function_exists('is_role') && is_role('finance', 'finance_supervisor');
+$isAgencyView = (isset($isAgencyView) && $isAgencyView) || (function_exists('is_role') && is_role('agency'));
+$canInputRates = function_exists('is_role') && is_role('finance');
 $canApproveRates = function_exists('is_role') && is_role('finance_supervisor');
 
 if (!function_exists('rate_value')) {
@@ -91,6 +93,54 @@ if (!function_exists('rate_status_label')) {
     border-color:#fde68a;
     background:#fffbeb;
     color:#b45309;
+  }
+
+  .status-inactive{
+    border-color:#cbd5e1;
+    background:#f8fafc;
+    color:#64748b;
+  }
+
+  .rate-rejection-note{
+    display:block;
+    margin-top:6px;
+    max-width:260px;
+    color:#991b1b;
+    font-size:12px;
+    line-height:1.45;
+    white-space:normal;
+  }
+
+  .rate-rejection-note strong{
+    display:block;
+    margin-bottom:2px;
+  }
+
+  .card-pagination{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:10px;
+    padding-top:12px;
+    flex-wrap:wrap;
+  }
+
+  .card-pagination .btn{
+    min-width:78px;
+    min-height:34px;
+    padding:0 12px;
+  }
+
+  .card-pagination .btn:disabled{
+    opacity:.48;
+    cursor:not-allowed;
+    transform:none;
+  }
+
+  .card-pagination-status{
+    color:#64748b;
+    font-size:13px;
+    font-weight:700;
   }
 
   .approval-workflow{
@@ -203,8 +253,7 @@ if (!function_exists('rate_status_label')) {
   }
 </style>
 
-<h1>Payroll Rate Multipliers</h1>
-
+<?php if (!$isAgencyView): ?>
 <button class="rate-help-fab" type="button" data-open-modal="rateGuideModal" aria-label="Show rate multiplier guide" title="Rate multiplier guide">?</button>
 
 <div class="modal-overlay rate-guide-modal" id="rateGuideModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
@@ -250,6 +299,7 @@ if (!function_exists('rate_status_label')) {
     </div>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canInputRates): ?>
   <div class="actions page-top-actions">
@@ -331,6 +381,53 @@ if (!function_exists('rate_status_label')) {
   </div>
 </div>
 
+<?php if (!$isAgencyView): ?>
+<div class="card" style="margin-top:14px;">
+  <h2 style="margin-bottom:12px;">Inactive / Past Multipliers</h2>
+  <div class="table-wrap">
+    <table class="table responsive-table">
+      <thead>
+        <tr>
+          <th style="min-width:160px;">Name</th>
+          <th style="min-width:100px;">Regular</th>
+          <th style="min-width:100px;">OT</th>
+          <th style="min-width:100px;">Holiday</th>
+          <th style="min-width:100px;">Sunday</th>
+          <th style="min-width:100px;">ND</th>
+          <th style="min-width:150px;">Updated</th>
+          <th style="min-width:110px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php if (!empty($inactiveRateProfiles)): ?>
+        <?php foreach ($inactiveRateProfiles as $profile): ?>
+          <?php $profile = is_array($profile) ? $profile : []; ?>
+          <tr>
+            <td data-label="Name"><strong><?= e((string)($profile['name'] ?? '')) ?></strong></td>
+            <td data-label="Regular"><?= e((string)($profile['regular'] ?? '')) ?></td>
+            <td data-label="OT"><?= e((string)($profile['regular_ot'] ?? '')) ?></td>
+            <td data-label="Holiday"><?= e((string)($profile['holiday'] ?? '')) ?></td>
+            <td data-label="Sunday"><?= e((string)($profile['sunday'] ?? '')) ?></td>
+            <td data-label="ND"><?= e((string)($profile['ot_night_diff'] ?? '')) ?></td>
+            <td data-label="Updated"><?= e((string)($profile['updated_at'] ?? $profile['created_at'] ?? '')) ?></td>
+            <td data-label="Status"><span class="status-badge status-inactive">Inactive</span></td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <tr>
+          <td colspan="8" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;">No inactive multiplier history yet.</div>
+            <div class="small" style="opacity:.8;">Past versions will appear here after approved updates or inactive requests.</div>
+          </td>
+        </tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if (!$isAgencyView): ?>
 <div class="card" style="margin-top:14px;">
   <h2 style="margin-bottom:12px;">Multiplier Approval Requests</h2>
   <div class="table-wrap">
@@ -370,6 +467,12 @@ if (!function_exists('rate_status_label')) {
             </td>
             <td data-label="Status">
               <span class="status-badge status-<?= e($status) ?>"><?= e(rate_status_label($status)) ?></span>
+              <?php if ($status === 'rejected' && trim((string)($request['remarks'] ?? '')) !== ''): ?>
+                <span class="rate-rejection-note">
+                  <strong>Reason:</strong>
+                  <?= e((string)$request['remarks']) ?>
+                </span>
+              <?php endif; ?>
             </td>
             <td data-label="Review" class="rate-actions-cell">
               <?php if ($status === 'pending' && $canApproveRates): ?>
@@ -379,12 +482,33 @@ if (!function_exists('rate_status_label')) {
                     <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
                     <button class="btn primary" type="submit">Approve</button>
                   </form>
-                  <form method="post" action="<?= e(Response::url('/rates/reject')) ?>" data-confirm="Reject this multiplier change?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
-                    <button class="btn danger" type="submit">Reject</button>
-                  </form>
+                  <button
+                    class="btn danger"
+                    type="button"
+                    data-open-modal="rateRejectModal"
+                    data-request-id="<?= e((string)($request['id'] ?? '')) ?>"
+                    data-name="<?= e((string)($request['name'] ?? '')) ?>"
+                  >Reject</button>
                 </div>
+              <?php elseif ($status === 'rejected' && $canInputRates && in_array((string)($request['action'] ?? ''), ['create', 'update'], true)): ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="<?= ((int)($request['target_profile_id'] ?? 0) > 0) ? 'rateEditModal' : 'rateCreateModal' ?>"
+                  data-source-request-id="<?= e((string)($request['id'] ?? '')) ?>"
+                  data-id="<?= e((string)($request['target_profile_id'] ?? '')) ?>"
+                  data-name="<?= e((string)($request['name'] ?? '')) ?>"
+                  data-description="<?= e((string)($request['description'] ?? '')) ?>"
+                  data-regular="<?= e((string)($request['regular'] ?? '')) ?>"
+                  data-regular-ot="<?= e((string)($request['regular_ot'] ?? '')) ?>"
+                  data-holiday="<?= e((string)($request['holiday'] ?? '')) ?>"
+                  data-holiday-ot="<?= e((string)($request['holiday_ot'] ?? '')) ?>"
+                  data-special-holiday="<?= e((string)($request['special_holiday'] ?? '')) ?>"
+                  data-special-holiday-ot="<?= e((string)($request['special_holiday_ot'] ?? '')) ?>"
+                  data-sunday="<?= e((string)($request['sunday'] ?? '')) ?>"
+                  data-sunday-ot="<?= e((string)($request['sunday_ot'] ?? '')) ?>"
+                  data-ot-night-diff="<?= e((string)($request['ot_night_diff'] ?? '')) ?>"
+                >Edit &amp; Resubmit</button>
               <?php elseif (!empty($request['reviewed_by_name'])): ?>
                 <?= e((string)$request['reviewed_by_name']) ?><br>
                 <span class="small"><?= e((string)($request['reviewed_at'] ?? '')) ?></span>
@@ -406,6 +530,7 @@ if (!function_exists('rate_status_label')) {
     </table>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canInputRates): ?>
   <div class="modal-overlay" id="rateCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
@@ -419,61 +544,62 @@ if (!function_exists('rate_status_label')) {
         <div class="modal-body">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="">
+          <input type="hidden" name="source_request_id" id="create_rate_source_request_id" value="">
 
           <label>Multiplier Name</label>
-          <input class="input" name="name" required>
+          <input class="input" name="name" id="create_rate_name" required>
 
           <label>Description</label>
-          <input class="input" name="description">
+          <input class="input" name="description" id="create_rate_description">
 
           <div class="row">
             <div>
               <label>Regular</label>
-              <input class="input" type="number" step="0.0001" name="regular" required>
+              <input class="input" type="number" step="0.0001" name="regular" id="create_rate_regular" required>
             </div>
             <div>
               <label>Regular OT</label>
-              <input class="input" type="number" step="0.0001" name="regular_ot" required>
+              <input class="input" type="number" step="0.0001" name="regular_ot" id="create_rate_regular_ot" required>
             </div>
           </div>
 
           <div class="row">
             <div>
               <label>Holiday</label>
-              <input class="input" type="number" step="0.0001" name="holiday" required>
+              <input class="input" type="number" step="0.0001" name="holiday" id="create_rate_holiday" required>
             </div>
             <div>
               <label>Holiday OT</label>
-              <input class="input" type="number" step="0.0001" name="holiday_ot" required>
+              <input class="input" type="number" step="0.0001" name="holiday_ot" id="create_rate_holiday_ot" required>
             </div>
           </div>
 
           <div class="row">
             <div>
               <label>Special Holiday</label>
-              <input class="input" type="number" step="0.0001" name="special_holiday" required>
+              <input class="input" type="number" step="0.0001" name="special_holiday" id="create_rate_special_holiday" required>
             </div>
             <div>
               <label>Special Holiday OT</label>
-              <input class="input" type="number" step="0.0001" name="special_holiday_ot" required>
+              <input class="input" type="number" step="0.0001" name="special_holiday_ot" id="create_rate_special_holiday_ot" required>
             </div>
           </div>
 
           <div class="row">
             <div>
               <label>Sunday</label>
-              <input class="input" type="number" step="0.0001" name="sunday" required>
+              <input class="input" type="number" step="0.0001" name="sunday" id="create_rate_sunday" required>
             </div>
             <div>
               <label>Sunday OT</label>
-              <input class="input" type="number" step="0.0001" name="sunday_ot" required>
+              <input class="input" type="number" step="0.0001" name="sunday_ot" id="create_rate_sunday_ot" required>
             </div>
           </div>
 
           <div class="row">
             <div>
               <label>Night Diff</label>
-              <input class="input" type="number" step="0.0001" name="ot_night_diff" required>
+              <input class="input" type="number" step="0.0001" name="ot_night_diff" id="create_rate_ot_night_diff" required>
             </div>
           </div>
         </div>
@@ -496,6 +622,7 @@ if (!function_exists('rate_status_label')) {
         <div class="modal-body">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" id="edit_rate_id" value="<?= e(rate_value($rateSettings, 'id')) ?>">
+          <input type="hidden" name="source_request_id" id="edit_rate_source_request_id" value="">
 
           <label>Multiplier Name</label>
           <input class="input" name="name" id="edit_rate_name" value="<?= e(rate_value($rateSettings, 'name')) ?>" required>
@@ -563,6 +690,33 @@ if (!function_exists('rate_status_label')) {
   </div>
 <?php endif; ?>
 
+<?php if ($canApproveRates): ?>
+  <div class="modal-overlay" id="rateRejectModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <h3 class="modal-title">Reject Rate Multiplier</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+      </div>
+
+      <form method="post" action="<?= e(Response::url('/rates/reject')) ?>">
+        <div class="modal-body">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="id" id="reject_rate_request_id" value="">
+
+          <div class="small" id="reject_rate_context" style="margin-bottom:10px; opacity:.8;"></div>
+
+          <label>Reason for Rejection</label>
+          <textarea class="input" name="remarks" id="reject_rate_remarks" rows="4" required placeholder="Explain what Finance needs to correct before resubmitting."></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn danger" type="submit">Reject Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<?php endif; ?>
+
 <script>
 (function(){
   function openModal(id){
@@ -580,6 +734,75 @@ if (!function_exists('rate_status_label')) {
     overlay.setAttribute('aria-hidden', 'true');
   }
 
+  function moveApprovalCardUp(title){
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+    var approvalCard = cards.find(function(card){
+      var heading = card.querySelector('h2');
+      return heading && heading.textContent.trim() === title;
+    });
+    var firstCard = cards[0];
+
+    if(approvalCard && firstCard && approvalCard !== firstCard){
+      firstCard.parentNode.insertBefore(approvalCard, firstCard);
+    }
+  }
+
+  function setupCardPagination(){
+    var perPage = 5;
+
+    document.querySelectorAll('.card .table-wrap table').forEach(function(table){
+      var tbody = table.querySelector('tbody');
+      if(!tbody || table.dataset.paginated === '1') return;
+
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+      if(rows.length <= perPage) return;
+
+      table.dataset.paginated = '1';
+      var page = 1;
+      var pages = Math.ceil(rows.length / perPage);
+      var footer = document.createElement('div');
+      footer.className = 'card-pagination';
+      footer.innerHTML = '<span class="card-pagination-status"></span><button class="btn" type="button" data-page-prev>Prev</button><button class="btn" type="button" data-page-next>Next</button>';
+
+      var wrap = table.closest('.table-wrap');
+      if(wrap) wrap.insertAdjacentElement('afterend', footer);
+
+      var status = footer.querySelector('.card-pagination-status');
+      var prev = footer.querySelector('[data-page-prev]');
+      var next = footer.querySelector('[data-page-next]');
+
+      function render(){
+        var start = (page - 1) * perPage;
+        var end = start + perPage;
+        rows.forEach(function(row, index){
+          row.style.display = index >= start && index < end ? '' : 'none';
+        });
+        status.textContent = 'Page ' + page + ' of ' + pages + ' - ' + rows.length + ' rows';
+        prev.disabled = page <= 1;
+        next.disabled = page >= pages;
+      }
+
+      prev.addEventListener('click', function(){
+        if(page > 1){
+          page -= 1;
+          render();
+        }
+      });
+
+      next.addEventListener('click', function(){
+        if(page < pages){
+          page += 1;
+          render();
+        }
+      });
+
+      render();
+    });
+  }
+
+  moveApprovalCardUp('Multiplier Approval Requests');
+  setupCardPagination();
+
   document.addEventListener('click', function(e){
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
@@ -587,6 +810,7 @@ if (!function_exists('rate_status_label')) {
 
       if(modalId === 'rateEditModal'){
         var idEl = document.getElementById('edit_rate_id');
+        var sourceRequestEl = document.getElementById('edit_rate_source_request_id');
         var nameEl = document.getElementById('edit_rate_name');
         var descriptionEl = document.getElementById('edit_rate_description');
         var regularEl = document.getElementById('edit_rate_regular');
@@ -600,6 +824,7 @@ if (!function_exists('rate_status_label')) {
         var otNightDiffEl = document.getElementById('edit_rate_ot_night_diff');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
+        if(sourceRequestEl) sourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
         if(descriptionEl) descriptionEl.value = openBtn.getAttribute('data-description') || '';
         if(regularEl) regularEl.value = openBtn.getAttribute('data-regular') || '';
@@ -616,6 +841,45 @@ if (!function_exists('rate_status_label')) {
       if(modalId === 'rateCreateModal'){
         var createForm = document.querySelector('#rateCreateModal form');
         if(createForm) createForm.reset();
+        var createSourceRequestEl = document.getElementById('create_rate_source_request_id');
+        var createNameEl = document.getElementById('create_rate_name');
+        var createDescriptionEl = document.getElementById('create_rate_description');
+        var createRegularEl = document.getElementById('create_rate_regular');
+        var createRegularOtEl = document.getElementById('create_rate_regular_ot');
+        var createHolidayEl = document.getElementById('create_rate_holiday');
+        var createHolidayOtEl = document.getElementById('create_rate_holiday_ot');
+        var createSpecialHolidayEl = document.getElementById('create_rate_special_holiday');
+        var createSpecialHolidayOtEl = document.getElementById('create_rate_special_holiday_ot');
+        var createSundayEl = document.getElementById('create_rate_sunday');
+        var createSundayOtEl = document.getElementById('create_rate_sunday_ot');
+        var createOtNightDiffEl = document.getElementById('create_rate_ot_night_diff');
+
+        if(createSourceRequestEl) createSourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
+        if(openBtn.hasAttribute('data-name')){
+          if(createNameEl) createNameEl.value = openBtn.getAttribute('data-name') || '';
+          if(createDescriptionEl) createDescriptionEl.value = openBtn.getAttribute('data-description') || '';
+          if(createRegularEl) createRegularEl.value = openBtn.getAttribute('data-regular') || '';
+          if(createRegularOtEl) createRegularOtEl.value = openBtn.getAttribute('data-regular-ot') || '';
+          if(createHolidayEl) createHolidayEl.value = openBtn.getAttribute('data-holiday') || '';
+          if(createHolidayOtEl) createHolidayOtEl.value = openBtn.getAttribute('data-holiday-ot') || '';
+          if(createSpecialHolidayEl) createSpecialHolidayEl.value = openBtn.getAttribute('data-special-holiday') || '';
+          if(createSpecialHolidayOtEl) createSpecialHolidayOtEl.value = openBtn.getAttribute('data-special-holiday-ot') || '';
+          if(createSundayEl) createSundayEl.value = openBtn.getAttribute('data-sunday') || '';
+          if(createSundayOtEl) createSundayOtEl.value = openBtn.getAttribute('data-sunday-ot') || '';
+          if(createOtNightDiffEl) createOtNightDiffEl.value = openBtn.getAttribute('data-ot-night-diff') || '';
+        }
+      }
+
+      if(modalId === 'rateRejectModal'){
+        var rejectIdEl = document.getElementById('reject_rate_request_id');
+        var rejectRemarksEl = document.getElementById('reject_rate_remarks');
+        var rejectContextEl = document.getElementById('reject_rate_context');
+        var requestId = openBtn.getAttribute('data-request-id') || '';
+        var rateName = openBtn.getAttribute('data-name') || 'this request';
+
+        if(rejectIdEl) rejectIdEl.value = requestId;
+        if(rejectRemarksEl) rejectRemarksEl.value = '';
+        if(rejectContextEl) rejectContextEl.textContent = 'Rejecting: ' + rateName;
       }
 
       openModal(modalId);

@@ -3,8 +3,10 @@ use App\Core\CSRF;
 use App\Core\Response;
 
 $taxSettings = isset($taxSettings) && is_array($taxSettings) ? $taxSettings : [];
+$inactiveTaxSettings = isset($inactiveTaxSettings) && is_array($inactiveTaxSettings) ? $inactiveTaxSettings : [];
 $taxRequests = isset($taxRequests) && is_array($taxRequests) ? $taxRequests : [];
-$canInputTaxes = function_exists('is_role') && is_role('finance', 'finance_supervisor');
+$isAgencyView = (isset($isAgencyView) && $isAgencyView) || (function_exists('is_role') && is_role('agency'));
+$canInputTaxes = function_exists('is_role') && is_role('finance');
 $canApproveTaxes = function_exists('is_role') && is_role('finance_supervisor');
 
 if (!function_exists('tax_value')) {
@@ -99,6 +101,54 @@ if (!function_exists('tax_status_label')) {
     border-color:#fde68a;
     background:#fffbeb;
     color:#b45309;
+  }
+
+  .status-inactive{
+    border-color:#cbd5e1;
+    background:#f8fafc;
+    color:#64748b;
+  }
+
+  .tax-rejection-note{
+    display:block;
+    margin-top:6px;
+    max-width:260px;
+    color:#991b1b;
+    font-size:12px;
+    line-height:1.45;
+    white-space:normal;
+  }
+
+  .tax-rejection-note strong{
+    display:block;
+    margin-bottom:2px;
+  }
+
+  .card-pagination{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:10px;
+    padding-top:12px;
+    flex-wrap:wrap;
+  }
+
+  .card-pagination .btn{
+    min-width:78px;
+    min-height:34px;
+    padding:0 12px;
+  }
+
+  .card-pagination .btn:disabled{
+    opacity:.48;
+    cursor:not-allowed;
+    transform:none;
+  }
+
+  .card-pagination-status{
+    color:#64748b;
+    font-size:13px;
+    font-weight:700;
   }
 
   .approval-workflow{
@@ -198,6 +248,7 @@ if (!function_exists('tax_status_label')) {
   }
 </style>
 
+<?php if (!$isAgencyView): ?>
 <button class="tax-help-fab" type="button" data-open-modal="taxGuideModal" aria-label="Show tax settings guide" title="Tax settings guide">?</button>
 
 <div class="modal-overlay tax-guide-modal" id="taxGuideModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
@@ -242,6 +293,7 @@ if (!function_exists('tax_status_label')) {
     </div>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canInputTaxes): ?>
   <div class="actions page-top-actions">
@@ -311,6 +363,51 @@ if (!function_exists('tax_status_label')) {
   </div>
 </div>
 
+<?php if (!$isAgencyView): ?>
+<div class="card" style="margin-top:14px;">
+  <h2 style="margin-bottom:12px;">Inactive / Past Taxes</h2>
+  <div class="table-wrap">
+    <table class="table responsive-table">
+      <thead>
+        <tr>
+          <th style="min-width:170px;">Name</th>
+          <th style="min-width:220px;">Description</th>
+          <th style="width:140px;">VAT</th>
+          <th style="width:160px;">Withholding</th>
+          <th style="min-width:200px;">Notes</th>
+          <th style="min-width:150px;">Updated</th>
+          <th style="min-width:110px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php if (!empty($inactiveTaxSettings)): ?>
+        <?php foreach ($inactiveTaxSettings as $tax): ?>
+          <?php $tax = is_array($tax) ? $tax : []; ?>
+          <tr>
+            <td data-label="Name"><strong><?= e(tax_value($tax, 'name', 'Tax Setting')) ?></strong></td>
+            <td data-label="Description"><?= e(tax_value($tax, 'description', '-')) ?></td>
+            <td data-label="VAT"><?= e(tax_decimal($tax, 'vat_rate', '0.00')) ?></td>
+            <td data-label="Withholding"><?= e(tax_decimal($tax, 'withholding_rate', '0.00')) ?></td>
+            <td data-label="Notes"><?= e(tax_value($tax, 'notes', '-')) ?></td>
+            <td data-label="Updated"><?= e((string)($tax['updated_at'] ?? $tax['created_at'] ?? '')) ?></td>
+            <td data-label="Status"><span class="status-badge status-inactive">Inactive</span></td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <tr>
+          <td colspan="7" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;">No inactive tax history yet.</div>
+            <div class="small" style="opacity:.8;">Past tax versions will appear here after approved updates or inactive requests.</div>
+          </td>
+        </tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if (!$isAgencyView): ?>
 <div class="card" style="margin-top:14px;">
   <h2 style="margin-bottom:12px;">Tax Approval Requests</h2>
   <div class="table-wrap">
@@ -344,6 +441,12 @@ if (!function_exists('tax_status_label')) {
             </td>
             <td data-label="Status">
               <span class="status-badge status-<?= e($status) ?>"><?= e(tax_status_label($status)) ?></span>
+              <?php if ($status === 'rejected' && trim((string)($request['remarks'] ?? '')) !== ''): ?>
+                <span class="tax-rejection-note">
+                  <strong>Reason:</strong>
+                  <?= e((string)$request['remarks']) ?>
+                </span>
+              <?php endif; ?>
             </td>
             <td data-label="Review" class="taxes-actions-cell">
               <?php if ($status === 'pending' && $canApproveTaxes): ?>
@@ -353,12 +456,27 @@ if (!function_exists('tax_status_label')) {
                     <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
                     <button class="btn primary" type="submit">Approve</button>
                   </form>
-                  <form method="post" action="<?= e(Response::url('/taxes/reject')) ?>" data-confirm="Reject this tax change?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
-                    <button class="btn danger" type="submit">Reject</button>
-                  </form>
+                  <button
+                    class="btn danger"
+                    type="button"
+                    data-open-modal="taxRejectModal"
+                    data-request-id="<?= e((string)($request['id'] ?? '')) ?>"
+                    data-name="<?= e((string)($request['name'] ?? '')) ?>"
+                  >Reject</button>
                 </div>
+              <?php elseif ($status === 'rejected' && $canInputTaxes && in_array((string)($request['action'] ?? ''), ['create', 'update'], true)): ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="<?= ((int)($request['target_tax_setting_id'] ?? 0) > 0) ? 'taxEditModal' : 'taxCreateModal' ?>"
+                  data-source-request-id="<?= e((string)($request['id'] ?? '')) ?>"
+                  data-id="<?= e((string)($request['target_tax_setting_id'] ?? '')) ?>"
+                  data-name="<?= e((string)($request['name'] ?? '')) ?>"
+                  data-description="<?= e((string)($request['description'] ?? '')) ?>"
+                  data-vat-rate="<?= e(tax_decimal($request, 'vat_rate', '0.00')) ?>"
+                  data-withholding-rate="<?= e(tax_decimal($request, 'withholding_rate', '0.00')) ?>"
+                  data-notes="<?= e((string)($request['notes'] ?? '')) ?>"
+                >Edit &amp; Resubmit</button>
               <?php elseif (!empty($request['reviewed_by_name'])): ?>
                 <?= e((string)$request['reviewed_by_name']) ?><br>
                 <span class="small"><?= e((string)($request['reviewed_at'] ?? '')) ?></span>
@@ -380,6 +498,7 @@ if (!function_exists('tax_status_label')) {
     </table>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canInputTaxes): ?>
   <div class="modal-overlay" id="taxCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
@@ -393,27 +512,28 @@ if (!function_exists('tax_status_label')) {
         <div class="modal-body">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="">
+          <input type="hidden" name="source_request_id" id="create_tax_source_request_id" value="">
 
           <label>Tax Name</label>
-          <input class="input" name="name" required>
+          <input class="input" name="name" id="create_tax_name" required>
 
           <label>Description</label>
-          <input class="input" name="description">
+          <input class="input" name="description" id="create_tax_description">
 
           <div class="row">
             <div>
               <label>VAT Rate</label>
-              <input class="input" type="number" step="0.01" name="vat_rate" placeholder="0.12" required>
+              <input class="input" type="number" step="0.01" name="vat_rate" id="create_tax_vat_rate" placeholder="0.12" required>
             </div>
 
             <div>
               <label>Withholding Rate</label>
-              <input class="input" type="number" step="0.01" name="withholding_rate" placeholder="0.02" required>
+              <input class="input" type="number" step="0.01" name="withholding_rate" id="create_tax_withholding_rate" placeholder="0.02" required>
             </div>
           </div>
 
           <label>Notes</label>
-          <input class="input" name="notes" placeholder="Optional notes or policy reference">
+          <input class="input" name="notes" id="create_tax_notes" placeholder="Optional notes or policy reference">
         </div>
 
         <div class="modal-actions">
@@ -434,6 +554,7 @@ if (!function_exists('tax_status_label')) {
         <div class="modal-body">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" id="edit_tax_id" value="">
+          <input type="hidden" name="source_request_id" id="edit_tax_source_request_id" value="">
 
           <label>Tax Name</label>
           <input class="input" name="name" id="edit_tax_name" required>
@@ -465,6 +586,33 @@ if (!function_exists('tax_status_label')) {
   </div>
 <?php endif; ?>
 
+<?php if ($canApproveTaxes): ?>
+  <div class="modal-overlay" id="taxRejectModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" tabindex="-1">
+      <div class="modal-header">
+        <h3 class="modal-title">Reject Tax Change</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+      </div>
+
+      <form method="post" action="<?= e(Response::url('/taxes/reject')) ?>">
+        <div class="modal-body">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="id" id="reject_tax_request_id" value="">
+
+          <div class="small" id="reject_tax_context" style="margin-bottom:10px; opacity:.8;"></div>
+
+          <label>Reason for Rejection</label>
+          <textarea class="input" name="remarks" id="reject_tax_remarks" rows="4" required placeholder="Explain what Finance needs to correct before resubmitting."></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn danger" type="submit">Reject Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<?php endif; ?>
+
 <script>
 (function(){
   function openModal(id){
@@ -482,6 +630,75 @@ if (!function_exists('tax_status_label')) {
     overlay.setAttribute('aria-hidden', 'true');
   }
 
+  function moveApprovalCardUp(title){
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+    var approvalCard = cards.find(function(card){
+      var heading = card.querySelector('h2');
+      return heading && heading.textContent.trim() === title;
+    });
+    var firstCard = cards[0];
+
+    if(approvalCard && firstCard && approvalCard !== firstCard){
+      firstCard.parentNode.insertBefore(approvalCard, firstCard);
+    }
+  }
+
+  function setupCardPagination(){
+    var perPage = 5;
+
+    document.querySelectorAll('.card .table-wrap table').forEach(function(table){
+      var tbody = table.querySelector('tbody');
+      if(!tbody || table.dataset.paginated === '1') return;
+
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+      if(rows.length <= perPage) return;
+
+      table.dataset.paginated = '1';
+      var page = 1;
+      var pages = Math.ceil(rows.length / perPage);
+      var footer = document.createElement('div');
+      footer.className = 'card-pagination';
+      footer.innerHTML = '<span class="card-pagination-status"></span><button class="btn" type="button" data-page-prev>Prev</button><button class="btn" type="button" data-page-next>Next</button>';
+
+      var wrap = table.closest('.table-wrap');
+      if(wrap) wrap.insertAdjacentElement('afterend', footer);
+
+      var status = footer.querySelector('.card-pagination-status');
+      var prev = footer.querySelector('[data-page-prev]');
+      var next = footer.querySelector('[data-page-next]');
+
+      function render(){
+        var start = (page - 1) * perPage;
+        var end = start + perPage;
+        rows.forEach(function(row, index){
+          row.style.display = index >= start && index < end ? '' : 'none';
+        });
+        status.textContent = 'Page ' + page + ' of ' + pages + ' - ' + rows.length + ' rows';
+        prev.disabled = page <= 1;
+        next.disabled = page >= pages;
+      }
+
+      prev.addEventListener('click', function(){
+        if(page > 1){
+          page -= 1;
+          render();
+        }
+      });
+
+      next.addEventListener('click', function(){
+        if(page < pages){
+          page += 1;
+          render();
+        }
+      });
+
+      render();
+    });
+  }
+
+  moveApprovalCardUp('Tax Approval Requests');
+  setupCardPagination();
+
   document.addEventListener('click', function(e){
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
@@ -489,6 +706,7 @@ if (!function_exists('tax_status_label')) {
 
       if(modalId === 'taxEditModal'){
         var idEl = document.getElementById('edit_tax_id');
+        var sourceRequestEl = document.getElementById('edit_tax_source_request_id');
         var nameEl = document.getElementById('edit_tax_name');
         var descriptionEl = document.getElementById('edit_tax_description');
         var vatEl = document.getElementById('edit_tax_vat_rate');
@@ -496,6 +714,7 @@ if (!function_exists('tax_status_label')) {
         var notesEl = document.getElementById('edit_tax_notes');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
+        if(sourceRequestEl) sourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
         if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
         if(descriptionEl) descriptionEl.value = openBtn.getAttribute('data-description') || '';
         if(vatEl) vatEl.value = openBtn.getAttribute('data-vat-rate') || '';
@@ -506,6 +725,33 @@ if (!function_exists('tax_status_label')) {
       if(modalId === 'taxCreateModal'){
         var createForm = document.querySelector('#taxCreateModal form');
         if(createForm) createForm.reset();
+        var createSourceRequestEl = document.getElementById('create_tax_source_request_id');
+        var createNameEl = document.getElementById('create_tax_name');
+        var createDescriptionEl = document.getElementById('create_tax_description');
+        var createVatEl = document.getElementById('create_tax_vat_rate');
+        var createWithholdingEl = document.getElementById('create_tax_withholding_rate');
+        var createNotesEl = document.getElementById('create_tax_notes');
+
+        if(createSourceRequestEl) createSourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
+        if(openBtn.hasAttribute('data-name')){
+          if(createNameEl) createNameEl.value = openBtn.getAttribute('data-name') || '';
+          if(createDescriptionEl) createDescriptionEl.value = openBtn.getAttribute('data-description') || '';
+          if(createVatEl) createVatEl.value = openBtn.getAttribute('data-vat-rate') || '';
+          if(createWithholdingEl) createWithholdingEl.value = openBtn.getAttribute('data-withholding-rate') || '';
+          if(createNotesEl) createNotesEl.value = openBtn.getAttribute('data-notes') || '';
+        }
+      }
+
+      if(modalId === 'taxRejectModal'){
+        var rejectIdEl = document.getElementById('reject_tax_request_id');
+        var rejectRemarksEl = document.getElementById('reject_tax_remarks');
+        var rejectContextEl = document.getElementById('reject_tax_context');
+        var requestId = openBtn.getAttribute('data-request-id') || '';
+        var taxName = openBtn.getAttribute('data-name') || 'this request';
+
+        if(rejectIdEl) rejectIdEl.value = requestId;
+        if(rejectRemarksEl) rejectRemarksEl.value = '';
+        if(rejectContextEl) rejectContextEl.textContent = 'Rejecting: ' + taxName;
       }
 
       openModal(modalId);

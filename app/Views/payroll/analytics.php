@@ -349,7 +349,18 @@ if (!empty($reportFilters['employee_id'])) {
   $reportExportParams['report_employee_id'] = (int)$reportFilters['employee_id'];
 }
 $reportExcelUrl = analytics_action_url('/payroll/analytics/export-excel', $reportExportParams);
-$reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExportParams);
+$reportPdfParams = $reportExportParams;
+$reportPdfParams['auto_print'] = 1;
+$reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportPdfParams);
+$activeReportData = is_array($activeReport) ? $activeReport : [];
+$employeeAttendanceSheet = is_array($activeReportData['employee_attendance_sheet'] ?? null) ? $activeReportData['employee_attendance_sheet'] : [];
+$attendanceDtrSummary = is_array($activeReportData['attendance_dtr_summary'] ?? null) ? $activeReportData['attendance_dtr_summary'] : [];
+$showEmployeeAttendanceSheet = $employeeAttendanceSheet !== []
+  && (string)($activeReportData['key'] ?? '') === 'attendance_employee'
+  && !empty($reportFilters['employee_id']);
+$showAttendanceDtrSummary = $attendanceDtrSummary !== []
+  && (string)($activeReportData['key'] ?? '') === 'attendance_employee'
+  && empty($reportFilters['employee_id']);
 ?>
 
 <style>
@@ -2054,6 +2065,171 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     line-height:1.7;
   }
 
+  .attendance-report-sheet{
+    width:min(760px, 100%);
+    margin:14px auto 0;
+    padding:0;
+    background:#ffffff;
+    color:#111827;
+    font-family:Arial, Helvetica, sans-serif;
+  }
+
+  .attendance-report-title{
+    margin:0;
+    text-align:center;
+    color:#000000;
+    font-size:32px;
+    line-height:1;
+    font-weight:900;
+    letter-spacing:0;
+    text-transform:uppercase;
+  }
+
+  .attendance-report-meta{
+    margin:6px 0 18px;
+    display:grid;
+    gap:2px;
+    text-align:center;
+    color:#000000;
+    font-size:16px;
+    line-height:1.15;
+    font-weight:800;
+    text-transform:uppercase;
+  }
+
+  .attendance-report-table{
+    width:100%;
+    border-collapse:collapse;
+    table-layout:fixed;
+    border:2px solid #111111;
+    background:#ffffff;
+  }
+
+  .attendance-report-table th,
+  .attendance-report-table td{
+    height:48px;
+    padding:8px 6px;
+    border:2px solid #111111;
+    color:#111111;
+    background:#ffffff;
+    text-align:center;
+    vertical-align:middle;
+    font-size:14px;
+    line-height:1.15;
+  }
+
+  .attendance-report-table th{
+    font-weight:900;
+    text-transform:uppercase;
+  }
+
+  .attendance-report-table .date-col{
+    width:64px;
+    font-weight:900;
+  }
+
+  .attendance-report-table tfoot td{
+    font-weight:900;
+  }
+
+  .attendance-report-table tfoot td:not(:first-child){
+    font-weight:500;
+  }
+
+  .attendance-dtr-summary{
+    margin-top:14px;
+    padding:10px;
+    overflow:auto;
+    border:1px solid #111111;
+    background:#ffffff;
+    color:#111111;
+    font-family:Arial, Helvetica, sans-serif;
+  }
+
+  .attendance-dtr-head{
+    display:grid;
+    grid-template-columns:1.3fr 1.2fr;
+    gap:8px;
+    align-items:end;
+    margin-bottom:4px;
+    color:#111111;
+  }
+
+  .attendance-dtr-brand{
+    font-size:22px;
+    font-weight:900;
+    letter-spacing:.02em;
+    text-transform:uppercase;
+  }
+
+  .attendance-dtr-post{
+    text-align:center;
+    font-size:13px;
+    font-weight:800;
+    text-transform:uppercase;
+  }
+
+  .attendance-dtr-title{
+    text-align:center;
+    font-size:14px;
+    font-weight:900;
+    text-transform:uppercase;
+  }
+
+  .attendance-dtr-table{
+    min-width:1360px;
+    width:100%;
+    border-collapse:collapse;
+    table-layout:fixed;
+    border:2px solid #111111;
+    background:#ffffff;
+  }
+
+  .attendance-dtr-table th,
+  .attendance-dtr-table td{
+    border:2px solid #111111;
+    padding:3px 4px;
+    color:#111111;
+    background:#ffffff;
+    text-align:center;
+    vertical-align:middle;
+    font-size:11px;
+    line-height:1.15;
+  }
+
+  .attendance-dtr-table th{
+    font-weight:900;
+    text-transform:uppercase;
+  }
+
+  .attendance-dtr-table .yellow{
+    background:#fff35a;
+  }
+
+  .attendance-dtr-name{
+    width:230px;
+    text-align:left !important;
+    font-size:13px !important;
+    font-weight:900;
+    text-transform:uppercase;
+  }
+
+  .attendance-dtr-label{
+    width:42px;
+    font-size:10px !important;
+    font-weight:800;
+    text-transform:uppercase;
+  }
+
+  .attendance-dtr-day{
+    width:52px;
+  }
+
+  .attendance-dtr-total{
+    width:72px;
+    font-weight:900;
+  }
+
   html[data-theme="dark"] .analytics-report-step,
   html[data-theme="dark"] .analytics-report-option-card,
   html[data-theme="dark"] .analytics-report-selected,
@@ -2067,6 +2243,22 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     border-color:#2b3546;
     color:#e8edf5;
     box-shadow:none;
+  }
+
+  html[data-theme="dark"] .attendance-report-sheet,
+  html[data-theme="dark"] .attendance-report-table,
+  html[data-theme="dark"] .attendance-report-table th,
+  html[data-theme="dark"] .attendance-report-table td,
+  html[data-theme="dark"] .attendance-dtr-summary,
+  html[data-theme="dark"] .attendance-dtr-table,
+  html[data-theme="dark"] .attendance-dtr-table th,
+  html[data-theme="dark"] .attendance-dtr-table td{
+    background:#ffffff !important;
+    color:#111111 !important;
+  }
+
+  html[data-theme="dark"] .attendance-dtr-table .yellow{
+    background:#fff35a !important;
   }
 
   html[data-theme="dark"] .analytics-report-group-count{
@@ -2585,7 +2777,6 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
 
           <?php
             $activeReportKey = (string)($reportFilters['key'] ?? ($activeReport['key'] ?? ''));
-            $isPayrollVoucherReport = $activeReportKey === 'payroll_voucher';
           ?>
 
           <div class="analytics-report-section" id="analyticsFilterSection">
@@ -2595,19 +2786,19 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
             </div>
 
             <div class="analytics-report-filter-grid">
-              <label class="analytics-field" data-report-date-range-field <?= $isPayrollVoucherReport ? 'style="display:none;"' : '' ?>>
+              <label class="analytics-field" data-report-date-range-field>
                 <span>From</span>
-                <input class="input" type="date" name="report_from" value="<?= e((string)($reportFilters['from'] ?? '')) ?>" <?= $isPayrollVoucherReport ? 'disabled' : '' ?>>
+                <input class="input" type="date" name="report_from" value="<?= e((string)($reportFilters['from'] ?? '')) ?>">
               </label>
 
-              <label class="analytics-field" data-report-date-range-field <?= $isPayrollVoucherReport ? 'style="display:none;"' : '' ?>>
+              <label class="analytics-field" data-report-date-range-field>
                 <span>To</span>
-                <input class="input" type="date" name="report_to" value="<?= e((string)($reportFilters['to'] ?? '')) ?>" <?= $isPayrollVoucherReport ? 'disabled' : '' ?>>
+                <input class="input" type="date" name="report_to" value="<?= e((string)($reportFilters['to'] ?? '')) ?>">
               </label>
 
-              <label class="analytics-field analytics-report-field--wide" data-report-voucher-date-field <?= $isPayrollVoucherReport ? '' : 'style="display:none;"' ?>>
+              <label class="analytics-field analytics-report-field--wide" data-report-voucher-date-field style="display:none;">
                 <span>Finished voucher date</span>
-                <select class="input" name="report_from" data-report-voucher-date <?= $isPayrollVoucherReport ? '' : 'disabled' ?> <?= empty($finishedVoucherDates) ? 'disabled' : 'required' ?>>
+                <select class="input" name="report_from" data-report-voucher-date disabled>
                   <?php if (empty($finishedVoucherDates)): ?>
                     <option value="">No finished payroll vouchers found</option>
                   <?php else: ?>
@@ -2627,7 +2818,7 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
                     <?php endforeach; ?>
                   <?php endif; ?>
                 </select>
-                <input type="hidden" name="report_to" value="<?= e((string)($reportFilters['from'] ?? '')) ?>" data-report-voucher-to <?= $isPayrollVoucherReport ? '' : 'disabled' ?>>
+                <input type="hidden" name="report_to" value="<?= e((string)($reportFilters['from'] ?? '')) ?>" data-report-voucher-to disabled>
               </label>
 
               <label class="analytics-field">
@@ -2686,24 +2877,12 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
             </div>
           </div>
 
-          <?php if ($isPayrollVoucherReport): ?>
-            <div class="analytics-report-scope">
-              <span class="analytics-report-scope-pill">
-                <strong>Cutoff</strong>
-                <?= e(($reportFilters['from'] ?? '') !== '' ? $reportFilters['from'] : ($reportFilters['to'] ?? '')) ?>
-              </span>
-              <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
-              <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
-              <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
-            </div>
-          <?php else: ?>
-            <div class="analytics-report-scope">
-              <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
-              <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
-              <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
-              <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
-            </div>
-          <?php endif; ?>
+          <div class="analytics-report-scope">
+            <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+          </div>
         </form>
       </div>
     </article>
@@ -2728,7 +2907,7 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
             <span class="analytics-pill">Generated <?= e(date('M d, Y h:i A', strtotime((string)($activeReport['generated_at'] ?? 'now')))) ?></span>
             <div class="analytics-report-export-actions">
               <a class="btn primary" href="<?= e($reportExcelUrl) ?>">Export Excel</a>
-              <a class="btn" target="_blank" rel="noopener" href="<?= e($reportPdfUrl) ?>">Print / PDF</a>
+              <a class="btn" target="_blank" rel="noopener" href="<?= e($reportPdfUrl) ?>">Save PDF / Print</a>
             </div>
           </div>
         </div>
@@ -2745,11 +2924,7 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
         <?php endif; ?>
 
         <div class="analytics-report-snapshot">
-          <?php if ((string)($activeReport['key'] ?? '') === 'payroll_voucher'): ?>
-            <span class="analytics-report-scope-pill"><strong>Cutoff</strong> <?= e((string)($reportFilters['from'] ?? '')) ?></span>
-          <?php else: ?>
-            <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
-          <?php endif; ?>
+          <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
           <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
           <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
           <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
@@ -2759,7 +2934,135 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
           <p class="analytics-report-note"><?= e((string)$activeReport['preview_note']) ?></p>
         <?php endif; ?>
 
-        <?php if (!empty($activeReport['rows']) && !empty($activeReport['columns'])): ?>
+        <?php if ($showAttendanceDtrSummary): ?>
+          <?php
+            $dtrDays = is_array($attendanceDtrSummary['days'] ?? null) ? $attendanceDtrSummary['days'] : [];
+            $dtrEmployees = is_array($attendanceDtrSummary['employees'] ?? null) ? $attendanceDtrSummary['employees'] : [];
+          ?>
+          <?php if ($dtrDays !== [] && $dtrEmployees !== []): ?>
+            <div class="attendance-dtr-summary">
+              <div class="attendance-dtr-head">
+                <div>
+                  <div class="attendance-dtr-brand"><?= e(strtoupper((string)($reportFilters['agency_name'] ?? 'Agency'))) ?></div>
+                  <div class="small">Daily Time Record Summary</div>
+                </div>
+                <div class="attendance-dtr-post">Post / Detachment: <?= e((string)($attendanceDtrSummary['post_label'] ?? '')) ?></div>
+              </div>
+              <div class="attendance-dtr-title">Daily Time Record Summary</div>
+
+              <table class="attendance-dtr-table">
+                <thead>
+                  <tr>
+                    <th class="yellow" colspan="2">Covered for the period month of:</th>
+                    <th class="yellow" colspan="<?= e((string)count($dtrDays)) ?>"><?= e((string)($attendanceDtrSummary['period_label'] ?? '')) ?></th>
+                    <th class="yellow">Duty Hours<br>Shift:<br><?= e((string)($attendanceDtrSummary['shift_label'] ?? '')) ?></th>
+                  </tr>
+                  <tr>
+                    <th class="attendance-dtr-name">Name of Personnel</th>
+                    <th class="attendance-dtr-label"></th>
+                    <?php foreach ($dtrDays as $index => $day): ?>
+                      <th class="attendance-dtr-day yellow"><?= e((string)($index + 1)) ?></th>
+                    <?php endforeach; ?>
+                    <th class="attendance-dtr-total" rowspan="2">Total<br>Hours</th>
+                  </tr>
+                  <tr>
+                    <th class="attendance-dtr-name small">(Last Name, Given Name, M.I.)</th>
+                    <th class="attendance-dtr-label"></th>
+                    <?php foreach ($dtrDays as $day): ?>
+                      <th class="attendance-dtr-day"><?= e((string)($day['day'] ?? '')) ?></th>
+                    <?php endforeach; ?>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($dtrEmployees as $employee): ?>
+                    <?php $employeeDays = is_array($employee['days'] ?? null) ? $employee['days'] : []; ?>
+                    <?php foreach (['in' => 'IN', 'out' => 'OUT', 'total' => 'TOTAL', 'sgd' => 'SGD'] as $rowKey => $rowLabel): ?>
+                      <tr>
+                        <?php if ($rowKey === 'in'): ?>
+                          <td class="attendance-dtr-name" rowspan="4"><?= e((string)($employee['employee_name'] ?? '')) ?></td>
+                        <?php endif; ?>
+                        <td class="attendance-dtr-label"><?= e($rowLabel) ?></td>
+                        <?php foreach ($dtrDays as $day): ?>
+                          <?php $dateKey = (string)($day['date'] ?? ''); ?>
+                          <td><?= e($rowKey === 'sgd' ? '' : (string)($employeeDays[$dateKey][$rowKey] ?? '')) ?></td>
+                        <?php endforeach; ?>
+                        <?php if ($rowKey === 'in'): ?>
+                          <td class="attendance-dtr-total" rowspan="4"><?= e((string)($employee['total_hours'] ?? '')) ?></td>
+                        <?php endif; ?>
+                      </tr>
+                    <?php endforeach; ?>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          <?php else: ?>
+            <div class="analytics-report-empty"><?= e((string)($activeReportData['empty_message'] ?? 'No employee attendance rows matched the current report filters.')) ?></div>
+          <?php endif; ?>
+        <?php elseif ($showEmployeeAttendanceSheet): ?>
+          <?php
+            $sheetRows = is_array($employeeAttendanceSheet['rows'] ?? null) ? $employeeAttendanceSheet['rows'] : [];
+            $sheetTotals = is_array($employeeAttendanceSheet['totals'] ?? null) ? $employeeAttendanceSheet['totals'] : [];
+            $sheetFromTs = strtotime((string)($reportFilters['from'] ?? ''));
+            $sheetToTs = strtotime((string)($reportFilters['to'] ?? ''));
+            $sheetDateRange = ($sheetFromTs !== false ? date('m/d/Y', $sheetFromTs) : (string)($reportFilters['from'] ?? ''))
+              . ' to '
+              . ($sheetToTs !== false ? date('m/d/Y', $sheetToTs) : (string)($reportFilters['to'] ?? ''));
+          ?>
+          <?php if ($sheetRows !== []): ?>
+            <div class="attendance-report-sheet">
+              <h2 class="attendance-report-title">Attendance Report</h2>
+              <div class="attendance-report-meta">
+                <div>Date Range: <?= e($sheetDateRange) ?></div>
+                <div>Employee: <?= e(strtoupper((string)($reportFilters['employee_name'] ?? 'Selected employee'))) ?></div>
+                <div>Agency: <?= e((string)($reportFilters['agency_name'] ?? 'Selected agency')) ?></div>
+                <div>Building: <?= e((string)($reportFilters['building_name'] ?? 'Selected building')) ?></div>
+              </div>
+
+              <table class="attendance-report-table">
+                <thead>
+                  <tr>
+                    <th class="date-col">Date</th>
+                    <th colspan="2">1st Duty</th>
+                    <th colspan="2">2nd Duty</th>
+                    <th colspan="2">3rd Duty</th>
+                  </tr>
+                  <tr>
+                    <th></th>
+                    <th>In</th>
+                    <th>Out</th>
+                    <th>In</th>
+                    <th>Out</th>
+                    <th>In</th>
+                    <th>Out</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($sheetRows as $sheetRow): ?>
+                    <tr>
+                      <td class="date-col"><?= e((string)($sheetRow['date_day'] ?? '-')) ?></td>
+                      <td><?= e((string)($sheetRow['first_in'] ?? '-')) ?></td>
+                      <td><?= e((string)($sheetRow['first_out'] ?? '-')) ?></td>
+                      <td><?= e((string)($sheetRow['second_in'] ?? '-')) ?></td>
+                      <td><?= e((string)($sheetRow['second_out'] ?? '-')) ?></td>
+                      <td><?= e((string)($sheetRow['third_in'] ?? '-')) ?></td>
+                      <td><?= e((string)($sheetRow['third_out'] ?? '-')) ?></td>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total</td>
+                    <td colspan="2"><?= e((string)($sheetTotals['first_duty'] ?? '')) ?></td>
+                    <td colspan="2"><?= e((string)($sheetTotals['second_duty'] ?? '')) ?></td>
+                    <td colspan="2"><?= e((string)($sheetTotals['third_duty'] ?? '')) ?></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          <?php else: ?>
+            <div class="analytics-report-empty"><?= e((string)($activeReportData['empty_message'] ?? 'No employee attendance rows matched the current report filters.')) ?></div>
+          <?php endif; ?>
+        <?php elseif (!empty($activeReport['rows']) && !empty($activeReport['columns'])): ?>
           <div class="table-wrap analytics-report-table-wrap">
             <table class="table responsive-table">
               <thead>
@@ -3081,29 +3384,18 @@ $reportPdfUrl = analytics_action_url('/payroll/analytics/export-pdf', $reportExp
     }
 
     function updateDateMode(reportKey) {
-      var isVoucherReport = reportKey === 'payroll_voucher';
-      var hasVoucherDateOptions = false;
-
-      if (voucherDateInput) {
-        Array.prototype.forEach.call(voucherDateInput.options, function (option) {
-          if (option.value !== '') {
-            hasVoucherDateOptions = true;
-          }
-        });
-      }
-
       Array.prototype.forEach.call(dateRangeFields, function (field) {
-        field.style.display = isVoucherReport ? 'none' : '';
-        setFieldDisabled(field, isVoucherReport);
+        field.style.display = '';
+        setFieldDisabled(field, false);
       });
 
       if (voucherDateField) {
-        voucherDateField.style.display = isVoucherReport ? '' : 'none';
-        setFieldDisabled(voucherDateField, !isVoucherReport || !hasVoucherDateOptions);
+        voucherDateField.style.display = 'none';
+        setFieldDisabled(voucherDateField, true);
       }
 
       if (voucherDateInput) {
-        voucherDateInput.required = isVoucherReport && hasVoucherDateOptions;
+        voucherDateInput.required = false;
       }
 
       syncVoucherToDate();

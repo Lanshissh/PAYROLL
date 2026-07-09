@@ -23,6 +23,15 @@ final class PositionApprovalRequest extends BaseModel {
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
     ");
 
+    $indexSt = $pdo->prepare("
+      SHOW INDEX FROM payroll_positions
+      WHERE Key_name = 'uniq_payroll_positions_name'
+    ");
+    $indexSt->execute();
+    if ($indexSt->fetch()) {
+      $pdo->exec("ALTER TABLE payroll_positions DROP INDEX uniq_payroll_positions_name");
+    }
+
     self::$tableReady = true;
   }
 
@@ -79,6 +88,20 @@ final class PositionApprovalRequest extends BaseModel {
     return is_array($rows) ? $rows : [];
   }
 
+  public static function inactivePositions(): array {
+    self::ensureRequestTable();
+
+    $rows = self::pdo()->query("
+      SELECT p.*, m.name AS multiplier_name
+      FROM payroll_positions p
+      LEFT JOIN payroll_multiplier_profiles m ON m.id = p.multiplier_profile_id
+      WHERE p.is_active = 0
+      ORDER BY COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
+    ")->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
   public static function activeMultiplierProfiles(): array {
     self::ensureRequestTable();
 
@@ -123,6 +146,7 @@ final class PositionApprovalRequest extends BaseModel {
       LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
       LEFT JOIN payroll_positions target ON target.id = r.target_position_id
       LEFT JOIN payroll_multiplier_profiles multiplier ON multiplier.id = r.multiplier_profile_id
+      WHERE r.status IN ('pending', 'rejected')
       ORDER BY
         CASE r.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
         r.id DESC
@@ -325,6 +349,8 @@ final class PositionApprovalRequest extends BaseModel {
       $action = (string)($request['action'] ?? '');
       $targetId = (int)($request['target_position_id'] ?? 0);
       $positionName = (string)($request['position_name'] ?? '');
+      $reviewedByForFk = self::nullableExistingUserId($reviewedBy);
+      $submittedByForFk = self::nullableExistingUserId((int)($request['submitted_by'] ?? 0));
 
       if ($action === 'create') {
         if (self::positionNameExists($positionName)) {
@@ -354,8 +380,8 @@ final class PositionApprovalRequest extends BaseModel {
           $request['daily_rate'],
           $request['hourly_rate'],
           $request['multiplier_profile_id'],
-          $request['submitted_by'],
-          $reviewedBy,
+          $submittedByForFk,
+          $reviewedByForFk,
         ]);
       } elseif ($action === 'update') {
         if ($targetId <= 0 || !self::findPosition($targetId)) {
@@ -366,18 +392,31 @@ final class PositionApprovalRequest extends BaseModel {
           throw new RuntimeException('Position / Designation already exists.');
         }
 
-        $apply = $pdo->prepare("
-          UPDATE payroll_positions SET
-            position_name = ?,
-            rates_description = ?,
-            monthly_salary = ?,
-            monthly_no_of_days = ?,
-            daily_rate = ?,
-            hourly_rate = ?,
-            multiplier_profile_id = ?,
-            updated_by = ?,
-            updated_at = NOW()
+        $deactivate = $pdo->prepare("
+          UPDATE payroll_positions
+          SET is_active = 0,
+              updated_by = ?,
+              updated_at = NOW()
           WHERE id = ?
+          LIMIT 1
+        ");
+        $deactivate->execute([$reviewedByForFk, $targetId]);
+
+        $apply = $pdo->prepare("
+          INSERT INTO payroll_positions (
+            position_name,
+            rates_description,
+            monthly_salary,
+            monthly_no_of_days,
+            daily_rate,
+            hourly_rate,
+            multiplier_profile_id,
+            is_active,
+            created_by,
+            updated_by,
+            created_at,
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $request['position_name'],
@@ -387,8 +426,8 @@ final class PositionApprovalRequest extends BaseModel {
           $request['daily_rate'],
           $request['hourly_rate'],
           $request['multiplier_profile_id'],
-          $reviewedBy,
-          $targetId,
+          $submittedByForFk,
+          $reviewedByForFk,
         ]);
       } elseif ($action === 'inactive' || $action === 'delete') {
         if ($targetId <= 0 || !self::findPosition($targetId)) {
@@ -403,7 +442,7 @@ final class PositionApprovalRequest extends BaseModel {
           WHERE id = ?
           LIMIT 1
         ");
-        $apply->execute([$reviewedBy, $targetId]);
+        $apply->execute([$reviewedByForFk, $targetId]);
       } else {
         throw new RuntimeException('Unsupported position request action.');
       }
@@ -436,6 +475,11 @@ final class PositionApprovalRequest extends BaseModel {
 
   public static function rejectRequest(int $id, int $reviewedBy, string $remarks = ''): array {
     self::ensureRequestTable();
+    $remarks = trim($remarks);
+
+    if ($remarks === '') {
+      throw new RuntimeException('Rejection reason is required.');
+    }
 
     $st = self::pdo()->prepare("
       SELECT *
@@ -471,5 +515,16 @@ final class PositionApprovalRequest extends BaseModel {
 
     $request['status'] = 'rejected';
     return $request;
+  }
+
+  private static function nullableExistingUserId(int $userId): ?int {
+    if ($userId <= 0) {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("SELECT id FROM users WHERE id = ? LIMIT 1");
+    $st->execute([$userId]);
+
+    return $st->fetch() ? $userId : null;
   }
 }

@@ -110,16 +110,16 @@ $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = $role === 'admin';
 $canSeeCalendar = in_array($role, ['admin','operation','agency','bu_head','finance','finance_supervisor','security_head'], true);
-$canSeeAttendance = in_array($role, ['admin','operation','agency','bu_head','finance','finance_supervisor','security_head'], true);
+$canSeeAttendance = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
 $canSeeOvertime = in_array($role, ['admin','agency','bu_head','security_head'], true);
 $canSeeDayoff = in_array($role, ['admin','agency','bu_head','security_head'], true);
 $canSeeReliever = in_array($role, ['admin','agency','bu_head','security_head'], true);
-$canSeePayroll = in_array($role, ['admin','operation','agency','finance','bu_head','treasury','finance_supervisor','security_head'], true);
-$canSeePayrollAnalytics = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head'], true);
-$canSeeRates = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head'], true);
-$canSeeTaxes = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head'], true);
-$canSeePosition = in_array($role, ['finance', 'finance_supervisor', 'admin'], true);
+$canSeePayroll = in_array($role, ['admin','operation','agency','finance','bu_head','treasury','security_head'], true);
+$canSeePayrollAnalytics = in_array($role, ['admin','finance','bu_head','finance_supervisor'], true);
+$canSeeRates = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head','agency'], true);
+$canSeeTaxes = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head','agency'], true);
+$canSeePosition = in_array($role, ['finance', 'finance_supervisor', 'admin', 'agency'], true);
 $payroll_open = str_starts_with($path, '/payroll') && !str_starts_with($path, '/payroll/analytics');
 $payroll_analytics_open = $path === '/payroll/analytics';
 
@@ -388,9 +388,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     .app-flash-stack{
+      position:fixed;
+      top:calc(var(--top-h) + 18px);
+      right:24px;
+      z-index:1300;
       display:grid;
       gap:10px;
-      margin-bottom:16px;
+      width:min(420px, calc(100vw - 32px));
+      pointer-events:none;
     }
 
     .app-flash{
@@ -403,6 +408,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       justify-content:space-between;
       gap:12px;
       background:#fff;
+      pointer-events:auto;
+      transition:opacity .22s ease, transform .22s ease;
+    }
+
+    .app-flash.is-removing{
+      opacity:0;
+      transform:translateY(-8px);
     }
 
     .app-flash-success{
@@ -467,6 +479,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     @media (max-width: 768px){
+      .app-flash-stack{
+        top:calc(var(--top-h) + 12px);
+        right:16px;
+        left:16px;
+        width:auto;
+      }
+
       .live-notice-stack{
         top:calc(var(--top-h) + 12px);
         right:16px;
@@ -2431,23 +2450,129 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     @media (max-width:640px){
       .topbar{
+        display:grid;
+        grid-template-columns:1fr;
+        align-items:stretch;
+        gap:12px;
+        padding:12px;
+        min-height:0;
+      }
+
+      .topbar-left{
+        display:grid;
+        grid-template-columns:48px minmax(0, 1fr);
+        align-items:center;
         gap:10px;
+        width:100%;
+      }
+
+      .toggle-btn{
+        display:grid;
+        width:48px;
+        height:48px;
+        border-radius:14px;
+      }
+
+      .ptitle{
+        display:grid;
+        grid-template-columns:44px minmax(0, 1fr);
+        align-items:center;
+        gap:10px;
+        width:100%;
+        min-width:0;
       }
 
       .topbar-brand-chip{
-        width:38px;
-        height:38px;
-        max-width:38px;
-        border-radius:12px;
+        width:44px;
+        height:44px;
+        max-width:44px;
+        border-radius:14px;
       }
 
       .topbar-brand-mark{
-        width:30px;
-        height:30px;
+        width:34px;
+        height:34px;
+      }
+
+      .topbar-title-panel{
+        min-width:0;
+      }
+
+      .topbar-title-kicker{
+        display:block;
+        max-width:100%;
+        overflow:hidden;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+        font-size:9px;
+        letter-spacing:.11em;
       }
 
       .ptitle h1{
-        font-size:19px;
+        max-width:100%;
+        font-size:22px;
+        line-height:1.06;
+        white-space:normal;
+        overflow-wrap:anywhere;
+        text-wrap:balance;
+      }
+
+      .topbar-right{
+        display:grid;
+        grid-template-columns:1fr;
+        gap:10px;
+        width:100%;
+        min-width:0;
+      }
+
+      .topbar-filter-btn,
+      .att-topdrop,
+      .chip-menu{
+        width:100%;
+        min-width:0;
+      }
+
+      .topbar-filter-btn,
+      .att-topdrop > summary,
+      .chip-menu-btn{
+        width:100%;
+        min-height:48px;
+        justify-content:space-between;
+        border-radius:14px;
+        padding:0 14px;
+      }
+
+      .topbar-filter-btn{
+        justify-content:flex-start;
+      }
+
+      .topbar-filter-label{
+        display:inline-flex;
+      }
+
+      .chip-menu-btn{
+        display:grid;
+        grid-template-columns:34px minmax(0, 1fr) 18px;
+        gap:10px;
+        text-align:left;
+      }
+
+      .chip-menu-copy{
+        min-width:0;
+      }
+
+      .chip-menu-role,
+      .chip-menu-hint{
+        overflow:hidden;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+      }
+
+      .att-topdrop-panel,
+      .chip-menu .memenu{
+        left:0;
+        right:0;
+        width:100%;
       }
     }
   </style>
@@ -2468,7 +2593,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
+        <?php if ($canManageEmployees || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeePayrollAnalytics || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
           <?php if ($role === 'admin'): ?>
             <div class="navgrp-title">Management</div>
           <?php endif; ?>
@@ -2516,8 +2641,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($canSeeTimekeeping): ?>
             <a class="navitem <?= ($timekeeping_open || $overtime_open) ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
               <span class="ico"><?= icon_svg('calendar') ?></span>
-              <span class="lbl">Timekeeping</span>
-              <span class="tip">Timekeeping</span>
+              <span class="lbl">Manpower Posting Schedule</span>
+              <span class="tip">Manpower Posting Schedule</span>
             </a>
           <?php endif; ?>
 
@@ -2552,13 +2677,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
               </span>
             </a>
 
-            <?php if ($canSeePayrollAnalytics): ?>
-              <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
-                <span class="ico"><?= icon_svg('chart') ?></span>
-                <span class="lbl">Analytics &amp; Reports</span>
-                <span class="tip">Analytics &amp; Reports</span>
-              </a>
-            <?php endif; ?>
+          <?php endif; ?>
+
+          <?php if ($canSeePayrollAnalytics): ?>
+            <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
+              <span class="ico"><?= icon_svg('chart') ?></span>
+              <span class="lbl">Analytics &amp; Reports</span>
+              <span class="tip">Analytics &amp; Reports</span>
+            </a>
           <?php endif; ?>
 
           <?php if ($canSeePosition): ?>
@@ -3115,14 +3241,56 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 })();
 
 (function(){
-  const closeButtons = document.querySelectorAll('.app-flash-close');
-  closeButtons.forEach(btn => {
-    btn.addEventListener('click', function(){
-      const box = btn.closest('[data-flash]');
-      if (box) {
-        box.remove();
+  function dismissFlash(box){
+    if (!box || !box.isConnected) return;
+    box.classList.add('is-removing');
+    window.setTimeout(function(){
+      if (box.isConnected) box.remove();
+    }, 240);
+  }
+
+  document.querySelectorAll('[data-flash]').forEach(function(box){
+    let remaining = 3000;
+    let startedAt = 0;
+    let timer = null;
+
+    function clearTimer(){
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = null;
       }
+    }
+
+    function startTimer(){
+      clearTimer();
+      startedAt = Date.now();
+      timer = window.setTimeout(function(){
+        dismissFlash(box);
+      }, remaining);
+    }
+
+    box.addEventListener('mouseenter', function(){
+      clearTimer();
+      remaining = Math.max(0, remaining - (Date.now() - startedAt));
     });
+
+    box.addEventListener('mouseleave', function(){
+      if (remaining <= 0) {
+        dismissFlash(box);
+        return;
+      }
+      startTimer();
+    });
+
+    const close = box.querySelector('.app-flash-close');
+    if (close) {
+      close.addEventListener('click', function(){
+        clearTimer();
+        dismissFlash(box);
+      });
+    }
+
+    startTimer();
   });
 })();
 

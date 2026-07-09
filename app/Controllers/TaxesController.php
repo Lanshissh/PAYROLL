@@ -10,15 +10,19 @@ use RuntimeException;
 final class TaxesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin', 'finance', 'bu_head');
+    Auth::requireRole('admin', 'finance', 'finance_supervisor', 'bu_head', 'agency');
 
+    $user = Auth::user();
+    $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
     $taxSettings = TaxSetting::all();
-    $taxRequests = TaxSetting::requests();
+    $taxRequests = $isAgency ? [] : TaxSetting::requests();
 
     $this->view('taxes/index', [
       'title' => 'Taxes',
       'taxSettings' => $taxSettings,
+      'inactiveTaxSettings' => $isAgency ? [] : TaxSetting::inactive(),
       'taxRequests' => $taxRequests,
+      'isAgencyView' => $isAgency,
     ]);
   }
 
@@ -31,6 +35,7 @@ final class TaxesController extends BaseController {
     $vatRate = trim((string)($_POST['vat_rate'] ?? ''));
     $withholdingRate = trim((string)($_POST['withholding_rate'] ?? ''));
     $notes = trim((string)($_POST['notes'] ?? ''));
+    $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
 
     if ($name === '') {
       flash_set('error', 'Tax name is required.');
@@ -68,6 +73,7 @@ final class TaxesController extends BaseController {
         'withholding_rate' => $withholdingRateValue,
         'notes' => $notes,
         'updated_by' => (int)Auth::id(),
+        'source_request_id' => $sourceRequestId,
       ]);
     } catch (RuntimeException $e) {
       flash_set('error', $e->getMessage());
@@ -177,6 +183,12 @@ final class TaxesController extends BaseController {
 
     if ($id <= 0) {
       flash_set('error', 'Invalid tax approval request.');
+      $this->redirect('/taxes');
+      return;
+    }
+
+    if ($remarks === '') {
+      flash_set('error', 'Please enter a rejection reason before rejecting the tax request.');
       $this->redirect('/taxes');
       return;
     }

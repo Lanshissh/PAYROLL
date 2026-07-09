@@ -196,55 +196,6 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
   $latestPunch = max($logTimestamps);
   $nowTs = time();
   $statuses = $empty;
-  $pairedPunchesBySegment = [];
-
-  if (count($segments) > 1) {
-    $boundaries = [];
-    foreach ($segments as $index => $segment) {
-      $boundaries[] = [
-        'segment' => $index,
-        'kind' => 'in',
-        'ts' => (int)$segment['start'],
-      ];
-      $boundaries[] = [
-        'segment' => $index,
-        'kind' => 'out',
-        'ts' => (int)$segment['end'],
-      ];
-    }
-
-    $assignedBoundaries = [];
-    foreach (array_values(array_unique($logTimestamps)) as $timestamp) {
-      $bestIndex = null;
-      $bestDistance = null;
-
-      foreach ($boundaries as $boundaryIndex => $boundary) {
-        if (isset($assignedBoundaries[$boundaryIndex])) {
-          continue;
-        }
-
-        $distance = abs($timestamp - (int)$boundary['ts']);
-        if ($bestDistance === null || $distance < $bestDistance) {
-          $bestDistance = $distance;
-          $bestIndex = $boundaryIndex;
-        }
-      }
-
-      if ($bestIndex !== null) {
-        $assignedBoundaries[$bestIndex] = $timestamp;
-      }
-    }
-
-    foreach ($boundaries as $boundaryIndex => $boundary) {
-      if (!isset($assignedBoundaries[$boundaryIndex])) {
-        continue;
-      }
-
-      $segmentIndex = (int)$boundary['segment'];
-      $kind = (string)$boundary['kind'];
-      $pairedPunchesBySegment[$segmentIndex][$kind] = $assignedBoundaries[$boundaryIndex];
-    }
-  }
 
   foreach ($segments as $index => $segment) {
     $windowStart = (int)$segment['start'] - $beforeSeconds;
@@ -266,12 +217,10 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
       }
     }
 
-    $segmentPunches = count($segments) > 1
-      ? array_values($pairedPunchesBySegment[$index] ?? [])
-      : array_values(array_filter(
-        $logTimestamps,
-        static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
-      ));
+    $segmentPunches = array_values(array_filter(
+      $logTimestamps,
+      static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
+    ));
 
     if ($segmentPunches === []) {
       if ($nowTs < (int)$segment['start']) {
@@ -281,13 +230,8 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
       continue;
     }
 
-    $pairedPunches = count($segments) > 1 ? ($pairedPunchesBySegment[$index] ?? []) : [];
-    $segmentFirst = count($segments) > 1
-      ? (int)($pairedPunches['in'] ?? 0)
-      : min($segmentPunches);
-    $segmentLast = count($segments) > 1
-      ? (int)($pairedPunches['out'] ?? 0)
-      : max($segmentPunches);
+    $segmentFirst = min($segmentPunches);
+    $segmentLast = max($segmentPunches);
     $inLabel = 'In: ' . ($segmentFirst > 0 ? date('h:i A', $segmentFirst) : '-');
     $outLabel = 'Out: ' . ($segmentLast > 0 && $segmentLast !== $segmentFirst ? date('h:i A', $segmentLast) : '-');
 

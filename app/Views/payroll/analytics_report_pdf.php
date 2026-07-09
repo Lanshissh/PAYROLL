@@ -2,19 +2,35 @@
 use App\Core\Response;
 
 /**
- * View expects: $report (array), $reportFilters (array)
- * Guard against undefined variables to avoid notices.
+ * View expects: $report (array), $reportFilters (array).
+ * Resolve through get_defined_vars() so static analyzers do not flag undefined view variables.
  */
-$report = $report ?? [];
-$reportFilters = $reportFilters ?? [];
+$__viewVars = get_defined_vars();
+$report = is_array($__viewVars['report'] ?? null) ? $__viewVars['report'] : [];
+$reportFilters = is_array($__viewVars['reportFilters'] ?? null) ? $__viewVars['reportFilters'] : [];
+unset($__viewVars);
 
 $columns = is_array($report['columns'] ?? null) ? $report['columns'] : [];
 
 $rows = is_array($report['rows'] ?? null) ? $report['rows'] : [];
 $summary = is_array($report['summary'] ?? null) ? $report['summary'] : [];
+$employeeAttendanceSheet = is_array($report['employee_attendance_sheet'] ?? null) ? $report['employee_attendance_sheet'] : [];
+$attendanceDtrSummary = is_array($report['attendance_dtr_summary'] ?? null) ? $report['attendance_dtr_summary'] : [];
+$showEmployeeAttendanceSheet = $employeeAttendanceSheet !== []
+  && (string)($report['key'] ?? '') === 'attendance_employee'
+  && !empty($reportFilters['employee_id']);
+$showAttendanceDtrSummary = $attendanceDtrSummary !== []
+  && (string)($report['key'] ?? '') === 'attendance_employee'
+  && empty($reportFilters['employee_id']);
+$sheetFromTs = strtotime((string)($reportFilters['from'] ?? ''));
+$sheetToTs = strtotime((string)($reportFilters['to'] ?? ''));
+$sheetDateRange = ($sheetFromTs !== false ? date('m/d/Y', $sheetFromTs) : (string)($reportFilters['from'] ?? ''))
+  . ' to '
+  . ($sheetToTs !== false ? date('m/d/Y', $sheetToTs) : (string)($reportFilters['to'] ?? ''));
 $generatedAt = date('M d, Y h:i A', strtotime((string)($report['generated_at'] ?? 'now')));
 $queryString = trim((string)($_SERVER['QUERY_STRING'] ?? ''));
 $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $queryString : '');
+$autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
 ?>
 <!doctype html>
 <html lang="en">
@@ -24,8 +40,8 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
   <title><?= e((string)($report['title'] ?? 'Analytics Report')) ?> PDF View</title>
   <style>
     @page{
-      size: legal landscape;
-      margin: 10mm;
+      size: legal <?= $showEmployeeAttendanceSheet ? 'portrait' : 'landscape' ?>;
+      margin: <?= ($showEmployeeAttendanceSheet || $showAttendanceDtrSummary) ? '8mm' : '10mm' ?>;
     }
 
     *{ box-sizing:border-box; }
@@ -266,6 +282,167 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
       line-height:1.7;
     }
 
+    .attendance-report-sheet{
+      width:100%;
+      max-width:760px;
+      margin:0 auto;
+      background:#ffffff;
+      color:#111111;
+      font-family:Arial, Helvetica, sans-serif;
+    }
+
+    .attendance-report-title{
+      margin:0;
+      text-align:center;
+      color:#000000;
+      font-size:32px;
+      line-height:1;
+      font-weight:900;
+      letter-spacing:0;
+      text-transform:uppercase;
+    }
+
+    .attendance-report-meta{
+      margin:6px 0 18px;
+      display:grid;
+      gap:2px;
+      text-align:center;
+      color:#000000;
+      font-size:16px;
+      line-height:1.15;
+      font-weight:800;
+      text-transform:uppercase;
+    }
+
+    .attendance-report-table{
+      width:100%;
+      border-collapse:collapse;
+      table-layout:fixed;
+      border:2px solid #111111;
+      background:#ffffff;
+    }
+
+    .attendance-report-table th,
+    .attendance-report-table td{
+      height:48px;
+      padding:8px 6px;
+      border:2px solid #111111;
+      color:#111111;
+      background:#ffffff;
+      text-align:center;
+      vertical-align:middle;
+      font-size:14px;
+      line-height:1.15;
+    }
+
+    .attendance-report-table th{
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .attendance-report-table .date-col{
+      width:64px;
+      font-weight:900;
+    }
+
+    .attendance-report-table tfoot td{
+      font-weight:900;
+    }
+
+    .attendance-report-table tfoot td:not(:first-child){
+      font-weight:500;
+    }
+
+    .attendance-dtr-summary{
+      width:100%;
+      background:#ffffff;
+      color:#111111;
+      font-family:Arial, Helvetica, sans-serif;
+    }
+
+    .attendance-dtr-head{
+      display:grid;
+      grid-template-columns:1.3fr 1.2fr;
+      gap:8px;
+      align-items:end;
+      margin-bottom:4px;
+      color:#111111;
+    }
+
+    .attendance-dtr-brand{
+      font-size:22px;
+      font-weight:900;
+      letter-spacing:.02em;
+      text-transform:uppercase;
+    }
+
+    .attendance-dtr-post{
+      text-align:center;
+      font-size:13px;
+      font-weight:800;
+      text-transform:uppercase;
+    }
+
+    .attendance-dtr-title{
+      text-align:center;
+      font-size:14px;
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .attendance-dtr-table{
+      width:100%;
+      border-collapse:collapse;
+      table-layout:fixed;
+      border:2px solid #111111;
+      background:#ffffff;
+    }
+
+    .attendance-dtr-table th,
+    .attendance-dtr-table td{
+      border:2px solid #111111;
+      padding:3px 3px;
+      color:#111111;
+      background:#ffffff;
+      text-align:center;
+      vertical-align:middle;
+      font-size:9px;
+      line-height:1.1;
+    }
+
+    .attendance-dtr-table th{
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .attendance-dtr-table .yellow{
+      background:#fff35a;
+    }
+
+    .attendance-dtr-name{
+      width:180px;
+      text-align:left !important;
+      font-size:10px !important;
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .attendance-dtr-label{
+      width:34px;
+      font-size:8px !important;
+      font-weight:800;
+      text-transform:uppercase;
+    }
+
+    .attendance-dtr-day{
+      width:38px;
+    }
+
+    .attendance-dtr-total{
+      width:58px;
+      font-weight:900;
+    }
+
     @media print{
       body{
         background:#ffffff;
@@ -284,6 +461,45 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
         border-radius:0;
         padding:0;
       }
+
+      <?php if ($showEmployeeAttendanceSheet): ?>
+        .hero,
+        .summary-grid,
+        .scope-row,
+        .note{
+          display:none;
+        }
+
+        .attendance-report-sheet{
+          width:100%;
+          max-width:190mm;
+        }
+
+        .attendance-report-title{
+          font-size:30px;
+        }
+
+        .attendance-report-meta{
+          margin-bottom:14px;
+          font-size:14px;
+        }
+
+        .attendance-report-table th,
+        .attendance-report-table td{
+          height:42px;
+          padding:6px 4px;
+          font-size:12px;
+        }
+      <?php endif; ?>
+
+      <?php if ($showAttendanceDtrSummary): ?>
+        .hero,
+        .summary-grid,
+        .scope-row,
+        .note{
+          display:none;
+        }
+      <?php endif; ?>
     }
   </style>
 </head>
@@ -292,11 +508,11 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
     <div class="toolbar">
       <div class="toolbar-copy">
         <strong>PDF / Print View</strong>
-        <span>Use your browser's print dialog to save this report as PDF.</span>
+        <span>Choose <strong>Save as PDF</strong> in the browser print destination, then click Save.</span>
       </div>
       <div class="toolbar-actions">
         <a class="btn" href="<?= e($backUrl) ?>">Back to Analytics</a>
-        <button class="btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
+        <button class="btn primary" type="button" onclick="window.print()">Open Save PDF Dialog</button>
       </div>
     </div>
 
@@ -339,7 +555,130 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
         <p class="note"><?= e((string)$report['preview_note']) ?></p>
       <?php endif; ?>
 
-      <?php if ($rows !== [] && $columns !== []): ?>
+      <?php if ($showAttendanceDtrSummary): ?>
+        <?php
+          $dtrDays = is_array($attendanceDtrSummary['days'] ?? null) ? $attendanceDtrSummary['days'] : [];
+          $dtrEmployees = is_array($attendanceDtrSummary['employees'] ?? null) ? $attendanceDtrSummary['employees'] : [];
+        ?>
+        <?php if ($dtrDays !== [] && $dtrEmployees !== []): ?>
+          <div class="attendance-dtr-summary">
+            <div class="attendance-dtr-head">
+              <div>
+                <div class="attendance-dtr-brand"><?= e(strtoupper((string)($reportFilters['agency_name'] ?? 'Agency'))) ?></div>
+                <div>Daily Time Record Summary</div>
+              </div>
+              <div class="attendance-dtr-post">Post / Detachment: <?= e((string)($attendanceDtrSummary['post_label'] ?? '')) ?></div>
+            </div>
+            <div class="attendance-dtr-title">Daily Time Record Summary</div>
+
+            <table class="attendance-dtr-table">
+              <thead>
+                <tr>
+                  <th class="yellow" colspan="2">Covered for the period month of:</th>
+                  <th class="yellow" colspan="<?= e((string)count($dtrDays)) ?>"><?= e((string)($attendanceDtrSummary['period_label'] ?? '')) ?></th>
+                  <th class="yellow">Duty Hours<br>Shift:<br><?= e((string)($attendanceDtrSummary['shift_label'] ?? '')) ?></th>
+                </tr>
+                <tr>
+                  <th class="attendance-dtr-name">Name of Personnel</th>
+                  <th class="attendance-dtr-label"></th>
+                  <?php foreach ($dtrDays as $index => $day): ?>
+                    <th class="attendance-dtr-day yellow"><?= e((string)($index + 1)) ?></th>
+                  <?php endforeach; ?>
+                  <th class="attendance-dtr-total" rowspan="2">Total<br>Hours</th>
+                </tr>
+                <tr>
+                  <th class="attendance-dtr-name">(Last Name, Given Name, M.I.)</th>
+                  <th class="attendance-dtr-label"></th>
+                  <?php foreach ($dtrDays as $day): ?>
+                    <th class="attendance-dtr-day"><?= e((string)($day['day'] ?? '')) ?></th>
+                  <?php endforeach; ?>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($dtrEmployees as $employee): ?>
+                  <?php $employeeDays = is_array($employee['days'] ?? null) ? $employee['days'] : []; ?>
+                  <?php foreach (['in' => 'IN', 'out' => 'OUT', 'total' => 'TOTAL', 'sgd' => 'SGD'] as $rowKey => $rowLabel): ?>
+                    <tr>
+                      <?php if ($rowKey === 'in'): ?>
+                        <td class="attendance-dtr-name" rowspan="4"><?= e((string)($employee['employee_name'] ?? '')) ?></td>
+                      <?php endif; ?>
+                      <td class="attendance-dtr-label"><?= e($rowLabel) ?></td>
+                      <?php foreach ($dtrDays as $day): ?>
+                        <?php $dateKey = (string)($day['date'] ?? ''); ?>
+                        <td><?= e($rowKey === 'sgd' ? '' : (string)($employeeDays[$dateKey][$rowKey] ?? '')) ?></td>
+                      <?php endforeach; ?>
+                      <?php if ($rowKey === 'in'): ?>
+                        <td class="attendance-dtr-total" rowspan="4"><?= e((string)($employee['total_hours'] ?? '')) ?></td>
+                      <?php endif; ?>
+                    </tr>
+                  <?php endforeach; ?>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php else: ?>
+          <div class="empty"><?= e((string)($report['empty_message'] ?? 'No rows matched the selected filters.')) ?></div>
+        <?php endif; ?>
+      <?php elseif ($showEmployeeAttendanceSheet): ?>
+        <?php
+          $sheetRows = is_array($employeeAttendanceSheet['rows'] ?? null) ? $employeeAttendanceSheet['rows'] : [];
+          $sheetTotals = is_array($employeeAttendanceSheet['totals'] ?? null) ? $employeeAttendanceSheet['totals'] : [];
+        ?>
+        <?php if ($sheetRows !== []): ?>
+          <div class="attendance-report-sheet">
+            <h1 class="attendance-report-title">Attendance Report</h1>
+            <div class="attendance-report-meta">
+              <div>Date Range: <?= e($sheetDateRange) ?></div>
+              <div>Employee: <?= e(strtoupper((string)($reportFilters['employee_name'] ?? 'Selected employee'))) ?></div>
+              <div>Agency: <?= e((string)($reportFilters['agency_name'] ?? 'Selected agency')) ?></div>
+              <div>Building: <?= e((string)($reportFilters['building_name'] ?? 'Selected building')) ?></div>
+            </div>
+
+            <table class="attendance-report-table">
+              <thead>
+                <tr>
+                  <th class="date-col">Date</th>
+                  <th colspan="2">1st Duty</th>
+                  <th colspan="2">2nd Duty</th>
+                  <th colspan="2">3rd Duty</th>
+                </tr>
+                <tr>
+                  <th></th>
+                  <th>In</th>
+                  <th>Out</th>
+                  <th>In</th>
+                  <th>Out</th>
+                  <th>In</th>
+                  <th>Out</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($sheetRows as $sheetRow): ?>
+                  <tr>
+                    <td class="date-col"><?= e((string)($sheetRow['date_day'] ?? '-')) ?></td>
+                    <td><?= e((string)($sheetRow['first_in'] ?? '-')) ?></td>
+                    <td><?= e((string)($sheetRow['first_out'] ?? '-')) ?></td>
+                    <td><?= e((string)($sheetRow['second_in'] ?? '-')) ?></td>
+                    <td><?= e((string)($sheetRow['second_out'] ?? '-')) ?></td>
+                    <td><?= e((string)($sheetRow['third_in'] ?? '-')) ?></td>
+                    <td><?= e((string)($sheetRow['third_out'] ?? '-')) ?></td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td colspan="2"><?= e((string)($sheetTotals['first_duty'] ?? '')) ?></td>
+                  <td colspan="2"><?= e((string)($sheetTotals['second_duty'] ?? '')) ?></td>
+                  <td colspan="2"><?= e((string)($sheetTotals['third_duty'] ?? '')) ?></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        <?php else: ?>
+          <div class="empty"><?= e((string)($report['empty_message'] ?? 'No rows matched the selected filters.')) ?></div>
+        <?php endif; ?>
+      <?php elseif ($rows !== [] && $columns !== []): ?>
         <div class="table-wrap">
           <table>
             <thead>
@@ -366,5 +705,12 @@ $backUrl = Response::url('/payroll/analytics') . ($queryString !== '' ? '?' . $q
       <?php endif; ?>
     </div>
   </div>
+  <?php if ($autoPrint): ?>
+    <script>
+      window.addEventListener('load', function(){
+        setTimeout(function(){ window.print(); }, 350);
+      });
+    </script>
+  <?php endif; ?>
 </body>
 </html>

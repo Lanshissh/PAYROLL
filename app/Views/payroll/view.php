@@ -28,7 +28,7 @@ $canSubmit =
   $status === 'draft';
 
 $canFinanceApprove =
-  is_role('finance', 'finance_supervisor', 'admin') &&
+  is_role('finance', 'admin') &&
   in_array($status, ['agency_submitted', 'operation_approved'], true) &&
   !empty($approval['submitted_at']) &&
   empty($approval['finance_ack_at']);
@@ -88,7 +88,7 @@ $hasWorkflowAction =
 
 $canViewPayslips = false;
 if (function_exists('is_role')) {
-  $canViewPayslips = is_role('admin', 'finance', 'finance_supervisor');
+  $canViewPayslips = is_role('admin', 'finance');
 }
 
 $sourceQuery = [
@@ -100,7 +100,7 @@ $sourceQuery = [
 $sourceQuery = array_filter($sourceQuery, static fn(string $value): bool => $value !== '' && $value !== '0');
 $attendanceSourceUrl = Response::url('/attendance') . '?' . http_build_query($sourceQuery);
 $scheduleSourceUrl = Response::url('/timekeeping') . '?' . http_build_query($sourceQuery);
-$canViewSourceAttendance = is_role('admin', 'operation', 'agency', 'finance', 'bu_head', 'treasury', 'finance_supervisor', 'security_head');
+$canViewSourceAttendance = is_role('admin', 'operation', 'agency', 'finance', 'bu_head', 'treasury', 'security_head');
 $canOpenSourcePages = is_role('admin', 'operation', 'agency', 'bu_head', 'security_head');
 
 $fmtSourceDate = static function (?string $value): string {
@@ -1462,6 +1462,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
           <tr>
             <th style="min-width:110px;">Emp No</th>
             <th style="min-width:180px;">Name</th>
+            <th style="min-width:120px;">Attendance Days</th>
             <th style="width:70px;">Days</th>
             <th style="width:80px;">Hours</th>
             <th style="width:70px;">Late</th>
@@ -1507,6 +1508,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
             <tr>
               <td data-label="Emp No"><?= e($it['employee_no'] ?? '') ?></td>
               <td data-label="Name"><?= e(($it['last_name'] ?? '') . ', ' . ($it['first_name'] ?? '')) ?></td>
+              <td data-label="Attendance Days" class="small"><?= e((string)($it['attendance_times'] ?? '-')) ?></td>
               <td data-label="Days"><?= e((string)($it['days_present'] ?? '0')) ?></td>
               <td data-label="Hours"><?= e($fmt($it['hours_worked'] ?? 0)) ?></td>
               <td data-label="Late"><?= e((string)($it['late_minutes'] ?? '0')) ?></td>
@@ -1546,7 +1548,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
         <tfoot>
           <tr>
-            <th colspan="17" style="text-align:right">Totals</th>
+            <th colspan="18" style="text-align:right">Totals</th>
             <th><?= e($fmt($totSubtotal)) ?></th>
             <th><?= e($fmt($totAdminFee)) ?></th>
             <th><?= e($fmt($totVat ?? 0)) ?></th>

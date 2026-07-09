@@ -20,11 +20,18 @@ $attendanceRecords = (int) $S('attendance_records', 0);
 $pendingFinanceAck = (int) $S('pending_finance_ack', 0);
 $forwardedToBuHead = (int) $S('for_bu_approval', 0);
 $payrollRuns = (int) $S('payroll_runs', 0);
+$pendingTaxApprovals = (int) $S('pending_tax_approval_requests', 0);
+$pendingRateApprovals = (int) $S('pending_rate_approval_requests', 0);
+$pendingPositionApprovals = (int) $S('pending_position_approval_requests', 0);
+$pendingApprovalTransactions = (int) $S(
+    'pending_finance_supervisor_approvals',
+    $pendingTaxApprovals + $pendingRateApprovals + $pendingPositionApprovals
+);
 
 $financeQueue = $pendingFinanceAck + $forwardedToBuHead;
 $financeMode = $financeQueue >= 12 ? 'Heavy finance load' : ($financeQueue >= 5 ? 'Finance queue active' : 'Finance queue manageable');
 $releaseSignal = $forwardedToBuHead > 0 ? 'Runs forwarded to BU Head' : 'Awaiting finance-reviewed handoff';
-$visibilityTotal = $employees + $attendanceRecords + $payrollRuns;
+$visibilityTotal = $employees + $payrollRuns;
 
 function dash_icon(string $name): string {
     $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -57,6 +64,8 @@ function dash_icon(string $name): string {
             return '<svg '.$common.'><rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M8 6h8"></path><path d="M8 10h.01"></path><path d="M12 10h.01"></path><path d="M16 10h.01"></path><path d="M8 14h.01"></path><path d="M12 14h.01"></path><path d="M16 14h.01"></path><path d="M8 18h.01"></path><path d="M12 18h4"></path></svg>';
         case 'wallet':
             return '<svg '.$common.'><path d="M3 7h15a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path><path d="M16 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2"></path><circle cx="16" cy="13" r="1"></circle></svg>';
+        case 'briefcase':
+            return '<svg '.$common.'><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"></path><path d="M2 12h20"></path></svg>';
         case 'clipboard':
             return '<svg '.$common.'><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>';
         default:
@@ -775,7 +784,7 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
           <div class="hero-card-value"><?= e((string) $visibilityTotal) ?></div>
-          <div class="hero-card-sub">Combined manpower, attendance, and payroll records visible to finance users.</div>
+          <div class="hero-card-sub">Combined manpower and payroll records visible to finance users.</div>
         </div>
       </div>
     </div>
@@ -792,19 +801,6 @@ function dash_icon(string $name): string {
       </div>
       <div class="stat-desc">
         Total manpower records that may affect payroll validation, checks, and finance review.
-      </div>
-    </a>
-
-    <a class="stat-card" href="<?= e(Response::url('/attendance')) ?>">
-      <div class="stat-top">
-        <div>
-          <div class="stat-label">Attendance Records</div>
-          <div class="stat-value"><?= e((string) $attendanceRecords) ?></div>
-        </div>
-        <div class="stat-icon"><?= dash_icon('clock') ?></div>
-      </div>
-      <div class="stat-desc">
-        Attendance entries available for validation before finance review and BU Head handoff.
       </div>
     </a>
 
@@ -831,6 +827,45 @@ function dash_icon(string $name): string {
       </div>
       <div class="stat-desc">
         Payroll runs that have passed finance review and are now waiting for BU Head approval.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/taxes')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Tax Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingTaxApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('calculator') ?></div>
+      </div>
+      <div class="stat-desc">
+        Tax setting changes submitted for review before they are applied to payroll.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/rates')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Rate Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingRateApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('money') ?></div>
+      </div>
+      <div class="stat-desc">
+        Payroll rate and multiplier changes pending review before active use.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/position')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Position / Designation</div>
+          <div class="stat-value"><?= e((string) $pendingPositionApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('briefcase') ?></div>
+      </div>
+      <div class="stat-desc">
+        Position and designation requests waiting for review and pay alignment checks.
       </div>
     </a>
   </section>
@@ -867,22 +902,42 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/attendance')) ?>">
-            <div class="quick-icon"><?= dash_icon('clock') ?></div>
-            <div>
-              <h3 class="quick-title">Validate attendance support</h3>
-              <div class="quick-text">
-                Check attendance and payroll-related supporting records before finance action.
-              </div>
-            </div>
-          </a>
-
           <a class="quick-card" href="<?= e(Response::url('/employees')) ?>">
             <div class="quick-icon"><?= dash_icon('users') ?></div>
             <div>
               <h3 class="quick-title">Review manpower context</h3>
               <div class="quick-text">
                 Verify manpower information when checking payroll scope and supporting records.
+              </div>
+            </div>
+          </a>
+
+          <a class="quick-card" href="<?= e(Response::url('/position')) ?>">
+            <div class="quick-icon"><?= dash_icon('briefcase') ?></div>
+            <div>
+              <h3 class="quick-title">Position / designation</h3>
+              <div class="quick-text">
+                Review position records and confirm role-based payroll alignment.
+              </div>
+            </div>
+          </a>
+
+          <a class="quick-card" href="<?= e(Response::url('/rates')) ?>">
+            <div class="quick-icon"><?= dash_icon('money') ?></div>
+            <div>
+              <h3 class="quick-title">Rates</h3>
+              <div class="quick-text">
+                Open compensation rate structures and payroll multiplier settings.
+              </div>
+            </div>
+          </a>
+
+          <a class="quick-card" href="<?= e(Response::url('/taxes')) ?>">
+            <div class="quick-icon"><?= dash_icon('calculator') ?></div>
+            <div>
+              <h3 class="quick-title">Taxes</h3>
+              <div class="quick-text">
+                Check tax configurations used for payroll deductions and fees.
               </div>
             </div>
           </a>
@@ -905,6 +960,12 @@ function dash_icon(string $name): string {
             <div class="mini-label">Total Payroll Runs</div>
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
             <div class="mini-text">Overall payroll activity visible to finance users.</div>
+          </div>
+
+          <div class="mini-box">
+            <div class="mini-label">Approval Transactions</div>
+            <div class="mini-value"><?= e((string) $pendingApprovalTransactions) ?></div>
+            <div class="mini-text">Tax, rate, and position requests waiting for review.</div>
           </div>
         </div>
       </div>
@@ -1005,7 +1066,7 @@ function dash_icon(string $name): string {
             <div class="workflow-bullet"></div>
             <h3 class="workflow-title">2. Validate supporting records</h3>
             <div class="workflow-text">
-              Check attendance, manpower, and related payroll data before moving runs forward.
+              Check manpower and payroll data before moving runs forward.
             </div>
           </div>
 
@@ -1042,8 +1103,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Validate attendance before release</strong>
-              <span>Ensure attendance and payroll-supporting records are clean before finance action.</span>
+              <strong>Validate payroll support before release</strong>
+              <span>Ensure manpower and payroll-supporting records are clean before finance action.</span>
             </div>
           </div>
 

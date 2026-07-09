@@ -65,7 +65,7 @@ final class App {
 
     $method = strtoupper($method);
     $allowed = [
-      'GET' => ['/change-password'],
+      'GET' => ['/change-password', '/logout'],
       'POST' => ['/change-password', '/logout'],
     ];
 
@@ -129,6 +129,7 @@ final class App {
     $this->router->post('/login', fn() => $auth->login());
     $this->router->get('/change-password', fn() => $auth->showChangePassword());
     $this->router->post('/change-password', fn() => $auth->changePassword());
+    $this->router->get('/logout', fn() => $auth->logout());
     $this->router->post('/logout', fn() => $auth->logout());
 
     $this->router->get('/realtime/state', fn() => $realtime->state());
@@ -170,6 +171,8 @@ final class App {
     $this->router->get('/agencies', fn() => $agencies->index());
     $this->router->post('/agencies/store', fn() => $agencies->store());
     $this->router->post('/agencies/update', fn() => $agencies->update());
+    $this->router->post('/agencies/contracts/store', fn() => $agencies->storeContract());
+    $this->router->post('/agencies/contracts/delete', fn() => $agencies->deleteContract());
     $this->router->post('/agencies/inactive', fn() => $agencies->delete());
     $this->router->post('/agencies/delete', fn() => $agencies->delete());
 
@@ -179,6 +182,7 @@ final class App {
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
     $this->router->post('/employees/update-rates', fn() => $employees->updateRates());
+    $this->router->post('/employees/files/store', fn() => $employees->storeEmployeeFile());
     $this->router->post('/employees/deactivate', fn() => $employees->deactivate());
 
     $this->router->post('/employees/proposals/store', fn() => $employees->storeScheduleProposal());
@@ -197,6 +201,7 @@ final class App {
     $this->router->post('/manpower/store', fn() => $employees->store());
     $this->router->post('/manpower/update', fn() => $employees->update());
     $this->router->post('/manpower/update-rates', fn() => $employees->updateRates());
+    $this->router->post('/manpower/files/store', fn() => $employees->storeEmployeeFile());
     $this->router->post('/manpower/deactivate', fn() => $employees->deactivate());
 
     $this->router->post('/manpower/proposals/store', fn() => $employees->storeScheduleProposal());
@@ -257,9 +262,11 @@ final class App {
 
     $this->router->get('/timekeeping', fn() => $attendance->scheduling());
     $this->router->get('/timekeeping/stream', fn() => $attendance->schedulingStream());
+    $this->router->get('/timekeeping/template', fn() => $attendance->downloadSchedulingTemplate());
     $this->router->post('/timekeeping/store', fn() => $attendance->storeScheduling());
     $this->router->post('/timekeeping/import', fn() => $attendance->importScheduling());
     $this->router->post('/timekeeping/update', fn() => $attendance->updateScheduling());
+    $this->router->post('/timekeeping/update-pc-period', fn() => $attendance->updateSchedulePcPeriod());
     $this->router->post('/timekeeping/remove', fn() => $attendance->deleteScheduling());
     $this->router->post('/timekeeping/delete', fn() => $attendance->deleteScheduling());
 

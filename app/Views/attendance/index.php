@@ -207,6 +207,7 @@ $openAttendanceSheetModal =
 
 $attendancePartialData = [
   'agencyId' => $agencyId,
+  'attendanceApproval' => $attendanceApproval ?? null,
   'attendanceSchedules' => $attendanceSchedules ?? [],
   'attendanceBuildingOptions' => $attendanceBuildingOptions,
   'attendanceSummary' => $attendanceSummary,
@@ -216,11 +217,13 @@ $attendancePartialData = [
   'canRejectNow' => $canRejectNow,
   'canSubmitNow' => $canSubmitNow,
   'currentStageRank' => $currentStageRank,
+  'fmtDate' => $fmtDate,
   'fmtDateTime' => $fmtDateTime,
   'fmtHours' => $fmtHours,
   'from' => $from,
   'logs' => $logs ?? [],
   'periodLabel' => $periodLabel,
+  'pendingAttendanceApprovals' => $pendingAttendanceApprovals ?? [],
   'scheduleSummary' => $scheduleSummary,
   'selectedAgencyName' => $selectedAgencyName,
   'selectedBuildingId' => $selectedBuildingId,
@@ -325,6 +328,70 @@ $attendancePartialData = [
     justify-content:space-between;
     gap:14px;
     margin-bottom:10px;
+  }
+
+  .attendance-approval-dashboard-grid{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:12px;
+  }
+
+  .attendance-approval-dashboard-card{
+    display:grid;
+    gap:12px;
+    min-height:190px;
+    padding:16px;
+    border:1px solid #dbe5f2;
+    border-radius:16px;
+    background:linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+    color:#0f172a;
+    text-decoration:none;
+    box-shadow:0 12px 26px rgba(15, 23, 42, .06);
+    transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+
+  .attendance-approval-dashboard-card:hover{
+    border-color:#93c5fd;
+    box-shadow:0 18px 36px rgba(59, 130, 246, .12);
+    transform:translateY(-1px);
+  }
+
+  .attendance-approval-dashboard-card h3{
+    margin:4px 0;
+    font-size:18px;
+  }
+
+  .attendance-approval-dashboard-kicker{
+    display:inline-flex;
+    width:max-content;
+    padding:5px 10px;
+    border-radius:999px;
+    background:#dcfce7;
+    color:#166534;
+    font-size:11px;
+    font-weight:900;
+    text-transform:uppercase;
+  }
+
+  .attendance-approval-dashboard-meta{
+    display:grid;
+    gap:4px;
+    color:#475569;
+    font-size:13px;
+    line-height:1.45;
+  }
+
+  .attendance-approval-dashboard-open{
+    width:max-content;
+    align-self:end;
+  }
+
+  .attendance-approval-empty{
+    padding:16px;
+    border:1px dashed #cbd5e1;
+    border-radius:14px;
+    background:#f8fafc;
+    color:#64748b;
   }
 
   .attendance-guide{
@@ -728,6 +795,7 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-sheet-modal .modal,
   html[data-theme="dark"] .attendance-workflow-help-modal .modal,
   html[data-theme="dark"] .attendance-workflow-help-modal .modal-body,
+  html[data-theme="dark"] .attendance-approval-empty,
   html[data-theme="dark"] .attendance-guide,
   html[data-theme="dark"] .attendance-process-step,
   html[data-theme="dark"] .attendance-period-bar,
@@ -748,6 +816,7 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-guide > div:first-child,
   html[data-theme="dark"] .attendance-period-bar div[style*="font-weight"],
   html[data-theme="dark"] .attendance-empty div[style*="font-weight"],
+  html[data-theme="dark"] .attendance-approval-dashboard-card h3,
   html[data-theme="dark"] .attendance-mini-stat-value,
   html[data-theme="dark"] .attendance-metric-card strong{
     color:#f4f7fb !important;
@@ -756,6 +825,7 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-guide .small,
   html[data-theme="dark"] .attendance-workflow-help-modal .small,
   html[data-theme="dark"] .attendance-live-meta,
+  html[data-theme="dark"] .attendance-approval-dashboard-meta,
   html[data-theme="dark"] .attendance-period-bar .small,
   html[data-theme="dark"] .attendance-empty .small,
   html[data-theme="dark"] .attendance-day-times,
@@ -767,6 +837,12 @@ $attendancePartialData = [
   html[data-theme="dark"] .attendance-day-cell.is-outside{
     border-color:#2b3546 !important;
     background:#121824 !important;
+  }
+
+  html[data-theme="dark"] .attendance-approval-dashboard-card{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+    color:#f4f7fb !important;
   }
 
   html[data-theme="dark"] .attendance-employee-sheet-table th,
@@ -824,6 +900,7 @@ $attendancePartialData = [
       grid-template-columns:1fr;
     }
 
+    .attendance-approval-dashboard-grid,
     .attendance-process-grid{
       grid-template-columns:repeat(2, minmax(0, 1fr));
     }
@@ -838,6 +915,7 @@ $attendancePartialData = [
   }
 
   @media (max-width: 700px){
+    .attendance-approval-dashboard-grid,
     .attendance-process-grid,
     .attendance-metric-grid{
       grid-template-columns:1fr;
@@ -1237,6 +1315,12 @@ $attendancePartialData = [
     <?php endif; ?>
   </div>
 
+  <div class="card" id="attendance-approval-dashboard">
+    <?= View::capture('attendance/partials/attendance_approval_dashboard', array_merge($attendancePartialData, [
+      'standaloneLayout' => true,
+    ])) ?>
+  </div>
+
   <div class="card" id="attendance-approval-actions">
     <?= View::capture('attendance/partials/approval_actions', array_merge($attendancePartialData, [
       'standaloneLayout' => true,
@@ -1397,6 +1481,7 @@ $attendancePartialData = [
   var sectionIds = {
     selectedPeriod: 'attendance-selected-period',
     workflowStatus: 'attendance-workflow-status',
+    approvalDashboard: 'attendance-approval-dashboard',
     approvalActions: 'attendance-approval-actions',
     attendanceSheet: 'attendance-sheet',
     recentLogs: 'attendance-recent-logs'
@@ -1467,6 +1552,7 @@ $attendancePartialData = [
 
     replaceSection('selectedPeriod', payload.sections.selectedPeriod);
     replaceSection('workflowStatus', payload.sections.workflowStatus);
+    replaceSection('approvalDashboard', payload.sections.approvalDashboard);
     replaceSection('approvalActions', payload.sections.approvalActions);
     replaceSection('attendanceSheet', payload.sections.attendanceSheet);
     replaceSection('recentLogs', payload.sections.recentLogs);

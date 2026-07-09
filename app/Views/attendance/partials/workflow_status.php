@@ -2,12 +2,29 @@
 $workflowSteps = $workflowSteps ?? [];
 $stageOrder = $stageOrder ?? [];
 $currentStageRank = $currentStageRank ?? 1;
+$attendanceApproval = $attendanceApproval ?? null;
+$rejectionRemarks = trim((string)($attendanceApproval['remarks'] ?? ''));
+$rejectedBy = trim((string)($attendanceApproval['reviewed_by_name'] ?? ''));
+$rejectedAt = trim((string)($attendanceApproval['reviewed_at'] ?? ''));
+$showRejectionNotice =
+  strtolower(trim((string)($attendanceApproval['status'] ?? ''))) === 'draft' &&
+  $rejectionRemarks !== '' &&
+  $rejectedAt !== '';
 ?>
 <h2>Attendance Workflow Status</h2>
 
 <div class="small" style="margin-bottom:10px;">
   Current Stage: <b><?= e($attendanceWorkflowLabel ?? 'Draft') ?></b>
 </div>
+
+<?php if ($showRejectionNotice): ?>
+  <div class="small" style="margin-bottom:10px; padding:10px 12px; border:1px solid #fecaca; border-radius:12px; background:#fef2f2; color:#7f1d1d;">
+    <?php if ($rejectedBy !== ''): ?>
+      <div><strong>Rejected by:</strong> <?= e($rejectedBy) ?></div>
+    <?php endif; ?>
+    <div><strong>Rejection Reason:</strong> <?= e($rejectionRemarks) ?></div>
+  </div>
+<?php endif; ?>
 
 <div style="display:grid; gap:10px;">
   <?php foreach ($workflowSteps as $step): ?>

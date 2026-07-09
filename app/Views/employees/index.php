@@ -9,6 +9,7 @@ $selectedAgencyId = $selectedAgencyId ?? null;
 $selectedStatus = isset($selectedStatus) ? strtolower((string)$selectedStatus) : 'all';
 $agencies = $agencies ?? [];
 $employees = $employees ?? [];
+$employeeFilesByEmployee = $employeeFilesByEmployee ?? [];
 $positionProfiles = $positionProfiles ?? [];
 
 if ($selectedAgencyId !== null && $selectedAgencyId !== '') {
@@ -101,6 +102,34 @@ $employeePhotoUrl = static function (array $employee) use ($employeeAvatarDataUr
   return $employeeAvatarDataUri($displayName !== '' ? $displayName : 'Employee', (string)($employee['id'] ?? ''));
 };
 
+$employeeFilesForClient = static function (array $files): string {
+  $rows = [];
+  foreach ($files as $file) {
+    if (!is_array($file)) {
+      continue;
+    }
+
+    $path = trim((string)($file['file_path'] ?? ''));
+    if ($path === '') {
+      continue;
+    }
+
+    $name = trim((string)($file['original_name'] ?? ''));
+    if ($name === '') {
+      $name = basename(str_replace('\\', '/', $path));
+    }
+
+    $rows[] = [
+      'name' => $name !== '' ? $name : 'Employee file',
+      'url' => Response::url($path),
+      'type' => strtoupper((string)($file['file_type'] ?? '')),
+      'date' => (string)($file['created_at'] ?? ''),
+    ];
+  }
+
+  return (string)json_encode($rows, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+};
+
 // role checks
 $isAdmin = false;
 if (function_exists('is_role')) {
@@ -142,6 +171,7 @@ $isSecurityHead = $userRole === 'security_head';
 $isBuHeadOnly = $userRole === 'bu_head';
 
 $canPostManpower = $isAdmin || $isAgency;
+$canUploadEmployeeFiles = $isAdmin || $isAgency;
 $canEditLiveManpower = $isAdmin;
 $canViewEmployeePayslips = $isAdmin || $isFinance;
 
@@ -281,6 +311,88 @@ function employee_status_badge_class(string $status): string {
     border:1px solid #dcfce7;
     background:#f0fdf4;
     color:#166534;
+  }
+  .employee-file-empty{
+    padding:16px;
+    border:1px dashed #cbd5e1;
+    border-radius:12px;
+    color:#64748b;
+    font-size:13px;
+    background:#f8fafc;
+  }
+  .employee-file-list{
+    display:grid;
+    gap:10px;
+    max-height:320px;
+    overflow:auto;
+    padding-right:4px;
+  }
+  .employee-file-item{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    padding:10px 12px;
+    border:1px solid #dbe5f2;
+    border-radius:12px;
+    background:#fff;
+  }
+  .employee-file-name{
+    border:0;
+    padding:0;
+    background:transparent;
+    color:#1d4ed8;
+    font:inherit;
+    font-size:13px;
+    font-weight:800;
+    text-align:left;
+    cursor:pointer;
+  }
+  .employee-file-name:hover{
+    text-decoration:underline;
+  }
+  .employee-file-item .small{
+    font-size:11px;
+  }
+  .employee-file-upload-box{
+    display:grid;
+    gap:10px;
+    margin-top:14px;
+    padding-top:14px;
+    border-top:1px solid #e5e7eb;
+  }
+  .employee-file-preview-frame{
+    width:100%;
+    min-height:420px;
+    border:1px solid #dbe5f2;
+    border-radius:12px;
+    background:#f8fafc;
+  }
+  .employee-file-preview-image{
+    display:block;
+    width:100%;
+    max-height:520px;
+    object-fit:contain;
+    border:1px solid #dbe5f2;
+    border-radius:12px;
+    background:#f8fafc;
+  }
+  .employee-file-preview-fallback{
+    padding:18px;
+    border:1px dashed #cbd5e1;
+    border-radius:12px;
+    background:#f8fafc;
+    color:#64748b;
+  }
+  .employee-actions-col,
+  .employee-actions-cell{
+    text-align:center;
+  }
+  .employee-actions-inner{
+    width:100%;
+    margin:0 auto;
+    justify-content:center !important;
+    align-items:center;
   }
   .employee-filter-modal .modal{
     max-width:560px;
@@ -429,7 +541,7 @@ function employee_status_badge_class(string $status): string {
     white-space:nowrap;
   }
   .employee-actions-inner{
-    justify-content:center;
+    justify-content:center !important;
     gap:8px;
     flex-wrap:wrap;
   }
@@ -462,6 +574,28 @@ function employee_status_badge_class(string $status): string {
     border-color:rgba(74,222,128,.34) !important;
     background:rgba(74,222,128,.14) !important;
     color:#86efac !important;
+  }
+  html[data-theme="dark"] .employee-file-empty{
+    border-color:#334155 !important;
+    background:#111827 !important;
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .employee-file-item{
+    border-color:#334155 !important;
+    background:#111827 !important;
+  }
+  html[data-theme="dark"] .employee-file-name{
+    color:#bfdbfe !important;
+  }
+  html[data-theme="dark"] .employee-file-upload-box{
+    border-color:#334155 !important;
+  }
+  html[data-theme="dark"] .employee-file-preview-frame,
+  html[data-theme="dark"] .employee-file-preview-image,
+  html[data-theme="dark"] .employee-file-preview-fallback{
+    border-color:#334155 !important;
+    background:#111827 !important;
+    color:#9aa7b8 !important;
   }
   html[data-theme="dark"] .employee-photo{
     border-color:#334155 !important;
@@ -543,7 +677,7 @@ function employee_status_badge_class(string $status): string {
       white-space:normal;
     }
     .employee-actions-inner{
-      justify-content:flex-start;
+      justify-content:center !important;
     }
   }
 </style>
@@ -593,19 +727,6 @@ function employee_status_badge_class(string $status): string {
 </div>
 
 <button class="employee-summary-fab" type="button" data-open-modal="employeeSummaryModal" aria-label="Open employee summary" title="Employee summary">?</button>
-
-<?php if ($isFinance): ?>
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
-    <div class="proposal-summary-card">
-      <div class="kpi-label">Total Daily Rate</div>
-      <div class="kpi-value"><?= e(number_format($totalDailyRate, 2)) ?></div>
-    </div>
-    <div class="proposal-summary-card">
-      <div class="kpi-label">Total Hourly Rate</div>
-      <div class="kpi-value"><?= e(number_format($totalHourlyRate, 2)) ?></div>
-    </div>
-  </div>
-<?php endif; ?>
 
 <div class="modal-overlay employee-filter-modal" id="employeeFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeFilterTitle" data-modal-static="false">
   <div class="modal" tabindex="-1">
@@ -709,7 +830,11 @@ function employee_status_badge_class(string $status): string {
 
           <div class="field-hint">
             Expected columns:
-            <strong>Agency ID, First Name, Last Name, Position / Designation, Status, Remarks</strong>
+            <strong>Agency ID, Employee ID, First Name, Last Name, Position / Designation</strong>
+          </div>
+
+          <div class="field-hint">
+            <strong>Employee ID</strong> is the number printed on the employee/company ID, not the system record ID.
           </div>
 
           <div class="field-hint">
@@ -777,7 +902,7 @@ function employee_status_badge_class(string $status): string {
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th>Employee No</th>
+          <th>Employee ID</th>
           <th>Name</th>
           <th>Agency</th>
           <th>Position</th>
@@ -796,8 +921,10 @@ function employee_status_badge_class(string $status): string {
         <?php $latestPayslipRunId = (int)($e['latest_payslip_run_id'] ?? 0); ?>
         <?php $displayName = trim((string)($e['first_name'] ?? '') . ' ' . (string)($e['last_name'] ?? '')); ?>
         <?php $photoUrl = $employeePhotoUrl($e); ?>
+        <?php $employeeFiles = $employeeFilesByEmployee[(int)($e['id'] ?? 0)] ?? []; ?>
+        <?php $employeeFileCount = count($employeeFiles); ?>
         <tr>
-          <td data-label="Employee No"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
+          <td data-label="Employee ID"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
           <td data-label="Name">
             <div class="employee-identity">
               <img class="employee-photo" src="<?= e($photoUrl) ?>" alt="<?= e($displayName !== '' ? $displayName : 'Employee') ?> photo">
@@ -835,6 +962,7 @@ function employee_status_badge_class(string $status): string {
                   type="button"
                   data-open-modal="empEditModal"
                   data-id="<?= e((string)$e['id']) ?>"
+                  data-employee_no="<?= e((string)($e['employee_no'] ?? '')) ?>"
                   data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
                   data-first_name="<?= e($e['first_name'] ?? '') ?>"
                   data-last_name="<?= e($e['last_name'] ?? '') ?>"
@@ -846,6 +974,15 @@ function employee_status_badge_class(string $status): string {
                   data-status="<?= e($e['status'] ?? 'active') ?>"
                   data-photo-url="<?= e($photoUrl) ?>"
                 >Edit Manpower</button>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="employeeFilesModal"
+                  data-file-employee-id="<?= e((string)$e['id']) ?>"
+                  data-file-employee-name="<?= e($displayName !== '' ? $displayName : (string)($e['employee_no'] ?? 'Employee')) ?>"
+                  data-file-employee-no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
+                >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
 
                 <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
                   <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
@@ -861,12 +998,30 @@ function employee_status_badge_class(string $status): string {
                   </form>
                 <?php endif; ?>
               <?php elseif ($canViewEmployeePayslips): ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="employeeFilesModal"
+                  data-file-employee-id="<?= e((string)$e['id']) ?>"
+                  data-file-employee-name="<?= e($displayName !== '' ? $displayName : (string)($e['employee_no'] ?? 'Employee')) ?>"
+                  data-file-employee-no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
+                >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
                 <?php if ($latestPayslipRunId > 0): ?>
                   <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
                 <?php else: ?>
                   <span class="small">No payslip yet</span>
                 <?php endif; ?>
               <?php else: ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="employeeFilesModal"
+                  data-file-employee-id="<?= e((string)$e['id']) ?>"
+                  data-file-employee-name="<?= e($displayName !== '' ? $displayName : (string)($e['employee_no'] ?? 'Employee')) ?>"
+                  data-file-employee-no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
+                >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
                 <span class="small"><?= $isAgency ? 'View only' : 'Review only' ?></span>
               <?php endif; ?>
             </div>
@@ -891,6 +1046,65 @@ function employee_status_badge_class(string $status): string {
       </tbody>
     </table>
   </div>
+  </div>
+</div>
+
+
+<div class="modal-overlay" id="employeeFilesModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeFilesTitle">Employee Files</h3>
+        <div class="small" id="employeeFilesSubtitle" style="margin-top:4px; opacity:.8;">201 files and employee documents.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close employee files">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="employee-file-list" id="employeeFilesList">
+        <div class="employee-file-empty">No files uploaded yet.</div>
+      </div>
+
+      <?php if ($canUploadEmployeeFiles): ?>
+        <form class="employee-file-upload-box" method="post" action="<?= e(Response::url('/employees/files/store')) ?>" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="employee_id" id="employee_files_employee_id" value="">
+
+          <div>
+            <label>Add Files</label>
+            <input class="input" type="file" name="employee_file[]" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,image/jpeg,image/png,image/webp" multiple required>
+            <div class="field-hint">
+              Select one or more 201 files, PDFs, documents, spreadsheets, CSV, or images. Each file can be up to 10 MB.
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn primary" type="submit">Upload Files</button>
+          </div>
+        </form>
+      <?php else: ?>
+        <div class="employee-file-empty">Read-only access.</div>
+      <?php endif; ?>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal-overlay" id="employeeFilePreviewModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
+  <div class="modal" tabindex="-1" style="max-width:820px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeFilePreviewTitle">Employee File</h3>
+        <div class="small" id="employeeFilePreviewMeta" style="margin-top:4px; opacity:.8;"></div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close file preview">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="employeeFilePreviewBody" class="employee-file-preview-fallback">Select a file to preview.</div>
+    </div>
+    <div class="modal-actions">
+      <a class="btn primary" id="employeeFilePreviewOpen" target="_blank" rel="noopener" href="#">Open File</a>
+    </div>
   </div>
 </div>
 
@@ -920,6 +1134,14 @@ function employee_status_badge_class(string $status): string {
         <?php if ($lockedAgencyId): ?>
           <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
         <?php endif; ?>
+
+        <div>
+          <label>Employee ID</label>
+          <input class="input" name="employee_no" required placeholder="Number on employee/company ID">
+          <div class="field-hint">
+            Use the ID number printed on the employee/company ID, not the system record ID.
+          </div>
+        </div>
 
         <div class="row">
           <div>
@@ -954,7 +1176,7 @@ function employee_status_badge_class(string $status): string {
               <label>Biometrics UID</label>
               <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
               <div class="field-hint">
-                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
+                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee ID.
               </div>
             </div>
           <?php endif; ?>
@@ -1028,8 +1250,8 @@ function employee_status_badge_class(string $status): string {
         <input type="hidden" name="id" id="emp_edit_id" value="">
 
         <label>Agency</label>
-        <select name="agency_id" id="emp_edit_agency" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
-          <option value="" disabled>Select agency�</option>
+        <select name="agency_id" id="emp_edit_agen  cy" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
+          <option value="" disabled>Select agency</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>"><?= e($a['name']) ?></option>
           <?php endforeach; ?>
@@ -1037,6 +1259,14 @@ function employee_status_badge_class(string $status): string {
         <?php if ($lockedAgencyId): ?>
           <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
         <?php endif; ?>
+
+        <div>
+          <label>Employee ID</label>
+          <input class="input" name="employee_no" id="emp_edit_employee_no" required placeholder="Number on employee/company ID">
+          <div class="field-hint">
+            Use the ID number printed on the employee/company ID, not the system record ID.
+          </div>
+        </div>
 
         <div class="row">
           <div>
@@ -1053,7 +1283,7 @@ function employee_status_badge_class(string $status): string {
           <div>
             <label>Position / Designation</label>
             <select class="input js-position-select" name="position" id="emp_edit_position" required>
-              <option value="" disabled>Select position/designation�</option>
+              <option value="" disabled>Select position/designation</option>
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
@@ -1070,7 +1300,7 @@ function employee_status_badge_class(string $status): string {
             <label>Biometrics UID</label>
             <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Example: 1 or 4">
             <div class="field-hint">
-              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
+              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee ID.
             </div>
           </div>
         </div>
@@ -1211,6 +1441,81 @@ function employee_status_badge_class(string $status): string {
     resetPhotoPreview('emp_create_photo_preview');
   }
 
+  function escapeHtml(value){
+    return String(value || '').replace(/[&<>"']/g, function(ch){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch] || ch;
+    });
+  }
+
+  function populateEmployeeFilesModal(openBtn){
+    var employeeId = openBtn.getAttribute('data-file-employee-id') || '';
+    var employeeName = openBtn.getAttribute('data-file-employee-name') || 'Employee';
+    var employeeNo = openBtn.getAttribute('data-file-employee-no') || '';
+    var files = [];
+
+    try {
+      files = JSON.parse(openBtn.getAttribute('data-files') || '[]');
+    } catch(err) {
+      files = [];
+    }
+
+    var title = document.getElementById('employeeFilesTitle');
+    var subtitle = document.getElementById('employeeFilesSubtitle');
+    var employeeInput = document.getElementById('employee_files_employee_id');
+    var list = document.getElementById('employeeFilesList');
+
+    if(title) title.textContent = 'Files - ' + employeeName;
+    if(subtitle) subtitle.textContent = (employeeNo !== '' ? employeeNo + ' | ' : '') + '201 files and employee documents.';
+    if(employeeInput) employeeInput.value = employeeId;
+    if(!list) return;
+
+    if(!Array.isArray(files) || files.length === 0){
+      list.innerHTML = '<div class="employee-file-empty">No files uploaded yet.</div>';
+      return;
+    }
+
+    list.innerHTML = files.map(function(file){
+      var name = escapeHtml(file.name || 'Employee file');
+      var type = escapeHtml(file.type || '');
+      var date = escapeHtml(file.date || '');
+      var url = String(file.url || '#').replace(/"/g, '&quot;');
+      var meta = [type, date].filter(Boolean).join(' | ');
+      return '<div class="employee-file-item"><div><button class="employee-file-name" type="button" data-file-preview-url="' + url + '" data-file-preview-name="' + name + '" data-file-preview-type="' + type + '" data-file-preview-date="' + escapeHtml(date) + '">' + name + '</button><div class="small">' + escapeHtml(meta) + '</div></div><a class="btn" target="_blank" rel="noopener" href="' + url + '">Open</a></div>';
+    }).join('');
+  }
+
+  function populateEmployeeFilePreview(btn){
+    var url = btn.getAttribute('data-file-preview-url') || '#';
+    var name = btn.getAttribute('data-file-preview-name') || 'Employee file';
+    var type = (btn.getAttribute('data-file-preview-type') || '').toLowerCase();
+    var date = btn.getAttribute('data-file-preview-date') || '';
+    var title = document.getElementById('employeeFilePreviewTitle');
+    var meta = document.getElementById('employeeFilePreviewMeta');
+    var body = document.getElementById('employeeFilePreviewBody');
+    var open = document.getElementById('employeeFilePreviewOpen');
+
+    if(title) title.textContent = name;
+    if(meta) meta.textContent = [type ? type.toUpperCase() : '', date].filter(Boolean).join(' | ');
+    if(open) open.href = url;
+    if(!body) return;
+
+    var cleanUrl = url.replace(/"/g, '&quot;');
+    if(['jpg','jpeg','png','webp','gif'].indexOf(type) !== -1){
+      body.className = '';
+      body.innerHTML = '<img class="employee-file-preview-image" src="' + cleanUrl + '" alt="' + escapeHtml(name) + '">';
+      return;
+    }
+
+    if(type === 'pdf'){
+      body.className = '';
+      body.innerHTML = '<iframe class="employee-file-preview-frame" src="' + cleanUrl + '" title="' + escapeHtml(name) + '"></iframe>';
+      return;
+    }
+
+    body.className = 'employee-file-preview-fallback';
+    body.innerHTML = '<strong>' + escapeHtml(name) + '</strong><div class="small" style="margin-top:6px;">Preview is not available for this file type. Open the file to view or download it.</div>';
+  }
+
   document.addEventListener('change', function(e){
     if(e.target.matches('.js-position-select')){
       applyPositionProfile(e.target);
@@ -1236,6 +1541,13 @@ function employee_status_badge_class(string $status): string {
   });
 
   document.addEventListener('click', function(e){
+    var filePreviewBtn = e.target.closest('[data-file-preview-url]');
+    if(filePreviewBtn){
+      populateEmployeeFilePreview(filePreviewBtn);
+      openModal('employeeFilePreviewModal');
+      return;
+    }
+
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
       var modalId = openBtn.getAttribute('data-open-modal');
@@ -1244,8 +1556,13 @@ function employee_status_badge_class(string $status): string {
         resetCreateEmployeeModal();
       }
 
+      if(modalId === 'employeeFilesModal'){
+        populateEmployeeFilesModal(openBtn);
+      }
+
       if(modalId === 'empEditModal'){
         document.getElementById('emp_edit_id').value = openBtn.getAttribute('data-id') || '';
+        document.getElementById('emp_edit_employee_no').value = openBtn.getAttribute('data-employee_no') || '';
         document.getElementById('emp_edit_first_name').value = openBtn.getAttribute('data-first_name') || '';
         document.getElementById('emp_edit_last_name').value = openBtn.getAttribute('data-last_name') || '';
 
@@ -1295,4 +1612,4 @@ function employee_status_badge_class(string $status): string {
 
 })();
 
-</script>WWWW
+</script>

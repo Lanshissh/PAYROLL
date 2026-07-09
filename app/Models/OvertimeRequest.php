@@ -519,9 +519,11 @@ final class OvertimeRequest extends BaseModel {
 
     $sql = "SELECT otr.*,
         " . self::dutyScheduleExistsSelectSql() . " AS has_duty_schedule,
-        e.employee_no, e.first_name, e.last_name, e.position
+        e.employee_no, e.first_name, e.last_name, e.position,
+        reviewer.name AS reviewed_by_name
       FROM overtime_requests otr
       JOIN employees e ON e.id = otr.employee_id
+      LEFT JOIN users reviewer ON reviewer.id = otr.reviewed_by
       JOIN agencies a ON a.id = e.agency_id
       WHERE 1=1";
     $params = [];
@@ -710,9 +712,11 @@ final class OvertimeRequest extends BaseModel {
   public static function find(int $id): ?array {
     $st = self::pdo()->prepare("SELECT otr.*,
         " . self::dutyScheduleExistsSelectSql() . " AS has_duty_schedule,
-        e.employee_no, e.first_name, e.last_name, e.position
+        e.employee_no, e.first_name, e.last_name, e.position,
+        reviewer.name AS reviewed_by_name
       FROM overtime_requests otr
       JOIN employees e ON e.id=otr.employee_id
+      LEFT JOIN users reviewer ON reviewer.id = otr.reviewed_by
       WHERE otr.id=? LIMIT 1");
     $st->execute([$id]);
     $r = $st->fetch();

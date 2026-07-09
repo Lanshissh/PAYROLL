@@ -3,9 +3,11 @@ use App\Core\CSRF;
 use App\Core\Response;
 
 $profiles = isset($profiles) && is_array($profiles) ? $profiles : [];
+$inactiveProfiles = isset($inactiveProfiles) && is_array($inactiveProfiles) ? $inactiveProfiles : [];
 $multiplierProfiles = isset($multiplierProfiles) && is_array($multiplierProfiles) ? $multiplierProfiles : [];
 $positionRequests = isset($positionRequests) && is_array($positionRequests) ? $positionRequests : [];
 $positionRecord = (isset($position) && is_array($position)) ? $position : null;
+$isAgencyView = (isset($isAgencyView) && $isAgencyView) || (function_exists('is_role') && is_role('agency'));
 $canInputPositions = function_exists('is_role') && is_role('finance');
 $canApprovePositions = function_exists('is_role') && is_role('finance_supervisor');
 
@@ -50,18 +52,21 @@ if (!function_exists('position_status_label')) {
       white-space:nowrap;
     }
 
-    .position-actions-cell > .btn,
-    .position-actions-cell > form{
-      display:inline-flex;
-      vertical-align:middle;
+    .position-actions-cell .position-actions-row{
+      justify-content:center;
+      gap:6px;
+      flex-wrap:nowrap;
     }
 
-    .position-actions-cell > .btn{
-      margin-right:6px;
-    }
-
-    .position-actions-cell > form{
+    .position-actions-cell .position-actions-row form{
       margin:0;
+    }
+
+    .position-actions-cell .btn{
+      min-width:78px;
+      min-height:34px;
+      padding:0 8px;
+      white-space:nowrap;
     }
   }
 
@@ -95,6 +100,54 @@ if (!function_exists('position_status_label')) {
     border-color:#fde68a;
     background:#fffbeb;
     color:#b45309;
+  }
+
+  .status-inactive{
+    border-color:#cbd5e1;
+    background:#f8fafc;
+    color:#64748b;
+  }
+
+  .position-rejection-note{
+    display:block;
+    margin-top:6px;
+    max-width:260px;
+    color:#991b1b;
+    font-size:12px;
+    line-height:1.45;
+    white-space:normal;
+  }
+
+  .position-rejection-note strong{
+    display:block;
+    margin-bottom:2px;
+  }
+
+  .card-pagination{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:10px;
+    padding-top:12px;
+    flex-wrap:wrap;
+  }
+
+  .card-pagination .btn{
+    min-width:78px;
+    min-height:34px;
+    padding:0 12px;
+  }
+
+  .card-pagination .btn:disabled{
+    opacity:.48;
+    cursor:not-allowed;
+    transform:none;
+  }
+
+  .card-pagination-status{
+    color:#64748b;
+    font-size:13px;
+    font-weight:700;
   }
 </style>
 
@@ -132,27 +185,29 @@ if (!function_exists('position_status_label')) {
             <td data-label="Monthly Days"><?= e(number_format((float)($profile['monthly_no_of_days'] ?? 0), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
-            <td data-label="Actions" class="actions row-actions position-actions-cell" style="justify-content:center;">
+            <td data-label="Actions" class="position-actions-cell">
               <?php if ($canInputPositions): ?>
-                <button
-                  class="btn tour-edit-btn"
-                  type="button"
-                  data-open-modal="positionEditModal"
-                  data-id="<?= e((string)($profile['id'] ?? '')) ?>"
-                  data-position-name="<?= e((string)($profile['position_name'] ?? '')) ?>"
-                  data-rates-description="<?= e((string)($profile['rates_description'] ?? '')) ?>"
-                  data-multiplier-profile-id="<?= e((string)($profile['multiplier_profile_id'] ?? '')) ?>"
-                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '')) ?>"
-                  data-monthly-no-of-days="<?= e((string)($profile['monthly_no_of_days'] ?? '')) ?>"
-                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '')) ?>"
-                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
-                >Edit</button>
+                <div class="actions row-actions position-actions-row">
+                  <button
+                    class="btn tour-edit-btn"
+                    type="button"
+                    data-open-modal="positionEditModal"
+                    data-id="<?= e((string)($profile['id'] ?? '')) ?>"
+                    data-position-name="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                    data-rates-description="<?= e((string)($profile['rates_description'] ?? '')) ?>"
+                    data-multiplier-profile-id="<?= e((string)($profile['multiplier_profile_id'] ?? '')) ?>"
+                    data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '')) ?>"
+                    data-monthly-no-of-days="<?= e((string)($profile['monthly_no_of_days'] ?? '')) ?>"
+                    data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '')) ?>"
+                    data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
+                  >Edit</button>
 
-                <form method="post" action="<?= e(Response::url('/position/inactive')) ?>" data-confirm="Submit inactive request for Finance Supervisor approval?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
-                  <button class="btn danger" type="submit">Inactive</button>
-                </form>
+                  <form method="post" action="<?= e(Response::url('/position/inactive')) ?>" data-confirm="Submit inactive request for Finance Supervisor approval?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)($profile['id'] ?? '')) ?>">
+                    <button class="btn danger" type="submit">Inactive</button>
+                  </form>
+                </div>
               <?php else: ?>
                 <span class="small">View only</span>
               <?php endif; ?>
@@ -172,6 +227,55 @@ if (!function_exists('position_status_label')) {
   </div>
 </div>
 
+<?php if (!$isAgencyView): ?>
+<div class="card" style="margin-top:14px;">
+  <h2 style="margin-bottom:12px;">Inactive / Past Positions</h2>
+  <div class="table-wrap">
+    <table class="table responsive-table">
+      <thead>
+        <tr>
+          <th style="min-width:160px;">Position</th>
+          <th style="min-width:180px;">Description</th>
+          <th style="min-width:140px;">Multiplier</th>
+          <th style="min-width:140px;">Monthly Salary</th>
+          <th style="min-width:130px;">Monthly Days</th>
+          <th style="min-width:120px;">Daily Rate</th>
+          <th style="min-width:120px;">Hourly Rate</th>
+          <th style="min-width:150px;">Updated</th>
+          <th style="min-width:110px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+      <?php if (!empty($inactiveProfiles)): ?>
+        <?php foreach ($inactiveProfiles as $profile): ?>
+          <?php $profile = is_array($profile) ? $profile : []; ?>
+          <tr>
+            <td data-label="Position"><strong><?= e((string)($profile['position_name'] ?? '')) ?></strong></td>
+            <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
+            <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
+            <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
+            <td data-label="Monthly Days"><?= e(number_format((float)($profile['monthly_no_of_days'] ?? 0), 2)) ?></td>
+            <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
+            <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
+            <td data-label="Updated"><?= e((string)($profile['updated_at'] ?? $profile['created_at'] ?? '')) ?></td>
+            <td data-label="Status"><span class="status-badge status-inactive">Inactive</span></td>
+          </tr>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <tr>
+          <td colspan="9" style="text-align:center; padding:24px;">
+            <div style="font-weight:700; margin-bottom:6px;">No inactive position history yet.</div>
+            <div class="small" style="opacity:.8;">Past position/designation versions will appear here after approved updates or inactive requests.</div>
+          </td>
+        </tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if (!$isAgencyView): ?>
 <div class="card" style="margin-top:14px;">
   <h2 style="margin-bottom:12px;">Position Approval Requests</h2>
   <div class="table-wrap">
@@ -207,19 +311,44 @@ if (!function_exists('position_status_label')) {
             </td>
             <td data-label="Status">
               <span class="status-badge status-<?= e($status) ?>"><?= e(position_status_label($status)) ?></span>
+              <?php if ($status === 'rejected' && trim((string)($request['remarks'] ?? '')) !== ''): ?>
+                <span class="position-rejection-note">
+                  <strong>Reason:</strong>
+                  <?= e((string)$request['remarks']) ?>
+                </span>
+              <?php endif; ?>
             </td>
-            <td data-label="Review" class="actions row-actions position-actions-cell" style="justify-content:center;">
+            <td data-label="Review" class="position-actions-cell">
               <?php if ($status === 'pending' && $canApprovePositions): ?>
-                <form method="post" action="<?= e(Response::url('/position/approve')) ?>" data-confirm="Approve this position change?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
-                  <button class="btn primary" type="submit">Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/position/reject')) ?>" data-confirm="Reject this position change?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
+                <div class="actions row-actions position-actions-row">
+                  <form method="post" action="<?= e(Response::url('/position/approve')) ?>" data-confirm="Approve this position change?">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)($request['id'] ?? '')) ?>">
+                    <button class="btn primary" type="submit">Approve</button>
+                  </form>
+                  <button
+                    class="btn danger"
+                    type="button"
+                    data-open-modal="positionRejectModal"
+                    data-request-id="<?= e((string)($request['id'] ?? '')) ?>"
+                    data-position-name="<?= e((string)($request['position_name'] ?? '')) ?>"
+                  >Reject</button>
+                </div>
+              <?php elseif ($status === 'rejected' && $canInputPositions && in_array((string)($request['action'] ?? ''), ['create', 'update'], true)): ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="<?= ((int)($request['target_position_id'] ?? 0) > 0) ? 'positionEditModal' : 'positionCreateModal' ?>"
+                  data-source-request-id="<?= e((string)($request['id'] ?? '')) ?>"
+                  data-id="<?= e((string)($request['target_position_id'] ?? '')) ?>"
+                  data-position-name="<?= e((string)($request['position_name'] ?? '')) ?>"
+                  data-rates-description="<?= e((string)($request['rates_description'] ?? '')) ?>"
+                  data-multiplier-profile-id="<?= e((string)($request['multiplier_profile_id'] ?? '')) ?>"
+                  data-monthly-salary="<?= e((string)($request['monthly_salary'] ?? '')) ?>"
+                  data-monthly-no-of-days="<?= e((string)($request['monthly_no_of_days'] ?? '')) ?>"
+                  data-daily-rate="<?= e((string)($request['daily_rate'] ?? '')) ?>"
+                  data-hourly-rate="<?= e((string)($request['hourly_rate'] ?? '')) ?>"
+                >Edit &amp; Resubmit</button>
               <?php elseif (!empty($request['reviewed_by_name'])): ?>
                 <?= e((string)$request['reviewed_by_name']) ?><br>
                 <span class="small"><?= e((string)($request['reviewed_at'] ?? '')) ?></span>
@@ -241,6 +370,7 @@ if (!function_exists('position_status_label')) {
     </table>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canInputPositions): ?>
 <!-- CREATE MODAL -->
@@ -255,15 +385,16 @@ if (!function_exists('position_status_label')) {
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" value="">
+        <input type="hidden" name="source_request_id" id="create_source_request_id" value="">
 
         <label>Position / Designation</label>
-        <input class="input" name="position_name" required>
+        <input class="input" name="position_name" id="create_position_name" required>
 
         <label>Rates Description</label>
-        <input class="input" name="rates_description">
+        <input class="input" name="rates_description" id="create_rates_description">
 
         <label>Multiplier Profile</label>
-        <select class="input" name="multiplier_profile_id" required>
+        <select class="input" name="multiplier_profile_id" id="create_multiplier_profile_id" required>
           <option value="">-- Select Multiplier Profile --</option>
           <?php foreach ($multiplierProfiles as $multiplier): ?>
             <?php $multiplier = is_array($multiplier) ? $multiplier : []; ?>
@@ -315,6 +446,7 @@ if (!function_exists('position_status_label')) {
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" id="edit_position_id" value="<?= e(position_value($positionRecord, 'id')) ?>">
+        <input type="hidden" name="source_request_id" id="edit_source_request_id" value="">
 
         <label>Position / Designation</label>
         <input class="input" name="position_name" id="edit_position_name" value="<?= e(position_value($positionRecord, 'position_name')) ?>" required>
@@ -367,6 +499,33 @@ if (!function_exists('position_status_label')) {
 </div>
 <?php endif; ?>
 
+<?php if ($canApprovePositions): ?>
+<div class="modal-overlay" id="positionRejectModal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <h3 class="modal-title">Reject Position / Designation</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/position/reject')) ?>">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="reject_position_request_id" value="">
+
+        <div class="small" id="reject_position_context" style="margin-bottom:10px; opacity:.8;"></div>
+
+        <label>Reason for Rejection</label>
+        <textarea class="input" name="remarks" id="reject_position_remarks" rows="4" required placeholder="Explain what Finance needs to correct before resubmitting."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn danger" type="submit">Reject Request</button>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
 <script>
 (function(){
   function openModal(id){
@@ -382,6 +541,72 @@ if (!function_exists('position_status_label')) {
     if(!overlay) return;
     overlay.classList.remove('is-open');
     overlay.setAttribute('aria-hidden', 'true');
+  }
+
+  function moveApprovalCardUp(title){
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+    var approvalCard = cards.find(function(card){
+      var heading = card.querySelector('h2');
+      return heading && heading.textContent.trim() === title;
+    });
+    var firstCard = cards[0];
+
+    if(approvalCard && firstCard && approvalCard !== firstCard){
+      firstCard.parentNode.insertBefore(approvalCard, firstCard);
+    }
+  }
+
+  function setupCardPagination(){
+    var perPage = 5;
+
+    document.querySelectorAll('.card .table-wrap table').forEach(function(table){
+      var tbody = table.querySelector('tbody');
+      if(!tbody || table.dataset.paginated === '1') return;
+
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+      if(rows.length <= perPage) return;
+
+      table.dataset.paginated = '1';
+      var page = 1;
+      var pages = Math.ceil(rows.length / perPage);
+      var footer = document.createElement('div');
+      footer.className = 'card-pagination';
+      footer.innerHTML = '<span class="card-pagination-status"></span><button class="btn" type="button" data-page-prev>Prev</button><button class="btn" type="button" data-page-next>Next</button>';
+
+      var wrap = table.closest('.table-wrap');
+      if(wrap) wrap.insertAdjacentElement('afterend', footer);
+
+      var status = footer.querySelector('.card-pagination-status');
+      var prev = footer.querySelector('[data-page-prev]');
+      var next = footer.querySelector('[data-page-next]');
+
+      function render(){
+        var start = (page - 1) * perPage;
+        var end = start + perPage;
+        rows.forEach(function(row, index){
+          row.style.display = index >= start && index < end ? '' : 'none';
+        });
+        status.textContent = 'Page ' + page + ' of ' + pages + ' - ' + rows.length + ' rows';
+        prev.disabled = page <= 1;
+        next.disabled = page >= pages;
+      }
+
+      prev.addEventListener('click', function(){
+        if(page > 1){
+          page -= 1;
+          render();
+        }
+      });
+
+      next.addEventListener('click', function(){
+        if(page < pages){
+          page += 1;
+          render();
+        }
+      });
+
+      render();
+    });
   }
 
   function bindRateComputation(prefix){
@@ -420,6 +645,9 @@ if (!function_exists('position_status_label')) {
   var computeCreateRates = bindRateComputation('create');
   var computeEditRates = bindRateComputation('edit');
 
+  moveApprovalCardUp('Position Approval Requests');
+  setupCardPagination();
+
   document.addEventListener('click', function(e){
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
@@ -427,6 +655,7 @@ if (!function_exists('position_status_label')) {
 
       if(modalId === 'positionEditModal'){
         var idEl = document.getElementById('edit_position_id');
+        var sourceRequestEl = document.getElementById('edit_source_request_id');
         var positionNameEl = document.getElementById('edit_position_name');
         var ratesDescriptionEl = document.getElementById('edit_rates_description');
         var multiplierEl = document.getElementById('edit_multiplier_profile_id');
@@ -436,6 +665,7 @@ if (!function_exists('position_status_label')) {
         var hourlyRateEl = document.getElementById('edit_hourly_rate');
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
+        if(sourceRequestEl) sourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
         if(positionNameEl) positionNameEl.value = openBtn.getAttribute('data-position-name') || '';
         if(ratesDescriptionEl) ratesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
         if(multiplierEl) multiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
@@ -450,7 +680,40 @@ if (!function_exists('position_status_label')) {
       if(modalId === 'positionCreateModal'){
         var createForm = document.getElementById('positionCreateForm');
         if(createForm) createForm.reset();
+        var createSourceRequestEl = document.getElementById('create_source_request_id');
+        var createPositionNameEl = document.getElementById('create_position_name');
+        var createRatesDescriptionEl = document.getElementById('create_rates_description');
+        var createMultiplierEl = document.getElementById('create_multiplier_profile_id');
+        var createMonthlySalaryEl = document.getElementById('create_monthly_salary');
+        var createMonthlyDaysEl = document.getElementById('create_monthly_no_of_days');
+        var createDailyRateEl = document.getElementById('create_daily_rate');
+        var createHourlyRateEl = document.getElementById('create_hourly_rate');
+
+        if(createSourceRequestEl) createSourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
+
+        if(openBtn.hasAttribute('data-position-name')){
+          if(createPositionNameEl) createPositionNameEl.value = openBtn.getAttribute('data-position-name') || '';
+          if(createRatesDescriptionEl) createRatesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
+          if(createMultiplierEl) createMultiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
+          if(createMonthlySalaryEl) createMonthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
+          if(createMonthlyDaysEl) createMonthlyDaysEl.value = openBtn.getAttribute('data-monthly-no-of-days') || '';
+          if(createDailyRateEl) createDailyRateEl.value = openBtn.getAttribute('data-daily-rate') || '0.00';
+          if(createHourlyRateEl) createHourlyRateEl.value = openBtn.getAttribute('data-hourly-rate') || '0.00';
+        }
+
         if(typeof computeCreateRates === 'function') computeCreateRates();
+      }
+
+      if(modalId === 'positionRejectModal'){
+        var rejectIdEl = document.getElementById('reject_position_request_id');
+        var rejectRemarksEl = document.getElementById('reject_position_remarks');
+        var rejectContextEl = document.getElementById('reject_position_context');
+        var requestId = openBtn.getAttribute('data-request-id') || '';
+        var positionName = openBtn.getAttribute('data-position-name') || 'this request';
+
+        if(rejectIdEl) rejectIdEl.value = requestId;
+        if(rejectRemarksEl) rejectRemarksEl.value = '';
+        if(rejectContextEl) rejectContextEl.textContent = 'Rejecting: ' + positionName;
       }
 
       openModal(modalId);

@@ -83,6 +83,10 @@ final class DashboardController extends BaseController
       'for_bu_approval' => 0,
       'for_treasury_release' => 0,
       'released_payrolls' => 0,
+      'pending_tax_approval_requests' => 0,
+      'pending_rate_approval_requests' => 0,
+      'pending_position_approval_requests' => 0,
+      'pending_finance_supervisor_approvals' => 0,
     ];
   }
 
@@ -253,6 +257,13 @@ final class DashboardController extends BaseController
     $stats['payroll_runs'] = $this->countScopedPayrollRuns($buildingIds);
     $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted', null, $buildingIds);
     $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved', null, $buildingIds);
+    $stats['pending_tax_approval_requests'] = $this->countPendingApprovalRequests('tax_setting_requests');
+    $stats['pending_rate_approval_requests'] = $this->countPendingApprovalRequests('payroll_multiplier_profile_requests');
+    $stats['pending_position_approval_requests'] = $this->countPendingApprovalRequests('payroll_position_requests');
+    $stats['pending_finance_supervisor_approvals'] =
+      $stats['pending_tax_approval_requests']
+      + $stats['pending_rate_approval_requests']
+      + $stats['pending_position_approval_requests'];
 
     return $stats;
   }
@@ -293,8 +304,43 @@ final class DashboardController extends BaseController
     $stats['payroll_runs'] = $this->countScopedPayrollRuns($buildingIds);
     $stats['pending_finance_ack'] = $this->countPayrollRunsByStatus('agency_submitted', null, $buildingIds);
     $stats['for_bu_approval'] = $this->countPayrollRunsByStatus('finance_approved', null, $buildingIds);
+    $stats['pending_tax_approval_requests'] = $this->countPendingApprovalRequests('tax_setting_requests');
+    $stats['pending_rate_approval_requests'] = $this->countPendingApprovalRequests('payroll_multiplier_profile_requests');
+    $stats['pending_position_approval_requests'] = $this->countPendingApprovalRequests('payroll_position_requests');
+    $stats['pending_finance_supervisor_approvals'] =
+      $stats['pending_tax_approval_requests']
+      + $stats['pending_rate_approval_requests']
+      + $stats['pending_position_approval_requests'];
 
     return $stats;
+  }
+
+  private function countPendingApprovalRequests(string $table): int
+  {
+    $allowedTables = [
+      'tax_setting_requests',
+      'payroll_multiplier_profile_requests',
+      'payroll_position_requests',
+    ];
+
+    if (!in_array($table, $allowedTables, true) || !$this->tableExists($table)) {
+      return 0;
+    }
+
+    return $this->count("SELECT COUNT(*) FROM {$table} WHERE status = 'pending'");
+  }
+
+  private function tableExists(string $table): bool
+  {
+    $st = DB::pdo()->prepare("
+      SELECT COUNT(*)
+      FROM information_schema.tables
+      WHERE table_schema = DATABASE()
+        AND table_name = ?
+    ");
+    $st->execute([$table]);
+
+    return (int)($st->fetchColumn() ?: 0) > 0;
   }
 
   private function getSecurityHeadStats(): array

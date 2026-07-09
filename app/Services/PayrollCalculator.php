@@ -17,6 +17,11 @@ final class PayrollCalculator {
       return null;
     }
 
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
+    ");
+
     $st = DB::pdo()->prepare("
       SELECT
         p.id,
@@ -42,6 +47,7 @@ final class PayrollCalculator {
       INNER JOIN payroll_multiplier_profiles m
         ON m.id = p.multiplier_profile_id
       WHERE p.position_name = ?
+        AND p.is_active = 1
       LIMIT 1
     ");
     $st->execute([$position]);

@@ -20,11 +20,18 @@ $attendanceRecords = (int) $S('attendance_records', 0);
 $payrollRuns       = (int) $S('payroll_runs', 0);
 $pendingFinanceAck = (int) $S('pending_finance_ack', 0);
 $forwardedToBuHead = (int) $S('for_bu_approval', 0);
+$pendingTaxApprovals = (int) $S('pending_tax_approval_requests', 0);
+$pendingRateApprovals = (int) $S('pending_rate_approval_requests', 0);
+$pendingPositionApprovals = (int) $S('pending_position_approval_requests', 0);
+$pendingApprovalTransactions = (int) $S(
+    'pending_finance_supervisor_approvals',
+    $pendingTaxApprovals + $pendingRateApprovals + $pendingPositionApprovals
+);
 
-$supervisionQueue = $pendingFinanceAck + $forwardedToBuHead;
+$supervisionQueue = $pendingFinanceAck + $forwardedToBuHead + $pendingApprovalTransactions;
 $supervisionMode  = $supervisionQueue >= 12 ? 'Heavy supervision load' : ($supervisionQueue >= 5 ? 'Finance queue active' : 'Finance queue manageable');
-$releaseSignal    = $forwardedToBuHead > 0 ? 'Runs forwarded to BU Head' : 'Awaiting finance-reviewed handoff';
-$visibilityTotal  = $employees + $attendanceRecords + $payrollRuns;
+$approvalSignal   = $pendingApprovalTransactions > 0 ? 'Approval transactions pending' : 'No approval transactions pending';
+$visibilityTotal  = $employees + $payrollRuns;
 
 function dash_icon(string $name): string {
     $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -728,19 +735,19 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Supervision queue</div>
           <div class="hero-card-value"><?= e((string) $supervisionQueue) ?></div>
-          <div class="hero-card-sub">Finance runs pending acknowledgement plus those already forwarded to BU Head.</div>
+          <div class="hero-card-sub">Payroll handoffs plus tax, rate, and position approval transactions waiting for review.</div>
         </div>
 
         <div class="hero-card">
-          <div class="hero-card-label">Release signal</div>
-          <div class="hero-card-value"><?= e($releaseSignal) ?></div>
-          <div class="hero-card-sub">Current status of payroll runs nearing finance completion and BU Head handoff.</div>
+          <div class="hero-card-label">Approval signal</div>
+          <div class="hero-card-value"><?= e($approvalSignal) ?></div>
+          <div class="hero-card-sub">Current status of Finance Supervisor approval queues for master data changes.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
           <div class="hero-card-value"><?= e((string) $visibilityTotal) ?></div>
-          <div class="hero-card-sub">Combined manpower, attendance, and payroll records under finance supervisor oversight.</div>
+          <div class="hero-card-sub">Combined manpower and payroll records under finance supervisor oversight.</div>
         </div>
       </div>
     </div>
@@ -760,20 +767,7 @@ function dash_icon(string $name): string {
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/attendance')) ?>">
-      <div class="stat-top">
-        <div>
-          <div class="stat-label">Attendance Records</div>
-          <div class="stat-value"><?= e((string) $attendanceRecords) ?></div>
-        </div>
-        <div class="stat-icon"><?= dash_icon('clock') ?></div>
-      </div>
-      <div class="stat-desc">
-        Attendance entries available for validation and cross-checking against payroll figures.
-      </div>
-    </a>
-
-    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">For Acknowledgement</div>
@@ -786,7 +780,7 @@ function dash_icon(string $name): string {
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Forwarded to BU Head</div>
@@ -796,6 +790,45 @@ function dash_icon(string $name): string {
       </div>
       <div class="stat-desc">
         Runs that have passed finance review and are now waiting for BU Head approval.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/taxes')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Tax Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingTaxApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('calculator') ?></div>
+      </div>
+      <div class="stat-desc">
+        Tax setting changes submitted by finance and waiting for supervisor approval.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/rates')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Rate Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingRateApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('money') ?></div>
+      </div>
+      <div class="stat-desc">
+        Payroll multiplier changes pending review before they become active rates.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/position')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Position Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingPositionApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('briefcase') ?></div>
+      </div>
+      <div class="stat-desc">
+        Position and designation requests waiting for finance supervisor action.
       </div>
     </a>
   </section>
@@ -812,12 +845,12 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="quick-grid">
-          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
+          <a class="quick-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
             <div class="quick-icon"><?= dash_icon('file') ?></div>
             <div>
-              <h3 class="quick-title">Review payroll queue</h3>
+              <h3 class="quick-title">Review payroll progress</h3>
               <div class="quick-text">
-                Monitor payroll runs waiting for finance acknowledgement and track forwarded runs.
+                Monitor payroll movement through analytics without opening voucher records.
               </div>
             </div>
           </a>
@@ -891,10 +924,67 @@ function dash_icon(string $name): string {
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
             <div class="mini-text">Overall payroll activity visible to finance supervisors.</div>
           </div>
+
+          <div class="mini-box">
+            <div class="mini-label">Approval Transactions</div>
+            <div class="mini-value"><?= e((string) $pendingApprovalTransactions) ?></div>
+            <div class="mini-text">Tax, rate, and position requests waiting for action.</div>
+          </div>
         </div>
       </div>
     </div>
 
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">Approvals</div>
+          <h2 class="panel-title">Approval transaction queue</h2>
+          <p class="panel-sub">Direct links to Finance Supervisor approval work for taxes, payroll rates, and positions.</p>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="list">
+          <a class="list-item" href="<?= e(Response::url('/taxes')) ?>" style="text-decoration:none; color:inherit;">
+            <div class="list-icon"><?= dash_icon('calculator') ?></div>
+            <div>
+              <h3 class="item-title">Tax setting approvals</h3>
+              <div class="item-text">
+                Pending tax changes:
+                <b><?= e((string) $pendingTaxApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+
+          <a class="list-item" href="<?= e(Response::url('/rates')) ?>" style="text-decoration:none; color:inherit;">
+            <div class="list-icon"><?= dash_icon('money') ?></div>
+            <div>
+              <h3 class="item-title">Payroll rate approvals</h3>
+              <div class="item-text">
+                Pending multiplier changes:
+                <b><?= e((string) $pendingRateApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+
+          <a class="list-item" href="<?= e(Response::url('/position')) ?>" style="text-decoration:none; color:inherit;">
+            <div class="list-icon"><?= dash_icon('briefcase') ?></div>
+            <div>
+              <h3 class="item-title">Position approvals</h3>
+              <div class="item-text">
+                Pending position/designation requests:
+                <b><?= e((string) $pendingPositionApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+        </div>
+
+        <div class="footer-note" style="margin-top:14px;">
+          Total pending Finance Supervisor approval transactions:
+          <b><?= e((string) $pendingApprovalTransactions) ?></b>.
+        </div>
+      </div>
+    </div>
 
   </section>
 
@@ -929,7 +1019,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Awaiting finance review:
                 <b><?= e((string) $pendingFinanceAck) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Open Analytics</a>
               </div>
             </div>
           </div>
@@ -941,7 +1031,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Finance-approved and pending BU Head sign-off:
                 <b><?= e((string) $forwardedToBuHead) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Track Progress</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Track Progress</a>
               </div>
             </div>
           </div>
@@ -953,7 +1043,43 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 All payroll runs in the system:
                 <b><?= e((string) $payrollRuns) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View All</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/payroll/analytics')) ?>">View Analytics</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('calculator') ?></div>
+            <div>
+              <h3 class="item-title">Tax approvals</h3>
+              <div class="item-text">
+                Tax setting requests waiting for Finance Supervisor action:
+                <b><?= e((string) $pendingTaxApprovals) ?></b>
+                &bull; <a class="text-link" href="<?= e(Response::url('/taxes')) ?>">Open Taxes</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('money') ?></div>
+            <div>
+              <h3 class="item-title">Payroll rate approvals</h3>
+              <div class="item-text">
+                Payroll multiplier requests waiting for Finance Supervisor action:
+                <b><?= e((string) $pendingRateApprovals) ?></b>
+                &bull; <a class="text-link" href="<?= e(Response::url('/rates')) ?>">Open Rates</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('briefcase') ?></div>
+            <div>
+              <h3 class="item-title">Position approvals</h3>
+              <div class="item-text">
+                Position/designation requests waiting for Finance Supervisor action:
+                <b><?= e((string) $pendingPositionApprovals) ?></b>
+                &bull; <a class="text-link" href="<?= e(Response::url('/position')) ?>">Open Positions</a>
               </div>
             </div>
           </div>

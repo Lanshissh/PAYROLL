@@ -13,11 +13,87 @@ if (!function_exists('voucher_money')) {
   }
 }
 
+if (!function_exists('voucher_date_columns')) {
+  function voucher_date_columns(string $from, string $to): array {
+    $fromTs = strtotime($from);
+    $toTs = strtotime($to);
+    if ($fromTs === false || $toTs === false) {
+      return [];
+    }
+
+    if ($fromTs > $toTs) {
+      [$fromTs, $toTs] = [$toTs, $fromTs];
+    }
+
+    $days = [];
+    $cursor = $fromTs;
+    while ($cursor <= $toTs && count($days) < 31) {
+      $days[] = [
+        'date' => date('Y-m-d', $cursor),
+        'day' => date('j', $cursor),
+      ];
+
+      $cursor = strtotime('+1 day', $cursor);
+      if ($cursor === false) {
+        break;
+      }
+    }
+
+    return $days;
+  }
+}
+
+if (!function_exists('voucher_dtr_hours')) {
+  function voucher_dtr_hours(int $minutes): string {
+    if ($minutes <= 0) {
+      return '';
+    }
+
+    $hours = $minutes / 60;
+    return abs($hours - round($hours)) < 0.01
+      ? (string)((int)round($hours))
+      : rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
+  }
+}
+
 $status = (string)($run['status'] ?? 'draft');
 $workflowLabel = (string)($run['workflow_label'] ?? ucfirst(str_replace('_', ' ', (string)($run['workflow_stage'] ?? 'draft'))));
 $runId = (int)($run['id'] ?? 0);
 $employeeCount = (int)($summary['employees'] ?? count($items));
 $generatedAt = date('Y-m-d H:i');
+$attendanceDateColumns = voucher_date_columns((string)($run['cutoff_start'] ?? ''), (string)($run['cutoff_end'] ?? ''));
+$attendanceEmployees = [];
+foreach ($items as $item) {
+  $employeeKey = (string)((int)($item['employee_id'] ?? 0));
+  if ($employeeKey === '0') {
+    $employeeKey = strtolower((string)($item['employee_no'] ?? '') . '|' . (string)($item['last_name'] ?? '') . '|' . (string)($item['first_name'] ?? ''));
+  }
+
+  if (!isset($attendanceEmployees[$employeeKey])) {
+    $attendanceEmployees[$employeeKey] = [
+      'employee_no' => (string)($item['employee_no'] ?? ''),
+      'employee_name' => trim((string)($item['last_name'] ?? '') . ', ' . (string)($item['first_name'] ?? '')),
+      'days' => [],
+      'total_minutes' => 0,
+    ];
+  }
+
+  $attendanceRows = is_array($item['attendance_time_rows'] ?? null) ? $item['attendance_time_rows'] : [];
+  foreach ($attendanceRows as $attendanceRow) {
+    $dateKey = (string)($attendanceRow['date'] ?? '');
+    if ($dateKey === '') {
+      continue;
+    }
+
+    $minutesWorked = (int)($attendanceRow['minutes_worked'] ?? 0);
+    $attendanceEmployees[$employeeKey]['days'][$dateKey] = [
+      'in' => (string)($attendanceRow['in'] ?? ''),
+      'out' => (string)($attendanceRow['out'] ?? ''),
+      'total' => (string)($attendanceRow['total'] ?? voucher_dtr_hours($minutesWorked)),
+    ];
+    $attendanceEmployees[$employeeKey]['total_minutes'] += $minutesWorked;
+  }
+}
 ?>
 <!doctype html>
 <html lang="en">
@@ -118,26 +194,6 @@ $generatedAt = date('Y-m-d H:i');
       color:#0f172a;
     }
 
-    .badge-row{
-      display:flex;
-      gap:8px;
-      flex-wrap:wrap;
-      margin-top:10px;
-    }
-
-    .badge{
-      display:inline-flex;
-      align-items:center;
-      min-height:28px;
-      padding:0 10px;
-      border-radius:999px;
-      border:1px solid #bfdbfe;
-      background:#eff6ff;
-      color:#1d4ed8;
-      font-size:12px;
-      font-weight:700;
-    }
-
     .side-card{
       min-width:260px;
       padding:14px 16px;
@@ -160,34 +216,6 @@ $generatedAt = date('Y-m-d H:i');
       font-weight:800;
     }
 
-    .grid{
-      display:grid;
-      grid-template-columns:repeat(4, minmax(0, 1fr));
-      gap:12px;
-      margin-bottom:18px;
-    }
-
-    .stat{
-      padding:12px 14px;
-      border:1px solid #e2e8f0;
-      border-radius:12px;
-      background:#f8fafc;
-    }
-
-    .stat .label{
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.06em;
-      color:#64748b;
-      font-weight:700;
-    }
-
-    .stat .value{
-      margin-top:6px;
-      font-size:22px;
-      font-weight:800;
-    }
-
     .section{
       margin-top:18px;
     }
@@ -195,41 +223,6 @@ $generatedAt = date('Y-m-d H:i');
     .section h2{
       margin:0 0 10px;
       font-size:18px;
-    }
-
-    .timeline{
-      display:grid;
-      grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));
-      gap:10px;
-      margin-bottom:18px;
-    }
-
-    .timeline-step{
-      padding:10px 12px;
-      border:1px solid #dbeafe;
-      border-radius:10px;
-      background:#f8fbff;
-    }
-
-    .timeline-step.done{
-      border-color:#86efac;
-      background:#ecfdf5;
-    }
-
-    .timeline-step.active{
-      border-color:#93c5fd;
-      background:#eff6ff;
-    }
-
-    .timeline-step .title{
-      font-size:13px;
-      font-weight:700;
-      margin-bottom:4px;
-    }
-
-    .timeline-step .time{
-      font-size:12px;
-      color:#475569;
     }
 
     table{
@@ -256,6 +249,61 @@ $generatedAt = date('Y-m-d H:i');
       text-align:right;
       white-space:nowrap;
       font-variant-numeric:tabular-nums;
+    }
+
+    .voucher-attendance-wrap{
+      overflow-x:auto;
+    }
+
+    .voucher-attendance{
+      min-width:1180px;
+      table-layout:fixed;
+      border:2px solid #111111;
+      background:#ffffff;
+    }
+
+    .voucher-attendance th,
+    .voucher-attendance td{
+      border:2px solid #111111;
+      padding:4px 4px;
+      color:#111111;
+      background:#ffffff;
+      text-align:center;
+      vertical-align:middle;
+      font-size:10px;
+      line-height:1.12;
+      letter-spacing:0;
+    }
+
+    .voucher-attendance th{
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .voucher-attendance .yellow{
+      background:#fff35a;
+    }
+
+    .voucher-attendance-name{
+      width:170px;
+      text-align:left !important;
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .voucher-attendance-label{
+      width:42px;
+      font-weight:900;
+      text-transform:uppercase;
+    }
+
+    .voucher-attendance-day{
+      width:58px;
+    }
+
+    .voucher-attendance-total{
+      width:68px;
+      font-weight:900;
     }
 
     .note{
@@ -316,10 +364,6 @@ $generatedAt = date('Y-m-d H:i');
             <div>Cutoff: <strong><?= e((string)($run['cutoff_start'] ?? '-')) ?> to <?= e((string)($run['cutoff_end'] ?? '-')) ?></strong></div>
             <div>Next Action: <strong><?= e($nextActionLabel !== '' ? $nextActionLabel : '-') ?></strong></div>
           </div>
-          <div class="badge-row">
-            <span class="badge"><?= e($status) ?></span>
-            <span class="badge"><?= e($workflowLabel) ?></span>
-          </div>
         </div>
 
         <div class="side-card">
@@ -328,88 +372,6 @@ $generatedAt = date('Y-m-d H:i');
           <div style="height:10px;"></div>
           <div class="label">Employees</div>
           <div style="font-size:18px; font-weight:800; margin-top:4px;"><?= e((string)$employeeCount) ?></div>
-        </div>
-      </div>
-
-      <div class="timeline">
-        <?php foreach ($workflowTimeline as $step): ?>
-          <?php
-            $stepClass = !empty($step['done']) ? 'timeline-step done' : 'timeline-step';
-            if (($step['key'] ?? '') === ($run['workflow_stage'] ?? '')) {
-              $stepClass .= ' active';
-            }
-          ?>
-          <div class="<?= e($stepClass) ?>">
-            <div class="title"><?= e((string)($step['label'] ?? 'Step')) ?></div>
-            <div class="time">
-              <?php if (!empty($step['time'])): ?>
-                <?= e((string)$step['time']) ?>
-              <?php elseif (($step['key'] ?? '') === ($run['workflow_stage'] ?? '')): ?>
-                Current stage
-              <?php else: ?>
-                Waiting
-              <?php endif; ?>
-            </div>
-          </div>
-        <?php endforeach; ?>
-      </div>
-
-      <div class="grid">
-        <div class="stat">
-          <div class="label">Total Amount</div>
-          <div class="value"><?= e(voucher_money($summary['total_amount'] ?? 0)) ?></div>
-        </div>
-        <div class="stat">
-          <div class="label">Gross</div>
-          <div class="value"><?= e(voucher_money($summary['gross'] ?? 0)) ?></div>
-        </div>
-        <div class="stat">
-          <div class="label">Hours</div>
-          <div class="value"><?= e(voucher_money($summary['hours'] ?? 0)) ?></div>
-        </div>
-        <div class="stat">
-          <div class="label">Days</div>
-          <div class="value"><?= e((string)($summary['days'] ?? 0)) ?></div>
-        </div>
-      </div>
-
-      <div class="section">
-        <h2>Payroll Breakdown Summary</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Component</th>
-              <th class="num">Amount</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td>Regular Pay</td><td class="num"><?= e(voucher_money($summary['regular_pay'] ?? 0)) ?></td><td>Regular hours computation</td></tr>
-            <tr><td>OT Pay</td><td class="num"><?= e(voucher_money($summary['regular_ot_pay'] ?? 0)) ?></td><td>Overtime pay component</td></tr>
-            <tr><td>Holiday</td><td class="num"><?= e(voucher_money($summary['regular_holiday_pay'] ?? 0)) ?></td><td>Regular holiday base</td></tr>
-            <tr><td>OT Holiday</td><td class="num"><?= e(voucher_money($summary['regular_holiday_ot_pay'] ?? 0)) ?></td><td>Holiday overtime</td></tr>
-            <tr><td>Special Holiday</td><td class="num"><?= e(voucher_money($summary['special_holiday_pay'] ?? 0)) ?></td><td>Special holiday base</td></tr>
-            <tr><td>OT Special Holiday</td><td class="num"><?= e(voucher_money($summary['special_holiday_ot_pay'] ?? 0)) ?></td><td>Special holiday overtime</td></tr>
-            <tr><td>Sunday</td><td class="num"><?= e(voucher_money($summary['sunday_pay'] ?? 0)) ?></td><td>Rest day / Sunday base</td></tr>
-            <tr><td>OT Sunday</td><td class="num"><?= e(voucher_money($summary['sunday_ot_pay'] ?? 0)) ?></td><td>Rest day / Sunday overtime</td></tr>
-            <tr><td>Night Differential</td><td class="num"><?= e(voucher_money($summary['night_diff_pay'] ?? 0)) ?></td><td>Night differential component</td></tr>
-            <tr><td>Subtotal</td><td class="num"><?= e(voucher_money($summary['subtotal_pay'] ?? 0)) ?></td><td>Before fee and tax</td></tr>
-            <tr><td>Agency Fee</td><td class="num"><?= e(voucher_money($summary['admin_fee'] ?? 0)) ?></td><td>Based on agency rate</td></tr>
-            <tr><td>VAT</td><td class="num"><?= e(voucher_money($summary['vat_amount'] ?? 0)) ?></td><td>Applied to agency fee</td></tr>
-            <tr><td>Withholding Tax</td><td class="num"><?= e(voucher_money($summary['withholding_tax'] ?? 0)) ?></td><td>Applied to agency fee</td></tr>
-            <tr><td>Total Amount</td><td class="num"><?= e(voucher_money($summary['total_amount'] ?? 0)) ?></td><td>Subtotal + fee + VAT - withholding</td></tr>
-            <tr><td>Adjustments</td><td class="num"><?= e(voucher_money($summary['adjustments'] ?? 0)) ?></td><td>Late, undertime, and manual adjustments</td></tr>
-          </tbody>
-          <tfoot>
-            <tr>
-              <th>Grand Total</th>
-              <th class="num"><?= e(voucher_money($summary['gross'] ?? 0)) ?></th>
-              <th></th>
-            </tr>
-          </tfoot>
-        </table>
-        <div class="note">
-          Quick stats: Late <?= e((string)($summary['late_min'] ?? 0)) ?> min, Undertime <?= e((string)($summary['ut_min'] ?? 0)) ?> min, OT <?= e((string)($summary['ot_min'] ?? 0)) ?> min, ND <?= e((string)($summary['nd_min'] ?? 0)) ?> min.
         </div>
       </div>
 
@@ -459,6 +421,106 @@ $generatedAt = date('Y-m-d H:i');
             <?php endif; ?>
           </tbody>
         </table>
+      </div>
+
+      <div class="section">
+        <h2>Attendance Time Record</h2>
+        <?php if ($attendanceDateColumns !== [] && $attendanceEmployees !== []): ?>
+          <div class="voucher-attendance-wrap">
+            <table class="voucher-attendance">
+              <thead>
+                <tr>
+                  <th class="yellow" colspan="2">Covered Payroll Period</th>
+                  <th class="yellow" colspan="<?= e((string)count($attendanceDateColumns)) ?>">
+                    <?= e((string)($run['cutoff_start'] ?? '-')) ?> to <?= e((string)($run['cutoff_end'] ?? '-')) ?>
+                  </th>
+                  <th class="yellow">Total<br>Hours</th>
+                </tr>
+                <tr>
+                  <th class="voucher-attendance-name">Name of Personnel</th>
+                  <th class="voucher-attendance-label"></th>
+                  <?php foreach ($attendanceDateColumns as $index => $day): ?>
+                    <th class="voucher-attendance-day yellow"><?= e((string)($index + 1)) ?></th>
+                  <?php endforeach; ?>
+                  <th class="voucher-attendance-total" rowspan="2">Hours</th>
+                </tr>
+                <tr>
+                  <th class="voucher-attendance-name">(Last Name, Given Name)</th>
+                  <th class="voucher-attendance-label"></th>
+                  <?php foreach ($attendanceDateColumns as $day): ?>
+                    <th class="voucher-attendance-day"><?= e((string)($day['day'] ?? '')) ?></th>
+                  <?php endforeach; ?>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($attendanceEmployees as $employee): ?>
+                  <?php $employeeDays = is_array($employee['days'] ?? null) ? $employee['days'] : []; ?>
+                  <?php foreach (['in' => 'IN', 'out' => 'OUT', 'total' => 'TOTAL'] as $rowKey => $rowLabel): ?>
+                    <tr>
+                      <?php if ($rowKey === 'in'): ?>
+                        <td class="voucher-attendance-name" rowspan="3">
+                          <?= e((string)($employee['employee_name'] ?? '')) ?>
+                        </td>
+                      <?php endif; ?>
+                      <td class="voucher-attendance-label"><?= e($rowLabel) ?></td>
+                      <?php foreach ($attendanceDateColumns as $day): ?>
+                        <?php $dateKey = (string)($day['date'] ?? ''); ?>
+                        <td><?= e((string)($employeeDays[$dateKey][$rowKey] ?? '')) ?></td>
+                      <?php endforeach; ?>
+                      <?php if ($rowKey === 'in'): ?>
+                        <td class="voucher-attendance-total" rowspan="3">
+                          <?= e(voucher_dtr_hours((int)($employee['total_minutes'] ?? 0))) ?>
+                        </td>
+                      <?php endif; ?>
+                    </tr>
+                  <?php endforeach; ?>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php else: ?>
+          <div class="note">No attendance times found for this voucher.</div>
+        <?php endif; ?>
+      </div>
+
+      <div class="section">
+        <h2>Payroll Breakdown Summary</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th class="num">Amount</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Regular Pay</td><td class="num"><?= e(voucher_money($summary['regular_pay'] ?? 0)) ?></td><td>Regular hours computation</td></tr>
+            <tr><td>OT Pay</td><td class="num"><?= e(voucher_money($summary['regular_ot_pay'] ?? 0)) ?></td><td>Overtime pay component</td></tr>
+            <tr><td>Holiday</td><td class="num"><?= e(voucher_money($summary['regular_holiday_pay'] ?? 0)) ?></td><td>Regular holiday base</td></tr>
+            <tr><td>OT Holiday</td><td class="num"><?= e(voucher_money($summary['regular_holiday_ot_pay'] ?? 0)) ?></td><td>Holiday overtime</td></tr>
+            <tr><td>Special Holiday</td><td class="num"><?= e(voucher_money($summary['special_holiday_pay'] ?? 0)) ?></td><td>Special holiday base</td></tr>
+            <tr><td>OT Special Holiday</td><td class="num"><?= e(voucher_money($summary['special_holiday_ot_pay'] ?? 0)) ?></td><td>Special holiday overtime</td></tr>
+            <tr><td>Sunday</td><td class="num"><?= e(voucher_money($summary['sunday_pay'] ?? 0)) ?></td><td>Rest day / Sunday base</td></tr>
+            <tr><td>OT Sunday</td><td class="num"><?= e(voucher_money($summary['sunday_ot_pay'] ?? 0)) ?></td><td>Rest day / Sunday overtime</td></tr>
+            <tr><td>Night Differential</td><td class="num"><?= e(voucher_money($summary['night_diff_pay'] ?? 0)) ?></td><td>Night differential component</td></tr>
+            <tr><td>Subtotal</td><td class="num"><?= e(voucher_money($summary['subtotal_pay'] ?? 0)) ?></td><td>Before fee and tax</td></tr>
+            <tr><td>Agency Fee</td><td class="num"><?= e(voucher_money($summary['admin_fee'] ?? 0)) ?></td><td>Based on agency rate</td></tr>
+            <tr><td>VAT</td><td class="num"><?= e(voucher_money($summary['vat_amount'] ?? 0)) ?></td><td>Applied to agency fee</td></tr>
+            <tr><td>Withholding Tax</td><td class="num"><?= e(voucher_money($summary['withholding_tax'] ?? 0)) ?></td><td>Applied to agency fee</td></tr>
+            <tr><td>Total Amount</td><td class="num"><?= e(voucher_money($summary['total_amount'] ?? 0)) ?></td><td>Subtotal + fee + VAT - withholding</td></tr>
+            <tr><td>Adjustments</td><td class="num"><?= e(voucher_money($summary['adjustments'] ?? 0)) ?></td><td>Late, undertime, and manual adjustments</td></tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th>Grand Total</th>
+              <th class="num"><?= e(voucher_money($summary['gross'] ?? 0)) ?></th>
+              <th></th>
+            </tr>
+          </tfoot>
+        </table>
+        <div class="note">
+          Quick stats: Late <?= e((string)($summary['late_min'] ?? 0)) ?> min, Undertime <?= e((string)($summary['ut_min'] ?? 0)) ?> min, OT <?= e((string)($summary['ot_min'] ?? 0)) ?> min, ND <?= e((string)($summary['nd_min'] ?? 0)) ?> min.
+        </div>
       </div>
 
       <div class="footer-note">

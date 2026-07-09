@@ -5,6 +5,7 @@ use App\Core\Response;
 $agencies = $agencies ?? [];
 $buildings = $buildings ?? [];
 $taxSettings = isset($taxSettings) && is_array($taxSettings) ? $taxSettings : [];
+$contractFilesByAgency = isset($contractFilesByAgency) && is_array($contractFilesByAgency) ? $contractFilesByAgency : [];
 $agencySearch = trim((string)($agencySearch ?? ''));
 $selectedBuildingId = (int)($selectedBuildingId ?? 0);
 $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selectedBuildingId > 0;
@@ -35,6 +36,8 @@ $agencyContractFiles = static function ($pathValue, $nameValue): array {
 
     $name = trim((string)($names[$index] ?? ''));
     $files[] = [
+      'id' => 0,
+      'path' => $path,
       'url' => Response::url($path),
       'name' => $name !== '' ? $name : (count($paths) > 1 ? 'Contract image ' . ($index + 1) : 'View contract'),
     ];
@@ -45,6 +48,67 @@ $agencyContractFiles = static function ($pathValue, $nameValue): array {
 
 $agencyContractFilesJson = static function (array $files): string {
   return json_encode(array_values($files), JSON_UNESCAPED_SLASHES) ?: '[]';
+};
+
+$agencyStoredContractFile = static function (array $file): ?array {
+  $path = trim((string)($file['file_path'] ?? ''));
+  if ($path === '') {
+    return null;
+  }
+
+  $name = trim((string)($file['original_name'] ?? ''));
+  $extension = strtolower((string)pathinfo($name !== '' ? $name : $path, PATHINFO_EXTENSION));
+
+  return [
+    'id' => (int)($file['id'] ?? 0),
+    'path' => $path,
+    'url' => Response::url($path),
+    'name' => $name !== '' ? $name : basename(str_replace('\\', '/', $path)),
+    'type' => $extension,
+    'endDate' => trim((string)($file['contract_end_date'] ?? '')),
+    'uploadedAt' => trim((string)($file['created_at'] ?? '')),
+  ];
+};
+
+$agencyMergeContractFiles = static function (array $historyFiles, array $currentFiles, string $contractEndDate) use ($agencyStoredContractFile): array {
+  $files = [];
+  $seen = [];
+
+  foreach ($historyFiles as $historyFile) {
+    if (!is_array($historyFile)) {
+      continue;
+    }
+
+    $mapped = $agencyStoredContractFile($historyFile);
+    if ($mapped === null) {
+      continue;
+    }
+
+    $key = (string)$mapped['url'];
+    $seen[$key] = true;
+    $files[] = $mapped;
+  }
+
+  foreach ($currentFiles as $currentFile) {
+    $url = trim((string)($currentFile['url'] ?? ''));
+    if ($url === '' || isset($seen[$url])) {
+      continue;
+    }
+
+    $name = trim((string)($currentFile['name'] ?? ''));
+    $extension = strtolower((string)pathinfo($name !== '' ? $name : $url, PATHINFO_EXTENSION));
+    $files[] = [
+      'id' => (int)($currentFile['id'] ?? 0),
+      'path' => trim((string)($currentFile['path'] ?? '')),
+      'url' => $url,
+      'name' => $name !== '' ? $name : basename(str_replace('\\', '/', $url)),
+      'type' => $extension,
+      'endDate' => $contractEndDate,
+      'uploadedAt' => '',
+    ];
+  }
+
+  return $files;
 };
 ?>
 <style>
@@ -87,7 +151,7 @@ $agencyContractFilesJson = static function (array $files): string {
   }
 
   .agency-actions-col{
-    width:220px;
+    width:320px;
     text-align:center;
   }
 
@@ -96,7 +160,7 @@ $agencyContractFilesJson = static function (array $files): string {
     align-items:center;
     justify-content:center;
     gap:8px;
-    flex-wrap:nowrap;
+    flex-wrap:wrap;
   }
 
   .agency-actions-cell form{
@@ -154,6 +218,87 @@ $agencyContractFilesJson = static function (array $files): string {
   .agency-contract-links{
     display:inline-grid;
     gap:4px;
+  }
+
+  .agency-contract-files-modal .modal{
+    max-width:720px;
+    border-radius:18px;
+  }
+
+  .agency-contract-file-list{
+    display:grid;
+    gap:10px;
+    margin:12px 0 18px;
+  }
+
+  .agency-contract-file-row{
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:12px;
+    align-items:center;
+    padding:12px 14px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-contract-file-actions{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+
+  .agency-contract-file-actions form{
+    margin:0;
+  }
+
+  .agency-contract-file-name{
+    border:0;
+    padding:0;
+    background:transparent;
+    color:#1d4ed8;
+    font-weight:800;
+    text-align:left;
+    cursor:pointer;
+  }
+
+  .agency-contract-file-name:hover{
+    text-decoration:underline;
+  }
+
+  .agency-contract-upload-box{
+    display:grid;
+    gap:10px;
+    padding-top:14px;
+    border-top:1px solid #e2e8f0;
+  }
+
+  .agency-contract-upload-grid{
+    display:grid;
+    grid-template-columns:180px 1fr;
+    gap:12px;
+  }
+
+  .agency-contract-preview-modal .modal{
+    width:min(920px, calc(100vw - 32px));
+    max-width:920px;
+  }
+
+  .agency-contract-preview-frame,
+  .agency-contract-preview-image{
+    width:100%;
+    min-height:62vh;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-contract-preview-image{
+    display:block;
+    object-fit:contain;
+    max-height:70vh;
   }
 
   .agency-building-picker{
@@ -286,6 +431,17 @@ $agencyContractFilesJson = static function (array $files): string {
     background:#111827;
   }
 
+  html[data-theme="dark"] .agency-contract-file-row,
+  html[data-theme="dark"] .agency-contract-preview-frame,
+  html[data-theme="dark"] .agency-contract-preview-image{
+    border-color:#334155;
+    background:#111827;
+  }
+
+  html[data-theme="dark"] .agency-contract-upload-box{
+    border-color:#334155;
+  }
+
   html[data-theme="dark"] .agency-tax-base{
     border-color:#334155;
     background:#111827;
@@ -306,6 +462,11 @@ $agencyContractFilesJson = static function (array $files): string {
     }
 
     .agency-building-picker .building-picker-list{
+      grid-template-columns:1fr;
+    }
+
+    .agency-contract-upload-grid,
+    .agency-contract-file-row{
       grid-template-columns:1fr;
     }
   }
@@ -382,10 +543,12 @@ $agencyContractFilesJson = static function (array $files): string {
           $contractPath = trim((string)($a['contract_path'] ?? ''));
           $contractName = trim((string)($a['contract_original_name'] ?? ''));
           $contractFiles = $agencyContractFiles($contractPath, $contractName);
-          $contractFilesData = $agencyContractFilesJson($contractFiles);
           $contractUrl = $contractFiles[0]['url'] ?? '';
           $contractPrimaryName = $contractFiles[0]['name'] ?? '';
           $contractEndDate = trim((string)($a['contract_end_date'] ?? ''));
+          $currentContractFilesData = $agencyContractFilesJson($contractFiles);
+          $allContractFiles = $agencyMergeContractFiles($contractFilesByAgency[(int)($a['id'] ?? 0)] ?? [], $contractFiles, $contractEndDate);
+          $contractFilesData = $agencyContractFilesJson($allContractFiles);
         ?>
         <tr>
           <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
@@ -427,8 +590,18 @@ $agencyContractFilesJson = static function (array $files): string {
                 data-contract-end-date="<?= e($contractEndDate) ?>"
                 data-contract-url="<?= e($contractUrl) ?>"
                 data-contract-name="<?= e($contractPrimaryName) ?>"
-                data-contract-files="<?= e($contractFilesData) ?>"
+                data-contract-files="<?= e($currentContractFilesData) ?>"
               >Edit</button>
+
+              <button
+                class="btn"
+                type="button"
+                data-open-modal="agencyContractsModal"
+                data-contracts-agency-id="<?= e((string)$a['id']) ?>"
+                data-contracts-agency-name="<?= e($a['name'] ?? '') ?>"
+                data-contracts-end-date="<?= e($contractEndDate) ?>"
+                data-contract-files="<?= e($contractFilesData) ?>"
+              >Update Contract</button>
 
             <form method="post" action="<?= e(Response::url('/agencies/inactive')) ?>" data-confirm="Mark this agency inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
@@ -694,13 +867,68 @@ $agencyContractFilesJson = static function (array $files): string {
           <span class="agency-contract-links" id="edit_agency_contract_links"></span>
           <span id="edit_agency_contract_empty" hidden>No contract uploaded.</span>
         </div>
-        <p class="small" style="margin-top:6px; opacity:.75;">Upload a new contract only if you want to replace the current file. Image uploads are compressed and limited to 2 images.</p>
+        <p class="small" style="margin-top:6px; opacity:.75;">Upload a new contract only if you want to set a new current file. Previous contracts stay in history.</p>
       </div>
 
       <div class="modal-actions">
         <button class="btn primary" type="submit">Update</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div class="modal-overlay agency-contract-files-modal" id="agencyContractsModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agencyContractsTitle">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="agencyContractsTitle">Agency Contracts</h3>
+        <div class="small" id="agency_contracts_subtitle">Current and past contract files.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close contracts">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="agency-contract-file-list" id="agency_contract_file_list"></div>
+      <div class="small" id="agency_contract_file_empty" hidden>No contract files uploaded yet.</div>
+
+      <form class="agency-contract-upload-box" method="post" action="<?= e(Response::url('/agencies/contracts/store')) ?>" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="agency_id" id="agency_contracts_agency_id" value="">
+
+        <div class="agency-contract-upload-grid">
+          <div>
+            <label>End Date</label>
+            <input class="input" type="date" name="contract_end_date" id="agency_contracts_end_date">
+          </div>
+          <div>
+            <label>Update Contract</label>
+            <input class="input" type="file" name="contract_file[]" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" multiple required>
+          </div>
+        </div>
+
+        <p class="small" style="opacity:.75;">Uploading a new contract sets it as current. Previous contracts stay in history.</p>
+        <div class="modal-actions" style="padding:0;">
+          <button class="btn primary" type="submit">Upload Contract</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay agency-contract-preview-modal" id="agencyContractPreviewModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agencyContractPreviewTitle">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="agencyContractPreviewTitle">Contract File</h3>
+        <div class="small" id="agency_contract_preview_meta"></div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close preview">&times;</button>
+    </div>
+
+    <div class="modal-body" id="agency_contract_preview_body"></div>
+    <div class="modal-actions">
+      <a class="btn" id="agency_contract_preview_open" href="#" target="_blank" rel="noopener">Open File</a>
+    </div>
   </div>
 </div>
 
@@ -796,6 +1024,12 @@ $agencyContractFilesJson = static function (array $files): string {
     if (field) field.value = value || '';
   }
 
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, function(ch) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch] || ch;
+    });
+  }
+
   function populateContractLinks(button) {
     var linksWrap = document.getElementById('edit_agency_contract_links');
     var empty = document.getElementById('edit_agency_contract_empty');
@@ -840,6 +1074,142 @@ $agencyContractFilesJson = static function (array $files): string {
         linksWrap.appendChild(document.createTextNode(file.name || 'View contract'));
       }
     });
+  }
+
+  function contractFilesFromButton(button) {
+    var files = [];
+    var rawFiles = button.getAttribute('data-contract-files') || '[]';
+    try {
+      files = JSON.parse(rawFiles);
+    } catch (err) {
+      files = [];
+    }
+
+    return Array.isArray(files) ? files.filter(function(file) {
+      return file && (file.url || file.name);
+    }) : [];
+  }
+
+  function contractFileMeta(file) {
+    var parts = [];
+    if (file.endDate) parts.push('End date: ' + file.endDate);
+    if (file.uploadedAt) parts.push('Uploaded: ' + file.uploadedAt);
+    return parts.join(' | ');
+  }
+
+  function populateAgencyContracts(button) {
+    setValue('agency_contracts_agency_id', button.dataset.contractsAgencyId);
+    setValue('agency_contracts_end_date', button.dataset.contractsEndDate);
+
+    var subtitle = document.getElementById('agency_contracts_subtitle');
+    if (subtitle) {
+      subtitle.textContent = (button.dataset.contractsAgencyName || 'Agency') + ' contract files.';
+    }
+
+    var list = document.getElementById('agency_contract_file_list');
+    var empty = document.getElementById('agency_contract_file_empty');
+    if (!list || !empty) return;
+
+    list.innerHTML = '';
+    var files = contractFilesFromButton(button);
+    empty.hidden = files.length > 0;
+
+    files.forEach(function(file) {
+      var row = document.createElement('div');
+      row.className = 'agency-contract-file-row';
+
+      var main = document.createElement('div');
+      var nameButton = document.createElement('button');
+      nameButton.className = 'agency-contract-file-name';
+      nameButton.type = 'button';
+      nameButton.textContent = file.name || 'Contract file';
+      nameButton.setAttribute('data-open-modal', 'agencyContractPreviewModal');
+      nameButton.setAttribute('data-preview-url', file.url || '');
+      nameButton.setAttribute('data-preview-name', file.name || 'Contract file');
+      nameButton.setAttribute('data-preview-type', file.type || '');
+      nameButton.setAttribute('data-preview-meta', contractFileMeta(file));
+      main.appendChild(nameButton);
+
+      var meta = document.createElement('div');
+      meta.className = 'small';
+      meta.textContent = contractFileMeta(file) || 'Stored contract file';
+      main.appendChild(meta);
+
+      var open = document.createElement('a');
+      open.className = 'btn';
+      open.href = file.url || '#';
+      open.target = '_blank';
+      open.rel = 'noopener';
+      open.textContent = 'Open';
+
+      var actions = document.createElement('div');
+      actions.className = 'agency-contract-file-actions';
+      actions.appendChild(open);
+
+      var removeForm = document.createElement('form');
+      removeForm.method = 'post';
+      removeForm.action = '<?= e(Response::url('/agencies/contracts/delete')) ?>';
+      removeForm.setAttribute('data-confirm', 'Remove this contract file from the list?');
+      removeForm.innerHTML =
+        '<input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">' +
+        '<input type="hidden" name="agency_id" value="' + escapeHtml(button.dataset.contractsAgencyId || '') + '">' +
+        '<input type="hidden" name="contract_file_id" value="' + escapeHtml(file.id || '0') + '">' +
+        '<input type="hidden" name="contract_path" value="' + escapeHtml(file.path || '') + '">' +
+        '<button class="btn danger" type="submit">Remove</button>';
+      actions.appendChild(removeForm);
+
+      row.appendChild(main);
+      row.appendChild(actions);
+      list.appendChild(row);
+    });
+  }
+
+  function populateContractPreview(button) {
+    var url = button.getAttribute('data-preview-url') || '';
+    var name = button.getAttribute('data-preview-name') || 'Contract file';
+    var type = (button.getAttribute('data-preview-type') || '').toLowerCase();
+    var meta = button.getAttribute('data-preview-meta') || '';
+    var title = document.getElementById('agencyContractPreviewTitle');
+    var metaEl = document.getElementById('agency_contract_preview_meta');
+    var body = document.getElementById('agency_contract_preview_body');
+    var open = document.getElementById('agency_contract_preview_open');
+
+    if (title) title.textContent = name;
+    if (metaEl) metaEl.textContent = meta;
+    if (open) open.href = url || '#';
+    if (!body) return;
+
+    body.innerHTML = '';
+    if (!url) {
+      var missing = document.createElement('div');
+      missing.className = 'small';
+      missing.textContent = 'This file does not have a preview URL.';
+      body.appendChild(missing);
+      return;
+    }
+
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif'].indexOf(type) !== -1) {
+      var image = document.createElement('img');
+      image.className = 'agency-contract-preview-image';
+      image.src = url;
+      image.alt = name;
+      body.appendChild(image);
+      return;
+    }
+
+    if (type === 'pdf') {
+      var frame = document.createElement('iframe');
+      frame.className = 'agency-contract-preview-frame';
+      frame.src = url;
+      frame.title = name;
+      body.appendChild(frame);
+      return;
+    }
+
+    var fallback = document.createElement('div');
+    fallback.className = 'small';
+    fallback.textContent = 'Preview is not available for this file type. Use Open File to view or download it.';
+    body.appendChild(fallback);
   }
 
   function populateEditForm(button) {
@@ -891,6 +1261,14 @@ $agencyContractFilesJson = static function (array $files): string {
       if (modalId === 'agencyEditModal') {
         populateEditForm(openButton);
       }
+
+      if (modalId === 'agencyContractsModal') {
+        populateAgencyContracts(openButton);
+      }
+
+      if (modalId === 'agencyContractPreviewModal') {
+        populateContractPreview(openButton);
+      }
     }
 
     var toggle = e.target.closest('[data-building-picker-toggle]');
@@ -920,6 +1298,14 @@ $agencyContractFilesJson = static function (array $files): string {
   });
 
   document.addEventListener('submit', function(e) {
+    if (e.target && e.target.hasAttribute('data-confirm')) {
+      var message = e.target.getAttribute('data-confirm') || 'Are you sure?';
+      if (!confirm(message)) {
+        e.preventDefault();
+        return;
+      }
+    }
+
     if (e.target && e.target.id === 'agency_create_form') {
       syncBuildingSource('create');
     }

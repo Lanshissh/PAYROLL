@@ -10,18 +10,22 @@ use RuntimeException;
 final class PositionController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('finance', 'finance_supervisor', 'admin');
+    Auth::requireRole('finance', 'finance_supervisor', 'admin', 'agency');
     PositionApprovalRequest::ensureRequestTable();
 
+    $user = Auth::user();
+    $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
     $selectedId = (int)($_GET['id'] ?? 0);
     $position = $selectedId > 0 ? PositionApprovalRequest::findPosition($selectedId) : null;
 
     $this->view('position/index', [
       'title' => 'Position / Designation',
       'profiles' => PositionApprovalRequest::activePositions(),
+      'inactiveProfiles' => $isAgency ? [] : PositionApprovalRequest::inactivePositions(),
       'position' => $position,
       'multiplierProfiles' => PositionApprovalRequest::activeMultiplierProfiles(),
-      'positionRequests' => PositionApprovalRequest::requests(),
+      'positionRequests' => $isAgency ? [] : PositionApprovalRequest::requests(),
+      'isAgencyView' => $isAgency,
     ]);
   }
 
@@ -35,6 +39,7 @@ final class PositionController extends BaseController {
     $monthlySalary = (float)($_POST['monthly_salary'] ?? 0);
     $monthlyNoOfDays = (float)($_POST['monthly_no_of_days'] ?? 0);
     $multiplierProfileId = (int)($_POST['multiplier_profile_id'] ?? 0);
+    $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
 
     if ($positionName === '') {
       flash_set('error', 'Position / Designation is required.');
@@ -58,8 +63,8 @@ final class PositionController extends BaseController {
     $hourlyRate = 0.00;
 
     if ($monthlySalary > 0 && $monthlyNoOfDays > 0) {
-      $dailyRate = (float)bcdiv((string)$monthlySalary, (string)$monthlyNoOfDays, 13);
-      $hourlyRate = (float)bcdiv((string)$dailyRate, '8', 13);
+      $dailyRate = $monthlySalary / $monthlyNoOfDays;
+      $hourlyRate = $dailyRate / 8;
     }
 
     try {
@@ -73,6 +78,7 @@ final class PositionController extends BaseController {
         'hourly_rate' => $hourlyRate,
         'multiplier_profile_id' => $multiplierProfileId,
         'submitted_by' => (int)Auth::id(),
+        'source_request_id' => $sourceRequestId,
       ]);
     } catch (RuntimeException $e) {
       flash_set('error', $e->getMessage());
@@ -185,6 +191,12 @@ final class PositionController extends BaseController {
     $remarks = trim((string)($_POST['remarks'] ?? ''));
     if ($id <= 0) {
       flash_set('error', 'Invalid position approval request.');
+      $this->redirect('/position');
+      return;
+    }
+
+    if ($remarks === '') {
+      flash_set('error', 'Please enter a rejection reason before rejecting the position request.');
       $this->redirect('/position');
       return;
     }

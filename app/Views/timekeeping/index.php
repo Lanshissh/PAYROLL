@@ -72,7 +72,7 @@ if (function_exists('is_role')) {
 } else {
   $canManageSchedules = in_array(strtolower((string)($u['role'] ?? '')), ['admin', 'agency'], true);
 }
-$scheduleLockedStages = ['operation_approved', 'bu_head_approved'];
+$scheduleLockedStages = ['agency_submitted', 'operation_approved', 'bu_head_approved'];
 
 $selectedAgencyName = '-';
 foreach ($agencies as $a) {
@@ -404,6 +404,8 @@ foreach ($scheduleAgencyGroups as &$agencyGroup) {
   ];
   $pcFromKeys = array_keys($pcFromValues);
   $pcToKeys = array_keys($pcToValues);
+  $agencyGroup['pc_from_value'] = count($pcFromKeys) === 1 ? (string)$pcFromKeys[0] : '';
+  $agencyGroup['pc_to_value'] = count($pcToKeys) === 1 ? (string)$pcToKeys[0] : '';
   $agencyGroup['pc_from_label'] = count($pcFromKeys) === 1 ? $fmtDate($pcFromKeys[0]) : 'Multiple values';
   $agencyGroup['pc_to_label'] = count($pcToKeys) === 1 ? $fmtDate($pcToKeys[0]) : 'Multiple values';
   $agencyGroup['pc_period_label'] = ((int)($agencyGroup['summary']['total_rows'] ?? 0) <= 0)
@@ -479,6 +481,12 @@ $canRejectApproval =
     ($canBuHeadFinalApprovalRole && $attendanceWorkflowStage === 'operation_approved') ||
     ($canSecurityHeadFinalApprovalRole && $attendanceWorkflowStage === 'agency_submitted')
   );
+$scheduleRejectionRemarks = trim((string)($attendanceApproval['remarks'] ?? ''));
+$scheduleRejectedBy = trim((string)($attendanceApproval['reviewed_by_name'] ?? ''));
+$showScheduleRejectionNotice =
+  strtolower(trim((string)($attendanceApproval['status'] ?? ''))) === 'draft'
+  && trim((string)($attendanceApproval['reviewed_at'] ?? '')) !== ''
+  && $scheduleRejectionRemarks !== '';
 $approvalUnavailableMessage = 'No approval action is available for your role at this stage.';
 
 if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && !$canRejectApproval) {
@@ -2259,6 +2267,15 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               <span class="tk-badge"><?= e((string)$displayedScheduleSummary['total_rows']) ?> Schedule Rows</span>
               <span class="tk-badge primary"><?= e((string)$displayedScheduleSummary['total_employees']) ?> Employees</span>
             </div>
+
+            <?php if ($showScheduleRejectionNotice): ?>
+              <div class="small approval-review-note" style="margin-top:10px;">
+                <?php if ($scheduleRejectedBy !== ''): ?>
+                  <div><strong>Rejected by:</strong> <?= e($scheduleRejectedBy) ?></div>
+                <?php endif; ?>
+                <div><strong>Rejection Reason:</strong> <?= e($scheduleRejectionRemarks) ?></div>
+              </div>
+            <?php endif; ?>
           </div>
 
           <button
@@ -2466,6 +2483,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 $periodDetailSubtitle = $periodSubtitleParts !== []
                   ? implode(' | ', $periodSubtitleParts)
                   : 'Selected schedule period.';
+                $periodRejectionRemarks = trim((string)($approvalPeriod['remarks'] ?? ''));
+                $periodRejectedBy = trim((string)($approvalPeriod['reviewed_by_name'] ?? ''));
+                $showPeriodRejectionNotice =
+                  strtolower(trim((string)($approvalPeriod['status'] ?? ''))) === 'draft'
+                  && trim((string)($approvalPeriod['reviewed_at'] ?? '')) !== ''
+                  && $periodRejectionRemarks !== '';
               ?>
               <div
                 class="schedule-browser-period-item"
@@ -2480,6 +2503,14 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     <span class="tk-badge primary"><?= e((string)($approvalPeriod['schedule_employees'] ?? 0)) ?> Employees</span>
                     <span class="tk-badge success"><?= e($periodLabelText) ?></span>
                   </div>
+                  <?php if ($showPeriodRejectionNotice): ?>
+                    <div class="small approval-review-note" style="margin-top:8px;">
+                      <?php if ($periodRejectedBy !== ''): ?>
+                        <div><strong>Rejected by:</strong> <?= e($periodRejectedBy) ?></div>
+                      <?php endif; ?>
+                      <div><strong>Rejection Reason:</strong> <?= e($periodRejectionRemarks) ?></div>
+                    </div>
+                  <?php endif; ?>
                 </div>
                 <div class="schedule-browser-item-actions">
                   <?php if ($canSubmitPeriodApproval && $periodBuildingId > 0): ?>
@@ -2920,6 +2951,34 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             </div>
           </div>
 
+          <?php if ($canManageAgencySchedules && $agencyWorkflowStage === 'draft'): ?>
+            <form
+              class="import-box"
+              method="post"
+              action="<?= e(Response::url('/timekeeping/update-pc-period')) ?>"
+              data-schedule-pc-period-form
+            >
+              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+              <div data-schedule-pc-period-ids></div>
+              <div class="row">
+                <div>
+                  <label>PC From</label>
+                  <input class="input" type="date" name="pc_from" value="<?= e((string)($agencyGroup['pc_from_value'] ?? '')) ?>" required>
+                </div>
+                <div>
+                  <label>PC To</label>
+                  <input class="input" type="date" name="pc_to" value="<?= e((string)($agencyGroup['pc_to_value'] ?? '')) ?>" required>
+                </div>
+              </div>
+              <div class="field-hint">
+                Updates PC From and PC To for the schedule rows currently visible in this draft modal. Every row date must stay inside the selected PC range.
+              </div>
+              <div class="modal-actions" style="padding:0; border:0; margin-top:10px;">
+                <button class="btn primary" type="submit">Update PC Period</button>
+              </div>
+            </form>
+          <?php endif; ?>
+
           <div class="schedule-employee-picker" data-schedule-employee-picker>
             <div class="schedule-employee-picker-head">
               <div>
@@ -3173,11 +3232,17 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
           <div class="field-hint">
             Expected columns:
-            <strong>Employee, Agency, Building, PC From, PC To, Date, In, Out, In, Out, In, Out, Remarks</strong>
+            <strong>Employee ID, Employee Name, Position, Agency, Building, PC From, PC To, Date, In, Out, In, Out, In, Out, Posting</strong>
           </div>
 
           <div class="field-hint">
             PC From and PC To are treated as <strong>date range fields</strong>, and Date must fall within that range.
+            The downloaded template starts the Date column at <strong>1/1/2026</strong>; update it to the actual duty date before importing.
+            The <strong>Juan Dela Cruz</strong> row is an example only; replace or delete it before importing.
+          </div>
+
+          <div class="field-hint">
+            Download a fresh template after adding, updating, or deactivating employees so inactive employees are removed and employee details are current.
           </div>
 
           <div class="field-hint">
@@ -3197,8 +3262,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <div style="height:10px"></div>
 
           <div class="import-actions">
-            <button class="btn primary" type="submit" <?= $needsAgencySelection ? 'disabled' : '' ?>>Import Schedule Files</button>
-            <a class="btn" href="<?= e(Response::url('/assets/templates/timekeeping_schedule_template.xlsx')) ?>" download>
+            <button class="btn primary" type="submit" id="bulkImportScheduleSubmit" <?= $needsAgencySelection ? 'disabled' : '' ?>>Import Schedule Files</button>
+            <a class="btn" href="<?= e(Response::url('/timekeeping/template') . (!empty($agencyId) ? '?agency_id=' . urlencode((string)$agencyId) : '')) ?>" download>
               Download Template
             </a>
           </div>
@@ -3875,13 +3940,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         availableEmployeeCount++;
       }
 
-      var shouldShowBlock = employeeQuery !== '' && employeeMatches && visibleRows > 0;
+      var shouldShowBlock = (employeeQuery === '' || employeeMatches) && visibleRows > 0;
       block.hidden = !shouldShowBlock;
       block.style.display = shouldShowBlock ? '' : 'none';
       if(shouldShowBlock) visibleEmployeeCount++;
 
       if(emptyState){
-        emptyState.style.display = employeeQuery !== '' && employeeMatches && visibleRows === 0 ? '' : 'none';
+        emptyState.style.display = employeeMatches && visibleRows === 0 ? '' : 'none';
       }
     });
 
@@ -4193,6 +4258,14 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     if(form && form.hasAttribute('data-confirm')){
       var msg = form.getAttribute('data-confirm') || 'Are you sure?';
       if(!confirm(msg)) e.preventDefault();
+    }
+
+    if(e.defaultPrevented || !form || form.id !== 'bulkImportScheduleForm') return;
+
+    var submit = document.getElementById('bulkImportScheduleSubmit');
+    if(submit){
+      submit.disabled = true;
+      submit.textContent = 'Importing...';
     }
   });
 

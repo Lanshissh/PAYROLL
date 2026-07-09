@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Config;
 use App\Core\DB;
 use App\Models\Agency;
 use App\Models\AttendanceLog;
@@ -28,7 +29,7 @@ final class PayrollController extends BaseController {
   private const REPORT_PREVIEW_LIMIT = 120;
 
   public function index(): void {
-    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
+    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury','security_head');
 
     $u = Auth::user();
     $agencyId = ($u['role'] === 'agency') ? (int)$u['agency_id'] : null;
@@ -170,10 +171,12 @@ final class PayrollController extends BaseController {
   }
 
   public function rates(): void {
-    Auth::requireRole('admin','finance','finance_supervisor','bu_head');
+    Auth::requireRole('admin','finance','finance_supervisor','bu_head','agency');
 
     $this->ensureMultiplierRequestTable();
 
+    $user = Auth::user();
+    $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
     $selectedId = (int)($_GET['id'] ?? 0);
 
     $profilesRaw = DB::pdo()->query("
@@ -188,6 +191,24 @@ final class PayrollController extends BaseController {
       foreach ($profilesRaw as $row) {
         if (is_array($row)) {
           $rateProfiles[] = $row;
+        }
+      }
+    }
+
+    $inactiveRateProfiles = [];
+    if (!$isAgency) {
+      $inactiveProfilesRaw = DB::pdo()->query("
+        SELECT *
+        FROM payroll_multiplier_profiles
+        WHERE is_active = 0
+        ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
+      ")->fetchAll();
+
+      if (is_array($inactiveProfilesRaw)) {
+        foreach ($inactiveProfilesRaw as $row) {
+          if (is_array($row)) {
+            $inactiveRateProfiles[] = $row;
+          }
         }
       }
     }
@@ -209,8 +230,10 @@ final class PayrollController extends BaseController {
     $this->view('rate/index', [
       'title' => 'Payroll Rates',
       'rateProfiles' => $rateProfiles,
-      'rateRequests' => $this->multiplierRequests(),
+      'inactiveRateProfiles' => $inactiveRateProfiles,
+      'rateRequests' => $isAgency ? [] : $this->multiplierRequests(),
       'rateSettings' => $rateSettings,
+      'isAgencyView' => $isAgency,
     ]);
   }
 
@@ -411,6 +434,12 @@ final class PayrollController extends BaseController {
       return;
     }
 
+    if ($remarks === '') {
+      flash_set('error', 'Please enter a rejection reason before rejecting the multiplier request.');
+      $this->redirect('/rates');
+      return;
+    }
+
     try {
       $request = $this->rejectMultiplierRequest($id, (int)Auth::id(), $remarks);
     } catch (RuntimeException $e) {
@@ -511,6 +540,20 @@ final class PayrollController extends BaseController {
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
     ");
 
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
+    ");
+
+    $indexSt = DB::pdo()->prepare("
+      SHOW INDEX FROM payroll_multiplier_profiles
+      WHERE Key_name = 'uniq_payroll_multiplier_profiles_name'
+    ");
+    $indexSt->execute();
+    if ($indexSt->fetch()) {
+      DB::pdo()->exec("ALTER TABLE payroll_multiplier_profiles DROP INDEX uniq_payroll_multiplier_profiles_name");
+    }
+
     $ready = true;
   }
 
@@ -527,6 +570,7 @@ final class PayrollController extends BaseController {
       LEFT JOIN users submitter ON submitter.id = r.submitted_by
       LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
       LEFT JOIN payroll_multiplier_profiles target ON target.id = r.target_profile_id
+      WHERE r.status IN ('pending', 'rejected')
       ORDER BY
         CASE r.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
         r.id DESC
@@ -637,7 +681,9 @@ final class PayrollController extends BaseController {
       $submittedBy,
     ]);
 
-    return (int)DB::pdo()->lastInsertId();
+    $newRequestId = (int)DB::pdo()->lastInsertId();
+
+    return $newRequestId;
   }
 
   private function multiplierUsageCount(int $id): int {
@@ -683,6 +729,8 @@ final class PayrollController extends BaseController {
       $action = (string)($request['action'] ?? '');
       $targetId = (int)($request['target_profile_id'] ?? 0);
       $name = (string)($request['name'] ?? '');
+      $reviewedByForFk = $this->nullableExistingUserId($reviewedBy);
+      $submittedByForFk = $this->nullableExistingUserId((int)($request['submitted_by'] ?? 0));
 
       if ($action === 'create') {
         if ($this->multiplierNameExists($name)) {
@@ -720,8 +768,8 @@ final class PayrollController extends BaseController {
           $request['sunday'],
           $request['sunday_ot'],
           $request['ot_night_diff'],
-          $request['submitted_by'],
-          $reviewedBy,
+          $submittedByForFk,
+          $reviewedByForFk,
         ]);
       } elseif ($action === 'update') {
         if ($targetId <= 0 || !$this->multiplierProfile($targetId)) {
@@ -732,22 +780,35 @@ final class PayrollController extends BaseController {
           throw new RuntimeException('Multiplier profile already exists.');
         }
 
-        $apply = $pdo->prepare("
-          UPDATE payroll_multiplier_profiles SET
-            name = ?,
-            description = ?,
-            regular = ?,
-            regular_ot = ?,
-            holiday = ?,
-            holiday_ot = ?,
-            special_holiday = ?,
-            special_holiday_ot = ?,
-            sunday = ?,
-            sunday_ot = ?,
-            ot_night_diff = ?,
-            updated_by = ?,
-            updated_at = NOW()
+        $deactivate = $pdo->prepare("
+          UPDATE payroll_multiplier_profiles
+          SET is_active = 0,
+              updated_by = ?,
+              updated_at = NOW()
           WHERE id = ?
+          LIMIT 1
+        ");
+        $deactivate->execute([$reviewedByForFk, $targetId]);
+
+        $apply = $pdo->prepare("
+          INSERT INTO payroll_multiplier_profiles (
+            name,
+            description,
+            regular,
+            regular_ot,
+            holiday,
+            holiday_ot,
+            special_holiday,
+            special_holiday_ot,
+            sunday,
+            sunday_ot,
+            ot_night_diff,
+            is_active,
+            created_by,
+            updated_by,
+            created_at,
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $request['name'],
@@ -761,9 +822,22 @@ final class PayrollController extends BaseController {
           $request['sunday'],
           $request['sunday_ot'],
           $request['ot_night_diff'],
-          $reviewedBy,
-          $targetId,
+          $submittedByForFk,
+          $reviewedByForFk,
         ]);
+
+        $newProfileId = (int)$pdo->lastInsertId();
+        if ($newProfileId > 0) {
+          $movePositions = $pdo->prepare("
+            UPDATE payroll_positions
+            SET multiplier_profile_id = ?,
+                updated_by = ?,
+                updated_at = NOW()
+            WHERE multiplier_profile_id = ?
+              AND is_active = 1
+          ");
+          $movePositions->execute([$newProfileId, $reviewedByForFk, $targetId]);
+        }
       } elseif ($action === 'inactive' || $action === 'delete') {
         if ($targetId <= 0 || !$this->multiplierProfile($targetId)) {
           throw new RuntimeException('Target multiplier profile was not found.');
@@ -777,7 +851,7 @@ final class PayrollController extends BaseController {
           WHERE id = ?
           LIMIT 1
         ");
-        $apply->execute([$reviewedBy, $targetId]);
+        $apply->execute([$reviewedByForFk, $targetId]);
       } else {
         throw new RuntimeException('Unsupported multiplier request action.');
       }
@@ -809,6 +883,12 @@ final class PayrollController extends BaseController {
   }
 
   private function rejectMultiplierRequest(int $id, int $reviewedBy, string $remarks = ''): array {
+    $remarks = trim($remarks);
+
+    if ($remarks === '') {
+      throw new RuntimeException('Rejection reason is required.');
+    }
+
     $st = DB::pdo()->prepare("
       SELECT *
       FROM payroll_multiplier_profile_requests
@@ -843,6 +923,17 @@ final class PayrollController extends BaseController {
 
     $request['status'] = 'rejected';
     return $request;
+  }
+
+  private function nullableExistingUserId(int $userId): ?int {
+    if ($userId <= 0) {
+      return null;
+    }
+
+    $st = DB::pdo()->prepare("SELECT id FROM users WHERE id = ? LIMIT 1");
+    $st->execute([$userId]);
+
+    return $st->fetch() ? $userId : null;
   }
 
   public function create(): void {
@@ -880,13 +971,6 @@ final class PayrollController extends BaseController {
 
     if ($from > $to) {
       flash_set('error','Cutoff start must not be later than cutoff end.');
-      $this->redirect('/payroll');
-      return;
-    }
-
-    $today = date('Y-m-d');
-    if ($to > $today) {
-      flash_set('error','Payroll cannot be created for an attendance period that has not ended yet.');
       $this->redirect('/payroll');
       return;
     }
@@ -1023,7 +1107,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportPdf(): void {
-    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
+    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury','security_head');
 
     $viewData = $this->voucherViewData((int)($_GET['id'] ?? 0));
     if ($viewData === null) {
@@ -1466,7 +1550,7 @@ final class PayrollController extends BaseController {
   }
 
   public function exportCsv(): void {
-    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
+    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury','security_head');
 
     $id = (int)($_GET['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -1484,24 +1568,43 @@ final class PayrollController extends BaseController {
     }
 
     $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id), (int)($run['agency_id'] ?? 0));
+    $items = $this->attachPayrollItemAttendanceTimes($items, $run);
 
     AuditLog::log((int)Auth::id(), 'Payroll Export CSV',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
-    $header = [
-      'Employee No','Name','Position','Days Present','Hours Worked','Late(min)','UT(min)',
+    $attendanceDateColumns = $this->payrollVoucherAttendanceDateColumns(
+      (string)($run['cutoff_start'] ?? ''),
+      (string)($run['cutoff_end'] ?? '')
+    );
+    $attendanceHeaders = array_map(static function (array $day): string {
+      return (string)($day['label'] ?? '');
+    }, $attendanceDateColumns);
+
+    $header = array_merge([
+      'Employee No','Name','Position',
+    ], $attendanceHeaders, [
+      'Days Present','Hours Worked','Late(min)','UT(min)',
       'OT(min)','ND(min)','Regular Pay','OT Pay','Holiday','OT Holiday','Special Holiday',
       'OT Special Holiday','Sunday','OT Sunday','OT ND','Subtotal','Agency Fee','VAT','Withholding Tax','Total Amount',
       'Adjustments','Gross Pay'
-    ];
+    ]);
 
     $rows = [];
     foreach ($items as $it) {
-      $rows[] = [
+      $attendanceByDate = is_array($it['attendance_times_by_date'] ?? null) ? $it['attendance_times_by_date'] : [];
+      $attendanceValues = [];
+      foreach ($attendanceDateColumns as $day) {
+        $dateKey = (string)($day['date'] ?? '');
+        $attendanceValues[] = $attendanceByDate[$dateKey] ?? '';
+      }
+
+      $rows[] = array_merge([
         $it['employee_no'],
         $it['last_name'].', '.$it['first_name'],
         $it['position'],
+      ], $attendanceValues, [
         $it['days_present'],
         $it['hours_worked'],
         $it['late_minutes'],
@@ -1524,7 +1627,7 @@ final class PayrollController extends BaseController {
         $it['total_amount'] ?? 0,
         $it['adjustments'],
         $it['gross_pay'],
-      ];
+      ]);
     }
 
     $csv = ExportService::csv($header, $rows);
@@ -1533,6 +1636,34 @@ final class PayrollController extends BaseController {
     header('Content-Disposition: attachment; filename="payroll_voucher_run_'.$id.'.csv"');
     echo $csv;
     exit;
+  }
+
+  private function payrollVoucherAttendanceDateColumns(string $from, string $to): array {
+    $fromTs = strtotime($from);
+    $toTs = strtotime($to);
+    if ($fromTs === false || $toTs === false) {
+      return [];
+    }
+
+    if ($fromTs > $toTs) {
+      [$fromTs, $toTs] = [$toTs, $fromTs];
+    }
+
+    $days = [];
+    $cursor = $fromTs;
+    while ($cursor <= $toTs && count($days) < 31) {
+      $days[] = [
+        'date' => date('Y-m-d', $cursor),
+        'label' => date('M d', $cursor),
+      ];
+
+      $cursor = strtotime('+1 day', $cursor);
+      if ($cursor === false) {
+        break;
+      }
+    }
+
+    return $days;
   }
 
   public function payslip(): void {
@@ -1582,7 +1713,7 @@ final class PayrollController extends BaseController {
   }
 
   private function voucherViewData(int $id): ?array {
-    Auth::requireRole('admin','operation','agency','finance','finance_supervisor','bu_head','treasury','security_head');
+    Auth::requireRole('admin','operation','agency','finance','bu_head','treasury','security_head');
 
     $run = PayrollRun::find($id);
     if (!$run) {
@@ -1599,6 +1730,7 @@ final class PayrollController extends BaseController {
     }
 
     $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id), (int)($run['agency_id'] ?? 0));
+    $items = $this->attachPayrollItemAttendanceTimes($items, $run);
     $approval = PayrollApproval::findByRun($id);
 
     $summary = [
@@ -1735,6 +1867,100 @@ final class PayrollController extends BaseController {
     }
 
     return array_values($ids);
+  }
+
+  private function attachPayrollItemAttendanceTimes(array $items, array $run): array {
+    if (empty($items)) {
+      return $items;
+    }
+
+    $agencyId = (int)($run['agency_id'] ?? 0);
+    $buildingId = (int)($run['building_id'] ?? 0);
+    $cutoffStart = trim((string)($run['cutoff_start'] ?? ''));
+    $cutoffEnd = trim((string)($run['cutoff_end'] ?? ''));
+    $employeeIds = $this->payrollItemEmployeeIds($items);
+
+    if ($agencyId <= 0 || $cutoffStart === '' || $cutoffEnd === '' || empty($employeeIds)) {
+      foreach ($items as &$item) {
+        $item['attendance_times'] = '-';
+        $item['attendance_times_by_date'] = [];
+        $item['attendance_time_rows'] = [];
+      }
+      unset($item);
+      return $items;
+    }
+
+    $attendanceRows = Timesheet::payrollRangeForAgencyWithEmployee(
+      $agencyId,
+      $cutoffStart,
+      $cutoffEnd,
+      $buildingId > 0 ? $buildingId : null,
+      $employeeIds
+    );
+
+    $timesByEmployee = [];
+    $timesByEmployeeDate = [];
+    $timeRowsByEmployee = [];
+    foreach ($attendanceRows as $row) {
+      $employeeId = (int)($row['employee_id'] ?? 0);
+      $workDate = trim((string)($row['work_date'] ?? ''));
+      $timeIn = trim((string)($row['time_in'] ?? ''));
+      $timeOut = trim((string)($row['time_out'] ?? ''));
+      if ($employeeId <= 0 || $workDate === '') {
+        continue;
+      }
+
+      $timeLabel = $this->payrollVoucherAttendanceTimeRangeLabel($timeIn, $timeOut);
+      $timesByEmployee[$employeeId][] = $this->payrollVoucherAttendanceTimeLabel($workDate, $timeIn, $timeOut);
+      $timesByEmployeeDate[$employeeId][$workDate] = $timeLabel;
+      $timeRowsByEmployee[$employeeId][] = [
+        'date' => $workDate,
+        'date_label' => $this->payrollVoucherAttendanceDateLabel($workDate),
+        'in' => $this->payrollVoucherAttendanceSingleTimeLabel($timeIn),
+        'out' => $this->payrollVoucherAttendanceSingleTimeLabel($timeOut),
+        'time' => $timeLabel,
+        'minutes_worked' => (int)($row['minutes_worked'] ?? 0),
+        'total' => $this->reportDtrHours((int)($row['minutes_worked'] ?? 0)),
+      ];
+    }
+
+    foreach ($items as &$item) {
+      $employeeId = (int)($item['employee_id'] ?? 0);
+      $labels = $employeeId > 0 ? ($timesByEmployee[$employeeId] ?? []) : [];
+      $item['attendance_times'] = $labels !== [] ? count($labels) . ' day' . (count($labels) === 1 ? '' : 's') : '-';
+      $item['attendance_times_by_date'] = $employeeId > 0 ? ($timesByEmployeeDate[$employeeId] ?? []) : [];
+      $item['attendance_time_rows'] = $employeeId > 0 ? ($timeRowsByEmployee[$employeeId] ?? []) : [];
+    }
+    unset($item);
+
+    return $items;
+  }
+
+  private function payrollVoucherAttendanceDateLabel(string $workDate): string {
+    $dateTs = strtotime($workDate);
+    return $dateTs !== false ? date('M d', $dateTs) : $workDate;
+  }
+
+  private function payrollVoucherAttendanceTimeRangeLabel(string $timeIn, string $timeOut): string {
+    return $this->payrollVoucherAttendanceSingleTimeLabel($timeIn) . ' - ' . $this->payrollVoucherAttendanceSingleTimeLabel($timeOut);
+  }
+
+  private function payrollVoucherAttendanceSingleTimeLabel(string $value): string {
+    $formatTime = static function (string $value): string {
+      $value = trim($value);
+      if ($value === '') {
+        return '-';
+      }
+
+      $ts = strtotime($value);
+      return $ts !== false ? date('h:i A', $ts) : $value;
+    };
+
+    return $formatTime($value);
+  }
+
+  private function payrollVoucherAttendanceTimeLabel(string $workDate, string $timeIn, string $timeOut): string {
+    return $this->payrollVoucherAttendanceDateLabel($workDate) . ': ' . $this->payrollVoucherAttendanceTimeRangeLabel($timeIn, $timeOut);
   }
 
   private function voucherSourceHolidays(string $from, string $to, ?int $buildingId = null): array {
@@ -2274,7 +2500,6 @@ final class PayrollController extends BaseController {
     }
 
     $placeholders = implode(',', array_fill(0, count($agencyIds), '?'));
-    $today = date('Y-m-d');
     $st = DB::pdo()->prepare("
       SELECT
         aa.id AS approval_id,
@@ -2295,7 +2520,6 @@ final class PayrollController extends BaseController {
        AND pr.cutoff_end = aa.period_end
       WHERE aa.agency_id IN ({$placeholders})
         AND aa.building_id > 0
-        AND aa.period_end <= ?
         AND pr.id IS NULL
         AND (
           aa.status = 'bu_head_approved'
@@ -2304,7 +2528,7 @@ final class PayrollController extends BaseController {
         )
       ORDER BY aa.period_end DESC, aa.period_start DESC, a.name ASC, b.name ASC
     ");
-    $st->execute(array_merge($agencyIds, [$today]));
+    $st->execute($agencyIds);
 
     $periods = [];
     foreach ($st->fetchAll() as $row) {
@@ -2917,8 +3141,8 @@ final class PayrollController extends BaseController {
         'key' => 'payroll_voucher',
         'title' => 'Payroll Voucher',
         'category' => 'Payroll',
-        'description' => 'Finished voucher register showing cutoff, workflow stage, and payroll totals per released payroll run.',
-        'supports' => 'Finished voucher date, agency, building',
+        'description' => 'Attendance-style payroll voucher report with duty details and payroll amounts per employee work date.',
+        'supports' => 'Date range, agency, building, employee',
       ],
       'payroll_summary' => [
         'key' => 'payroll_summary',
@@ -3018,9 +3242,6 @@ final class PayrollController extends BaseController {
 
     $reportFrom = $this->normalizeReportDate($_GET['report_from'] ?? $defaultFrom, $defaultFrom);
     $reportTo = $this->normalizeReportDate($_GET['report_to'] ?? $defaultTo, $defaultTo);
-    if ($reportKey === 'payroll_voucher') {
-      $reportTo = $reportFrom;
-    }
     if ($reportFrom > $reportTo) {
       [$reportFrom, $reportTo] = [$reportTo, $reportFrom];
     }
@@ -3362,7 +3583,17 @@ final class PayrollController extends BaseController {
   private function streamAnalyticsReportExcel(array $report, array $filters): void {
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $sheet = $spreadsheet->getActiveSheet();
-    $sheetTitle = preg_replace('/[\\\\\\/?*:\\[\\]]+/', ' ', (string)($report['title'] ?? 'Analytics Report')) ?? 'Analytics Report';
+    $sheetTitleSource = (string)($report['title'] ?? 'Analytics Report');
+    if (!empty($filters['employee_id'])) {
+      $employeeSheetTitle = trim((string)($filters['employee_name'] ?? ''));
+      if ($employeeSheetTitle !== '' && stripos($employeeSheetTitle, 'All visible employees') === false) {
+        $employeeSheetTitle = preg_replace('/^[^-]+-\s*/', '', $employeeSheetTitle) ?? $employeeSheetTitle;
+        $employeeSheetTitle = preg_replace('/\s+\(Inactive\)$/i', '', $employeeSheetTitle) ?? $employeeSheetTitle;
+        $sheetTitleSource = $employeeSheetTitle;
+      }
+    }
+
+    $sheetTitle = preg_replace('/[\\\\\\/?*:\\[\\]]+/', ' ', $sheetTitleSource) ?? 'Analytics Report';
     $sheetTitle = trim($sheetTitle);
     if ($sheetTitle === '') {
       $sheetTitle = 'Analytics Report';
@@ -3390,11 +3621,8 @@ final class PayrollController extends BaseController {
     $sheet->getStyle('A' . $rowIndex)->getFont()->setItalic(true);
     $rowIndex += 2;
 
-    $isPayrollVoucherReport = (string)($report['key'] ?? '') === 'payroll_voucher';
-    $dateScopeLabel = $isPayrollVoucherReport ? 'Cutoff' : 'Date Range';
-    $dateScopeValue = $isPayrollVoucherReport
-      ? (string)($filters['from'] ?? '')
-      : (string)($filters['from'] ?? '') . ' to ' . (string)($filters['to'] ?? '');
+    $dateScopeLabel = 'Date Range';
+    $dateScopeValue = (string)($filters['from'] ?? '') . ' to ' . (string)($filters['to'] ?? '');
 
     $metaRows = [
       ['Category', (string)($report['category'] ?? 'Reports')],
@@ -3622,6 +3850,9 @@ final class PayrollController extends BaseController {
 
   private function analyticsReportAttendancePerEmployee(array $filters): array {
     $limitClause = $this->analyticsReportLimitClause($filters);
+    $attendanceCfg = Config::get('payroll.attendance', []);
+    $inWindowBeforeMinutes = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
+    $outWindowAfterMinutes = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
     $scope = $this->analyticsReportQueryScope(
       $filters,
       'a.id',
@@ -3639,6 +3870,7 @@ final class PayrollController extends BaseController {
         es.second_duty_out,
         es.overtime_in,
         es.overtime_out,
+        es.employee_id,
         e.employee_no,
         e.first_name,
         e.last_name,
@@ -3654,6 +3886,21 @@ final class PayrollController extends BaseController {
         COALESCE(t.minutes_nd, 0) AS minutes_nd,
         t.is_rest_day,
         t.holiday_type,
+        (
+          SELECT GROUP_CONCAT(
+            DATE_FORMAT(daylog.log_time, '%Y-%m-%d %H:%i:%s')
+            ORDER BY daylog.log_time ASC
+            SEPARATOR '|'
+          )
+          FROM attendance_logs daylog
+          WHERE daylog.employee_id = es.employee_id
+            AND daylog.log_time >= DATE_SUB(TIMESTAMP(es.work_date, COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)), INTERVAL {$inWindowBeforeMinutes} MINUTE)
+            AND daylog.log_time <= DATE_ADD(CASE
+              WHEN COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out) <= COALESCE(es.first_duty_in, es.second_duty_in, es.overtime_in)
+                THEN TIMESTAMP(DATE_ADD(es.work_date, INTERVAL 1 DAY), COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+              ELSE TIMESTAMP(es.work_date, COALESCE(es.overtime_out, es.second_duty_out, es.first_duty_out))
+            END, INTERVAL {$outWindowAfterMinutes} MINUTE)
+        ) AS daily_log_times,
         CASE
           WHEN t.id IS NULL THEN 'absent'
           WHEN t.time_in IS NULL AND t.time_out IS NULL THEN 'absent'
@@ -3684,8 +3931,19 @@ final class PayrollController extends BaseController {
     $exceptionCount = 0;
     $workedMinutes = 0;
     $otMinutes = 0;
+    $sheetRows = [];
+    $sheetTotals = [
+      'first_duty_minutes' => 0,
+      'second_duty_minutes' => 0,
+      'third_duty_minutes' => 0,
+    ];
+    $dtrDays = empty($filters['employee_id'])
+      ? $this->reportDtrDateColumns((string)($filters['from'] ?? ''), (string)($filters['to'] ?? ''))
+      : [];
+    $dtrEmployees = [];
+    $dtrShiftLabel = '';
 
-    $mappedRows = array_map(function (array $row) use (&$employeeSet, &$presentCount, &$absentCount, &$exceptionCount, &$workedMinutes, &$otMinutes): array {
+    $mappedRows = array_map(function (array $row) use ($filters, $dtrDays, &$employeeSet, &$presentCount, &$absentCount, &$exceptionCount, &$workedMinutes, &$otMinutes, &$sheetRows, &$sheetTotals, &$dtrEmployees, &$dtrShiftLabel): array {
       $employeeNo = (string)($row['employee_no'] ?? '');
       if ($employeeNo !== '') {
         $employeeSet[$employeeNo] = true;
@@ -3705,9 +3963,79 @@ final class PayrollController extends BaseController {
       $minutesOt = (int)($row['minutes_ot'] ?? 0);
       $workedMinutes += $minutesWorked;
       $otMinutes += $minutesOt;
+      $workDate = (string)($row['work_date'] ?? '');
+      $dayNumber = '-';
+      $workDateTs = strtotime($workDate);
+      if ($workDateTs !== false) {
+        $dayNumber = date('j', $workDateTs);
+      }
+
+      $firstDutyMinutes = $this->reportDutyMinutes($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null);
+      $secondDutyMinutes = $this->reportDutyMinutes($row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null);
+      $thirdDutyMinutes = $this->reportDutyMinutes($row['overtime_in'] ?? null, $row['overtime_out'] ?? null);
+      $actualDutyPunches = $this->reportPairedDutyPunches($row);
+
+      if (!empty($actualDutyPunches)) {
+        $firstDutyMinutes = (int)($actualDutyPunches['first_minutes'] ?? $firstDutyMinutes);
+        $secondDutyMinutes = (int)($actualDutyPunches['second_minutes'] ?? $secondDutyMinutes);
+        $thirdDutyMinutes = (int)($actualDutyPunches['third_minutes'] ?? $thirdDutyMinutes);
+      }
+
+      if (!empty($filters['employee_id'])) {
+        $sheetFirstDutyMinutes = (int)($actualDutyPunches['first_minutes'] ?? 0);
+        $sheetSecondDutyMinutes = (int)($actualDutyPunches['second_minutes'] ?? 0);
+        $sheetThirdDutyMinutes = (int)($actualDutyPunches['third_minutes'] ?? 0);
+
+        $sheetTotals['first_duty_minutes'] += $sheetFirstDutyMinutes;
+        $sheetTotals['second_duty_minutes'] += $sheetSecondDutyMinutes;
+        $sheetTotals['third_duty_minutes'] += $sheetThirdDutyMinutes;
+        $sheetRows[] = [
+          'date_day' => $dayNumber,
+          'first_in' => (string)($actualDutyPunches['first_in'] ?? '-'),
+          'first_out' => (string)($actualDutyPunches['first_out'] ?? '-'),
+          'second_in' => (string)($actualDutyPunches['second_in'] ?? '-'),
+          'second_out' => (string)($actualDutyPunches['second_out'] ?? '-'),
+          'third_in' => (string)($actualDutyPunches['third_in'] ?? '-'),
+          'third_out' => (string)($actualDutyPunches['third_out'] ?? '-'),
+        ];
+      }
+
+      if (empty($filters['employee_id']) && $workDate !== '' && isset($dtrDays[$workDate])) {
+        $employeeKey = (string)((int)($row['employee_id'] ?? 0));
+        if ($employeeKey === '0') {
+          $employeeKey = strtolower($employeeNo . '|' . $this->reportEmployeeName($row));
+        }
+
+        if (!isset($dtrEmployees[$employeeKey])) {
+          $dtrEmployees[$employeeKey] = [
+            'employee_name' => strtoupper($this->reportEmployeeName($row)),
+            'employee_no' => $this->reportText($row['employee_no'] ?? null),
+            'agency' => $this->reportText($row['agency_name'] ?? null),
+            'building' => $this->reportText($row['building_name'] ?? null),
+            'days' => [],
+            'total_minutes' => 0,
+          ];
+        }
+
+        $range = $this->reportDtrScheduleRange($row);
+        if ($dtrShiftLabel === '' && $range['in'] !== '' && $range['out'] !== '') {
+          $dtrShiftLabel = $this->reportDtrTime($range['in']) . '-' . $this->reportDtrTime($range['out']);
+        }
+
+        $attendanceIn = trim((string)($row['time_in'] ?? ''));
+        $attendanceOut = trim((string)($row['time_out'] ?? ''));
+        if ($attendanceIn !== '' || $attendanceOut !== '') {
+          $dtrEmployees[$employeeKey]['days'][$workDate] = [
+            'in' => $this->reportDtrTime($attendanceIn),
+            'out' => $this->reportDtrTime($attendanceOut),
+            'total' => $this->reportDtrHours($minutesWorked),
+          ];
+          $dtrEmployees[$employeeKey]['total_minutes'] += $minutesWorked;
+        }
+      }
 
       return [
-        'work_date' => $this->reportDate((string)($row['work_date'] ?? '')),
+        'work_date' => $this->reportDate($workDate),
         'employee_no' => $this->reportText($row['employee_no'] ?? null),
         'employee_name' => $this->reportEmployeeName($row),
         'position' => $this->reportText($row['position'] ?? null),
@@ -3729,28 +4057,36 @@ final class PayrollController extends BaseController {
       ];
     }, $rows);
 
-    return [
-      'columns' => [
-        ['key' => 'work_date', 'label' => 'Work Date'],
-        ['key' => 'employee_no', 'label' => 'Employee No'],
+    $columns = [
+      ['key' => 'work_date', 'label' => 'Work Date'],
+    ];
+
+    if (empty($filters['employee_id'])) {
+      $columns = array_merge($columns, [
         ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
         ['key' => 'position', 'label' => 'Position'],
         ['key' => 'agency', 'label' => 'Agency'],
         ['key' => 'building', 'label' => 'Building'],
-        ['key' => 'first_duty', 'label' => '1st Duty'],
-        ['key' => 'second_duty', 'label' => '2nd Duty'],
-        ['key' => 'third_duty', 'label' => '3rd Duty'],
-        ['key' => 'time_in', 'label' => 'Time In'],
-        ['key' => 'time_out', 'label' => 'Time Out'],
-        ['key' => 'worked_hours', 'label' => 'Worked Hours'],
-        ['key' => 'late_minutes', 'label' => 'Late Min'],
-        ['key' => 'undertime_minutes', 'label' => 'UT Min'],
-        ['key' => 'ot_minutes', 'label' => 'OT Min'],
-        ['key' => 'nd_minutes', 'label' => 'ND Min'],
-        ['key' => 'day_type', 'label' => 'Day Type'],
-        ['key' => 'status', 'label' => 'Status'],
-        ['key' => 'reason', 'label' => 'Reason'],
-      ],
+      ]);
+    }
+
+    $columns = array_merge($columns, [
+      ['key' => 'first_duty', 'label' => '1st Duty'],
+      ['key' => 'second_duty', 'label' => '2nd Duty'],
+      ['key' => 'third_duty', 'label' => '3rd Duty'],
+      ['key' => 'worked_hours', 'label' => 'Worked Hours'],
+      ['key' => 'late_minutes', 'label' => 'Late Min'],
+      ['key' => 'undertime_minutes', 'label' => 'UT Min'],
+      ['key' => 'ot_minutes', 'label' => 'OT Min'],
+      ['key' => 'nd_minutes', 'label' => 'ND Min'],
+      ['key' => 'day_type', 'label' => 'Day Type'],
+      ['key' => 'status', 'label' => 'Status'],
+      ['key' => 'reason', 'label' => 'Reason'],
+    ]);
+
+    return [
+      'columns' => $columns,
       'rows' => $mappedRows,
       'summary' => [
         ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
@@ -3763,102 +4099,250 @@ final class PayrollController extends BaseController {
       ],
       'empty_message' => 'No employee attendance rows matched the current report filters.',
       'preview_note' => 'Showing scheduled employee attendance rows with captured timesheet values for the selected scope.',
+      'employee_attendance_sheet' => !empty($filters['employee_id']) ? [
+        'rows' => array_reverse($sheetRows),
+        'totals' => [
+          'first_duty' => $this->reportHoursLabel((int)$sheetTotals['first_duty_minutes']),
+          'second_duty' => $this->reportHoursLabel((int)$sheetTotals['second_duty_minutes']),
+          'third_duty' => $this->reportHoursLabel((int)$sheetTotals['third_duty_minutes']),
+        ],
+      ] : null,
+      'attendance_dtr_summary' => empty($filters['employee_id']) ? [
+        'days' => array_values($dtrDays),
+        'employees' => array_values(array_map(function (array $employee): array {
+          $employee['total_hours'] = $this->reportDtrHours((int)($employee['total_minutes'] ?? 0));
+          return $employee;
+        }, $dtrEmployees)),
+        'period_label' => $this->reportDtrPeriodLabel((string)($filters['from'] ?? ''), (string)($filters['to'] ?? '')),
+        'post_label' => (string)($filters['building_name'] ?? 'All visible buildings'),
+        'shift_label' => $dtrShiftLabel,
+      ] : null,
     ];
   }
 
   private function analyticsReportPayrollVoucher(array $filters): array {
     $limitClause = $this->analyticsReportLimitClause($filters);
-    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', null, 'pr.cutoff_end');
+    $scope = $this->analyticsReportQueryScope($filters, 'a.id', 'b.id', 'e.id', 'es.work_date');
     $scope['where'] .= " AND pr.status = ?";
     $scope['params'][] = 'treasury_released';
 
     $sql = "
       SELECT
         pr.id,
+        pr.agency_id,
         pr.cutoff_start,
         pr.cutoff_end,
         pr.status,
         pr.created_at,
+        es.work_date,
+        es.first_duty_in,
+        es.first_duty_out,
+        es.second_duty_in,
+        es.second_duty_out,
+        es.overtime_in,
+        es.overtime_out,
+        e.employee_no,
+        e.first_name,
+        e.last_name,
+        e.position,
         a.name AS agency_name,
         b.name AS building_name,
-        COUNT(DISTINCT pi.employee_id) AS employee_count,
-        GROUP_CONCAT(
-          DISTINCT TRIM(CONCAT(
-            COALESCE(e.employee_no, ''),
-            CASE WHEN COALESCE(e.employee_no, '') <> '' THEN ' - ' ELSE '' END,
-            COALESCE(e.last_name, ''),
-            CASE
-              WHEN COALESCE(e.last_name, '') <> '' AND COALESCE(e.first_name, '') <> '' THEN ', '
-              ELSE ''
-            END,
-            COALESCE(e.first_name, '')
-          ))
-          ORDER BY e.last_name ASC, e.first_name ASC
-          SEPARATOR '; '
-        ) AS employee_names,
-        COALESCE(SUM(pi.subtotal_pay), 0) AS subtotal_pay,
-        COALESCE(SUM(pi.admin_fee), 0) AS admin_fee,
-        COALESCE(SUM(pi.total_amount), 0) AS total_amount,
-        COALESCE(SUM(pi.gross_pay), 0) AS gross_pay
+        t.time_in,
+        t.time_out,
+        COALESCE(t.minutes_worked, 0) AS minutes_worked,
+        COALESCE(t.minutes_late, 0) AS minutes_late,
+        COALESCE(t.minutes_ut, 0) AS minutes_ut,
+        COALESCE(t.minutes_ot, 0) AS minutes_ot,
+        COALESCE(t.minutes_nd, 0) AS minutes_nd,
+        t.is_rest_day,
+        t.holiday_type,
+        CASE
+          WHEN t.id IS NULL THEN 'absent'
+          WHEN t.time_in IS NULL AND t.time_out IS NULL THEN 'absent'
+          ELSE COALESCE(t.validation_status, 'valid')
+        END AS attendance_status,
+        CASE
+          WHEN t.id IS NULL THEN 'No timesheet generated for scheduled duty.'
+          WHEN t.time_in IS NULL AND t.time_out IS NULL THEN 'No attendance punch captured.'
+          ELSE t.validation_reason
+        END AS attendance_reason,
+        pi.regular_pay,
+        pi.regular_ot_pay,
+        pi.regular_holiday_pay,
+        pi.regular_holiday_ot_pay,
+        pi.special_holiday_pay,
+        pi.special_holiday_ot_pay,
+        pi.sunday_pay,
+        pi.sunday_ot_pay,
+        pi.night_diff_pay,
+        pi.subtotal_pay,
+        pi.admin_fee,
+        pi.total_amount,
+        pi.adjustments,
+        pi.gross_pay
       FROM payroll_runs pr
+      JOIN payroll_items pi ON pi.payroll_run_id = pr.id
+      JOIN employees e ON e.id = pi.employee_id
       JOIN agencies a ON a.id = pr.agency_id
       JOIN buildings b ON b.id = pr.building_id
-      LEFT JOIN payroll_items pi ON pi.payroll_run_id = pr.id
-      LEFT JOIN employees e ON e.id = pi.employee_id
+      JOIN employee_schedules es
+        ON es.employee_id = pi.employee_id
+       AND es.agency_id = pr.agency_id
+       AND (es.building_id = pr.building_id OR es.building_id IS NULL)
+       AND es.work_date BETWEEN pr.cutoff_start AND pr.cutoff_end
+      LEFT JOIN timesheets t
+        ON t.employee_id = es.employee_id
+       AND t.work_date = es.work_date
       {$scope['where']}
-      GROUP BY pr.id, pr.cutoff_start, pr.cutoff_end, pr.status, pr.created_at, a.name, b.name
-      ORDER BY pr.cutoff_end DESC, pr.id DESC
+      ORDER BY es.work_date DESC, e.last_name ASC, e.first_name ASC, pr.id DESC
       {$limitClause}";
 
     $rows = $this->analyticsFetchRows($sql, $scope['params']);
+    $employeeSet = [];
+    $presentCount = 0;
+    $absentCount = 0;
+    $exceptionCount = 0;
+    $workedMinutes = 0;
+    $otMinutes = 0;
     $totalAmount = 0.0;
     $totalGross = 0.0;
+    $taxCache = [];
+    $payrollItemTotalsSeen = [];
 
-    $mappedRows = array_map(function (array $row) use (&$totalAmount, &$totalGross): array {
-      $amount = (float)($row['total_amount'] ?? 0);
-      $gross = (float)($row['gross_pay'] ?? 0);
-      $totalAmount += $amount;
-      $totalGross += $gross;
+    $mappedRows = array_map(function (array $row) use (&$employeeSet, &$presentCount, &$absentCount, &$exceptionCount, &$workedMinutes, &$otMinutes, &$totalAmount, &$totalGross, &$taxCache, &$payrollItemTotalsSeen): array {
+      $employeeNo = (string)($row['employee_no'] ?? '');
+      if ($employeeNo !== '') {
+        $employeeSet[$employeeNo] = true;
+      }
+
+      $status = strtolower((string)($row['attendance_status'] ?? ''));
+      if ($status === 'absent') {
+        $absentCount++;
+      } else {
+        $presentCount++;
+      }
+      if (!in_array($status, ['valid', 'ot_pending_approval'], true)) {
+        $exceptionCount++;
+      }
+
+      $minutesWorked = (int)($row['minutes_worked'] ?? 0);
+      $minutesOt = (int)($row['minutes_ot'] ?? 0);
+      $workedMinutes += $minutesWorked;
+      $otMinutes += $minutesOt;
+
+      $agencyId = (int)($row['agency_id'] ?? 0);
+      if (!array_key_exists($agencyId, $taxCache)) {
+        $taxSetting = $this->taxSettingForAgency($agencyId);
+        $taxCache[$agencyId] = [
+          'vat_rate' => $this->normalizeTaxRate($taxSetting['vat_rate'] ?? 0),
+          'withholding_rate' => $this->normalizeTaxRate($taxSetting['withholding_rate'] ?? 0),
+          'include_subtotal' => $this->agencyTaxIncludesSubtotal($agencyId),
+        ];
+      }
+
+      $subtotal = round((float)($row['subtotal_pay'] ?? 0), 2);
+      $agencyFee = round((float)($row['admin_fee'] ?? 0), 2);
+      $taxConfig = $taxCache[$agencyId];
+      $taxBase = !empty($taxConfig['include_subtotal']) ? ($subtotal + $agencyFee) : $agencyFee;
+      $vatAmount = round($taxBase * (float)$taxConfig['vat_rate'], 2);
+      $withholdingTax = round($taxBase * (float)$taxConfig['withholding_rate'], 2);
+      $amount = round($subtotal + $agencyFee + $vatAmount - $withholdingTax, 2);
+      $gross = round($amount + (float)($row['adjustments'] ?? 0), 2);
+
+      $payrollItemKey = (string)((int)($row['id'] ?? 0)) . '|' . (string)((int)($row['employee_id'] ?? 0));
+      if (!isset($payrollItemTotalsSeen[$payrollItemKey])) {
+        $payrollItemTotalsSeen[$payrollItemKey] = true;
+        $totalAmount += $amount;
+        $totalGross += $gross;
+      }
 
       return [
-        'voucher_no' => 'PYRL-' . str_pad((string)max(0, (int)($row['id'] ?? 0)), 3, '0', STR_PAD_LEFT),
-        'cutoff' => $this->reportDate((string)($row['cutoff_start'] ?? '')) . ' to ' . $this->reportDate((string)($row['cutoff_end'] ?? '')),
+        'work_date' => $this->reportDate((string)($row['work_date'] ?? '')),
+        'employee_name' => $this->reportEmployeeName($row),
+        'employee_no' => $this->reportText($row['employee_no'] ?? null),
+        'position' => $this->reportText($row['position'] ?? null),
         'agency' => $this->reportText($row['agency_name'] ?? null),
         'building' => $this->reportText($row['building_name'] ?? null),
-        'employees' => $this->reportNumber((int)($row['employee_count'] ?? 0)),
-        'employee_names' => $this->reportText($row['employee_names'] ?? null),
-        'status' => $this->reportStatusLabel((string)($row['status'] ?? '')),
-        'subtotal_pay' => $this->reportMoney($row['subtotal_pay'] ?? 0),
-        'admin_fee' => $this->reportMoney($row['admin_fee'] ?? 0),
+        'first_duty' => $this->reportTimeRange($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'Off / Not set'),
+        'second_duty' => $this->reportTimeRange($row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'Off / Not set'),
+        'third_duty' => $this->reportTimeRange($row['overtime_in'] ?? null, $row['overtime_out'] ?? null, 'None'),
+        'worked_hours' => number_format($minutesWorked / 60, 2),
+        'late_minutes' => $this->reportNumber((int)($row['minutes_late'] ?? 0)),
+        'undertime_minutes' => $this->reportNumber((int)($row['minutes_ut'] ?? 0)),
+        'ot_minutes' => $this->reportNumber($minutesOt),
+        'nd_minutes' => $this->reportNumber((int)($row['minutes_nd'] ?? 0)),
+        'day_type' => $this->reportAttendanceDayType($row),
+        'attendance_status' => $this->reportStatusLabel($status),
+        'regular_pay' => $this->reportMoney($row['regular_pay'] ?? 0),
+        'regular_ot_pay' => $this->reportMoney($row['regular_ot_pay'] ?? 0),
+        'regular_holiday_pay' => $this->reportMoney($row['regular_holiday_pay'] ?? 0),
+        'regular_holiday_ot_pay' => $this->reportMoney($row['regular_holiday_ot_pay'] ?? 0),
+        'special_holiday_pay' => $this->reportMoney($row['special_holiday_pay'] ?? 0),
+        'special_holiday_ot_pay' => $this->reportMoney($row['special_holiday_ot_pay'] ?? 0),
+        'sunday_pay' => $this->reportMoney($row['sunday_pay'] ?? 0),
+        'sunday_ot_pay' => $this->reportMoney($row['sunday_ot_pay'] ?? 0),
+        'night_diff_pay' => $this->reportMoney($row['night_diff_pay'] ?? 0),
+        'subtotal_pay' => $this->reportMoney($subtotal),
+        'admin_fee' => $this->reportMoney($agencyFee),
+        'vat_amount' => $this->reportMoney($vatAmount),
+        'withholding_tax' => $this->reportMoney($withholdingTax),
         'total_amount' => $this->reportMoney($amount),
+        'adjustments' => $this->reportMoney($row['adjustments'] ?? 0),
         'gross_pay' => $this->reportMoney($gross),
-        'created_at' => $this->reportDateTime((string)($row['created_at'] ?? '')),
+        'reason' => $this->reportText($row['attendance_reason'] ?? null),
       ];
     }, $rows);
 
     return [
       'columns' => [
-        ['key' => 'voucher_no', 'label' => 'Voucher No'],
-        ['key' => 'cutoff', 'label' => 'Cutoff'],
+        ['key' => 'work_date', 'label' => 'Work Date'],
+        ['key' => 'employee_name', 'label' => 'Employee Name'],
+        ['key' => 'employee_no', 'label' => 'Employee No'],
+        ['key' => 'position', 'label' => 'Position'],
         ['key' => 'agency', 'label' => 'Agency'],
         ['key' => 'building', 'label' => 'Building'],
-        ['key' => 'employees', 'label' => 'Employees'],
-        ['key' => 'employee_names', 'label' => 'Employee Names'],
-        ['key' => 'status', 'label' => 'Workflow Stage'],
-        ['key' => 'subtotal_pay', 'label' => 'Subtotal Pay'],
+        ['key' => 'first_duty', 'label' => '1st Duty'],
+        ['key' => 'second_duty', 'label' => '2nd Duty'],
+        ['key' => 'third_duty', 'label' => '3rd Duty'],
+        ['key' => 'worked_hours', 'label' => 'Worked Hours'],
+        ['key' => 'late_minutes', 'label' => 'Late Min'],
+        ['key' => 'undertime_minutes', 'label' => 'UT Min'],
+        ['key' => 'ot_minutes', 'label' => 'OT Min'],
+        ['key' => 'nd_minutes', 'label' => 'ND Min'],
+        ['key' => 'day_type', 'label' => 'Day Type'],
+        ['key' => 'attendance_status', 'label' => 'Attendance'],
+        ['key' => 'regular_pay', 'label' => 'Regular Pay'],
+        ['key' => 'regular_ot_pay', 'label' => 'OT Pay'],
+        ['key' => 'regular_holiday_pay', 'label' => 'Holiday'],
+        ['key' => 'regular_holiday_ot_pay', 'label' => 'OT Holiday'],
+        ['key' => 'special_holiday_pay', 'label' => 'Special Holiday'],
+        ['key' => 'special_holiday_ot_pay', 'label' => 'OT Special Holiday'],
+        ['key' => 'sunday_pay', 'label' => 'Sunday'],
+        ['key' => 'sunday_ot_pay', 'label' => 'OT Sunday'],
+        ['key' => 'night_diff_pay', 'label' => 'OT ND'],
+        ['key' => 'subtotal_pay', 'label' => 'Subtotal'],
         ['key' => 'admin_fee', 'label' => 'Agency Fee'],
+        ['key' => 'vat_amount', 'label' => 'VAT'],
+        ['key' => 'withholding_tax', 'label' => 'Withholding Tax'],
         ['key' => 'total_amount', 'label' => 'Total Amount'],
+        ['key' => 'adjustments', 'label' => 'Adjustments'],
         ['key' => 'gross_pay', 'label' => 'Gross Pay'],
-        ['key' => 'created_at', 'label' => 'Created'],
+        ['key' => 'reason', 'label' => 'Reason'],
       ],
       'rows' => $mappedRows,
       'summary' => [
-        ['label' => 'Preview Vouchers', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Preview Rows', 'value' => $this->reportNumber(count($mappedRows))],
+        ['label' => 'Employees', 'value' => $this->reportNumber(count($employeeSet))],
+        ['label' => 'Present', 'value' => $this->reportNumber($presentCount)],
+        ['label' => 'Absent', 'value' => $this->reportNumber($absentCount)],
+        ['label' => 'Exceptions', 'value' => $this->reportNumber($exceptionCount)],
+        ['label' => 'Worked Hours', 'value' => number_format($workedMinutes / 60, 2)],
+        ['label' => 'OT Hours', 'value' => number_format($otMinutes / 60, 2)],
         ['label' => 'Total Amount', 'value' => $this->reportMoney($totalAmount)],
         ['label' => 'Gross Pay', 'value' => $this->reportMoney($totalGross)],
       ],
-      'empty_message' => 'No finished payroll vouchers matched the selected voucher date.',
-      'preview_note' => 'Showing finished payroll voucher rows for the selected cutoff date.',
+      'empty_message' => 'No released payroll voucher attendance rows matched the current report filters.',
+      'preview_note' => 'Showing released payroll voucher rows with attendance details and payroll amounts for the selected scope.',
     ];
   }
 
@@ -4725,7 +5209,251 @@ final class PayrollController extends BaseController {
     }
 
     $ts = strtotime('1970-01-01 ' . $value);
-    return $ts !== false ? date('h:i A', $ts) : $value;
+    return $ts !== false ? date('g:i A', $ts) : $value;
+  }
+
+  private function reportDtrTime($value): string {
+    $value = trim((string)$value);
+    if ($value === '') {
+      return '';
+    }
+
+    $ts = preg_match('/^\d{4}-\d{2}-\d{2}/', $value) === 1
+      ? strtotime($value)
+      : strtotime('1970-01-01 ' . $value);
+    return $ts !== false ? date('Hi', $ts) . 'H' : strtoupper($value);
+  }
+
+  private function reportDtrHours(int $minutes): string {
+    if ($minutes <= 0) {
+      return '';
+    }
+
+    $hours = $minutes / 60;
+    return abs($hours - round($hours)) < 0.01
+      ? (string)((int)round($hours))
+      : rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
+  }
+
+  private function reportDtrDateColumns(string $from, string $to): array {
+    $fromTs = strtotime($from);
+    $toTs = strtotime($to);
+    if ($fromTs === false || $toTs === false) {
+      return [];
+    }
+
+    if ($fromTs > $toTs) {
+      [$fromTs, $toTs] = [$toTs, $fromTs];
+    }
+
+    $days = [];
+    $cursor = $fromTs;
+    while ($cursor <= $toTs && count($days) < 31) {
+      $dateKey = date('Y-m-d', $cursor);
+      $days[$dateKey] = [
+        'date' => $dateKey,
+        'day' => date('j', $cursor),
+      ];
+      $cursor = strtotime('+1 day', $cursor);
+      if ($cursor === false) {
+        break;
+      }
+    }
+
+    return $days;
+  }
+
+  private function reportDtrPeriodLabel(string $from, string $to): string {
+    $fromTs = strtotime($from);
+    $toTs = strtotime($to);
+    if ($fromTs === false || $toTs === false) {
+      return trim($from . ' - ' . $to, ' -');
+    }
+
+    if (date('Y-m', $fromTs) === date('Y-m', $toTs)) {
+      return strtoupper(date('F', $fromTs)) . ' ' . date('j', $fromTs) . '-' . date('j, Y', $toTs);
+    }
+
+    return strtoupper(date('M j, Y', $fromTs) . ' - ' . date('M j, Y', $toTs));
+  }
+
+  private function reportDtrScheduleRange(array $row): array {
+    $segments = [
+      [$row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null],
+      [$row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null],
+      [$row['overtime_in'] ?? null, $row['overtime_out'] ?? null],
+    ];
+
+    $start = '';
+    $end = '';
+    foreach ($segments as $segment) {
+      $segmentStart = trim((string)($segment[0] ?? ''));
+      $segmentEnd = trim((string)($segment[1] ?? ''));
+      if ($segmentStart !== '' && $start === '') {
+        $start = $segmentStart;
+      }
+      if ($segmentEnd !== '') {
+        $end = $segmentEnd;
+      }
+    }
+
+    return [
+      'in' => $start,
+      'out' => $end,
+    ];
+  }
+
+  private function reportPairedDutyPunches(array $row): array {
+    $workDate = trim((string)($row['work_date'] ?? ''));
+    $dailyLogTimes = trim((string)($row['daily_log_times'] ?? ''));
+    if ($workDate === '' || $dailyLogTimes === '') {
+      return [];
+    }
+
+    $segments = array_values(array_filter([
+      $this->reportDutySegment($workDate, $row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'first'),
+      $this->reportDutySegment($workDate, $row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'second'),
+      $this->reportDutySegment($workDate, $row['overtime_in'] ?? null, $row['overtime_out'] ?? null, 'third'),
+    ]));
+
+    if ($segments === []) {
+      return [];
+    }
+
+    usort($segments, static fn(array $left, array $right): int => (int)$left['start'] <=> (int)$right['start']);
+
+    $logTimestamps = [];
+    foreach (array_filter(array_map('trim', explode('|', $dailyLogTimes))) as $logTime) {
+      $ts = strtotime($logTime);
+      if ($ts !== false) {
+        $logTimestamps[$ts] = $ts;
+      }
+    }
+
+    if ($logTimestamps === []) {
+      return [];
+    }
+
+    sort($logTimestamps);
+    $paired = [];
+    $rawTimestamps = [];
+    $attendanceCfg = Config::get('payroll.attendance', []);
+    $beforeSeconds = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240)) * 60;
+    $afterSeconds = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240)) * 60;
+
+    foreach ($segments as $index => $segment) {
+      $slotPrefix = (string)($segment['slot'] ?? '');
+      if ($slotPrefix === '') {
+        continue;
+      }
+
+      $windowStart = (int)($segment['start'] ?? 0) - $beforeSeconds;
+      $windowEnd = (int)($segment['end'] ?? 0) + $afterSeconds;
+      $previousEnd = $index > 0 ? (int)($segments[$index - 1]['end'] ?? 0) : 0;
+      $nextStart = isset($segments[$index + 1]) ? (int)($segments[$index + 1]['start'] ?? 0) : 0;
+
+      if ($previousEnd > 0) {
+        $gapMidpoint = intdiv($previousEnd + (int)($segment['start'] ?? 0), 2);
+        if ($windowStart <= $gapMidpoint) {
+          $windowStart = $gapMidpoint + 1;
+        }
+      }
+
+      if ($nextStart > 0) {
+        $gapMidpoint = intdiv((int)($segment['end'] ?? 0) + $nextStart, 2);
+        if ($windowEnd >= $gapMidpoint) {
+          $windowEnd = $gapMidpoint;
+        }
+      }
+
+      $segmentPunches = array_values(array_filter(
+        $logTimestamps,
+        static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
+      ));
+
+      if ($segmentPunches === []) {
+        continue;
+      }
+
+      $inTs = min($segmentPunches);
+      $outTs = max($segmentPunches);
+      $paired[$slotPrefix . '_in'] = date('g:i A', $inTs);
+      $rawTimestamps[$slotPrefix . '_in'] = $inTs;
+
+      if ($outTs !== $inTs) {
+        $paired[$slotPrefix . '_out'] = date('g:i A', $outTs);
+        $rawTimestamps[$slotPrefix . '_out'] = $outTs;
+      }
+    }
+
+    foreach (['first', 'second', 'third'] as $prefix) {
+      $inTs = (int)($rawTimestamps[$prefix . '_in'] ?? 0);
+      $outTs = (int)($rawTimestamps[$prefix . '_out'] ?? 0);
+      $paired[$prefix . '_minutes'] = $inTs > 0 && $outTs > $inTs ? (int)(($outTs - $inTs) / 60) : 0;
+    }
+
+    return $paired;
+  }
+
+  private function reportDutySegment(string $date, $start, $end, string $slot): ?array {
+    $start = trim((string)$start);
+    $end = trim((string)$end);
+    if ($date === '' || $start === '' || $end === '') {
+      return null;
+    }
+
+    $startTs = strtotime($date . ' ' . $start);
+    $endTs = strtotime($date . ' ' . $end);
+    if ($startTs === false || $endTs === false) {
+      return null;
+    }
+
+    if ($endTs <= $startTs) {
+      $endTs = strtotime('+1 day', $endTs);
+    }
+    if ($endTs === false || $endTs <= $startTs) {
+      return null;
+    }
+
+    return [
+      'slot' => $slot,
+      'start' => $startTs,
+      'end' => $endTs,
+    ];
+  }
+
+  private function reportDutyMinutes($start, $end): int {
+    $start = trim((string)$start);
+    $end = trim((string)$end);
+
+    if ($start === '' || $end === '') {
+      return 0;
+    }
+
+    $startTs = strtotime('1970-01-01 ' . $start);
+    $endTs = strtotime('1970-01-01 ' . $end);
+    if ($startTs === false || $endTs === false) {
+      return 0;
+    }
+
+    if ($endTs <= $startTs) {
+      $endTs += 86400;
+    }
+
+    return max(0, (int)(($endTs - $startTs) / 60));
+  }
+
+  private function reportHoursLabel(int $minutes): string {
+    if ($minutes <= 0) {
+      return '';
+    }
+
+    $hours = $minutes / 60;
+    $label = abs($hours - round($hours)) < 0.01
+      ? number_format($hours, 0)
+      : number_format($hours, 2);
+
+    return $label . ' HRS';
   }
 
   private function reportTimeRange($start, $end, string $fallback = '-'): string {
