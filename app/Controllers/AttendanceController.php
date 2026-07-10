@@ -81,7 +81,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function autoSync(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('operation');
 
     $u = Auth::user();
     $actorUserId = (int)(Auth::id() ?? 0);
@@ -137,7 +137,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function realtimeHeartbeat(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('operation');
 
     $user = Auth::user();
     $actorUserId = (int)(Auth::id() ?? 0);
@@ -495,9 +495,9 @@ final class AttendanceController extends BaseController {
     $useTwoStepWorkflow = (bool)($data['attendanceUsesTwoStepWorkflow'] ?? false);
     $hasSelectedBuilding = $selectedBuildingId > 0;
 
-    $canSubmitAttendance = $this->userHasAnyRole($u, 'agency', 'admin');
-    $canOperationApproveAttendance = $this->userHasAnyRole($u, 'operation', 'admin');
-    $canSecurityHeadApproveAttendance = $this->userHasAnyRole($u, 'security_head', 'admin');
+    $canSubmitAttendance = $this->userHasAnyRole($u, 'agency');
+    $canOperationApproveAttendance = $this->userHasAnyRole($u, 'operation');
+    $canSecurityHeadApproveAttendance = $this->userHasAnyRole($u, 'security_head');
 
     $canSubmitNow =
       $canSubmitAttendance &&
@@ -1091,7 +1091,7 @@ final class AttendanceController extends BaseController {
    * Create new daily schedule row
    */
   public function storeScheduling(): void {
-    Auth::requireRole('admin', 'agency');
+    Auth::requireRole('agency');
 
     $u = Auth::user();
     $employeeId = (int)($_POST['employee_id'] ?? 0);
@@ -1445,7 +1445,7 @@ final class AttendanceController extends BaseController {
  * Template columns are mapped by header names for flexibility.
  */
   public function importScheduling(): void {
-      Auth::requireRole('admin', 'agency');
+      Auth::requireRole('agency');
       @set_time_limit(0);
 
       $u = Auth::user();
@@ -2073,7 +2073,7 @@ final class AttendanceController extends BaseController {
    * Update existing daily schedule row
    */
   public function updateScheduling(): void {
-    Auth::requireRole('admin', 'agency');
+    Auth::requireRole('agency');
 
     $u = Auth::user();
     $id = (int)($_POST['id'] ?? 0);
@@ -2314,7 +2314,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function updateSchedulePcPeriod(): void {
-    Auth::requireRole('admin', 'agency');
+    Auth::requireRole('agency');
 
     $u = Auth::user();
     $ids = $_POST['schedule_ids'] ?? [];
@@ -2441,7 +2441,7 @@ final class AttendanceController extends BaseController {
    * Remove schedule row
    */
   public function deleteScheduling(): void {
-    Auth::requireRole('admin', 'agency');
+    Auth::requireRole('agency');
 
     $u = Auth::user();
     $id = (int)($_POST['id'] ?? 0);
@@ -2527,7 +2527,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function sync(): void {
-    Auth::requireRole('admin','operation');
+    Auth::requireRole('operation');
 
     $deviceId = (int)($_POST['biometric_device_id'] ?? 0);
     $ip = trim((string)($_POST['device_ip'] ?? ''));
@@ -4918,7 +4918,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function generateTimesheets(): void {
-    Auth::requireRole('admin','operation','agency');
+    Auth::requireRole('operation','agency');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
@@ -4964,7 +4964,7 @@ final class AttendanceController extends BaseController {
 
   public function submitAttendance(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('agency','admin');
+    Auth::requireRole('agency');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
@@ -5425,7 +5425,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function syncOvertime(): void {
-    Auth::requireRole('admin','bu_head');
+    Auth::requireRole('bu_head');
 
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $currentCutoffRange = CutoffPeriod::currentRange();
@@ -5456,7 +5456,7 @@ final class AttendanceController extends BaseController {
   private function syncOvertimeRealtimeScope(array $user, ?int $agencyId, array $buildingIds, string $from, string $to): bool {
     $role = (string)($user['role'] ?? '');
 
-    if (!in_array($role, ['admin', 'bu_head'], true)) {
+    if (!in_array($role, ['bu_head'], true)) {
       return false;
     }
 
@@ -5599,7 +5599,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reviewOvertime(): void {
-    Auth::requireRole('admin','agency','bu_head','security_head');
+    Auth::requireRole('agency','bu_head','security_head');
 
     $u = Auth::user();
 
@@ -5656,8 +5656,8 @@ final class AttendanceController extends BaseController {
     $currentStatus = (string)($row['status'] ?? 'pending_bu_head');
 
     if ($action === 'submit') {
-      if (!in_array($u['role'], ['agency','admin'], true)) {
-        flash_set('error','Only agency or admin can submit OT to BU Head.');
+      if (!in_array($u['role'], ['agency'], true)) {
+        flash_set('error','Only agency can submit OT to BU Head.');
         $this->redirect('/attendance/overtime');
         return;
       }
@@ -5685,8 +5685,8 @@ final class AttendanceController extends BaseController {
       flash_set('success','OT submitted to BU Head.');
       $redir = $buildOvertimeRedirect('pending_bu_head');
     } elseif ($action === 'approve') {
-      if (!in_array($u['role'], ['bu_head','admin','security_head'], true)) {
-        flash_set('error','Only BU Head, Security Head, or admin can approve OT.');
+      if (!in_array($u['role'], ['bu_head','security_head'], true)) {
+        flash_set('error','Only BU Head or Security Head can approve OT.');
         $this->redirect('/attendance/overtime');
         return;
       }
@@ -5726,8 +5726,8 @@ final class AttendanceController extends BaseController {
       flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.' . $this->overtimeApprovalSyncFlashMessage($approvalSync));
       $redir = $buildOvertimeRedirect('approved');
     } else {
-      if (!in_array($u['role'], ['bu_head','admin','security_head'], true)) {
-        flash_set('error','Only BU Head, Security Head, or admin can decline OT.');
+      if (!in_array($u['role'], ['bu_head','security_head'], true)) {
+        flash_set('error','Only BU Head or Security Head can decline OT.');
         $this->redirect('/attendance/overtime');
         return;
       }
@@ -6064,7 +6064,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function submitReliever(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('agency');
 
     $u = Auth::user();
 
@@ -6211,7 +6211,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reviewReliever(): void {
-    Auth::requireRole('admin','bu_head','security_head');
+    Auth::requireRole('bu_head','security_head');
 
     $u = Auth::user();
 
@@ -6618,7 +6618,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function submitDayoff(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('agency');
 
     $u = Auth::user();
 
@@ -6803,7 +6803,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reviewDayoff(): void {
-    Auth::requireRole('admin','bu_head','security_head');
+    Auth::requireRole('bu_head','security_head');
 
     $u = Auth::user();
 
@@ -8180,17 +8180,13 @@ final class AttendanceController extends BaseController {
   }
 
   private function agencyScheduleEditLockMessage(array $user, int $agencyId, string $from, string $to, ?int $buildingId = null): ?string {
-    if (($user['role'] ?? '') !== 'agency') {
-      return null;
-    }
-
     $approval = $this->findOverlappingLockedScheduleApproval($agencyId, $from, $to, $buildingId);
     if (!$approval) {
       return null;
     }
 
     $label = $this->scheduleWorkflowLabel($approval, $approval);
-    return "This schedule period is already {$label}. Agency cannot edit submitted schedules unless the period is returned to draft.";
+    return "This schedule period is already {$label}. Submitted or approved schedules cannot be edited unless the period is returned to draft.";
   }
 
   private function findOverlappingLockedScheduleApproval(int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {

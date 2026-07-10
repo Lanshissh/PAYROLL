@@ -170,6 +170,11 @@ final class TaxesController extends BaseController {
       'Tax Change Approved',
       'Finance Supervisor approved tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.'
     );
+    $this->notifyTaxAgencyUsers(
+      'tax_settings_updated',
+      'Tax Settings Updated',
+      'A tax settings update was approved: ' . (string)($request['name'] ?? 'Tax Setting') . '.'
+    );
 
     flash_set('success', 'Tax change approved and applied.');
     $this->redirect('/taxes');
@@ -242,6 +247,18 @@ final class TaxesController extends BaseController {
     }
 
     Notification::notifyUsers([$submittedBy], [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => '/taxes',
+    ]);
+  }
+
+  private function notifyTaxAgencyUsers(string $type, string $title, string $message): void {
+    $recipientIds = Notification::recipientIds([], null, ['agency'], [], [(int)Auth::id()]);
+
+    Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
       'type' => $type,
       'title' => $title,

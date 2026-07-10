@@ -22,28 +22,40 @@ $status = (string)($run['status'] ?? 'draft');
 $workflowStage = (string)($run['workflow_stage'] ?? 'draft');
 $workflowLabel = (string)($run['workflow_label'] ?? ucfirst(str_replace('_', ' ', $workflowStage)));
 $isReleased = $status === 'treasury_released';
+$hasInvoice = !empty($run['invoice_path']) && !empty($run['invoice_uploaded_at']);
+$hasPaymentProof = !empty($run['payment_proof_path']) && !empty($run['payment_uploaded_at']);
+$invoiceUrl = $hasInvoice ? Response::url((string)$run['invoice_path']) : '';
+$paymentProofUrl = $hasPaymentProof ? Response::url((string)$run['payment_proof_path']) : '';
+$invoiceName = trim((string)($run['invoice_original_name'] ?? '')) !== '' ? (string)$run['invoice_original_name'] : 'Invoice file';
+$paymentProofName = trim((string)($run['payment_proof_original_name'] ?? '')) !== '' ? (string)$run['payment_proof_original_name'] : 'Payment proof';
 
 $canSubmit =
-  is_role('agency', 'admin') &&
+  is_role('agency') &&
   $status === 'draft';
 
 $canFinanceApprove =
-  is_role('finance', 'admin') &&
+  is_role('finance') &&
   in_array($status, ['agency_submitted', 'operation_approved'], true) &&
   !empty($approval['submitted_at']) &&
   empty($approval['finance_ack_at']);
 
 $canBuHeadApprove =
-  is_role('bu_head', 'security_head', 'admin') &&
+  is_role('bu_head', 'security_head') &&
   $status === 'finance_approved' &&
   !empty($approval['finance_ack_at']) &&
   empty($approval['bu_head_received_at']);
 
+$canUploadInvoice =
+  is_role('agency') &&
+  $status === 'bu_head_approved' &&
+  empty($approval['finalized_at']);
+
 $canTreasuryRelease =
-  is_role('treasury', 'admin') &&
+  is_role('treasury') &&
   $status === 'bu_head_approved' &&
   !empty($approval['bu_head_received_at']) &&
-  empty($approval['finalized_at']);
+  empty($approval['finalized_at']) &&
+  $hasInvoice;
 
 $stageOrder = [
   'draft' => 0,
@@ -84,6 +96,7 @@ $hasWorkflowAction =
   $canSubmit ||
   $canFinanceApprove ||
   $canBuHeadApprove ||
+  $canUploadInvoice ||
   $canTreasuryRelease;
 
 $canViewPayslips = false;
@@ -894,6 +907,54 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
   </div>
 </div>
 
+<div class="card" style="margin-bottom:14px;">
+  <h2>Invoice &amp; Payment</h2>
+  <div class="grid grid-2">
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">Agency Invoice</div>
+      <?php if ($hasInvoice): ?>
+        <div class="small" style="margin-bottom:8px;">Submitted: <?= e((string)$run['invoice_uploaded_at']) ?></div>
+        <a class="btn" target="_blank" href="<?= e($invoiceUrl) ?>"><?= e($invoiceName) ?></a>
+        <?php if ($canUploadInvoice): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/upload-invoice')) ?>" enctype="multipart/form-data" data-confirm="Replace the submitted invoice?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <div style="height:10px"></div>
+            <input class="input" type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
+            <div style="height:10px"></div>
+            <button class="btn primary" type="submit">Replace Invoice</button>
+          </form>
+        <?php endif; ?>
+      <?php elseif ($canUploadInvoice): ?>
+        <div class="small" style="margin-bottom:10px;">Upload the agency invoice so BU Treasury can review and release payment.</div>
+        <form method="post" action="<?= e(Response::url('/payroll/upload-invoice')) ?>" enctype="multipart/form-data" data-confirm="Submit this invoice to BU Treasury?">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+          <input class="input" type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
+          <div style="height:10px"></div>
+          <button class="btn primary" type="submit">Upload Invoice</button>
+        </form>
+      <?php elseif ($status === 'bu_head_approved'): ?>
+        <div class="small">Waiting for agency invoice upload.</div>
+      <?php else: ?>
+        <div class="small">Available after BU Head approval.</div>
+      <?php endif; ?>
+    </div>
+
+    <div style="padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">
+      <div style="font-weight:700; margin-bottom:4px;">Treasury Payment Proof</div>
+      <?php if ($hasPaymentProof): ?>
+        <div class="small" style="margin-bottom:8px;">Released: <?= e((string)$run['payment_uploaded_at']) ?></div>
+        <a class="btn" target="_blank" href="<?= e($paymentProofUrl) ?>"><?= e($paymentProofName) ?></a>
+      <?php elseif ($hasInvoice && $status === 'bu_head_approved'): ?>
+        <div class="small">Waiting for BU Treasury release and payment proof upload.</div>
+      <?php else: ?>
+        <div class="small">Available after the agency submits the invoice.</div>
+      <?php endif; ?>
+    </div>
+  </div>
+</div>
+
 <?php if ($canViewSourceAttendance): ?>
   <div class="modal-overlay payroll-source-modal" id="payrollAttendanceSourceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="payrollAttendanceSourceTitle" data-modal-static="false">
     <div class="modal" tabindex="-1">
@@ -1273,11 +1334,21 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
           </form>
         <?php endif; ?>
 
-        <?php if ($canTreasuryRelease): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" data-confirm="Release payroll for payment as BU Treasury?">
+        <?php if ($canUploadInvoice): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/upload-invoice')) ?>" enctype="multipart/form-data" data-confirm="Submit this invoice to BU Treasury?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-            <button class="btn danger" type="submit">Release Payment (BU Treasury)</button>
+            <input type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
+            <button class="btn primary" type="submit"><?= $hasInvoice ? 'Replace Invoice' : 'Upload Invoice' ?></button>
+          </form>
+        <?php endif; ?>
+
+        <?php if ($canTreasuryRelease): ?>
+          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" enctype="multipart/form-data" data-confirm="Upload payment proof and release payroll as BU Treasury?">
+            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
+            <input type="file" name="payment_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
+            <button class="btn danger" type="submit">Upload Payment &amp; Release</button>
           </form>
         <?php endif; ?>
       </div>

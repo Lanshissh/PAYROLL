@@ -22,6 +22,22 @@ $pendingScheduleApprovals = $pendingScheduleApprovals ?? [];
 /** @var array<int, array<string, mixed>> $scheduleApprovalPeriods */
 $scheduleApprovalPeriods = $scheduleApprovalPeriods ?? [];
 $scheduleApprovalPeriods = is_array($scheduleApprovalPeriods) ? $scheduleApprovalPeriods : [];
+$scheduleApprovalScopeKey = static function (int $agencyId, int $buildingId, string $from, string $to): string {
+  return $agencyId . '|' . $buildingId . '|' . $from . '|' . $to;
+};
+$scheduleApprovalStageByScope = [];
+foreach ($scheduleApprovalPeriods as $approvalPeriod) {
+  $approvalAgencyId = (int)($approvalPeriod['agency_id'] ?? 0);
+  $approvalBuildingId = (int)($approvalPeriod['building_id'] ?? 0);
+  $approvalFrom = trim((string)($approvalPeriod['period_start'] ?? ''));
+  $approvalTo = trim((string)($approvalPeriod['period_end'] ?? ''));
+  $approvalStage = strtolower(trim((string)($approvalPeriod['workflow_stage'] ?? 'draft')));
+  if ($approvalAgencyId <= 0 || $approvalFrom === '' || $approvalTo === '') {
+    continue;
+  }
+
+  $scheduleApprovalStageByScope[$scheduleApprovalScopeKey($approvalAgencyId, $approvalBuildingId, $approvalFrom, $approvalTo)] = $approvalStage;
+}
 
 $autoSelectedPendingApproval = (bool)($autoSelectedPendingApproval ?? false);
 $autoSelectedSchedulePeriod = (bool)($autoSelectedSchedulePeriod ?? false);
@@ -52,25 +68,25 @@ if (function_exists('is_role')) {
 
 $isOperation = false;
 if (function_exists('is_role')) {
-  $isOperation = is_role('operation', 'admin');
+  $isOperation = is_role('operation');
 } else {
-  $isOperation = in_array(strtolower((string)($u['role'] ?? '')), ['operation', 'admin'], true);
+  $isOperation = in_array(strtolower((string)($u['role'] ?? '')), ['operation'], true);
 }
 
 $isBuHead = false;
 if (function_exists('is_role')) {
-  $isBuHead = is_role('bu_head', 'admin', 'security_head');
+  $isBuHead = is_role('bu_head', 'security_head');
 } else {
-  $isBuHead = in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'admin', 'security_head'], true);
+  $isBuHead = in_array(strtolower((string)($u['role'] ?? '')), ['bu_head', 'security_head'], true);
 }
 
 $isScheduleReviewer = $isOperation || $isBuHead;
 
 $canManageSchedules = false;
 if (function_exists('is_role')) {
-  $canManageSchedules = is_role('admin', 'agency');
+  $canManageSchedules = is_role('agency');
 } else {
-  $canManageSchedules = in_array(strtolower((string)($u['role'] ?? '')), ['admin', 'agency'], true);
+  $canManageSchedules = in_array(strtolower((string)($u['role'] ?? '')), ['agency'], true);
 }
 $scheduleLockedStages = ['agency_submitted', 'operation_approved', 'bu_head_approved'];
 
@@ -445,14 +461,14 @@ unset($agencyGroup);
 
 $needsAgencySelection = !$isAgency && (empty($agencyId) || (int)$agencyId <= 0);
 $canSubmitApprovalRole = function_exists('is_role')
-  ? is_role('agency', 'admin')
-  : in_array(strtolower((string)($u['role'] ?? '')), ['agency', 'admin'], true);
+  ? is_role('agency')
+  : in_array(strtolower((string)($u['role'] ?? '')), ['agency'], true);
 $canOperationApprovalRole = function_exists('is_role')
-  ? is_role('operation', 'admin')
-  : in_array(strtolower((string)($u['role'] ?? '')), ['operation', 'admin'], true);
+  ? is_role('operation')
+  : in_array(strtolower((string)($u['role'] ?? '')), ['operation'], true);
 $canBuHeadFinalApprovalRole = function_exists('is_role')
-  ? is_role('bu_head', 'admin')
-  : in_array($currentRole, ['bu_head', 'admin'], true);
+  ? is_role('bu_head')
+  : in_array($currentRole, ['bu_head'], true);
 $canSecurityHeadFinalApprovalRole = function_exists('is_role')
   ? is_role('security_head')
   : $currentRole === 'security_head';
@@ -3081,7 +3097,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                       <th>2nd Duty</th>
                       <th>Overtime</th>
                       <th>Remarks</th>
-                      <?php if ($canManageAgencySchedules): ?>
+                      <?php if ($canManageSchedules): ?>
                         <th class="timekeeping-action-col">Actions</th>
                       <?php endif; ?>
                     </tr>
@@ -3095,6 +3111,18 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         $remarks = trim((string)($row['remarks'] ?? ''));
                         $relieverName = trim((string)($row['reliever_name'] ?? ''));
                         $relieverContact = trim((string)($row['reliever_contact'] ?? ''));
+                        $rowAgencyId = (int)($row['agency_id'] ?? 0);
+                        $rowBuildingId = (int)($row['building_id'] ?? 0);
+                        $rowWorkDate = trim((string)($row['work_date'] ?? ''));
+                        $rowPcFrom = trim((string)($row['pc_from'] ?? ''));
+                        $rowPcTo = trim((string)($row['pc_to'] ?? ''));
+                        $rowLockFrom = $rowPcFrom !== '' ? $rowPcFrom : $rowWorkDate;
+                        $rowLockTo = $rowPcTo !== '' ? $rowPcTo : $rowWorkDate;
+                        $rowWorkflowStage = $scheduleApprovalStageByScope[
+                          $scheduleApprovalScopeKey($rowAgencyId, $rowBuildingId, $rowLockFrom, $rowLockTo)
+                        ] ?? $agencyWorkflowStage;
+                        $rowScheduleLocked = in_array($rowWorkflowStage, $scheduleLockedStages, true);
+                        $canManageScheduleRow = $canManageSchedules && !$rowScheduleLocked;
                         $rowFilterText = trim(strtolower(
                           $fmtDate((string)($row['work_date'] ?? '')) . ' ' .
                           $firstDuty . ' ' .
@@ -3129,33 +3157,37 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         <td data-label="Overtime"><span class="tk-badge success"><?= e($otDuty) ?></span></td>
                         <td data-label="Remarks"><?= $remarks !== '' ? e($remarks) : '-' ?></td>
 
-                        <?php if ($canManageAgencySchedules): ?>
+                        <?php if ($canManageSchedules): ?>
                           <td data-label="Actions" class="actions row-actions timekeeping-actions">
-                            <button
-                              class="btn"
-                              type="button"
-                              data-open-modal="editScheduleModal"
-                              data-id="<?= e((string)($row['id'] ?? '')) ?>"
-                              data-employee_id="<?= e((string)($row['employee_id'] ?? '')) ?>"
-                              data-work_date="<?= e((string)($row['work_date'] ?? '')) ?>"
-                              data-pc_from="<?= e((string)($row['pc_from'] ?? '')) ?>"
-                              data-pc_to="<?= e((string)($row['pc_to'] ?? '')) ?>"
-                              data-first_duty_in="<?= e((string)($row['first_duty_in'] ?? '')) ?>"
-                              data-first_duty_out="<?= e((string)($row['first_duty_out'] ?? '')) ?>"
-                              data-second_duty_in="<?= e((string)($row['second_duty_in'] ?? '')) ?>"
-                              data-second_duty_out="<?= e((string)($row['second_duty_out'] ?? '')) ?>"
-                              data-overtime_in="<?= e((string)($row['overtime_in'] ?? '')) ?>"
-                              data-overtime_out="<?= e((string)($row['overtime_out'] ?? '')) ?>"
-                              data-remarks="<?= e($remarks) ?>"
-                              data-agency_name="<?= e((string)($row['agency_name'] ?? '')) ?>"
-                              data-building_name="<?= e((string)($row['building_name'] ?? '')) ?>"
-                            >Edit</button>
+                            <?php if ($canManageScheduleRow): ?>
+                              <button
+                                class="btn"
+                                type="button"
+                                data-open-modal="editScheduleModal"
+                                data-id="<?= e((string)($row['id'] ?? '')) ?>"
+                                data-employee_id="<?= e((string)($row['employee_id'] ?? '')) ?>"
+                                data-work_date="<?= e((string)($row['work_date'] ?? '')) ?>"
+                                data-pc_from="<?= e((string)($row['pc_from'] ?? '')) ?>"
+                                data-pc_to="<?= e((string)($row['pc_to'] ?? '')) ?>"
+                                data-first_duty_in="<?= e((string)($row['first_duty_in'] ?? '')) ?>"
+                                data-first_duty_out="<?= e((string)($row['first_duty_out'] ?? '')) ?>"
+                                data-second_duty_in="<?= e((string)($row['second_duty_in'] ?? '')) ?>"
+                                data-second_duty_out="<?= e((string)($row['second_duty_out'] ?? '')) ?>"
+                                data-overtime_in="<?= e((string)($row['overtime_in'] ?? '')) ?>"
+                                data-overtime_out="<?= e((string)($row['overtime_out'] ?? '')) ?>"
+                                data-remarks="<?= e($remarks) ?>"
+                                data-agency_name="<?= e((string)($row['agency_name'] ?? '')) ?>"
+                                data-building_name="<?= e((string)($row['building_name'] ?? '')) ?>"
+                              >Edit</button>
 
-                            <form method="post" action="<?= e(Response::url('/timekeeping/remove')) ?>" data-confirm="Remove this schedule row?">
-                              <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                              <input type="hidden" name="id" value="<?= e((string)($row['id'] ?? '')) ?>">
-                              <button class="btn danger" type="submit">Remove</button>
-                            </form>
+                              <form method="post" action="<?= e(Response::url('/timekeeping/remove')) ?>" data-confirm="Remove this schedule row?">
+                                <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                                <input type="hidden" name="id" value="<?= e((string)($row['id'] ?? '')) ?>">
+                                <button class="btn danger" type="submit">Remove</button>
+                              </form>
+                            <?php else: ?>
+                              <span class="tk-badge muted">Locked</span>
+                            <?php endif; ?>
                           </td>
                         <?php endif; ?>
                       </tr>

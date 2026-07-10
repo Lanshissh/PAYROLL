@@ -3,8 +3,8 @@ use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\View;
 
-$canSyncAttendance = is_role('admin', 'operation');
-$canGenerateAttendance = is_role('admin', 'operation', 'agency');
+$canSyncAttendance = is_role('operation');
+$canGenerateAttendance = is_role('operation', 'agency');
 
 // Safe defaults for templates / static analysis
 $agencyId = $agencyId ?? null;
@@ -38,7 +38,7 @@ if ($agencyId) {
 }
 $isHousekeepingAttendance = $agencyCategory === 'housekeeping';
 $isSecurityAttendance = $agencyCategory === 'security';
-$canSubmitAttendance = is_role('agency', 'admin');
+$canSubmitAttendance = is_role('agency');
 $canOperationApproveAttendance = is_role('operation') && $isHousekeepingAttendance;
 $canSecurityHeadFinalApproveAttendance = is_role('security_head') && $isSecurityAttendance;
 

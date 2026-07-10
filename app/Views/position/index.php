@@ -6,10 +6,19 @@ $profiles = isset($profiles) && is_array($profiles) ? $profiles : [];
 $inactiveProfiles = isset($inactiveProfiles) && is_array($inactiveProfiles) ? $inactiveProfiles : [];
 $multiplierProfiles = isset($multiplierProfiles) && is_array($multiplierProfiles) ? $multiplierProfiles : [];
 $positionRequests = isset($positionRequests) && is_array($positionRequests) ? $positionRequests : [];
+$agencies = isset($agencies) && is_array($agencies) ? $agencies : [];
 $positionRecord = (isset($position) && is_array($position)) ? $position : null;
 $isAgencyView = (isset($isAgencyView) && $isAgencyView) || (function_exists('is_role') && is_role('agency'));
 $canInputPositions = function_exists('is_role') && is_role('finance');
 $canApprovePositions = function_exists('is_role') && is_role('finance_supervisor');
+$selectedAgencyId = isset($selectedAgencyId) && $selectedAgencyId !== null ? (int)$selectedAgencyId : null;
+$selectedAgencyName = '';
+foreach ($agencies as $agencyRow) {
+  if (is_array($agencyRow) && $selectedAgencyId !== null && (int)($agencyRow['id'] ?? 0) === $selectedAgencyId) {
+    $selectedAgencyName = (string)($agencyRow['name'] ?? '');
+    break;
+  }
+}
 
 if (!function_exists('position_value')) {
   function position_value(?array $positionRecord, string $field): string {
@@ -149,7 +158,44 @@ if (!function_exists('position_status_label')) {
     font-size:13px;
     font-weight:700;
   }
+
 </style>
+
+<?php if (!$isAgencyView): ?>
+<div class="modal-overlay" id="positionAgencyFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="positionAgencyFilterTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1" style="max-width:560px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="positionAgencyFilterTitle">Filter Positions</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Choose the agency scope for position/designation records.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close filters">&times;</button>
+    </div>
+
+    <form method="get" action="<?= e(Response::url('/position')) ?>">
+      <div class="modal-body">
+        <label>Agency</label>
+        <select class="input" name="agency_id">
+          <option value="">All agencies</option>
+          <?php foreach ($agencies as $agency): ?>
+            <?php $agency = is_array($agency) ? $agency : []; ?>
+            <option value="<?= e((string)($agency['id'] ?? '')) ?>" <?= $selectedAgencyId !== null && (int)$selectedAgencyId === (int)($agency['id'] ?? 0) ? 'selected' : '' ?>>
+              <?= e((string)($agency['name'] ?? '')) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Apply Filter</button>
+        <?php if ($selectedAgencyId !== null): ?>
+          <a class="btn" href="<?= e(Response::url('/position')) ?>">Clear</a>
+        <?php endif; ?>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
 
 <?php if ($canInputPositions): ?>
   <div class="actions page-top-actions">
@@ -162,6 +208,7 @@ if (!function_exists('position_status_label')) {
     <table class="table responsive-table">
       <thead>
         <tr>
+          <th style="min-width:160px;">Agency</th>
           <th style="min-width:160px;">Position</th>
           <th style="min-width:180px;">Description</th>
           <th style="min-width:140px;">Multiplier</th>
@@ -178,6 +225,7 @@ if (!function_exists('position_status_label')) {
         <?php foreach ($profiles as $profile): ?>
           <?php $profile = is_array($profile) ? $profile : []; ?>
           <tr>
+            <td data-label="Agency"><?= e((string)($profile['agency_name'] ?? 'Unassigned')) ?></td>
             <td data-label="Position"><strong><?= e((string)($profile['position_name'] ?? '')) ?></strong></td>
             <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
             <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
@@ -193,6 +241,7 @@ if (!function_exists('position_status_label')) {
                     type="button"
                     data-open-modal="positionEditModal"
                     data-id="<?= e((string)($profile['id'] ?? '')) ?>"
+                    data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
                     data-position-name="<?= e((string)($profile['position_name'] ?? '')) ?>"
                     data-rates-description="<?= e((string)($profile['rates_description'] ?? '')) ?>"
                     data-multiplier-profile-id="<?= e((string)($profile['multiplier_profile_id'] ?? '')) ?>"
@@ -216,9 +265,9 @@ if (!function_exists('position_status_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="8" style="text-align:center; padding:24px;">
+          <td colspan="9" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No positions yet.</div>
-            <div class="small" style="opacity:.8;">Create your first position / designation.</div>
+            <div class="small" style="opacity:.8;">Select an agency, then create your first position / designation.</div>
           </td>
         </tr>
       <?php endif; ?>
@@ -234,6 +283,7 @@ if (!function_exists('position_status_label')) {
     <table class="table responsive-table">
       <thead>
         <tr>
+          <th style="min-width:160px;">Agency</th>
           <th style="min-width:160px;">Position</th>
           <th style="min-width:180px;">Description</th>
           <th style="min-width:140px;">Multiplier</th>
@@ -250,6 +300,7 @@ if (!function_exists('position_status_label')) {
         <?php foreach ($inactiveProfiles as $profile): ?>
           <?php $profile = is_array($profile) ? $profile : []; ?>
           <tr>
+            <td data-label="Agency"><?= e((string)($profile['agency_name'] ?? 'Unassigned')) ?></td>
             <td data-label="Position"><strong><?= e((string)($profile['position_name'] ?? '')) ?></strong></td>
             <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
             <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
@@ -263,7 +314,7 @@ if (!function_exists('position_status_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="9" style="text-align:center; padding:24px;">
+          <td colspan="10" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No inactive position history yet.</div>
             <div class="small" style="opacity:.8;">Past position/designation versions will appear here after approved updates or inactive requests.</div>
           </td>
@@ -283,6 +334,7 @@ if (!function_exists('position_status_label')) {
       <thead>
         <tr>
           <th style="min-width:120px;">Action</th>
+          <th style="min-width:160px;">Agency</th>
           <th style="min-width:170px;">Position</th>
           <th style="min-width:140px;">Multiplier</th>
           <th style="min-width:140px;">Monthly Salary</th>
@@ -301,6 +353,7 @@ if (!function_exists('position_status_label')) {
           ?>
           <tr>
             <td data-label="Action"><?= e(position_request_action_label((string)($request['action'] ?? ''))) ?></td>
+            <td data-label="Agency"><?= e((string)($request['agency_name'] ?? 'Unassigned')) ?></td>
             <td data-label="Position"><strong><?= e((string)($request['position_name'] ?? '')) ?></strong></td>
             <td data-label="Multiplier"><?= e((string)($request['multiplier_name'] ?? '-')) ?></td>
             <td data-label="Monthly Salary"><?= e(number_format((float)($request['monthly_salary'] ?? 0), 2)) ?></td>
@@ -315,6 +368,11 @@ if (!function_exists('position_status_label')) {
                 <span class="position-rejection-note">
                   <strong>Reason:</strong>
                   <?= e((string)$request['remarks']) ?>
+                </span>
+              <?php elseif ($status === 'pending' && trim((string)($request['previous_rejection_reason'] ?? '')) !== ''): ?>
+                <span class="position-rejection-note">
+                  <strong>Previous reason:</strong>
+                  <?= e((string)$request['previous_rejection_reason']) ?>
                 </span>
               <?php endif; ?>
             </td>
@@ -341,6 +399,7 @@ if (!function_exists('position_status_label')) {
                   data-open-modal="<?= ((int)($request['target_position_id'] ?? 0) > 0) ? 'positionEditModal' : 'positionCreateModal' ?>"
                   data-source-request-id="<?= e((string)($request['id'] ?? '')) ?>"
                   data-id="<?= e((string)($request['target_position_id'] ?? '')) ?>"
+                  data-agency-id="<?= e((string)($request['agency_id'] ?? '')) ?>"
                   data-position-name="<?= e((string)($request['position_name'] ?? '')) ?>"
                   data-rates-description="<?= e((string)($request['rates_description'] ?? '')) ?>"
                   data-multiplier-profile-id="<?= e((string)($request['multiplier_profile_id'] ?? '')) ?>"
@@ -360,7 +419,7 @@ if (!function_exists('position_status_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="8" style="text-align:center; padding:24px;">
+          <td colspan="9" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No approval requests.</div>
             <div class="small" style="opacity:.8;">Finance submissions will appear here for Finance Supervisor review.</div>
           </td>
@@ -386,6 +445,17 @@ if (!function_exists('position_status_label')) {
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" value="">
         <input type="hidden" name="source_request_id" id="create_source_request_id" value="">
+
+        <label>Agency</label>
+        <select class="input" name="agency_id" id="create_agency_id" required>
+          <option value="">-- Select Agency --</option>
+          <?php foreach ($agencies as $agency): ?>
+            <?php $agency = is_array($agency) ? $agency : []; ?>
+            <option value="<?= e((string)($agency['id'] ?? '')) ?>" <?= $selectedAgencyId !== null && (int)$selectedAgencyId === (int)($agency['id'] ?? 0) ? 'selected' : '' ?>>
+              <?= e((string)($agency['name'] ?? '')) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
 
         <label>Position / Designation</label>
         <input class="input" name="position_name" id="create_position_name" required>
@@ -447,6 +517,20 @@ if (!function_exists('position_status_label')) {
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
         <input type="hidden" name="id" id="edit_position_id" value="<?= e(position_value($positionRecord, 'id')) ?>">
         <input type="hidden" name="source_request_id" id="edit_source_request_id" value="">
+
+        <label>Agency</label>
+        <select class="input" name="agency_id" id="edit_agency_id" required>
+          <option value="">-- Select Agency --</option>
+          <?php foreach ($agencies as $agency): ?>
+            <?php $agency = is_array($agency) ? $agency : []; ?>
+            <option
+              value="<?= e((string)($agency['id'] ?? '')) ?>"
+              <?= (string)position_value($positionRecord, 'agency_id') === (string)($agency['id'] ?? '') ? 'selected' : '' ?>
+            >
+              <?= e((string)($agency['name'] ?? '')) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
 
         <label>Position / Designation</label>
         <input class="input" name="position_name" id="edit_position_name" value="<?= e(position_value($positionRecord, 'position_name')) ?>" required>
@@ -656,6 +740,7 @@ if (!function_exists('position_status_label')) {
       if(modalId === 'positionEditModal'){
         var idEl = document.getElementById('edit_position_id');
         var sourceRequestEl = document.getElementById('edit_source_request_id');
+        var agencyEl = document.getElementById('edit_agency_id');
         var positionNameEl = document.getElementById('edit_position_name');
         var ratesDescriptionEl = document.getElementById('edit_rates_description');
         var multiplierEl = document.getElementById('edit_multiplier_profile_id');
@@ -666,6 +751,7 @@ if (!function_exists('position_status_label')) {
 
         if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
         if(sourceRequestEl) sourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
+        if(agencyEl) agencyEl.value = openBtn.getAttribute('data-agency-id') || '';
         if(positionNameEl) positionNameEl.value = openBtn.getAttribute('data-position-name') || '';
         if(ratesDescriptionEl) ratesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
         if(multiplierEl) multiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
@@ -681,6 +767,7 @@ if (!function_exists('position_status_label')) {
         var createForm = document.getElementById('positionCreateForm');
         if(createForm) createForm.reset();
         var createSourceRequestEl = document.getElementById('create_source_request_id');
+        var createAgencyEl = document.getElementById('create_agency_id');
         var createPositionNameEl = document.getElementById('create_position_name');
         var createRatesDescriptionEl = document.getElementById('create_rates_description');
         var createMultiplierEl = document.getElementById('create_multiplier_profile_id');
@@ -690,6 +777,9 @@ if (!function_exists('position_status_label')) {
         var createHourlyRateEl = document.getElementById('create_hourly_rate');
 
         if(createSourceRequestEl) createSourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
+        if(createAgencyEl && openBtn.hasAttribute('data-agency-id')){
+          createAgencyEl.value = openBtn.getAttribute('data-agency-id') || '';
+        }
 
         if(openBtn.hasAttribute('data-position-name')){
           if(createPositionNameEl) createPositionNameEl.value = openBtn.getAttribute('data-position-name') || '';

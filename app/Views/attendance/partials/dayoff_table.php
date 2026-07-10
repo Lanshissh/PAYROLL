@@ -59,7 +59,7 @@ $statusLabel = static function (string $value): string {
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
           $reviewerName = trim((string)($r['reviewed_by_name'] ?? ''));
-          $canReview = is_role('admin','bu_head','security_head') && $st === 'pending';
+          $canReview = is_role('bu_head','security_head') && $st === 'pending';
           $effectiveDate = trim((string)($r['effective_date'] ?? ''));
           $effectiveDateTs = $effectiveDate !== '' ? strtotime($effectiveDate) : false;
           $effectiveDateLabel = $effectiveDateTs !== false ? date('M d, Y', $effectiveDateTs) : ($effectiveDate !== '' ? $effectiveDate : '-');

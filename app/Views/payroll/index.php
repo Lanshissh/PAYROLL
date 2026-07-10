@@ -260,7 +260,7 @@ foreach ($runs as $runItem) {
 
 <div class="actions page-top-actions payroll-top-actions">
   <button class="btn" type="button" data-open-modal="payrollSummaryModal">Payroll summary</button>
-  <?php if (is_role('admin','agency')): ?>
+  <?php if (is_role('agency')): ?>
     <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
   <?php endif; ?>
 </div>
@@ -466,7 +466,7 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<?php if (is_role('admin','agency')): ?>
+<?php if (is_role('agency')): ?>
 <div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">

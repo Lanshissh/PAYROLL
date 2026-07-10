@@ -301,6 +301,7 @@ final class App {
     $this->router->post('/payroll/operation-approve', fn() => $payroll->operationApprove());
     $this->router->post('/payroll/finance-approve', fn() => $payroll->financeApprove());
     $this->router->post('/payroll/bu-head-approve', fn() => $payroll->buHeadApprove());
+    $this->router->post('/payroll/upload-invoice', fn() => $payroll->uploadInvoice());
     $this->router->post('/payroll/treasury-release', fn() => $payroll->treasuryRelease());
 
     $this->router->get('/position', fn() => $position->index());

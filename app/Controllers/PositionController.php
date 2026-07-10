@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\AuditLog;
+use App\Models\Agency;
 use App\Models\Notification;
 use App\Models\PositionApprovalRequest;
 use RuntimeException;
@@ -15,17 +16,31 @@ final class PositionController extends BaseController {
 
     $user = Auth::user();
     $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
+    $selectedAgencyId = $isAgency ? (int)($user['agency_id'] ?? 0) : (int)($_GET['agency_id'] ?? 0);
+    if ($selectedAgencyId <= 0) {
+      $selectedAgencyId = null;
+    }
+
     $selectedId = (int)($_GET['id'] ?? 0);
     $position = $selectedId > 0 ? PositionApprovalRequest::findPosition($selectedId) : null;
 
     $this->view('position/index', [
       'title' => 'Position / Designation',
-      'profiles' => PositionApprovalRequest::activePositions(),
-      'inactiveProfiles' => $isAgency ? [] : PositionApprovalRequest::inactivePositions(),
+      'profiles' => PositionApprovalRequest::activePositions($selectedAgencyId),
+      'inactiveProfiles' => $isAgency ? [] : PositionApprovalRequest::inactivePositions($selectedAgencyId),
       'position' => $position,
       'multiplierProfiles' => PositionApprovalRequest::activeMultiplierProfiles(),
       'positionRequests' => $isAgency ? [] : PositionApprovalRequest::requests(),
       'isAgencyView' => $isAgency,
+      'agencies' => Agency::all(),
+      'selectedAgencyId' => $selectedAgencyId,
+      'hideHeaderAgencyPicker' => true,
+      'headerFilter' => $isAgency ? [] : [
+        'modal' => 'positionAgencyFilterModal',
+        'label' => 'Filter',
+        'active' => $selectedAgencyId !== null,
+        'count' => $selectedAgencyId !== null ? 1 : 0,
+      ],
     ]);
   }
 
@@ -40,22 +55,24 @@ final class PositionController extends BaseController {
     $monthlyNoOfDays = (float)($_POST['monthly_no_of_days'] ?? 0);
     $multiplierProfileId = (int)($_POST['multiplier_profile_id'] ?? 0);
     $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $redirectPath = '/position';
 
     if ($positionName === '') {
       flash_set('error', 'Position / Designation is required.');
-      $this->redirect('/position');
+      $this->redirect($redirectPath);
       return;
     }
 
     if ($monthlySalary < 0 || $monthlyNoOfDays <= 0) {
       flash_set('error', 'Monthly Salary and Monthly No. of Days must be valid.');
-      $this->redirect('/position');
+      $this->redirect($redirectPath);
       return;
     }
 
     if ($multiplierProfileId <= 0 || !PositionApprovalRequest::multiplierExists($multiplierProfileId)) {
       flash_set('error', 'Please select a valid multiplier profile.');
-      $this->redirect('/position');
+      $this->redirect($redirectPath);
       return;
     }
 
@@ -77,12 +94,13 @@ final class PositionController extends BaseController {
         'daily_rate' => $dailyRate,
         'hourly_rate' => $hourlyRate,
         'multiplier_profile_id' => $multiplierProfileId,
+        'agency_id' => $agencyId,
         'submitted_by' => (int)Auth::id(),
         'source_request_id' => $sourceRequestId,
       ]);
     } catch (RuntimeException $e) {
       flash_set('error', $e->getMessage());
-      $this->redirect('/position');
+      $this->redirect($redirectPath);
       return;
     }
 
@@ -90,7 +108,7 @@ final class PositionController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Position Submitted',
-      "Action: {$action}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nMonthly No. of Days: {$monthlyNoOfDays}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
+      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nMonthly No. of Days: {$monthlyNoOfDays}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
     );
 
     $this->notifyPositionReviewers(
@@ -101,7 +119,7 @@ final class PositionController extends BaseController {
     );
 
     flash_set('success', 'Position / designation change submitted for Finance Supervisor approval.');
-    $this->redirect('/position');
+    $this->redirect($redirectPath);
   }
 
   public function delete(): void {
@@ -178,6 +196,11 @@ final class PositionController extends BaseController {
       'Position Approved',
       'Finance Supervisor approved position request #' . $id . ': ' . (string)($request['position_name'] ?? 'Position') . '.'
     );
+    $this->notifyPositionAgencyUsers(
+      'payroll_position_updated',
+      'Position / Designation Updated',
+      'A position/designation update was approved: ' . (string)($request['position_name'] ?? 'Position') . '.'
+    );
 
     flash_set('success', 'Position / designation change approved and applied.');
     $this->redirect('/position');
@@ -250,6 +273,18 @@ final class PositionController extends BaseController {
     }
 
     Notification::notifyUsers([$submittedBy], [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => '/position',
+    ]);
+  }
+
+  private function notifyPositionAgencyUsers(string $type, string $title, string $message): void {
+    $recipientIds = Notification::recipientIds([], null, ['agency'], [], [(int)Auth::id()]);
+
+    Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
       'type' => $type,
       'title' => $title,

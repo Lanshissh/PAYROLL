@@ -42,6 +42,11 @@ final class PayrollController extends BaseController {
       $run['workflow_stage'] = PayrollApproval::workflowStage($approval);
       $run['workflow_label'] = PayrollApproval::stageLabel($approval);
       $run['next_action_label'] = PayrollApproval::nextActionLabel($approval);
+      if (($run['status'] ?? '') === 'bu_head_approved') {
+        $run['next_action_label'] = !empty($run['invoice_uploaded_at'])
+          ? 'Waiting for BU Treasury payment release'
+          : 'Waiting for Agency invoice upload';
+      }
     }
     unset($run);
 
@@ -416,6 +421,11 @@ final class PayrollController extends BaseController {
       'Payroll Rate Approved',
       'Finance Supervisor approved multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.'
     );
+    $this->notifyMultiplierAgencyUsers(
+      'payroll_rate_updated',
+      'Payroll Multiplier Rates Updated',
+      'A payroll multiplier rate update was approved: ' . (string)($request['name'] ?? 'Multiplier Profile') . '.'
+    );
 
     flash_set('success', 'Multiplier change approved and applied.');
     $this->redirect('/rates');
@@ -489,6 +499,18 @@ final class PayrollController extends BaseController {
     }
 
     Notification::notifyUsers([$submittedBy], [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => '/rates',
+    ]);
+  }
+
+  private function notifyMultiplierAgencyUsers(string $type, string $title, string $message): void {
+    $recipientIds = Notification::recipientIds([], null, ['agency'], [], [(int)Auth::id()]);
+
+    Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
       'type' => $type,
       'title' => $title,
@@ -937,12 +959,12 @@ final class PayrollController extends BaseController {
   }
 
   public function create(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('agency');
     $this->redirect('/payroll');
   }
 
   public function store(): void {
-    Auth::requireRole('admin','agency');
+    Auth::requireRole('agency');
 
     $attendanceApprovalId = (int)($_POST['attendance_approval_id'] ?? 0);
     if ($attendanceApprovalId <= 0) {
@@ -1123,7 +1145,7 @@ final class PayrollController extends BaseController {
   }
 
   public function submit(): void {
-    Auth::requireRole('agency','admin');
+    Auth::requireRole('agency');
 
     $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -1168,7 +1190,7 @@ final class PayrollController extends BaseController {
   }
 
   public function operationApprove(): void {
-    Auth::requireRole('operation','admin');
+    Auth::requireRole('operation');
 
     $id = (int)($_POST['id'] ?? 0);
     flash_set('error','Payroll Operation approval is no longer part of the workflow. Submitted vouchers now go directly to BU Finance.');
@@ -1176,7 +1198,7 @@ final class PayrollController extends BaseController {
   }
 
   public function financeApprove(): void {
-    Auth::requireRole('finance','admin');
+    Auth::requireRole('finance');
 
     $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -1235,7 +1257,7 @@ final class PayrollController extends BaseController {
   }
 
   public function buHeadApprove(): void {
-    Auth::requireRole('bu_head','admin');
+    Auth::requireRole('bu_head');
 
     $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -1283,16 +1305,67 @@ final class PayrollController extends BaseController {
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head', 'treasury'], ['admin'], [(int)Auth::id()]),
       'payroll_bu_head_approved',
       'Payroll Approved by BU Head',
-      "Payroll run #{$id} was approved by BU Head and forwarded to Treasury.",
+      "Payroll run #{$id} was approved by BU Head. Agency may now upload the invoice in the payroll voucher.",
       '/payroll/show?id=' . $id
     );
 
-    flash_set('success','BU Head approved the payroll voucher and forwarded it to BU Treasury.');
+    flash_set('success','BU Head approved the payroll voucher. Agency may now upload the invoice.');
+    $this->redirect('/payroll/show?id='.$id);
+  }
+
+  public function uploadInvoice(): void {
+    Auth::requireRole('agency');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $run = PayrollRun::find($id);
+    if (!$run) {
+      flash_set('error','Not found.');
+      $this->redirect('/payroll');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canAccessRun($u, $run)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $approval = PayrollApproval::findByRun($id);
+    if (($run['status'] ?? '') !== 'bu_head_approved' || !empty($approval['finalized_at'])) {
+      flash_set('error','Invoice upload is available only after BU Head approval and before Treasury release.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    try {
+      $upload = $this->storePayrollDocumentUpload($id, $_FILES['invoice_file'] ?? null, 'invoice');
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    PayrollRun::updateInvoice($id, $upload['path'], $upload['original_name'], (int)Auth::id(), date('Y-m-d H:i:s'));
+
+    AuditLog::log((int)Auth::id(), 'Payroll Invoice Uploaded',
+      "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nInvoice: ".$upload['original_name']
+    );
+
+    $this->pushWorkflowNotification(
+      $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['treasury'], ['admin'], [(int)Auth::id()]),
+      'payroll_submitted',
+      'Payroll Invoice Submitted',
+      "Agency uploaded the invoice for payroll run #{$id}. BU Treasury may now review it and release payment.",
+      '/payroll/show?id=' . $id
+    );
+
+    flash_set('success','Invoice uploaded and submitted to BU Treasury.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
   public function treasuryRelease(): void {
-    Auth::requireRole('treasury','admin');
+    Auth::requireRole('treasury');
 
     $id = (int)($_POST['id'] ?? 0);
     $run = PayrollRun::find($id);
@@ -1335,22 +1408,37 @@ final class PayrollController extends BaseController {
       return;
     }
 
+    if (empty($run['invoice_uploaded_at']) || empty($run['invoice_path'])) {
+      flash_set('error','BU Treasury cannot release payment until the agency uploads the invoice.');
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    try {
+      $upload = $this->storePayrollDocumentUpload($id, $_FILES['payment_file'] ?? null, 'payment');
+    } catch (RuntimeException $e) {
+      flash_set('error', $e->getMessage());
+      $this->redirect('/payroll/show?id='.$id);
+      return;
+    }
+
+    PayrollRun::updatePaymentProof($id, $upload['path'], $upload['original_name'], (int)Auth::id(), date('Y-m-d H:i:s'));
     PayrollRun::setStatus($id, 'treasury_released');
     PayrollApproval::markFinalized($id, (int)Auth::id(), date('Y-m-d H:i:s'));
 
     AuditLog::log((int)Auth::id(), 'Payroll Released by BU Treasury',
-      "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
+      "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']."\nPayment Proof: ".$upload['original_name']
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head', 'treasury'], ['admin'], [(int)Auth::id()]),
       'payroll_released',
       'Payroll Released by Treasury',
-      "Payroll run #{$id} was released by Treasury and is ready for payment.",
+      "Payment for payroll run #{$id} was released by BU Treasury. The uploaded payment proof is available in the payroll voucher.",
       '/payroll/show?id=' . $id
     );
 
-    flash_set('success','Payroll released by BU Treasury and ready for payment.');
+    flash_set('success','Payment proof uploaded and payroll released by BU Treasury.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1805,6 +1893,11 @@ final class PayrollController extends BaseController {
     $run['workflow_stage'] = PayrollApproval::workflowStage($approval);
     $run['workflow_label'] = PayrollApproval::stageLabel($approval);
     $run['next_action_label'] = PayrollApproval::nextActionLabel($approval);
+    if (($run['status'] ?? '') === 'bu_head_approved') {
+      $run['next_action_label'] = !empty($run['invoice_uploaded_at'])
+        ? 'Waiting for BU Treasury payment release'
+        : 'Waiting for Agency invoice upload';
+    }
 
     $agencyId = (int)($run['agency_id'] ?? 0);
     $buildingId = (int)($run['building_id'] ?? 0);
@@ -1838,7 +1931,7 @@ final class PayrollController extends BaseController {
       'approval' => $approval,
       'summary' => $summary,
       'workflowTimeline' => PayrollApproval::timeline($approval),
-      'nextActionLabel' => PayrollApproval::nextActionLabel($approval),
+      'nextActionLabel' => $run['next_action_label'],
       'sourceAttendanceRows' => $sourceAttendanceRows,
       'sourceScheduleRows' => $sourceScheduleRows,
       'sourceAttendanceLogRows' => $sourceAttendanceLogRows,
@@ -5495,6 +5588,67 @@ final class PayrollController extends BaseController {
     }
 
     return ucwords(str_replace(['_', '-'], ' ', $status));
+  }
+
+  private function storePayrollDocumentUpload(int $runId, ?array $file, string $kind): array {
+    $runId = (int)$runId;
+    $kind = $kind === 'payment' ? 'payment' : 'invoice';
+    if ($runId <= 0) {
+      throw new RuntimeException('Payroll voucher is invalid.');
+    }
+
+    if (!is_array($file) || (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+      throw new RuntimeException($kind === 'payment' ? 'Please upload the payment proof.' : 'Please upload the invoice file.');
+    }
+
+    $error = (int)($file['error'] ?? UPLOAD_ERR_OK);
+    if ($error !== UPLOAD_ERR_OK) {
+      throw new RuntimeException('Upload failed. Please choose the file again.');
+    }
+
+    $tmpName = trim((string)($file['tmp_name'] ?? ''));
+    $originalName = basename(trim((string)($file['name'] ?? '')));
+    $size = (int)($file['size'] ?? 0);
+    if ($tmpName === '' || $originalName === '') {
+      throw new RuntimeException('Upload file is incomplete.');
+    }
+
+    $maxBytes = 10 * 1024 * 1024;
+    if ($size <= 0 || $size > $maxBytes) {
+      throw new RuntimeException('Upload must be 10 MB or smaller.');
+    }
+
+    $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+    $allowed = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'];
+    if (!in_array($extension, $allowed, true)) {
+      throw new RuntimeException('Allowed uploads: PDF, image, Word, or Excel files only.');
+    }
+
+    $dir = dirname(__DIR__, 2)
+      . DIRECTORY_SEPARATOR . 'public'
+      . DIRECTORY_SEPARATOR . 'assets'
+      . DIRECTORY_SEPARATOR . 'uploads'
+      . DIRECTORY_SEPARATOR . 'payroll'
+      . DIRECTORY_SEPARATOR . ($kind === 'payment' ? 'payments' : 'invoices');
+
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+      throw new RuntimeException('Payroll upload directory could not be created.');
+    }
+
+    $filename = $kind . '_run_' . $runId . '_' . str_replace('.', '', uniqid('', true)) . '.' . $extension;
+    $destination = $dir . DIRECTORY_SEPARATOR . $filename;
+    $moved = is_uploaded_file($tmpName)
+      ? @move_uploaded_file($tmpName, $destination)
+      : @rename($tmpName, $destination);
+
+    if (!$moved) {
+      throw new RuntimeException('Uploaded file could not be saved.');
+    }
+
+    return [
+      'path' => '/assets/uploads/payroll/' . ($kind === 'payment' ? 'payments' : 'invoices') . '/' . $filename,
+      'original_name' => $originalName,
+    ];
   }
 
   private function notificationRecipients(?int $agencyId, array $agencyRoles = [], array $globalRoles = [], array $extraUserIds = [], array $excludeUserIds = []): array {

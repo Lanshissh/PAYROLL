@@ -3,6 +3,7 @@ namespace App\Models;
 
 final class PayrollRun extends BaseModel {
   private static bool $buildingScopeReady = false;
+  private static bool $invoicePaymentSchemaReady = false;
 
   private const ALLOWED_STATUSES = [
     'draft',
@@ -200,6 +201,7 @@ final class PayrollRun extends BaseModel {
 
     $pdo = self::pdo();
     self::ensureOperationStatusSchema($pdo);
+    self::ensureInvoicePaymentSchema($pdo);
 
     $column = $pdo->prepare("SHOW COLUMNS FROM payroll_runs LIKE 'building_id'");
     $column->execute();
@@ -255,6 +257,63 @@ final class PayrollRun extends BaseModel {
     }
 
     self::$buildingScopeReady = true;
+  }
+
+  public static function updateInvoice(int $id, string $path, string $originalName, int $userId, string $dt): void {
+    self::ensureBuildingScopeSchema();
+
+    $st = self::pdo()->prepare("
+      UPDATE payroll_runs
+      SET invoice_path = ?,
+          invoice_original_name = ?,
+          invoice_uploaded_by = ?,
+          invoice_uploaded_at = ?,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([$path, $originalName, $userId, $dt, $id]);
+  }
+
+  public static function updatePaymentProof(int $id, string $path, string $originalName, int $userId, string $dt): void {
+    self::ensureBuildingScopeSchema();
+
+    $st = self::pdo()->prepare("
+      UPDATE payroll_runs
+      SET payment_proof_path = ?,
+          payment_proof_original_name = ?,
+          payment_uploaded_by = ?,
+          payment_uploaded_at = ?,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([$path, $originalName, $userId, $dt, $id]);
+  }
+
+  private static function ensureInvoicePaymentSchema(\PDO $pdo): void {
+    if (self::$invoicePaymentSchemaReady) {
+      return;
+    }
+
+    $columns = [
+      'invoice_path' => "ALTER TABLE payroll_runs ADD COLUMN invoice_path varchar(255) DEFAULT NULL AFTER locked_by",
+      'invoice_original_name' => "ALTER TABLE payroll_runs ADD COLUMN invoice_original_name varchar(255) DEFAULT NULL AFTER invoice_path",
+      'invoice_uploaded_by' => "ALTER TABLE payroll_runs ADD COLUMN invoice_uploaded_by int(11) DEFAULT NULL AFTER invoice_original_name",
+      'invoice_uploaded_at' => "ALTER TABLE payroll_runs ADD COLUMN invoice_uploaded_at datetime DEFAULT NULL AFTER invoice_uploaded_by",
+      'payment_proof_path' => "ALTER TABLE payroll_runs ADD COLUMN payment_proof_path varchar(255) DEFAULT NULL AFTER invoice_uploaded_at",
+      'payment_proof_original_name' => "ALTER TABLE payroll_runs ADD COLUMN payment_proof_original_name varchar(255) DEFAULT NULL AFTER payment_proof_path",
+      'payment_uploaded_by' => "ALTER TABLE payroll_runs ADD COLUMN payment_uploaded_by int(11) DEFAULT NULL AFTER payment_proof_original_name",
+      'payment_uploaded_at' => "ALTER TABLE payroll_runs ADD COLUMN payment_uploaded_at datetime DEFAULT NULL AFTER payment_uploaded_by",
+    ];
+
+    foreach ($columns as $column => $sql) {
+      $st = $pdo->prepare("SHOW COLUMNS FROM payroll_runs LIKE ?");
+      $st->execute([$column]);
+      if (!$st->fetch()) {
+        $pdo->exec($sql);
+      }
+    }
+
+    self::$invoicePaymentSchemaReady = true;
   }
 
   private static function ensureOperationStatusSchema(\PDO $pdo): void {

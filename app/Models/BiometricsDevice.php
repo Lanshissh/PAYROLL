@@ -201,38 +201,42 @@ final class BiometricsDevice extends BaseModel {
       $existsSt = $pdo->prepare("SHOW COLUMNS FROM biometrics_devices LIKE 'is_enrollment_device'");
       $existsSt->execute();
 
+      $columnWasCreated = false;
       if (!$existsSt->fetch()) {
         $pdo->exec("
           ALTER TABLE biometrics_devices
           ADD COLUMN is_enrollment_device TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active
         ");
+        $columnWasCreated = true;
       }
 
-      $buildingIds = $pdo->query("
-        SELECT building_id
-        FROM biometrics_devices
-        GROUP BY building_id
-        HAVING SUM(CASE WHEN is_enrollment_device = 1 THEN 1 ELSE 0 END) = 0
-      ")->fetchAll(PDO::FETCH_COLUMN);
+      if ($columnWasCreated) {
+        $buildingIds = $pdo->query("
+          SELECT building_id
+          FROM biometrics_devices
+          GROUP BY building_id
+          HAVING SUM(CASE WHEN is_enrollment_device = 1 THEN 1 ELSE 0 END) = 0
+        ")->fetchAll(PDO::FETCH_COLUMN);
 
-      $pickEnrollment = $pdo->prepare("
-        UPDATE biometrics_devices
-        SET is_enrollment_device = 1,
-            updated_at = NOW()
-        WHERE id = (
-          SELECT id
-          FROM (
+        $pickEnrollment = $pdo->prepare("
+          UPDATE biometrics_devices
+          SET is_enrollment_device = 1,
+              updated_at = NOW()
+          WHERE id = (
             SELECT id
-            FROM biometrics_devices
-            WHERE building_id = ?
-            ORDER BY is_active DESC, id ASC
-            LIMIT 1
-          ) picked
-        )
-      ");
+            FROM (
+              SELECT id
+              FROM biometrics_devices
+              WHERE building_id = ?
+              ORDER BY is_active DESC, id ASC
+              LIMIT 1
+            ) picked
+          )
+        ");
 
-      foreach ($buildingIds as $buildingId) {
-        $pickEnrollment->execute([(int)$buildingId]);
+        foreach ($buildingIds as $buildingId) {
+          $pickEnrollment->execute([(int)$buildingId]);
+        }
       }
     });
 

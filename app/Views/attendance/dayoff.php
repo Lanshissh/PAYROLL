@@ -207,7 +207,7 @@ if ($totalRequests <= 0) {
     </div>
   </div>
 
-  <?php if (is_role('admin','agency')): ?>
+  <?php if (is_role('agency')): ?>
     <section class="card approval-request-card">
       <div class="approval-section-title">
         <div>
@@ -216,7 +216,7 @@ if ($totalRequests <= 0) {
           <p>File a day-off swap when the agency moves an employee's rest day to a different duty date.</p>
         </div>
         <div class="approval-request-cta">
-          <span class="approval-badge primary"><?= is_role('admin') ? 'Admin Request' : 'Agency Request' ?></span>
+          <span class="approval-badge primary">Agency Request</span>
           <button class="btn primary approval-request-launch" type="button" onclick="openDayoffRequestModal()" <?= empty($employees) ? 'disabled' : '' ?>>Request Day-off</button>
         </div>
       </div>
@@ -290,7 +290,7 @@ if ($totalRequests <= 0) {
   </div>
 </div>
 
-<?php if (is_role('admin','agency')): ?>
+<?php if (is_role('agency')): ?>
   <div id="dayoffRequestModal" class="modal-overlay approval-modal approval-modal--request" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="dayoffRequestModalTitle">
     <div class="modal">
       <div class="modal-header">
@@ -308,22 +308,7 @@ if ($totalRequests <= 0) {
         <input type="hidden" name="to" value="<?= e($to) ?>">
 
         <div class="modal-body">
-          <?php if (is_role('admin')): ?>
-            <div>
-              <label for="dayoffRequestAgency">Agency</label>
-              <select class="input" id="dayoffRequestAgency" name="agency_id" required>
-                <option value="">-- select agency --</option>
-                <?php foreach ($agencies as $agencyRow): ?>
-                  <option value="<?= e((string)$agencyRow['id']) ?>" <?= ((string)$agencyId === (string)$agencyRow['id']) ? 'selected' : '' ?>>
-                    <?= e((string)($agencyRow['name'] ?? '')) ?><?php if (!empty($agencyRow['building_name'])): ?> (<?= e((string)$agencyRow['building_name']) ?>)<?php endif; ?>
-                  </option>
-                <?php endforeach; ?>
-              </select>
-              <div class="small muted" style="margin-top:6px;">
-                Use the top-bar Agency control first if you need this page to load employees for another agency.
-              </div>
-            </div>
-          <?php elseif (!empty($agencyId)): ?>
+          <?php if (!empty($agencyId)): ?>
             <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
           <?php endif; ?>
 
