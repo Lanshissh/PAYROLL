@@ -99,11 +99,6 @@ $hasWorkflowAction =
   $canUploadInvoice ||
   $canTreasuryRelease;
 
-$canViewPayslips = false;
-if (function_exists('is_role')) {
-  $canViewPayslips = is_role('admin', 'finance');
-}
-
 $sourceQuery = [
   'from' => (string)($run['cutoff_start'] ?? ''),
   'to' => (string)($run['cutoff_end'] ?? ''),
@@ -885,12 +880,12 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
     <?php if ($isReleased): ?>
     <div style="padding:12px; border:1px solid #86efac; background:#ecfdf5; border-radius:10px;">
       <div style="font-weight:700; margin-bottom:4px;">BU Treasury Released</div>
-      <div class="small">This payroll voucher has already been released by BU Treasury. Payslips are now available for the covered employees.</div>
+      <div class="small">This payroll voucher has already been released by BU Treasury and is ready for payment processing.</div>
     </div>
   <?php else: ?>
     <div style="padding:12px; border:1px solid #bfdbfe; background:#eff6ff; border-radius:10px;">
       <div style="font-weight:700; margin-bottom:4px;">Voucher In Workflow</div>
-      <div class="small">This payroll voucher is still moving through the approval chain and payslips will only be available after BU Treasury release.</div>
+      <div class="small">This payroll voucher is still moving through the approval chain.</div>
     </div>
   <?php endif; ?>
 
@@ -1505,15 +1500,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
       <h2 style="margin-bottom:6px;">Payroll Items</h2>
-      <?php if (!$isReleased): ?>
-        <div class="small" style="opacity:.85">
-          Payslips become available only after BU Treasury releases this payroll run.
-        </div>
-      <?php else: ?>
-        <div class="small" style="opacity:.85">
-          Payslips are available because BU Treasury already released this payroll run.
-        </div>
-      <?php endif; ?>
+      <div class="small" style="opacity:.85">Employee payroll rows for this voucher.</div>
     </div>
 
     <div class="small" style="opacity:.8;">
@@ -1556,7 +1543,6 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
             <th style="width:120px;">Total Amount</th>
             <th style="width:90px;">Adj</th>
             <th style="width:120px;">Gross</th>
-            <th style="min-width:110px;">Action</th>
           </tr>
         </thead>
 
@@ -1603,16 +1589,6 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
               <td data-label="Total Amount"><?= e($fmt($it['total_amount'] ?? 0)) ?></td>
               <td data-label="Adj"><?= e($fmt($it['adjustments'] ?? 0)) ?></td>
               <td data-label="Gross"><b><?= e($fmt($it['gross_pay'] ?? 0)) ?></b></td>
-
-              <td data-label="Action">
-                <?php if ($isReleased && $canViewPayslips): ?>
-                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$run['id']) ?>&emp=<?= e((string)($it['employee_id'] ?? 0)) ?>">Payslip</a>
-                <?php elseif ($isReleased): ?>
-                  <span class="small">Admin/Finance only</span>
-                <?php else: ?>
-                  <span class="small">Not available yet</span>
-                <?php endif; ?>
-              </td>
             </tr>
           <?php endforeach; ?>
         </tbody>

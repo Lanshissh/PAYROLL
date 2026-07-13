@@ -2575,6 +2575,372 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         width:100%;
       }
     }
+
+    /* Refined header and sidebar chrome */
+    :root{
+      --sb-w:86px;
+      --sb-w-open:300px;
+    }
+
+    .topbar{
+      min-height:72px;
+      padding:10px 22px 10px 18px;
+      border-radius:0 0 26px 26px;
+      background:
+        linear-gradient(135deg, rgba(37,99,235,.96), rgba(30,64,175,.96)),
+        radial-gradient(circle 320px at 0% 0%, rgba(255,255,255,.22), transparent 62%);
+      box-shadow:
+        0 16px 38px rgba(30,64,175,.22),
+        inset 0 1px 0 rgba(255,255,255,.18);
+    }
+
+    .topbar-left{
+      gap:12px;
+    }
+
+    .toggle-btn,
+    .topbar-brand-chip,
+    .topbar-filter-btn,
+    .chip-menu-btn,
+    .att-topdrop > summary{
+      border-radius:16px;
+      border-color:rgba(255,255,255,.20);
+      background:rgba(255,255,255,.12);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+      backdrop-filter:blur(14px);
+      -webkit-backdrop-filter:blur(14px);
+    }
+
+    .toggle-btn{
+      width:46px;
+      height:46px;
+      border-radius:15px;
+    }
+
+    .topbar-brand-chip{
+      padding:7px 12px 7px 7px;
+      max-width:330px;
+    }
+
+    .topbar-brand-mark{
+      width:36px;
+      height:36px;
+      border-radius:13px;
+      background:linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.09));
+    }
+
+    .topbar-brand-copy strong{
+      font-size:10px;
+      letter-spacing:.11em;
+      line-height:1.18;
+    }
+
+    .topbar-brand-copy span{
+      font-size:11px;
+      color:rgba(255,255,255,.80);
+    }
+
+    .topbar-title-panel{
+      padding:0;
+      border:0;
+      background:transparent;
+      box-shadow:none;
+      gap:3px;
+    }
+
+    .topbar-title-kicker{
+      color:rgba(255,255,255,.70);
+      letter-spacing:.18em;
+      font-size:9px;
+    }
+
+    .ptitle h1{
+      font-size:clamp(23px, 2vw, 32px);
+      line-height:1.04;
+      letter-spacing:-.04em;
+      text-shadow:0 1px 0 rgba(15,23,42,.14);
+    }
+
+    .topbar-right{
+      gap:10px;
+      padding:0;
+      border:0;
+      background:transparent;
+      box-shadow:none;
+    }
+
+    .topbar-filter-btn,
+    .att-topdrop > summary{
+      min-height:46px;
+      padding:0 15px;
+      font-size:13px;
+      font-weight:900;
+    }
+
+    .topbar-filter-btn:hover,
+    .att-topdrop > summary:hover,
+    .att-topdrop[open] > summary,
+    .chip-menu-btn:hover,
+    .chip-menu-btn[aria-expanded="true"]{
+      background:rgba(255,255,255,.20);
+      border-color:rgba(255,255,255,.32);
+      transform:translateY(-1px);
+    }
+
+    .topbar-filter-btn.is-active{
+      background:#fff;
+      color:#0f3bb8;
+      border-color:#fff;
+    }
+
+    .chip-menu-btn{
+      min-height:50px;
+      padding:6px 10px 6px 7px;
+      gap:10px;
+      border-radius:16px;
+    }
+
+    .chip-menu-avatar{
+      width:38px;
+      height:38px;
+      border-radius:13px;
+      background:linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.08));
+      color:#fff;
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+    }
+
+    .chip-menu-role{
+      font-size:15px;
+      letter-spacing:-.01em;
+    }
+
+    .chip-menu-hint{
+      font-size:10px;
+      letter-spacing:.10em;
+    }
+
+    .sb{
+      width:86px;
+      border-radius:0 30px 30px 0;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0) 28%),
+        radial-gradient(circle 210px at -40px 0, rgba(125,211,252,.28), transparent 68%),
+        linear-gradient(180deg, #1d4ed8 0%, #1237b8 50%, #061b73 100%);
+      box-shadow:
+        0 20px 48px rgba(15,23,42,.20),
+        inset -1px 0 0 rgba(255,255,255,.10);
+    }
+
+    .sb.is-open{
+      width:300px;
+    }
+
+    .sb-nav{
+      padding:14px 16px 10px;
+      gap:7px;
+    }
+
+    .navgrp-title{
+      margin:8px 8px 5px;
+      color:rgba(255,255,255,.70);
+      letter-spacing:.16em;
+      font-size:11px;
+    }
+
+    .navitem,
+    .navdrop-toggle{
+      min-height:46px;
+      border-radius:15px;
+      color:rgba(255,255,255,.92);
+      background:transparent;
+      border:1px solid transparent;
+    }
+
+    .navitem:hover,
+    .navdrop-toggle:hover{
+      background:rgba(255,255,255,.13);
+      border-color:rgba(255,255,255,.14);
+      transform:translateY(-1px);
+    }
+
+    .navitem.active{
+      background:#fff;
+      color:#0f3bb8;
+      border-color:rgba(255,255,255,.82);
+      box-shadow:0 14px 30px rgba(15,23,42,.18);
+    }
+
+    .navitem .ico{
+      width:34px;
+      height:34px;
+      border-radius:12px;
+      display:grid;
+      place-items:center;
+      background:rgba(255,255,255,.10);
+      border:1px solid rgba(255,255,255,.10);
+      color:currentColor;
+      flex:0 0 auto;
+    }
+
+    .navitem.active .ico{
+      color:#0f3bb8;
+      background:#eff6ff;
+      border-color:#bfdbfe;
+    }
+
+    .navitem .lbl{
+      font-weight:900;
+      letter-spacing:-.01em;
+    }
+
+    .navsub{
+      margin:4px 0 4px 12px;
+      padding:5px;
+      border-left:1px solid rgba(255,255,255,.16);
+      background:rgba(15,23,42,.10);
+      border-radius:14px;
+    }
+
+    .sb-foot{
+      padding:10px 16px 14px;
+      border-top:1px solid rgba(255,255,255,.12);
+      background:linear-gradient(180deg, rgba(255,255,255,0), rgba(15,23,42,.10));
+    }
+
+    .collapse-btn{
+      border-radius:15px;
+      background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.16);
+      color:#fff;
+    }
+
+    .memenu{
+      border-radius:20px;
+      border:1px solid rgba(226,232,240,.9);
+      box-shadow:0 24px 58px rgba(15,23,42,.18);
+      overflow:hidden;
+    }
+
+    html[data-theme="dark"] .topbar{
+      background:
+        linear-gradient(135deg, rgba(30,41,59,.96), rgba(15,23,42,.98)),
+        radial-gradient(circle 300px at 0% 0%, rgba(93,183,255,.16), transparent 62%) !important;
+      box-shadow:0 16px 38px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.09) !important;
+    }
+
+    html[data-theme="dark"] .topbar-title-panel{
+      background:transparent !important;
+      border:0 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .sb{
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0) 28%),
+        radial-gradient(circle 210px at -40px 0, rgba(93,183,255,.16), transparent 68%),
+        linear-gradient(180deg, #1e293b 0%, #111827 54%, #070b12 100%) !important;
+      box-shadow:0 20px 48px rgba(0,0,0,.30), inset -1px 0 0 rgba(255,255,255,.08) !important;
+    }
+
+    html[data-theme="dark"] .navitem.active{
+      background:#eaf2ff !important;
+      color:#1d4ed8 !important;
+    }
+
+    @media (max-width: 980px){
+      .topbar{
+        position:sticky;
+        padding:12px;
+        border-radius:0 0 24px 24px;
+        gap:10px;
+      }
+
+      .topbar-left{
+        width:100%;
+      }
+
+      .ptitle{
+        gap:10px;
+        width:100%;
+      }
+
+      .topbar-brand-chip{
+        flex:0 1 auto;
+        max-width:100%;
+      }
+
+      .topbar-title-panel{
+        min-width:180px;
+      }
+
+      .topbar-right{
+        width:100%;
+        justify-content:flex-start;
+        gap:8px;
+      }
+
+      .sb{
+        width:min(300px, calc(100vw - 34px));
+      }
+    }
+
+    @media (max-width: 640px){
+      .topbar{
+        padding:10px;
+      }
+
+      .toggle-btn{
+        width:54px;
+        height:54px;
+        border-radius:18px;
+      }
+
+      .topbar-brand-chip{
+        padding:7px;
+      }
+
+      .topbar-brand-copy{
+        display:none;
+      }
+
+      .topbar-brand-mark{
+        width:40px;
+        height:40px;
+        border-radius:15px;
+      }
+
+      .topbar-title-panel{
+        flex:1 1 180px;
+        min-width:0;
+      }
+
+      .topbar-title-kicker{
+        font-size:8px;
+        letter-spacing:.14em;
+      }
+
+      .ptitle h1{
+        font-size:clamp(22px, 8vw, 34px);
+        line-height:1;
+      }
+
+      .topbar-filter-btn,
+      .att-topdrop > summary,
+      .chip-menu-btn{
+        min-height:48px;
+        border-radius:16px;
+      }
+
+      .chip-menu{
+        flex:1 1 100%;
+      }
+
+      .chip-menu-btn{
+        width:100%;
+        justify-content:flex-start;
+      }
+    }
   </style>
 </head>
 
@@ -2601,24 +2967,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($canManageEmployees): ?>
             <a class="navitem <?= (nav_active('/employees', $path) !== '' || nav_active('/manpower', $path) !== '') ? 'active' : '' ?>" href="<?= e(Response::url('/employees')) ?>">
               <span class="ico"><?= icon_svg('users') ?></span>
-              <span class="lbl">
-                <?php if ($showAgencyManpowerTools): ?>
-                  Employee
-                <?php elseif ($role === 'finance'): ?>
-                  Manpower Rates
-                <?php else: ?>
-                  Manpower Approval
-                <?php endif; ?>
-              </span>
-              <span class="tip">
-                <?php if ($showAgencyManpowerTools): ?>
-                  Employee
-                <?php elseif ($role === 'finance'): ?>
-                  Manpower Rates
-                <?php else: ?>
-                  Manpower Approval
-                <?php endif; ?>
-              </span>
+              <span class="lbl">Manpower Posting</span>
+              <span class="tip">Manpower Posting</span>
             </a>
           <?php endif; ?>
 
@@ -2847,6 +3197,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
                     <?= icon_svg('clock') ?> Attendance Overview
                   </a>
+                  <?php if ($role === 'admin'): ?>
+                  <a class="<?= $path === '/attendance/logs' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance/logs')) ?>">
+                    <?= icon_svg('inbox') ?> Attendance Logs
+                  </a>
+                  <?php endif; ?>
                 <?php endif; ?>
 
                 <?php if ($canSeeOvertime): ?>

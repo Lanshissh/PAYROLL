@@ -400,6 +400,15 @@ foreach ($scheduleAgencyGroups as &$agencyGroup) {
   });
 
   foreach ($agencyGroup['employee_groups'] as &$employeeGroup) {
+    usort($employeeGroup['rows'], static function (array $a, array $b): int {
+      $dateCompare = strcmp((string)($a['work_date'] ?? ''), (string)($b['work_date'] ?? ''));
+      if ($dateCompare !== 0) {
+        return $dateCompare;
+      }
+
+      return (int)($a['id'] ?? 0) <=> (int)($b['id'] ?? 0);
+    });
+
     $employeePcFromKeys = array_keys((array)($employeeGroup['pc_from_values'] ?? []));
     $employeePcToKeys = array_keys((array)($employeeGroup['pc_to_values'] ?? []));
     $employeeHasMixedPcPeriod = count($employeePcFromKeys) > 1 || count($employeePcToKeys) > 1;

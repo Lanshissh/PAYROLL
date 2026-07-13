@@ -16,23 +16,50 @@ final class PositionController extends BaseController {
 
     $user = Auth::user();
     $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
+    $visibleAgencies = $this->visibleAgenciesForUser($user);
+    $visibleAgencyIds = $this->agencyIds($visibleAgencies);
     $selectedAgencyId = $isAgency ? (int)($user['agency_id'] ?? 0) : (int)($_GET['agency_id'] ?? 0);
     if ($selectedAgencyId <= 0) {
       $selectedAgencyId = null;
     }
+    if ($selectedAgencyId !== null && !in_array($selectedAgencyId, $visibleAgencyIds, true)) {
+      $selectedAgencyId = null;
+    }
+    if (!$this->isAdminUser($user) && $selectedAgencyId === null && count($visibleAgencyIds) === 1) {
+      $selectedAgencyId = (int)$visibleAgencyIds[0];
+    }
 
     $selectedId = (int)($_GET['id'] ?? 0);
     $position = $selectedId > 0 ? PositionApprovalRequest::findPosition($selectedId) : null;
+    if ($position && !$this->userCanAccessAgency($user, (int)($position['agency_id'] ?? 0))) {
+      $position = null;
+    }
+
+    $profiles = $this->filterRowsByVisibleAgencies(
+      PositionApprovalRequest::activePositions($selectedAgencyId),
+      $user,
+      $visibleAgencyIds
+    );
+    $inactiveProfiles = $isAgency ? [] : $this->filterRowsByVisibleAgencies(
+      PositionApprovalRequest::inactivePositions($selectedAgencyId),
+      $user,
+      $visibleAgencyIds
+    );
+    $positionRequests = $isAgency ? [] : $this->filterRowsByVisibleAgencies(
+      PositionApprovalRequest::requests(),
+      $user,
+      $visibleAgencyIds
+    );
 
     $this->view('position/index', [
       'title' => 'Position / Designation',
-      'profiles' => PositionApprovalRequest::activePositions($selectedAgencyId),
-      'inactiveProfiles' => $isAgency ? [] : PositionApprovalRequest::inactivePositions($selectedAgencyId),
+      'profiles' => $profiles,
+      'inactiveProfiles' => $inactiveProfiles,
       'position' => $position,
       'multiplierProfiles' => PositionApprovalRequest::activeMultiplierProfiles(),
-      'positionRequests' => $isAgency ? [] : PositionApprovalRequest::requests(),
+      'positionRequests' => $positionRequests,
       'isAgencyView' => $isAgency,
-      'agencies' => Agency::all(),
+      'agencies' => $visibleAgencies,
       'selectedAgencyId' => $selectedAgencyId,
       'hideHeaderAgencyPicker' => true,
       'headerFilter' => $isAgency ? [] : [
@@ -57,6 +84,7 @@ final class PositionController extends BaseController {
     $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $redirectPath = '/position';
+    $user = Auth::user();
 
     if ($positionName === '') {
       flash_set('error', 'Position / Designation is required.');
@@ -74,6 +102,21 @@ final class PositionController extends BaseController {
       flash_set('error', 'Please select a valid multiplier profile.');
       $this->redirect($redirectPath);
       return;
+    }
+
+    if (!$this->userCanAccessAgency($user, $agencyId)) {
+      flash_set('error', 'You can only submit positions for agencies assigned to your building.');
+      $this->redirect($redirectPath);
+      return;
+    }
+
+    if ($id > 0) {
+      $targetPosition = PositionApprovalRequest::findPosition($id);
+      if (!$targetPosition || !$this->userCanAccessAgency($user, (int)($targetPosition['agency_id'] ?? 0))) {
+        flash_set('error', 'Position / designation was not found in your assigned agency scope.');
+        $this->redirect($redirectPath);
+        return;
+      }
     }
 
     $dailyRate = 0.00;
@@ -112,6 +155,7 @@ final class PositionController extends BaseController {
     );
 
     $this->notifyPositionReviewers(
+      $agencyId,
       'payroll_position_submitted',
       'Position Waiting for Approval',
       "Finance submitted position request #{$requestId}: {$positionName}.",
@@ -140,6 +184,12 @@ final class PositionController extends BaseController {
       return;
     }
 
+    if (!$this->userCanAccessAgency(Auth::user(), (int)($position['agency_id'] ?? 0))) {
+      flash_set('error', 'Position / designation was not found in your assigned agency scope.');
+      $this->redirect('/position');
+      return;
+    }
+
     try {
       $requestId = PositionApprovalRequest::inactiveRequest($id, (int)Auth::id());
     } catch (RuntimeException $e) {
@@ -155,6 +205,7 @@ final class PositionController extends BaseController {
     );
 
     $this->notifyPositionReviewers(
+      (int)($position['agency_id'] ?? 0),
       'payroll_position_inactive_submitted',
       'Position Inactive Waiting for Approval',
       'Finance submitted position inactive request #' . $requestId . ': ' . (string)($position['position_name'] ?? 'Position') . '.',
@@ -172,6 +223,13 @@ final class PositionController extends BaseController {
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
       flash_set('error', 'Invalid position approval request.');
+      $this->redirect('/position');
+      return;
+    }
+
+    $pendingRequest = PositionApprovalRequest::findRequest($id);
+    if (!$pendingRequest || !$this->userCanAccessAgency(Auth::user(), (int)($pendingRequest['agency_id'] ?? 0))) {
+      flash_set('error', 'Position approval request was not found in your assigned agency scope.');
       $this->redirect('/position');
       return;
     }
@@ -197,6 +255,7 @@ final class PositionController extends BaseController {
       'Finance Supervisor approved position request #' . $id . ': ' . (string)($request['position_name'] ?? 'Position') . '.'
     );
     $this->notifyPositionAgencyUsers(
+      (int)($request['agency_id'] ?? 0),
       'payroll_position_updated',
       'Position / Designation Updated',
       'A position/designation update was approved: ' . (string)($request['position_name'] ?? 'Position') . '.'
@@ -220,6 +279,13 @@ final class PositionController extends BaseController {
 
     if ($remarks === '') {
       flash_set('error', 'Please enter a rejection reason before rejecting the position request.');
+      $this->redirect('/position');
+      return;
+    }
+
+    $pendingRequest = PositionApprovalRequest::findRequest($id);
+    if (!$pendingRequest || !$this->userCanAccessAgency(Auth::user(), (int)($pendingRequest['agency_id'] ?? 0))) {
+      flash_set('error', 'Position approval request was not found in your assigned agency scope.');
       $this->redirect('/position');
       return;
     }
@@ -254,8 +320,8 @@ final class PositionController extends BaseController {
     $this->redirect('/position');
   }
 
-  private function notifyPositionReviewers(string $type, string $title, string $message, string $linkUrl): void {
-    $recipientIds = Notification::recipientIds([], null, ['finance_supervisor'], [], [(int)Auth::id()]);
+  private function notifyPositionReviewers(int $agencyId, string $type, string $title, string $message, string $linkUrl): void {
+    $recipientIds = Notification::recipientIds(['finance_supervisor'], $agencyId > 0 ? $agencyId : null, [], [], [(int)Auth::id()]);
 
     Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
@@ -281,8 +347,12 @@ final class PositionController extends BaseController {
     ]);
   }
 
-  private function notifyPositionAgencyUsers(string $type, string $title, string $message): void {
-    $recipientIds = Notification::recipientIds([], null, ['agency'], [], [(int)Auth::id()]);
+  private function notifyPositionAgencyUsers(int $agencyId, string $type, string $title, string $message): void {
+    if ($agencyId <= 0) {
+      return;
+    }
+
+    $recipientIds = Notification::recipientIds(['agency'], $agencyId, [], [], [(int)Auth::id()]);
 
     Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
@@ -291,5 +361,109 @@ final class PositionController extends BaseController {
       'message' => $message,
       'link_url' => '/position',
     ]);
+  }
+
+  private function visibleAgenciesForUser(array $user): array {
+    $agencies = Agency::all();
+    if ($this->isAdminUser($user)) {
+      return $agencies;
+    }
+
+    $role = strtolower((string)($user['role'] ?? ''));
+    if ($role === 'agency') {
+      $agencyId = (int)($user['agency_id'] ?? 0);
+      return array_values(array_filter(
+        $agencies,
+        static fn(array $agency): bool => (int)($agency['id'] ?? 0) === $agencyId
+      ));
+    }
+
+    $buildingIds = $this->userBuildingIds($user);
+    if (empty($buildingIds)) {
+      return [];
+    }
+
+    return array_values(array_filter(
+      $agencies,
+      static fn(array $agency): bool => Agency::overlapsBuildings($agency, $buildingIds)
+    ));
+  }
+
+  private function agencyIds(array $agencies): array {
+    return array_values(array_unique(array_filter(
+      array_map(static fn(array $agency): int => (int)($agency['id'] ?? 0), $agencies),
+      static fn(int $id): bool => $id > 0
+    )));
+  }
+
+  private function filterRowsByVisibleAgencies(array $rows, array $user, array $visibleAgencyIds): array {
+    if ($this->isAdminUser($user)) {
+      return $rows;
+    }
+
+    $visibleLookup = array_flip($visibleAgencyIds);
+    return array_values(array_filter(
+      $rows,
+      static fn(array $row): bool => isset($visibleLookup[(int)($row['agency_id'] ?? 0)])
+    ));
+  }
+
+  private function userCanAccessAgency(array $user, int $agencyId): bool {
+    if ($agencyId <= 0) {
+      return false;
+    }
+
+    if ($this->isAdminUser($user)) {
+      return true;
+    }
+
+    $role = strtolower((string)($user['role'] ?? ''));
+    if ($role === 'agency') {
+      return (int)($user['agency_id'] ?? 0) === $agencyId;
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency) {
+      return false;
+    }
+
+    return Agency::overlapsBuildings($agency, $this->userBuildingIds($user));
+  }
+
+  private function userBuildingIds(array $user): array {
+    $ids = [];
+
+    if (isset($user['building_ids']) && is_array($user['building_ids'])) {
+      foreach ($user['building_ids'] as $buildingId) {
+        $buildingId = (int)$buildingId;
+        if ($buildingId > 0) {
+          $ids[] = $buildingId;
+        }
+      }
+    }
+
+    $singleBuildingId = (int)($user['building_id'] ?? 0);
+    if ($singleBuildingId > 0) {
+      $ids[] = $singleBuildingId;
+    }
+
+    $csv = trim((string)($user['building_ids_csv'] ?? ''));
+    if ($csv !== '') {
+      foreach (explode(',', $csv) as $value) {
+        $buildingId = (int)trim($value);
+        if ($buildingId > 0) {
+          $ids[] = $buildingId;
+        }
+      }
+    }
+
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+    sort($ids);
+
+    return $ids;
+  }
+
+  private function isAdminUser(array $user): bool {
+    return strtolower((string)($user['role'] ?? '')) === 'admin';
   }
 }

@@ -3,8 +3,9 @@ use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\View;
 
-$canSyncAttendance = is_role('operation');
-$canGenerateAttendance = is_role('operation', 'agency');
+$isAdminAttendanceReadOnly = is_role('admin');
+$canSyncAttendance = !$isAdminAttendanceReadOnly && is_role('operation');
+$canGenerateAttendance = !$isAdminAttendanceReadOnly && is_role('operation', 'agency');
 
 // Safe defaults for templates / static analysis
 $agencyId = $agencyId ?? null;
@@ -1255,7 +1256,11 @@ $attendancePartialData = [
     <?php else: ?>
       <div class="card">
         <h2>Attendance Summary</h2>
-        <div class="small">Use the selected range to submit attendance and monitor approval status.</div>
+        <div class="small">
+          <?= $isAdminAttendanceReadOnly
+            ? 'Use the selected range to review attendance logs.'
+            : 'Use the selected range to submit attendance and monitor approval status.' ?>
+        </div>
       </div>
     <?php endif; ?>
 
@@ -1315,20 +1320,23 @@ $attendancePartialData = [
     <?php endif; ?>
   </div>
 
-  <div class="card" id="attendance-approval-dashboard">
-    <?= View::capture('attendance/partials/attendance_approval_dashboard', array_merge($attendancePartialData, [
-      'standaloneLayout' => true,
-    ])) ?>
-  </div>
+  <?php if (!$isAdminAttendanceReadOnly): ?>
+    <div class="card" id="attendance-approval-dashboard">
+      <?= View::capture('attendance/partials/attendance_approval_dashboard', array_merge($attendancePartialData, [
+        'standaloneLayout' => true,
+      ])) ?>
+    </div>
 
-  <div class="card" id="attendance-approval-actions">
-    <?= View::capture('attendance/partials/approval_actions', array_merge($attendancePartialData, [
-      'standaloneLayout' => true,
-    ])) ?>
-  </div>
+    <div class="card" id="attendance-approval-actions">
+      <?= View::capture('attendance/partials/approval_actions', array_merge($attendancePartialData, [
+        'standaloneLayout' => true,
+      ])) ?>
+    </div>
+  <?php endif; ?>
 
   <div class="card" id="attendance-recent-logs">
     <?= View::capture('attendance/partials/recent_logs', array_merge($attendancePartialData, [
+      'canRefreshRecentLogs' => !$isAdminAttendanceReadOnly,
       'standaloneLayout' => true,
     ])) ?>
   </div>

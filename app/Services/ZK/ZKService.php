@@ -115,10 +115,23 @@ final class ZKService
             throw new \RuntimeException('PHP sockets extension is not enabled.');
         }
 
-        $timeout = (int)($_ENV['ZK_TIMEOUT'] ?? 60);
+        $timeout = (int)($_ENV['ZK_TIMEOUT'] ?? 8);
         if ($timeout <= 0) {
-            $timeout = 60;
+            $timeout = 8;
         }
+        $timeout = min($timeout, 20);
+
+        $probeTimeout = min($timeout, 5);
+        $probe = @fsockopen($ip, $port, $errno, $errstr, $probeTimeout);
+        if (!$probe) {
+            $message = trim((string)$errstr);
+            throw new \RuntimeException(
+                'Unable to reach the ZKTeco device on TCP port ' . $port . '. '
+                . 'Check the device power, LAN/WAN route, MikroTik port forwarding, and firewall rules.'
+                . ($message !== '' ? ' Socket error: ' . $message : '')
+            );
+        }
+        fclose($probe);
 
         $udpProbe = null;
         if ($password === 0) {

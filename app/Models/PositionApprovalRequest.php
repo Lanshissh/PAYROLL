@@ -236,6 +236,24 @@ final class PositionApprovalRequest extends BaseModel {
     return is_array($rows) ? $rows : [];
   }
 
+  public static function findRequest(int $id): ?array {
+    self::ensureRequestTable();
+
+    $st = self::pdo()->prepare("
+      SELECT
+        r.*,
+        agency.name AS agency_name
+      FROM payroll_position_requests r
+      LEFT JOIN agencies agency ON agency.id = r.agency_id
+      WHERE r.id = ?
+      LIMIT 1
+    ");
+    $st->execute([$id]);
+    $row = $st->fetch();
+
+    return is_array($row) ? $row : null;
+  }
+
   public static function multiplierExists(int $id): bool {
     self::ensureRequestTable();
 

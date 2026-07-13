@@ -63,6 +63,84 @@ final class AttendanceController extends BaseController {
     $this->view('attendance/index', $data);
   }
 
+  public function logs(): void {
+    Auth::requireRole('admin');
+
+    $u = Auth::user();
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($_GET['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($_GET['to'] ?? '') ?? $currentCutoffRange['to'];
+    $role = (string)($u['role'] ?? '');
+
+    if ($role === 'agency') {
+      $agencyId = (int)($u['agency_id'] ?? 0);
+    } else {
+      $agencyId = (int)($_GET['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        $agencyId = null;
+      }
+    }
+
+    if ($agencyId !== null && $agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $employeeId = (int)($_GET['employee_id'] ?? 0);
+    if ($employeeId <= 0) {
+      $employeeId = null;
+    }
+
+    $status = strtolower(trim((string)($_GET['status'] ?? 'all')));
+    if (!in_array($status, ['all', 'valid', 'pending', 'unmapped', 'issue', 'review'], true)) {
+      $status = 'all';
+    }
+
+    $search = trim((string)($_GET['q'] ?? ''));
+    $agencies = $this->agenciesForUser($u);
+    $employeeOptions = $this->attendanceLogEmployeeOptions($u, $agencyId);
+
+    if ($employeeId !== null && !$this->attendanceLogEmployeeIsVisible($employeeOptions, $employeeId)) {
+      $employeeId = null;
+    }
+
+    $limit = 1000;
+    $logs = $this->attendanceLogRows($u, $from, $to, $agencyId, $employeeId, $status, $search, $limit);
+    $summary = $this->attendanceLogSummary($logs);
+
+    $filterCount =
+      (($from !== $currentCutoffRange['from']) ? 1 : 0) +
+      (($to !== $currentCutoffRange['to']) ? 1 : 0) +
+      (($role !== 'agency' && $agencyId !== null) ? 1 : 0) +
+      (($employeeId !== null) ? 1 : 0) +
+      (($status !== 'all') ? 1 : 0) +
+      (($search !== '') ? 1 : 0);
+
+    $this->view('attendance/logs', [
+      'title' => 'Attendance Logs',
+      'logs' => $logs,
+      'summary' => $summary,
+      'from' => $from,
+      'to' => $to,
+      'agencies' => $agencies,
+      'employeeOptions' => $employeeOptions,
+      'agencyId' => $agencyId,
+      'employeeId' => $employeeId,
+      'status' => $status,
+      'search' => $search,
+      'limit' => $limit,
+      'isAgencyView' => $role === 'agency',
+      'hideHeaderAgencyPicker' => true,
+      'headerFilter' => [
+        'modal' => 'attendanceLogsFilterModal',
+        'label' => 'Filter',
+        'active' => $filterCount > 0,
+        'count' => $filterCount,
+      ],
+    ]);
+  }
+
   public function live(): void {
     $this->ensureAttendanceApprovalColumns();
     Auth::requireRole('admin','operation','agency','bu_head');
@@ -341,6 +419,196 @@ final class AttendanceController extends BaseController {
       'stats' => $stats,
       'results' => $results,
     ];
+  }
+
+  private function attendanceLogEmployeeOptions(array $user, ?int $agencyId): array {
+    $role = (string)($user['role'] ?? '');
+    $where = [];
+    $params = [];
+
+    if ($role === 'agency') {
+      $userAgencyId = (int)($user['agency_id'] ?? 0);
+      if ($userAgencyId <= 0) {
+        return [];
+      }
+      $where[] = 'e.agency_id = ?';
+      $params[] = $userAgencyId;
+    } elseif ($agencyId !== null && $agencyId > 0) {
+      $where[] = 'e.agency_id = ?';
+      $params[] = $agencyId;
+    } elseif ($role !== 'admin') {
+      $visibleAgencyIds = array_values(array_filter(array_map(static function ($agency): int {
+        return (int)($agency['id'] ?? 0);
+      }, $this->agenciesForUser($user)), static fn(int $id): bool => $id > 0));
+
+      if (empty($visibleAgencyIds)) {
+        return [];
+      }
+
+      $where[] = 'e.agency_id IN (' . implode(',', array_fill(0, count($visibleAgencyIds), '?')) . ')';
+      array_push($params, ...$visibleAgencyIds);
+    }
+
+    $sql = "
+      SELECT e.id, e.employee_no, e.first_name, e.last_name, e.agency_id, a.name AS agency_name
+      FROM employees e
+      LEFT JOIN agencies a ON a.id = e.agency_id
+    ";
+
+    if (!empty($where)) {
+      $sql .= ' WHERE ' . implode(' AND ', $where);
+    }
+
+    $sql .= " ORDER BY a.name ASC, e.last_name ASC, e.first_name ASC, e.employee_no ASC";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
+  private function attendanceLogEmployeeIsVisible(array $employeeOptions, int $employeeId): bool {
+    foreach ($employeeOptions as $employee) {
+      if ((int)($employee['id'] ?? 0) === $employeeId) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private function attendanceLogRows(array $user, string $from, string $to, ?int $agencyId, ?int $employeeId, string $status, string $search, int $limit): array {
+    $role = (string)($user['role'] ?? '');
+    $where = [
+      'al.log_time >= ?',
+      'al.log_time <= ?',
+    ];
+    $params = [
+      $from . ' 00:00:00',
+      $to . ' 23:59:59',
+    ];
+
+    if ($role === 'agency') {
+      $userAgencyId = (int)($user['agency_id'] ?? 0);
+      if ($userAgencyId <= 0) {
+        return [];
+      }
+      $where[] = 'COALESCE(e.agency_id, em.agency_id) = ?';
+      $params[] = $userAgencyId;
+    } elseif ($agencyId !== null && $agencyId > 0) {
+      $where[] = 'COALESCE(e.agency_id, em.agency_id) = ?';
+      $params[] = $agencyId;
+    } elseif ($role !== 'admin') {
+      $visibleAgencyIds = array_values(array_filter(array_map(static function ($agency): int {
+        return (int)($agency['id'] ?? 0);
+      }, $this->agenciesForUser($user)), static fn(int $id): bool => $id > 0));
+
+      if (empty($visibleAgencyIds)) {
+        return [];
+      }
+
+      $where[] = 'COALESCE(e.agency_id, em.agency_id) IN (' . implode(',', array_fill(0, count($visibleAgencyIds), '?')) . ')';
+      array_push($params, ...$visibleAgencyIds);
+
+      $buildingIds = $this->userBuildingIds($user);
+      if (!empty($buildingIds)) {
+        $where[] = 'COALESCE(al.scheduled_building_id, al.device_building_id, bd.building_id) IN (' . implode(',', array_fill(0, count($buildingIds), '?')) . ')';
+        array_push($params, ...$buildingIds);
+      }
+    }
+
+    if ($employeeId !== null && $employeeId > 0) {
+      $where[] = 'COALESCE(e.id, em.id) = ?';
+      $params[] = $employeeId;
+    }
+
+    if ($status === 'valid') {
+      $where[] = "al.validation_status = 'valid'";
+    } elseif ($status === 'pending') {
+      $where[] = "(al.validation_status = 'pending' OR al.validation_status = '')";
+    } elseif ($status === 'unmapped') {
+      $where[] = "al.validation_status = 'unmapped_uid'";
+    } elseif ($status === 'issue') {
+      $where[] = "(al.validation_status IN ('unmapped_uid', 'wrong_building', 'no_schedule', 'invalid') OR al.validation_status LIKE 'invalid%' OR al.validation_status LIKE 'wrong%')";
+    } elseif ($status === 'review') {
+      $where[] = "al.validation_status IN ('ot_pending_approval', 'needs_review', 'review')";
+    }
+
+    if ($search !== '') {
+      $needle = '%' . $search . '%';
+      $where[] = '(al.biometrics_uid LIKE ? OR al.device_ip LIKE ? OR bd.device_name LIKE ? OR bd.ip_address LIKE ?)';
+      array_push($params, $needle, $needle, $needle, $needle);
+    }
+
+    $limit = max(50, min(2000, $limit));
+    $sql = "
+      SELECT
+        al.id,
+        al.biometrics_uid,
+        al.log_time,
+        al.device_ip,
+        al.device_id,
+        al.device_building_id,
+        al.scheduled_building_id,
+        al.employee_id,
+        al.validation_status,
+        al.validation_reason,
+        al.created_at,
+        bd.device_name,
+        bd.ip_address AS saved_device_ip,
+        dbuild.name AS device_building_name,
+        sbuild.name AS scheduled_building_name,
+        COALESCE(e.id, em.id) AS resolved_employee_id,
+        COALESCE(e.employee_no, em.employee_no) AS employee_no,
+        COALESCE(e.first_name, em.first_name) AS first_name,
+        COALESCE(e.last_name, em.last_name) AS last_name,
+        COALESCE(e.agency_id, em.agency_id) AS agency_id,
+        a.name AS agency_name
+      FROM attendance_logs al
+      LEFT JOIN biometrics_devices bd ON bd.id = al.device_id
+      LEFT JOIN buildings dbuild ON dbuild.id = COALESCE(al.device_building_id, bd.building_id)
+      LEFT JOIN buildings sbuild ON sbuild.id = al.scheduled_building_id
+      LEFT JOIN employees e ON e.id = al.employee_id
+      LEFT JOIN employee_biometrics eb
+        ON e.id IS NULL
+       AND al.device_id IS NOT NULL
+       AND eb.device_id = al.device_id
+       AND eb.biometrics_uid = al.biometrics_uid
+       AND eb.is_active = 1
+      LEFT JOIN employees em ON em.id = eb.employee_id
+      LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
+      WHERE " . implode(' AND ', $where) . "
+      ORDER BY al.log_time DESC, al.id DESC
+      LIMIT {$limit}
+    ";
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    return $st->fetchAll();
+  }
+
+  private function attendanceLogSummary(array $logs): array {
+    $summary = [
+      'total' => count($logs),
+      'mapped' => 0,
+      'valid' => 0,
+      'needs_review' => 0,
+    ];
+
+    foreach ($logs as $row) {
+      $employeeId = (int)($row['resolved_employee_id'] ?? $row['employee_id'] ?? 0);
+      $status = strtolower(trim((string)($row['validation_status'] ?? 'pending')));
+
+      if ($employeeId > 0) {
+        $summary['mapped']++;
+      }
+      if ($status === 'valid') {
+        $summary['valid']++;
+      } elseif ($status !== 'pending' && $status !== '') {
+        $summary['needs_review']++;
+      }
+    }
+
+    return $summary;
   }
 
   private function buildAttendanceIndexData(array $u): array {
@@ -1491,6 +1759,7 @@ final class AttendanceController extends BaseController {
       $resetApprovalCount = 0;
       $approvedDayOffSwapsApplied = 0;
       $importedFileNames = [];
+      $checkedImportPeriods = [];
       $this->resetScheduleImportCaches();
 
       foreach ($uploads as $upload) {
@@ -1657,6 +1926,26 @@ final class AttendanceController extends BaseController {
               $errors[] = "Row {$lineNo}: {$lockMessage}";
               $skipped++;
               continue;
+          }
+
+          $periodFrom = $pcFrom ?? $workDate;
+          $periodTo = $pcTo ?? $workDate;
+          if ($periodFrom > $periodTo) {
+              [$periodFrom, $periodTo] = [$periodTo, $periodFrom];
+          }
+
+          $periodBuildingId = ($scheduleBuildingId ?? 0) > 0 ? (int)$scheduleBuildingId : null;
+          $periodKey = $agencyId . '|' . (int)($periodBuildingId ?? 0) . '|' . $periodFrom . '|' . $periodTo;
+          if (!isset($checkedImportPeriods[$periodKey])) {
+              $overlap = $this->findOverlappingSchedulePeriod($agencyId, $periodFrom, $periodTo, $periodBuildingId);
+              if ($overlap !== null) {
+                  $message = $this->scheduleImportOverlapMessage($periodFrom, $periodTo, $overlap);
+                  flash_set('error', "Import failed. Row {$lineNo}: {$message}");
+                  $this->redirect('/timekeeping' . ($agencyIdFilter ? '?agency_id=' . urlencode((string)$agencyIdFilter) : ''));
+                  return;
+              }
+
+              $checkedImportPeriods[$periodKey] = true;
           }
 
           $overtimeIn = $this->normalizeImportTimeValue($overtimeInCell);
@@ -7656,6 +7945,78 @@ final class AttendanceController extends BaseController {
     $st->execute($params);
 
     return (bool)$st->fetchColumn();
+  }
+
+  private function findOverlappingSchedulePeriod(int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
+    $agencyId = (int)$agencyId;
+    $from = trim($from);
+    $to = trim($to);
+    $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+
+    if ($agencyId <= 0 || $from === '' || $to === '') {
+      return null;
+    }
+
+    if ($from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    $buildingSql = '';
+    $params = [$agencyId];
+    if ($scopeBuildingId > 0) {
+      $buildingSql = ' AND es.building_id = ?';
+      $params[] = $scopeBuildingId;
+    }
+
+    $params[] = $to;
+    $params[] = $from;
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        schedule_periods.*,
+        a.name AS agency_name,
+        b.name AS building_name
+      FROM (
+        SELECT
+          es.agency_id,
+          COALESCE(es.building_id, 0) AS building_id,
+          CASE
+            WHEN es.pc_from IS NULL OR es.pc_from = '' THEN MIN(es.work_date)
+            ELSE es.pc_from
+          END AS period_start,
+          CASE
+            WHEN es.pc_to IS NULL OR es.pc_to = '' THEN MAX(es.work_date)
+            ELSE es.pc_to
+          END AS period_end,
+          COUNT(*) AS schedule_rows
+        FROM employee_schedules es
+        WHERE es.agency_id = ?
+          {$buildingSql}
+        GROUP BY es.agency_id, COALESCE(es.building_id, 0), es.pc_from, es.pc_to
+      ) schedule_periods
+      JOIN agencies a ON a.id = schedule_periods.agency_id
+      LEFT JOIN buildings b ON b.id = NULLIF(schedule_periods.building_id, 0)
+      WHERE schedule_periods.period_start <= ?
+        AND schedule_periods.period_end >= ?
+        AND schedule_periods.schedule_rows > 0
+      ORDER BY schedule_periods.period_start DESC, schedule_periods.period_end DESC
+      LIMIT 1
+    ");
+    $st->execute($params);
+    $row = $st->fetch();
+
+    return is_array($row) ? $row : null;
+  }
+
+  private function scheduleImportOverlapMessage(string $from, string $to, array $overlap): string {
+    $existingFrom = trim((string)($overlap['period_start'] ?? ''));
+    $existingTo = trim((string)($overlap['period_end'] ?? ''));
+    $agencyName = trim((string)($overlap['agency_name'] ?? 'this agency'));
+    $buildingName = trim((string)($overlap['building_name'] ?? ''));
+
+    return "The uploaded PC period {$from} to {$to} overlaps an existing uploaded schedule for {$agencyName}"
+      . ($buildingName !== '' ? " ({$buildingName})" : '')
+      . " covering {$existingFrom} to {$existingTo}. Delete or revise the existing period before uploading another schedule.";
   }
 
   private function matchingPendingScheduleApprovalForSelection(array $approvals, int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {

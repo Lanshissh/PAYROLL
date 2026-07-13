@@ -49,77 +49,185 @@ $appJsVersion = is_file($appJsPath) ? (string)filemtime($appJsPath) : '1';
 
 <style>
 .app-footer{
-  margin-top:8px;
+  margin-top:14px;
   margin-left:calc(var(--sb-w, 80px) + 12px);
-  padding:0 24px 18px;
+  padding:0 24px 20px;
   transition:margin-left .26s cubic-bezier(.4,0,.2,1);
 }
 .app-footer-inner{
   max-width:1480px;
   margin:0 auto;
-  min-height:56px;
+  min-height:74px;
   display:grid;
-  grid-template-columns:minmax(220px, 1fr) auto minmax(220px, 1fr);
+  grid-template-columns:minmax(240px, 1fr) minmax(240px, auto);
   align-items:center;
-  gap:12px;
-  padding:12px 18px;
-  background:var(--card,#fff);
+  gap:14px;
+  padding:14px 18px;
+  background:
+    linear-gradient(135deg, rgba(15, 59, 184, .08), rgba(255,255,255,.96) 42%, rgba(14, 165, 233, .08));
   border:1px solid var(--border,#e2e8f0);
-  border-radius:16px;
-  box-shadow:var(--shadow-card,0 2px 8px rgba(15,23,42,.04));
+  border-radius:22px;
+  box-shadow:0 18px 40px rgba(15,23,42,.08);
+  overflow:hidden;
+  position:relative;
+}
+.app-footer-inner::before{
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:3px;
+  background:linear-gradient(90deg, #0b3bb8, #2563eb, #14b8a6);
 }
 .app-footer-brand{
   display:inline-flex;
   align-items:center;
-  gap:7px;
+  gap:10px;
   min-width:0;
-  font-size:12px;
+  font-size:13px;
   font-weight:800;
   color:var(--accent,#002faa);
   letter-spacing:.02em;
   white-space:nowrap;
 }
 .app-footer-brand svg{
-  flex:0 0 14px;
+  flex:0 0 32px;
+  width:32px;
+  height:32px;
+  padding:7px;
+  border-radius:12px;
+  background:#eff6ff;
+  border:1px solid #bfdbfe;
+  box-shadow:0 8px 18px rgba(37,99,235,.12);
+}
+.app-footer-brand small{
+  display:block;
+  margin-top:2px;
+  color:var(--muted,#64748b);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:0;
+  white-space:normal;
 }
 .app-footer-copy{
-  font-size:11px;
+  font-size:12px;
   color:var(--muted,#64748b);
-  font-weight:500;
-  text-align:center;
+  font-weight:700;
+  text-align:right;
   white-space:nowrap;
 }
-.app-footer-links{
+.app-footer-meta{
   display:flex;
-  gap:14px;
   align-items:center;
   justify-content:flex-end;
+  gap:10px;
   min-width:0;
+  flex-wrap:wrap;
 }
-.app-footer-links a{
-  font-size:11px;
-  color:var(--muted,#64748b);
-  text-decoration:none;
-  font-weight:600;
-  transition:color .12s;
+.app-footer-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:34px;
+  padding:0 12px;
+  border-radius:999px;
+  border:1px solid #bfdbfe;
+  background:#eff6ff;
+  color:#1d4ed8;
+  font-size:12px;
+  font-weight:900;
+  white-space:nowrap;
 }
-.app-footer-links a:hover{
-  color:var(--accent,#002faa);
-  text-decoration:none;
+.app-footer-pill-dot{
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  background:#22c55e;
+  box-shadow:0 0 0 5px rgba(34,197,94,.14);
 }
+
+/* Unified floating help button */
+.help-fab,
+[class*="-help-fab"],
+.employee-summary-fab,
+.approval-workflow-help-button,
+.ot-workflow-help-button{
+  position:fixed !important;
+  right:24px !important;
+  bottom:24px !important;
+  z-index:21000 !important;
+  width:52px !important;
+  height:52px !important;
+  min-width:52px !important;
+  min-height:52px !important;
+  padding:0 !important;
+  border-radius:999px !important;
+  border:1px solid var(--accent-border,#bfdbfe) !important;
+  background:var(--accent,#2563eb) !important;
+  color:#fff !important;
+  display:grid !important;
+  place-items:center !important;
+  font-size:24px !important;
+  line-height:1 !important;
+  font-weight:900 !important;
+  text-decoration:none !important;
+  box-shadow:0 18px 34px rgba(37,99,235,.28) !important;
+  cursor:pointer !important;
+  transition:transform .16s ease, box-shadow .16s ease, background .16s ease !important;
+}
+
+.help-fab:hover,
+.help-fab:focus-visible,
+[class*="-help-fab"]:hover,
+[class*="-help-fab"]:focus-visible,
+.employee-summary-fab:hover,
+.employee-summary-fab:focus-visible,
+.approval-workflow-help-button:hover,
+.approval-workflow-help-button:focus-visible,
+.ot-workflow-help-button:hover,
+.ot-workflow-help-button:focus-visible{
+  transform:translateY(-2px) !important;
+  box-shadow:0 22px 42px rgba(37,99,235,.34) !important;
+  background:#1d4ed8 !important;
+  color:#fff !important;
+  outline:none !important;
+}
+
+.help-fab svg,
+[class*="-help-fab"] svg,
+.employee-summary-fab svg,
+.approval-workflow-help-button svg,
+.ot-workflow-help-button svg{
+  width:22px !important;
+  height:22px !important;
+}
+
 html[data-theme="dark"] .app-footer-inner{
-  background:#171c26 !important;
+  background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
   border-color:#2b3546 !important;
+  box-shadow:none !important;
 }
 html[data-theme="dark"] .app-footer-brand{
   color:#8ecbff !important;
 }
-html[data-theme="dark"] .app-footer-copy,
-html[data-theme="dark"] .app-footer-links a{
+html[data-theme="dark"] .app-footer-copy{
   color:#9aa7b8 !important;
 }
-html[data-theme="dark"] .app-footer-links a:hover{
-  color:#8ecbff !important;
+html[data-theme="dark"] .app-footer-brand svg,
+html[data-theme="dark"] .app-footer-pill{
+  background:#111827 !important;
+  border-color:#334155 !important;
+  color:#bfdbfe !important;
+  box-shadow:none !important;
+}
+html[data-theme="dark"] .help-fab,
+html[data-theme="dark"] [class*="-help-fab"],
+html[data-theme="dark"] .employee-summary-fab,
+html[data-theme="dark"] .approval-workflow-help-button,
+html[data-theme="dark"] .ot-workflow-help-button{
+  border-color:rgba(93,183,255,.38) !important;
+  background:#2563eb !important;
+  color:#fff !important;
+  box-shadow:0 18px 34px rgba(37,99,235,.26) !important;
 }
 @media(max-width:980px){
   .app-footer{
@@ -130,14 +238,13 @@ html[data-theme="dark"] .app-footer-links a:hover{
 @media(max-width:820px){
   .app-footer-inner{
     grid-template-columns:1fr;
-    justify-items:center;
-    text-align:center;
+    justify-items:stretch;
+    text-align:left;
     gap:8px;
     padding:14px 16px;
   }
-  .app-footer-links{
-    justify-content:center;
-    flex-wrap:wrap;
+  .app-footer-meta{
+    justify-content:flex-start;
   }
 }
 @media(max-width:640px){
@@ -149,23 +256,36 @@ html[data-theme="dark"] .app-footer-links a:hover{
     text-align:left;
     white-space:normal;
   }
-  .app-footer-links{
-    justify-content:flex-start;
+  .help-fab,
+  [class*="-help-fab"],
+  .employee-summary-fab,
+  .approval-workflow-help-button,
+  .ot-workflow-help-button{
+    right:16px !important;
+    bottom:16px !important;
+    width:52px !important;
+    height:52px !important;
+    min-width:52px !important;
+    min-height:52px !important;
   }
 }
 </style>
 <div class="app-footer">
   <div class="app-footer-inner">
     <span class="app-footer-brand">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l3 3"/></svg>
-      Timekeeping Management System
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l3 3"/></svg>
+      <span>
+        Timekeeping Management System
+        <small>Workforce, attendance, and payroll operations</small>
+      </span>
     </span>
-    <span class="app-footer-copy">&copy; <?= date('Y') ?> Timekeeping Management System. All rights reserved.</span>
-    <nav class="app-footer-links" aria-label="Footer navigation">
-      <a href="<?= e(\App\Core\Response::url('/')) ?>">Dashboard</a>
-      <a href="<?= e(\App\Core\Response::url('/calendar')) ?>">Calendar</a>
-      <a href="<?= e(\App\Core\Response::url('/inbox')) ?>">Inbox</a>
-    </nav>
+    <div class="app-footer-meta">
+      <span class="app-footer-copy">&copy; <?= date('Y') ?> Timekeeping Management System</span>
+      <span class="app-footer-pill" title="Local server time">
+        <span class="app-footer-pill-dot" aria-hidden="true"></span>
+        <span data-footer-clock><?= e(date('M d, Y h:i A')) ?></span>
+      </span>
+    </div>
   </div>
 </div>
 <?php endif; ?>
@@ -202,6 +322,141 @@ html[data-theme="dark"] .app-footer-links a:hover{
 <?php endif; ?>
 
 <script src="<?= e(Response::url('/assets/app.js') . '?v=' . $appJsVersion) ?>"></script>
+
+<?php if (!$isAuthPage): ?>
+<script>
+(function(){
+  var footerClock = document.querySelector('[data-footer-clock]');
+
+  function updateFooterClock(){
+    if (!footerClock || !('Intl' in window)) return;
+
+    footerClock.textContent = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(new Date());
+  }
+
+  updateFooterClock();
+  if (footerClock) {
+    window.setInterval(updateFooterClock, 30000);
+  }
+})();
+</script>
+
+<script>
+(function(){
+  var DEFAULT_PAGE_SIZE = 10;
+  var renderTimer = 0;
+
+  function shouldPaginateTable(table){
+    if (!table || table.dataset.globalPaginated === '1') return false;
+    if (table.dataset.paginated === '1') return false;
+    if (table.closest('[data-no-table-pagination], .no-table-pagination')) return false;
+    if (table.classList.contains('no-table-pagination')) return false;
+    if (table.closest('.card-pagination, .analytics-card-pagination, .table-pagination')) return false;
+    if (!table.matches('.responsive-table, .table')) return false;
+
+    var tbody = table.tBodies && table.tBodies[0] ? table.tBodies[0] : null;
+    if (!tbody) return false;
+
+    var rows = Array.prototype.slice.call(tbody.rows || []);
+    if (rows.length <= DEFAULT_PAGE_SIZE) return false;
+
+    if (rows.length === 1) {
+      var onlyCells = rows[0].cells || [];
+      if (onlyCells.length === 1 && onlyCells[0].hasAttribute('colspan')) return false;
+    }
+
+    return true;
+  }
+
+  function tableWrapFor(table){
+    return table.closest('.table-wrap, .analytics-table-wrap, .analytics-report-table-wrap') || table.parentNode;
+  }
+
+  function paginateTable(table){
+    if (!shouldPaginateTable(table)) return;
+
+    var tbody = table.tBodies[0];
+    var rows = Array.prototype.slice.call(tbody.rows || []);
+    var pageSize = parseInt(table.getAttribute('data-page-size') || String(DEFAULT_PAGE_SIZE), 10);
+    if (!Number.isFinite(pageSize) || pageSize < 1) {
+      pageSize = DEFAULT_PAGE_SIZE;
+    }
+
+    var page = 1;
+    var pages = Math.ceil(rows.length / pageSize);
+    var wrap = tableWrapFor(table);
+    if (!wrap) return;
+
+    table.dataset.globalPaginated = '1';
+
+    var footer = document.createElement('div');
+    footer.className = 'table-pagination';
+    footer.setAttribute('aria-label', 'Table pagination');
+    footer.innerHTML = '<span class="table-pagination-status"></span><button class="btn" type="button" data-table-page-prev>Prev</button><button class="btn" type="button" data-table-page-next>Next</button>';
+    wrap.insertAdjacentElement('afterend', footer);
+
+    var status = footer.querySelector('.table-pagination-status');
+    var prev = footer.querySelector('[data-table-page-prev]');
+    var next = footer.querySelector('[data-table-page-next]');
+
+    function render(){
+      var start = (page - 1) * pageSize;
+      var end = start + pageSize;
+      rows.forEach(function(row, index){
+        row.hidden = !(index >= start && index < end);
+      });
+      status.textContent = 'Page ' + page + ' of ' + pages + ' - ' + rows.length + ' rows';
+      prev.disabled = page <= 1;
+      next.disabled = page >= pages;
+    }
+
+    prev.addEventListener('click', function(){
+      if (page <= 1) return;
+      page -= 1;
+      render();
+    });
+
+    next.addEventListener('click', function(){
+      if (page >= pages) return;
+      page += 1;
+      render();
+    });
+
+    render();
+  }
+
+  function setupTablePagination(){
+    document.querySelectorAll('table.responsive-table, table.table').forEach(paginateTable);
+  }
+
+  function scheduleSetup(){
+    window.clearTimeout(renderTimer);
+    renderTimer = window.setTimeout(setupTablePagination, 80);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupTablePagination);
+  } else {
+    setupTablePagination();
+  }
+
+  if ('MutationObserver' in window) {
+    new MutationObserver(scheduleSetup).observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+
+  document.addEventListener('jdn:table-updated', scheduleSetup);
+})();
+</script>
+<?php endif; ?>
 
 <?php if ($canRunGlobalRealtime): ?>
 <script>

@@ -14,15 +14,43 @@ final class TaxesController extends BaseController {
 
     $user = Auth::user();
     $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
+    $taxStatusFilter = strtolower(trim((string)($_GET['status'] ?? 'all')));
+    if (!in_array($taxStatusFilter, ['all', 'active', 'pending', 'rejected', 'inactive'], true)) {
+      $taxStatusFilter = 'all';
+    }
+
     $taxSettings = TaxSetting::all();
+    if (!in_array($taxStatusFilter, ['all', 'active'], true)) {
+      $taxSettings = [];
+    }
+
     $taxRequests = $isAgency ? [] : TaxSetting::requests();
+    if (in_array($taxStatusFilter, ['pending', 'rejected'], true)) {
+      $taxRequests = array_values(array_filter($taxRequests, static function (array $request) use ($taxStatusFilter): bool {
+        return strtolower((string)($request['status'] ?? 'pending')) === $taxStatusFilter;
+      }));
+    } elseif ($taxStatusFilter !== 'all') {
+      $taxRequests = [];
+    }
+
+    $inactiveTaxSettings = $isAgency ? [] : TaxSetting::inactive();
+    if ($taxStatusFilter !== 'inactive') {
+      $inactiveTaxSettings = $taxStatusFilter === 'all' ? $inactiveTaxSettings : [];
+    }
 
     $this->view('taxes/index', [
       'title' => 'Taxes',
+      'headerFilter' => [
+        'modal' => 'taxFilterModal',
+        'label' => 'Filter',
+        'active' => $taxStatusFilter !== 'all',
+        'count' => $taxStatusFilter !== 'all' ? 1 : 0,
+      ],
       'taxSettings' => $taxSettings,
-      'inactiveTaxSettings' => $isAgency ? [] : TaxSetting::inactive(),
+      'inactiveTaxSettings' => $inactiveTaxSettings,
       'taxRequests' => $taxRequests,
       'isAgencyView' => $isAgency,
+      'taxStatusFilter' => $taxStatusFilter,
     ]);
   }
 

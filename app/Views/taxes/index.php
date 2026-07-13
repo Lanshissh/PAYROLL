@@ -8,6 +8,13 @@ $taxRequests = isset($taxRequests) && is_array($taxRequests) ? $taxRequests : []
 $isAgencyView = (isset($isAgencyView) && $isAgencyView) || (function_exists('is_role') && is_role('agency'));
 $canInputTaxes = function_exists('is_role') && is_role('finance');
 $canApproveTaxes = function_exists('is_role') && is_role('finance_supervisor');
+$taxStatusFilter = strtolower(trim((string)($taxStatusFilter ?? 'all')));
+if (!in_array($taxStatusFilter, ['all', 'active', 'pending', 'rejected', 'inactive'], true)) {
+  $taxStatusFilter = 'all';
+}
+$showTaxActive = in_array($taxStatusFilter, ['all', 'active'], true);
+$showTaxInactive = !$isAgencyView && in_array($taxStatusFilter, ['all', 'inactive'], true);
+$showTaxRequests = !$isAgencyView && in_array($taxStatusFilter, ['all', 'pending', 'rejected'], true);
 
 if (!function_exists('tax_value')) {
   function tax_value(?array $taxSettings, string $field, string $default = ''): string {
@@ -248,6 +255,40 @@ if (!function_exists('tax_status_label')) {
   }
 </style>
 
+<div class="modal-overlay" id="taxFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="taxFilterTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1" style="max-width:560px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="taxFilterTitle">Filter Taxes</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Show active, pending, rejected, or inactive tax records.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close tax filters">&times;</button>
+    </div>
+
+    <form method="get" action="<?= e(Response::url('/taxes')) ?>">
+      <div class="modal-body">
+        <label>Status</label>
+        <select class="input" name="status">
+          <option value="all" <?= $taxStatusFilter === 'all' ? 'selected' : '' ?>>All records</option>
+          <option value="active" <?= $taxStatusFilter === 'active' ? 'selected' : '' ?>>Active only</option>
+          <?php if (!$isAgencyView): ?>
+            <option value="pending" <?= $taxStatusFilter === 'pending' ? 'selected' : '' ?>>Pending approval</option>
+            <option value="rejected" <?= $taxStatusFilter === 'rejected' ? 'selected' : '' ?>>Rejected requests</option>
+            <option value="inactive" <?= $taxStatusFilter === 'inactive' ? 'selected' : '' ?>>Inactive history</option>
+          <?php endif; ?>
+        </select>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn primary" type="submit">Apply Filter</button>
+        <?php if ($taxStatusFilter !== 'all'): ?>
+          <a class="btn" href="<?= e(Response::url('/taxes')) ?>">Clear</a>
+        <?php endif; ?>
+      </div>
+    </form>
+  </div>
+</div>
+
 <?php if (!$isAgencyView): ?>
 <button class="tax-help-fab" type="button" data-open-modal="taxGuideModal" aria-label="Show tax settings guide" title="Tax settings guide">?</button>
 
@@ -301,6 +342,7 @@ if (!function_exists('tax_status_label')) {
   </div>
 <?php endif; ?>
 
+<?php if ($showTaxActive): ?>
 <div class="card">
   <h2 style="margin-bottom:12px;">Active Taxes</h2>
   <div class="table-wrap">
@@ -362,8 +404,9 @@ if (!function_exists('tax_status_label')) {
     </table>
   </div>
 </div>
+<?php endif; ?>
 
-<?php if (!$isAgencyView): ?>
+<?php if ($showTaxInactive): ?>
 <div class="card" style="margin-top:14px;">
   <h2 style="margin-bottom:12px;">Inactive / Past Taxes</h2>
   <div class="table-wrap">
@@ -407,7 +450,7 @@ if (!function_exists('tax_status_label')) {
 </div>
 <?php endif; ?>
 
-<?php if (!$isAgencyView): ?>
+<?php if ($showTaxRequests): ?>
 <div class="card" style="margin-top:14px;">
   <h2 style="margin-bottom:12px;">Tax Approval Requests</h2>
   <div class="table-wrap">

@@ -44,12 +44,4 @@ final class EmployeePortalController extends BaseController {
   public function storeReliever(): void {
     $this->portalDisabled();
   }
-
-  public function payslips(): void {
-    $this->portalDisabled();
-  }
-
-  public function payslip(): void {
-    $this->portalDisabled();
-  }
 }

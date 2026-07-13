@@ -182,6 +182,7 @@ final class App {
     $this->router->post('/employees/store', fn() => $employees->store());
     $this->router->post('/employees/update', fn() => $employees->update());
     $this->router->post('/employees/update-rates', fn() => $employees->updateRates());
+    $this->router->post('/employees/photos/bulk-upload', fn() => $employees->bulkPhotoUpload());
     $this->router->post('/employees/files/store', fn() => $employees->storeEmployeeFile());
     $this->router->post('/employees/deactivate', fn() => $employees->deactivate());
 
@@ -201,6 +202,7 @@ final class App {
     $this->router->post('/manpower/store', fn() => $employees->store());
     $this->router->post('/manpower/update', fn() => $employees->update());
     $this->router->post('/manpower/update-rates', fn() => $employees->updateRates());
+    $this->router->post('/manpower/photos/bulk-upload', fn() => $employees->bulkPhotoUpload());
     $this->router->post('/manpower/files/store', fn() => $employees->storeEmployeeFile());
     $this->router->post('/manpower/deactivate', fn() => $employees->deactivate());
 
@@ -231,6 +233,7 @@ final class App {
     $this->router->post('/holidays/groups/inactive', fn() => $holidays->deleteGroup());
 
     $this->router->get('/attendance', fn() => $attendance->index());
+    $this->router->get('/attendance/logs', fn() => $attendance->logs());
     $this->router->get('/attendance/live', fn() => $attendance->live());
     $this->router->post('/attendance/realtime-heartbeat', fn() => $attendance->realtimeHeartbeat());
     $this->router->post('/attendance/auto-sync', fn() => $attendance->autoSync());
@@ -294,7 +297,6 @@ final class App {
     $this->router->get('/payroll/show', fn() => $payroll->show());
     $this->router->get('/payroll/voucher', fn() => $payroll->show());
     $this->router->get('/payroll/export-pdf', fn() => $payroll->exportPdf());
-    $this->router->get('/payroll/payslip', fn() => $payroll->payslip());
     $this->router->get('/payroll/export', fn() => $payroll->exportCsv());
 
     $this->router->post('/payroll/submit', fn() => $payroll->submit());

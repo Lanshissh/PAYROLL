@@ -183,6 +183,10 @@ final class PayrollController extends BaseController {
     $user = Auth::user();
     $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
     $selectedId = (int)($_GET['id'] ?? 0);
+    $rateStatusFilter = strtolower(trim((string)($_GET['status'] ?? 'all')));
+    if (!in_array($rateStatusFilter, ['all', 'active', 'pending', 'rejected', 'inactive'], true)) {
+      $rateStatusFilter = 'all';
+    }
 
     $profilesRaw = DB::pdo()->query("
       SELECT *
@@ -198,6 +202,9 @@ final class PayrollController extends BaseController {
           $rateProfiles[] = $row;
         }
       }
+    }
+    if (!in_array($rateStatusFilter, ['all', 'active'], true)) {
+      $rateProfiles = [];
     }
 
     $inactiveRateProfiles = [];
@@ -217,6 +224,18 @@ final class PayrollController extends BaseController {
         }
       }
     }
+    if ($rateStatusFilter !== 'inactive') {
+      $inactiveRateProfiles = $rateStatusFilter === 'all' ? $inactiveRateProfiles : [];
+    }
+
+    $rateRequests = $isAgency ? [] : $this->multiplierRequests();
+    if (in_array($rateStatusFilter, ['pending', 'rejected'], true)) {
+      $rateRequests = array_values(array_filter($rateRequests, static function (array $request) use ($rateStatusFilter): bool {
+        return strtolower((string)($request['status'] ?? 'pending')) === $rateStatusFilter;
+      }));
+    } elseif ($rateStatusFilter !== 'all') {
+      $rateRequests = [];
+    }
 
     $rateSettings = null;
     if ($selectedId > 0) {
@@ -234,11 +253,18 @@ final class PayrollController extends BaseController {
 
     $this->view('rate/index', [
       'title' => 'Payroll Rates',
+      'headerFilter' => [
+        'modal' => 'rateFilterModal',
+        'label' => 'Filter',
+        'active' => $rateStatusFilter !== 'all',
+        'count' => $rateStatusFilter !== 'all' ? 1 : 0,
+      ],
       'rateProfiles' => $rateProfiles,
       'inactiveRateProfiles' => $inactiveRateProfiles,
-      'rateRequests' => $isAgency ? [] : $this->multiplierRequests(),
+      'rateRequests' => $rateRequests,
       'rateSettings' => $rateSettings,
       'isAgencyView' => $isAgency,
+      'rateStatusFilter' => $rateStatusFilter,
     ]);
   }
 
@@ -1752,52 +1778,6 @@ final class PayrollController extends BaseController {
     }
 
     return $days;
-  }
-
-  public function payslip(): void {
-    Auth::requireRole('admin','finance');
-
-    $runId = (int)($_GET['id'] ?? 0);
-    $empId = (int)($_GET['emp'] ?? 0);
-
-    if ($runId <= 0 || $empId <= 0) {
-      flash_set('error', 'Invalid payslip request.');
-      $this->redirect('/payroll');
-      return;
-    }
-
-    $run = PayrollRun::find($runId);
-    if (!$run) {
-      flash_set('error', 'Payroll run not found.');
-      $this->redirect('/payroll');
-      return;
-    }
-
-    $u = Auth::user();
-    if (!$this->canAccessRun($u, $run)) {
-      http_response_code(403);
-      echo 'Forbidden';
-      exit;
-    }
-
-    $item = PayrollItem::findByRunAndEmployee($runId, $empId);
-    if (!$item) {
-      flash_set('error', 'Payslip not found for this employee.');
-      $this->redirect('/payroll/show?id=' . $runId);
-      return;
-    }
-
-    $hydratedItems = $this->hydratePayrollItemsWithTaxes([$item], (int)($run['agency_id'] ?? 0));
-    $item = $hydratedItems[0] ?? $item;
-
-    AuditLog::log((int)Auth::id(), 'Payslip Viewed',
-      "Run ID: {$runId}\nEmployee ID: {$empId}\nAgency ID: " . ((int)$run['agency_id'])
-    );
-
-    $this->view('payroll/payslip', [
-      'run' => $run,
-      'item' => $item,
-    ]);
   }
 
   private function voucherViewData(int $id): ?array {

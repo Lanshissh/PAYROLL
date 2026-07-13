@@ -3,6 +3,9 @@ use App\Core\Config;
 use App\Core\Response;
 
 $logs = $logs ?? [];
+$canRefreshRecentLogs = isset($canRefreshRecentLogs)
+  ? (bool)$canRefreshRecentLogs
+  : !(function_exists('is_role') && is_role('admin'));
 $fmtDateTime = $fmtDateTime ?? static function (?string $value): string {
   if (!$value) {
     return '-';
@@ -280,16 +283,18 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
     <div class="small">Showing up to 500 logs within the selected date range.</div>
   </div>
 
-  <div style="text-align:right;">
-    <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-      <?php if (!empty($agencyId)): ?>
-        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-      <?php endif; ?>
-      <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
-      <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
-      <button class="btn" type="submit">Refresh</button>
-    </form>
-  </div>
+  <?php if ($canRefreshRecentLogs): ?>
+    <div style="text-align:right;">
+      <form method="get" action="<?= e(Response::url('/attendance')) ?>">
+        <?php if (!empty($agencyId)): ?>
+          <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+        <?php endif; ?>
+        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
+        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
+        <button class="btn" type="submit">Refresh</button>
+      </form>
+    </div>
+  <?php endif; ?>
 </div>
 
 <?php

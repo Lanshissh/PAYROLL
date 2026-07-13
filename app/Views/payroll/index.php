@@ -298,7 +298,7 @@ foreach ($runs as $runItem) {
         <div class="payroll-summary-card">
           <div class="small" style="opacity:.8;">Released</div>
           <div class="payroll-summary-value"><?= e((string)$releasedRuns) ?></div>
-          <div class="small" style="margin-top:8px;">Ready for payment / payslip access.</div>
+          <div class="small" style="margin-top:8px;">Ready for payment processing.</div>
         </div>
       </div>
     </div>

@@ -170,11 +170,10 @@ $userRole = strtolower((string)($u['role'] ?? ''));
 $isSecurityHead = $userRole === 'security_head';
 $isBuHeadOnly = $userRole === 'bu_head';
 
-$canPostManpower = $isAdmin || $isAgency;
-$canUploadEmployeeFiles = $isAdmin || $isAgency;
+$canPostManpower = $isAgency;
+$canUploadEmployeeFiles = $isAgency;
+$canBulkUploadEmployeePhotos = $isAgency;
 $canEditLiveManpower = $isAdmin;
-$canViewEmployeePayslips = $isAdmin || $isFinance;
-
 $hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
 $lockedAgencyName = '';
 foreach ($agencies as $agencyRow) {
@@ -234,10 +233,38 @@ function employee_status_badge_class(string $status): string {
     background:#e2e8f0;
     box-shadow:0 10px 24px rgba(15, 23, 42, 0.08);
   }
+  .employee-photo-button{
+    display:inline-flex;
+    width:40px;
+    height:40px;
+    flex:0 0 auto;
+    padding:0;
+    border:0;
+    border-radius:14px;
+    background:transparent;
+    cursor:pointer;
+  }
+  .employee-photo-button:focus-visible{
+    outline:3px solid rgba(37, 99, 235, .28);
+    outline-offset:3px;
+  }
+  .employee-photo-button .employee-photo{
+    width:100%;
+    height:100%;
+  }
   .employee-photo.preview{
     width:68px;
     height:68px;
     border-radius:18px;
+  }
+  .employee-photo-full{
+    display:block;
+    width:100%;
+    max-height:70vh;
+    object-fit:contain;
+    border:1px solid #dbe5f2;
+    border-radius:18px;
+    background:#f8fafc;
   }
   .employee-photo-preview-card{
     display:flex;
@@ -468,17 +495,22 @@ function employee_status_badge_class(string $status): string {
     display:inline-flex;
     align-items:center;
     justify-content:center;
-    border:1px solid rgba(255,255,255,.45);
-    background:#0b3bb8;
+    border:1px solid #bfdbfe;
+    background:#2563eb;
     color:#fff;
     font-size:26px;
     font-weight:900;
     line-height:1;
-    box-shadow:0 18px 36px rgba(15, 23, 42, .24);
+    box-shadow:0 18px 34px rgba(37,99,235,.28);
     cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
   }
-  .employee-summary-fab:hover{
-    background:#082f9c;
+  .employee-summary-fab:hover,
+  .employee-summary-fab:focus-visible{
+    transform:translateY(-2px);
+    background:#1d4ed8;
+    box-shadow:0 22px 42px rgba(37,99,235,.34);
+    outline:none;
   }
   .employee-summary-modal .modal{
     max-width:860px;
@@ -600,6 +632,10 @@ function employee_status_badge_class(string $status): string {
   html[data-theme="dark"] .employee-photo{
     border-color:#334155 !important;
     box-shadow:none !important;
+  }
+  html[data-theme="dark"] .employee-photo-full{
+    border-color:#334155 !important;
+    background:#111827 !important;
   }
   html[data-theme="dark"] .employee-photo-preview-card{
     border-color:#334155 !important;
@@ -834,7 +870,7 @@ function employee_status_badge_class(string $status): string {
           </div>
 
           <div class="field-hint">
-            <strong>Employee ID</strong> is the number printed on the employee/company ID, not the system record ID.
+            <strong>Employee ID</strong> is the ID from the agency. The system creates the Employee Number automatically, such as EMP-005.
           </div>
 
           <div class="field-hint">
@@ -864,10 +900,69 @@ function employee_status_badge_class(string $status): string {
 </div>
 <?php endif; ?>
 
+<?php if ($canBulkUploadEmployeePhotos): ?>
+<div class="modal-overlay employee-bulk-modal" id="employeeBulkPhotoModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeBulkPhotoTitle" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeBulkPhotoTitle">Bulk Upload Profile Photos</h3>
+        <div class="small">Select photos named by Employee Number.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close bulk profile photos">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/employees/photos/bulk-upload')) ?>" enctype="multipart/form-data">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <div class="employee-import-box">
+          <?php if ($lockedAgencyId !== null && $lockedAgencyId !== ''): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
+            <label>Agency</label>
+            <input class="input" value="<?= e($lockedAgencyName !== '' ? $lockedAgencyName : 'Assigned agency') ?>" disabled>
+          <?php else: ?>
+            <label>Agency</label>
+            <select class="input" name="agency_id" required>
+              <option value="" disabled <?= $selectedAgencyId === null ? 'selected' : '' ?>>-- Select agency --</option>
+              <?php foreach ($agencies as $a): ?>
+                <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
+                  <?= e($a['name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          <?php endif; ?>
+
+          <label style="margin-top:14px;">Profile Photos</label>
+          <input class="input" type="file" name="employee_photos[]" accept="image/jpeg,image/png,image/gif,image/webp" multiple required>
+
+          <div class="field-hint">
+            Name each photo using the <strong>Employee Number</strong> shown in the manpower list, for example
+            <strong>EMP-005.jpg</strong>. Do not use the internal database ID.
+          </div>
+
+          <div class="field-hint">
+            Select multiple <strong>JPG, PNG, GIF, or WEBP</strong> files at once. Each photo can be up to 5 MB.
+          </div>
+
+          <div class="employee-import-actions">
+            <button class="btn primary" type="submit">Upload Profile Photos</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
 <div class="actions page-top-actions employee-page-actions">
   <?php if ($canPostManpower): ?>
     <button class="btn primary" type="button" data-open-modal="employeeEntryChoiceModal">
       + Add Manpower
+    </button>
+  <?php endif; ?>
+  <?php if ($canBulkUploadEmployeePhotos): ?>
+    <button class="btn" type="button" data-open-modal="employeeBulkPhotoModal">
+      Bulk Photos
     </button>
   <?php endif; ?>
 </div>
@@ -902,6 +997,7 @@ function employee_status_badge_class(string $status): string {
     <table class="table responsive-table">
       <thead>
         <tr>
+          <th>Employee Number</th>
           <th>Employee ID</th>
           <th>Name</th>
           <th>Agency</th>
@@ -918,16 +1014,24 @@ function employee_status_badge_class(string $status): string {
       <?php foreach ($employees as $e): ?>
         <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
         <?php $matchedProfile = $positionProfileMap[(string)($e['position'] ?? '')] ?? null; ?>
-        <?php $latestPayslipRunId = (int)($e['latest_payslip_run_id'] ?? 0); ?>
         <?php $displayName = trim((string)($e['first_name'] ?? '') . ' ' . (string)($e['last_name'] ?? '')); ?>
         <?php $photoUrl = $employeePhotoUrl($e); ?>
         <?php $employeeFiles = $employeeFilesByEmployee[(int)($e['id'] ?? 0)] ?? []; ?>
         <?php $employeeFileCount = count($employeeFiles); ?>
         <tr>
-          <td data-label="Employee ID"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
+          <td data-label="Employee Number"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
+          <td data-label="Employee ID"><?= e(trim((string)($e['agency_employee_id'] ?? '')) !== '' ? (string)$e['agency_employee_id'] : '-') ?></td>
           <td data-label="Name">
             <div class="employee-identity">
-              <img class="employee-photo" src="<?= e($photoUrl) ?>" alt="<?= e($displayName !== '' ? $displayName : 'Employee') ?> photo">
+              <button
+                class="employee-photo-button"
+                type="button"
+                data-employee-photo-preview="<?= e($photoUrl) ?>"
+                data-employee-photo-name="<?= e($displayName !== '' ? $displayName : 'Employee') ?>"
+                aria-label="View <?= e($displayName !== '' ? $displayName : 'employee') ?> photo"
+              >
+                <img class="employee-photo" src="<?= e($photoUrl) ?>" alt="<?= e($displayName !== '' ? $displayName : 'Employee') ?> photo">
+              </button>
               <div><?= e($displayName) ?></div>
             </div>
           </td>
@@ -963,6 +1067,7 @@ function employee_status_badge_class(string $status): string {
                   data-open-modal="empEditModal"
                   data-id="<?= e((string)$e['id']) ?>"
                   data-employee_no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-agency_employee_id="<?= e((string)($e['agency_employee_id'] ?? '')) ?>"
                   data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
                   data-first_name="<?= e($e['first_name'] ?? '') ?>"
                   data-last_name="<?= e($e['last_name'] ?? '') ?>"
@@ -984,34 +1089,11 @@ function employee_status_badge_class(string $status): string {
                   data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
                 >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
 
-                <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
-                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
-                <?php elseif ($canViewEmployeePayslips): ?>
-                  <span class="small">No payslip yet</span>
-                <?php endif; ?>
-
-                <?php if ($isAdmin): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this employee/manpower record inactive?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
-                    <button class="btn danger" type="submit">Inactive</button>
-                  </form>
-                <?php endif; ?>
-              <?php elseif ($canViewEmployeePayslips): ?>
-                <button
-                  class="btn"
-                  type="button"
-                  data-open-modal="employeeFilesModal"
-                  data-file-employee-id="<?= e((string)$e['id']) ?>"
-                  data-file-employee-name="<?= e($displayName !== '' ? $displayName : (string)($e['employee_no'] ?? 'Employee')) ?>"
-                  data-file-employee-no="<?= e((string)($e['employee_no'] ?? '')) ?>"
-                  data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
-                >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
-                <?php if ($latestPayslipRunId > 0): ?>
-                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
-                <?php else: ?>
-                  <span class="small">No payslip yet</span>
-                <?php endif; ?>
+                <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this manpower record inactive?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
+                  <button class="btn danger" type="submit">Inactive</button>
+                </form>
               <?php else: ?>
                 <button
                   class="btn"
@@ -1031,7 +1113,7 @@ function employee_status_badge_class(string $status): string {
 
       <?php if (empty($employees)): ?>
         <tr>
-          <td colspan="9" style="text-align:center; padding:24px;">
+          <td colspan="10" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;"><?= $hasEmployeeFilter ? 'No manpower records matched the selected filter.' : ($isFinance ? 'No manpower records loaded.' : 'No manpower records found.') ?></div>
             <div class="small" style="opacity:.8;">
               <?= $hasEmployeeFilter
@@ -1090,6 +1172,22 @@ function employee_status_badge_class(string $status): string {
 </div>
 
 
+<div class="modal-overlay" id="employeePhotoPreviewModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
+  <div class="modal" tabindex="-1" style="max-width:720px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeePhotoPreviewTitle">Employee Photo</h3>
+        <div class="small" id="employeePhotoPreviewSubtitle" style="margin-top:4px; opacity:.8;"></div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close employee photo">&times;</button>
+    </div>
+    <div class="modal-body">
+      <img class="employee-photo-full" id="employeePhotoPreviewImage" src="" alt="Employee photo preview">
+    </div>
+  </div>
+</div>
+
+
 <div class="modal-overlay" id="employeeFilePreviewModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
   <div class="modal" tabindex="-1" style="max-width:820px;">
     <div class="modal-header">
@@ -1135,11 +1233,29 @@ function employee_status_badge_class(string $status): string {
           <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
         <?php endif; ?>
 
+        <?php if ($isAgency): ?>
+          <div>
+            <label>Employee Number</label>
+            <input class="input" value="Auto-generated on save" disabled>
+            <div class="field-hint">
+              The system will assign the next Employee Number automatically, such as EMP-005.
+            </div>
+          </div>
+        <?php else: ?>
+          <div>
+            <label>Employee Number</label>
+            <input class="input" name="employee_no" required placeholder="Example: EMP-005">
+            <div class="field-hint">
+              Use the system manpower number, such as EMP-005.
+            </div>
+          </div>
+        <?php endif; ?>
+
         <div>
           <label>Employee ID</label>
-          <input class="input" name="employee_no" required placeholder="Number on employee/company ID">
+          <input class="input" name="agency_employee_id" <?= $isAgency ? 'required' : '' ?> placeholder="ID from agency">
           <div class="field-hint">
-            Use the ID number printed on the employee/company ID, not the system record ID.
+            Use the employee ID assigned by the agency/company.
           </div>
         </div>
 
@@ -1158,10 +1274,11 @@ function employee_status_badge_class(string $status): string {
           <div>
             <label>Position / Designation</label>
             <select class="input js-position-select" name="position" id="emp_create_position" required>
-              <option value="" selected disabled>Select position/designation�</option>
+              <option value="" selected disabled>Select position/designationfinance</option>
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
                   data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
                   data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
                   data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
@@ -1176,7 +1293,7 @@ function employee_status_badge_class(string $status): string {
               <label>Biometrics UID</label>
               <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
               <div class="field-hint">
-                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee ID.
+                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee Number.
               </div>
             </div>
           <?php endif; ?>
@@ -1234,6 +1351,7 @@ function employee_status_badge_class(string $status): string {
     </form>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canEditLiveManpower): ?>
 <!-- EDIT MODAL -->
@@ -1250,7 +1368,7 @@ function employee_status_badge_class(string $status): string {
         <input type="hidden" name="id" id="emp_edit_id" value="">
 
         <label>Agency</label>
-        <select name="agency_id" id="emp_edit_agen  cy" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
+        <select name="agency_id" id="emp_edit_agency" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
           <option value="" disabled>Select agency</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>"><?= e($a['name']) ?></option>
@@ -1261,10 +1379,18 @@ function employee_status_badge_class(string $status): string {
         <?php endif; ?>
 
         <div>
-          <label>Employee ID</label>
-          <input class="input" name="employee_no" id="emp_edit_employee_no" required placeholder="Number on employee/company ID">
+          <label>Employee Number</label>
+          <input class="input" name="employee_no" id="emp_edit_employee_no" required placeholder="Example: EMP-005">
           <div class="field-hint">
-            Use the ID number printed on the employee/company ID, not the system record ID.
+            Use the system manpower number, such as EMP-005.
+          </div>
+        </div>
+
+        <div>
+          <label>Employee ID</label>
+          <input class="input" name="agency_employee_id" id="emp_edit_agency_employee_id" placeholder="ID from agency">
+          <div class="field-hint">
+            Use the employee ID assigned by the agency/company.
           </div>
         </div>
 
@@ -1287,6 +1413,7 @@ function employee_status_badge_class(string $status): string {
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
                   data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
                   data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
                   data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
@@ -1300,7 +1427,7 @@ function employee_status_badge_class(string $status): string {
             <label>Biometrics UID</label>
             <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Example: 1 or 4">
             <div class="field-hint">
-              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee ID.
+              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee Number.
             </div>
           </div>
         </div>
@@ -1356,7 +1483,6 @@ function employee_status_badge_class(string $status): string {
   </div>
 </div>
 <?php endif; ?>
-<?php endif; ?>
 
 
 <script>
@@ -1395,6 +1521,45 @@ function employee_status_badge_class(string $status): string {
     if(monthlyEl && monthlySalary !== null) monthlyEl.value = monthlySalary || '0';
     if(dailyEl && dailyRate !== null) dailyEl.value = dailyRate || '0';
     if(hourlyEl && hourlyRate !== null) hourlyEl.value = hourlyRate || '0';
+  }
+
+  function agencyIdForForm(form){
+    if(!form) return '';
+
+    var enabledAgency = form.querySelector('select[name="agency_id"]:not(:disabled), input[name="agency_id"]:not(:disabled)');
+    if(enabledAgency && enabledAgency.value) return String(enabledAgency.value);
+
+    var anyAgency = form.querySelector('[name="agency_id"]');
+    return anyAgency ? String(anyAgency.value || '') : '';
+  }
+
+  function filterPositionOptions(form){
+    if(!form) return;
+
+    var agencyId = agencyIdForForm(form);
+    var positionSelect = form.querySelector('.js-position-select');
+    if(!positionSelect) return;
+
+    Array.prototype.forEach.call(positionSelect.options, function(option){
+      if(!option.value){
+        option.hidden = false;
+        option.disabled = option.hasAttribute('data-placeholder-disabled') || option.disabled;
+        option.style.display = '';
+        return;
+      }
+
+      var optionAgencyId = option.getAttribute('data-agency-id') || '';
+      var visible = agencyId === '' || optionAgencyId === agencyId;
+      option.hidden = !visible;
+      option.disabled = !visible;
+      option.style.display = visible ? '' : 'none';
+    });
+
+    var selected = positionSelect.options[positionSelect.selectedIndex];
+    if(selected && selected.disabled && positionSelect.value !== ''){
+      positionSelect.value = '';
+      applyPositionProfile(positionSelect);
+    }
   }
 
   function resetPhotoPreview(imageId){
@@ -1438,6 +1603,7 @@ function employee_status_badge_class(string $status): string {
     if(dailyEl) dailyEl.value = '0';
     if(hourlyEl) hourlyEl.value = '0';
 
+    filterPositionOptions(form);
     resetPhotoPreview('emp_create_photo_preview');
   }
 
@@ -1516,7 +1682,27 @@ function employee_status_badge_class(string $status): string {
     body.innerHTML = '<strong>' + escapeHtml(name) + '</strong><div class="small" style="margin-top:6px;">Preview is not available for this file type. Open the file to view or download it.</div>';
   }
 
+  function populateEmployeePhotoPreview(btn){
+    var url = btn.getAttribute('data-employee-photo-preview') || '';
+    var name = btn.getAttribute('data-employee-photo-name') || 'Employee';
+    var title = document.getElementById('employeePhotoPreviewTitle');
+    var subtitle = document.getElementById('employeePhotoPreviewSubtitle');
+    var image = document.getElementById('employeePhotoPreviewImage');
+
+    if(title) title.textContent = name;
+    if(subtitle) subtitle.textContent = 'Profile photo';
+    if(image){
+      image.src = url;
+      image.alt = name + ' photo';
+    }
+  }
+
   document.addEventListener('change', function(e){
+    if(e.target.matches('select[name="agency_id"]')){
+      filterPositionOptions(e.target.closest('form'));
+      return;
+    }
+
     if(e.target.matches('.js-position-select')){
       applyPositionProfile(e.target);
       return;
@@ -1541,6 +1727,13 @@ function employee_status_badge_class(string $status): string {
   });
 
   document.addEventListener('click', function(e){
+    var photoPreviewBtn = e.target.closest('[data-employee-photo-preview]');
+    if(photoPreviewBtn){
+      populateEmployeePhotoPreview(photoPreviewBtn);
+      openModal('employeePhotoPreviewModal');
+      return;
+    }
+
     var filePreviewBtn = e.target.closest('[data-file-preview-url]');
     if(filePreviewBtn){
       populateEmployeeFilePreview(filePreviewBtn);
@@ -1563,6 +1756,8 @@ function employee_status_badge_class(string $status): string {
       if(modalId === 'empEditModal'){
         document.getElementById('emp_edit_id').value = openBtn.getAttribute('data-id') || '';
         document.getElementById('emp_edit_employee_no').value = openBtn.getAttribute('data-employee_no') || '';
+        var editAgencyEmployeeId = document.getElementById('emp_edit_agency_employee_id');
+        if(editAgencyEmployeeId) editAgencyEmployeeId.value = openBtn.getAttribute('data-agency_employee_id') || '';
         document.getElementById('emp_edit_first_name').value = openBtn.getAttribute('data-first_name') || '';
         document.getElementById('emp_edit_last_name').value = openBtn.getAttribute('data-last_name') || '';
 
@@ -1591,6 +1786,12 @@ function employee_status_badge_class(string $status): string {
         var agencyId = openBtn.getAttribute('data-agency_id') || '';
         var sel = document.getElementById('emp_edit_agency');
         if(sel) sel.value = agencyId;
+
+        filterPositionOptions(sel ? sel.closest('form') : null);
+        if(editPosition) {
+          editPosition.value = openBtn.getAttribute('data-position') || '';
+          applyPositionProfile(editPosition);
+        }
       }
 
       if(openBtn.getAttribute('data-close-current-modal') === 'true'){

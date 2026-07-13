@@ -30,22 +30,8 @@ final class EmployeesController extends BaseController {
       static fn(array $employee): int => (int)($employee['id'] ?? 0),
       $employees
     ));
-    $canViewEmployeePayslips = in_array($role, ['admin', 'finance'], true);
-
-    if ($canViewEmployeePayslips && !empty($employees)) {
-      $payslipRunMap = $this->latestReleasedPayrollRunIdsByEmployee(array_map(
-        static fn(array $employee): int => (int)($employee['id'] ?? 0),
-        $employees
-      ));
-
-      foreach ($employees as &$employee) {
-        $employee['latest_payslip_run_id'] = (int)($payslipRunMap[(int)($employee['id'] ?? 0)] ?? 0);
-      }
-      unset($employee);
-    }
-
     $this->view('employees/index', [
-      'title' => 'Manpower & Schedule Management',
+      'title' => 'Manpower Posting',
       'headerFilter' => [
         'modal' => 'employeeFilterModal',
         'label' => 'Filter',
@@ -60,7 +46,7 @@ final class EmployeesController extends BaseController {
       'selectedStatus' => $statusFilter ?? 'all',
       'pendingPostingRequests' => [],
       'agencyCategoryMap' => $this->agencyCategoryMap(),
-      'positionProfiles' => $this->payrollPositionProfiles(),
+      'positionProfiles' => $this->payrollPositionProfiles($lockedAgencyId > 0 ? $lockedAgencyId : null),
     ]);
   }
 
@@ -175,7 +161,7 @@ final class EmployeesController extends BaseController {
     $u = Auth::user();
     $role = strtolower((string)($u['role'] ?? ''));
     $agencies = $this->agenciesForUser($u);
-    $positionProfiles = $this->payrollPositionProfiles();
+    $positionProfiles = $this->payrollPositionProfiles($role === 'agency' ? (int)($u['agency_id'] ?? 0) : null);
 
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $spreadsheet->getProperties()
@@ -219,7 +205,7 @@ final class EmployeesController extends BaseController {
     $instructionRows = [
       ['Column', 'Required', 'Notes'],
       ['Agency ID', $role === 'agency' ? 'Optional' : 'Yes', $role === 'agency' ? 'Agency users can leave this blank; their own agency will be used.' : 'Use an ID from the Agencies sheet.'],
-      ['Employee ID', 'Yes', 'Type the employee ID printed on the employee/company ID. This is not the system record ID.'],
+      ['Employee ID', 'Yes', 'Type the ID from the agency. The system Employee Number, such as EMP-005, is generated automatically.'],
       ['First Name', 'Yes', 'Employee first name.'],
       ['Last Name', 'Yes', 'Employee last name.'],
       ['Position / Designation', 'Yes', 'Use a value from the Positions sheet. Daily and hourly rates are filled automatically from this position.'],
@@ -320,7 +306,7 @@ final class EmployeesController extends BaseController {
     $created = 0;
     $skipped = 0;
     $errors = [];
-    $seenEmployeeIds = [];
+    $seenAgencyEmployeeIds = [];
 
     for ($index = 1; $index < count($rows); $index++) {
       $row = $rows[$index];
@@ -331,7 +317,7 @@ final class EmployeesController extends BaseController {
       }
 
       $agencyId = $this->resolveManpowerImportAgencyId($u, $this->getManpowerImportValue($row, $colMap, 'agency_id'));
-      $employeeNo = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'employee_no'));
+      $agencyEmployeeId = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'agency_employee_id'));
       $first = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'first_name'));
       $last = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'last_name'));
       $position = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'position'));
@@ -344,21 +330,21 @@ final class EmployeesController extends BaseController {
         continue;
       }
 
-      if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
+      if ($agencyEmployeeId === '' || $first === '' || $last === '' || $position === '') {
         $errors[] = "Row {$lineNo}: Employee ID, first name, last name, and position/designation are required.";
         $skipped++;
         continue;
       }
 
-      $seenKey = $agencyId . '|' . strtolower($employeeNo);
-      if (isset($seenEmployeeIds[$seenKey]) || $this->employeeNoExistsForAgency($agencyId, $employeeNo)) {
-        $errors[] = "Row {$lineNo}: Employee ID {$employeeNo} already exists for this agency.";
+      $seenKey = $agencyId . '|' . strtolower($agencyEmployeeId);
+      if (isset($seenAgencyEmployeeIds[$seenKey]) || $this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId)) {
+        $errors[] = "Row {$lineNo}: Employee ID {$agencyEmployeeId} already exists for this agency.";
         $skipped++;
         continue;
       }
-      $seenEmployeeIds[$seenKey] = true;
+      $seenAgencyEmployeeIds[$seenKey] = true;
 
-      $positionRate = $positionRates[$this->normalizePositionLookupKey($position)] ?? null;
+      $positionRate = $positionRates[$agencyId][$this->normalizePositionLookupKey($position)] ?? null;
       if ($positionRate === null) {
         $errors[] = "Row {$lineNo}: Position/designation must match an active payroll position.";
         $skipped++;
@@ -366,10 +352,12 @@ final class EmployeesController extends BaseController {
       }
       $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
       $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
 
       $newEmpId = Employee::create([
         'agency_id' => $agencyId,
         'employee_no' => $employeeNo,
+        'agency_employee_id' => $agencyEmployeeId,
         'first_name' => $first,
         'last_name' => $last,
         'position' => $position,
@@ -386,8 +374,9 @@ final class EmployeesController extends BaseController {
         'action' => 'create',
         'description' =>
           "Manpower Bulk Imported\n" .
-          "Employee ID: {$newEmpId}\n" .
-          "Employee No: {$employeeNo}\n" .
+          "System Record ID: {$newEmpId}\n" .
+          "Employee Number: {$employeeNo}\n" .
+          "Employee ID: {$agencyEmployeeId}\n" .
           "Name: {$first} {$last}\n" .
           "Position: {$position}\n" .
           "Agency ID: {$agencyId}\n" .
@@ -406,6 +395,162 @@ final class EmployeesController extends BaseController {
 
     if ($errors !== []) {
       flash_set('error', implode(' ', array_slice($errors, 0, 5)) . (count($errors) > 5 ? ' More rows were skipped.' : ''));
+    }
+
+    $this->redirect('/employees');
+  }
+
+  public function bulkPhotoUpload(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+
+    if ($agencyId <= 0 || !$this->canManageAgency($u, $agencyId)) {
+      flash_set('error', 'Please choose the agency for the profile photo upload.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $upload = $_FILES['employee_photos'] ?? null;
+    if (!is_array($upload) || !isset($upload['name'], $upload['tmp_name'], $upload['error'], $upload['size'])) {
+      flash_set('error', 'Please choose one or more employee profile photos.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $employeesByNo = [];
+    foreach (Employee::all($agencyId) as $employee) {
+      if (!is_array($employee)) {
+        continue;
+      }
+
+      $employeeNo = $this->normalizeEmployeePhotoImportKey((string)($employee['employee_no'] ?? ''));
+      if ($employeeNo === '') {
+        continue;
+      }
+
+      $employeesByNo[$employeeNo] = $employee;
+    }
+
+    if (empty($employeesByNo)) {
+      flash_set('error', 'No manpower records were found for the selected agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $updated = 0;
+    $skipped = 0;
+    $errors = [];
+    $seenEmployeeNos = [];
+    $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+    $names = is_array($upload['name']) ? $upload['name'] : [$upload['name']];
+    $tmpNames = is_array($upload['tmp_name']) ? $upload['tmp_name'] : [$upload['tmp_name']];
+    $errorsByIndex = is_array($upload['error']) ? $upload['error'] : [$upload['error']];
+    $sizes = is_array($upload['size']) ? $upload['size'] : [$upload['size']];
+
+    foreach ($names as $index => $rawName) {
+      $baseName = basename(str_replace('\\', '/', trim((string)$rawName)));
+      $tmpName = trim((string)($tmpNames[$index] ?? ''));
+      $uploadError = (int)($errorsByIndex[$index] ?? UPLOAD_ERR_NO_FILE);
+      $fileSize = (int)($sizes[$index] ?? 0);
+
+      if ($uploadError === UPLOAD_ERR_NO_FILE || $baseName === '') {
+        continue;
+      }
+
+      if ($uploadError !== UPLOAD_ERR_OK) {
+        $skipped++;
+        $errors[] = ($baseName !== '' ? $baseName : 'Photo') . ': upload failed.';
+        continue;
+      }
+
+      $photoExt = strtolower((string)pathinfo($baseName, PATHINFO_EXTENSION));
+      if (!in_array($photoExt, $allowedExtensions, true)) {
+        $skipped++;
+        $errors[] = "{$baseName}: unsupported photo type.";
+        continue;
+      }
+
+      $employeeNoKey = $this->normalizeEmployeePhotoImportKey((string)pathinfo($baseName, PATHINFO_FILENAME));
+      if ($employeeNoKey === '' || !isset($employeesByNo[$employeeNoKey])) {
+        $skipped++;
+        $errors[] = "{$baseName}: no employee number match in selected agency.";
+        continue;
+      }
+
+      if (isset($seenEmployeeNos[$employeeNoKey])) {
+        $skipped++;
+        $errors[] = "{$baseName}: duplicate photo for the same employee number.";
+        continue;
+      }
+      $seenEmployeeNos[$employeeNoKey] = true;
+
+      if ($fileSize <= 0 || $fileSize > (5 * 1024 * 1024)) {
+        $skipped++;
+        $errors[] = "{$baseName}: photo must be 5 MB or smaller.";
+        continue;
+      }
+
+      if ($tmpName === '' || (!is_uploaded_file($tmpName) && !is_file($tmpName))) {
+        $skipped++;
+        $errors[] = "{$baseName}: uploaded photo could not be read.";
+        continue;
+      }
+
+      $photoError = null;
+      $validatedPhoto = $this->validatedEmployeePhotoUpload([
+        'error' => UPLOAD_ERR_OK,
+        'tmp_name' => $tmpName,
+        'name' => $baseName,
+        'size' => $fileSize,
+      ], $photoError);
+
+      if ($validatedPhoto === null) {
+        $skipped++;
+        $errors[] = "{$baseName}: " . ($photoError ?? 'photo could not be validated.');
+        continue;
+      }
+
+      $employee = $employeesByNo[$employeeNoKey];
+      $employeeId = (int)($employee['id'] ?? 0);
+
+      try {
+        $photoPath = $this->storeEmployeePhotoUpload($employeeId, $validatedPhoto, (string)($employee['photo_path'] ?? ''));
+        Employee::updatePhotoPath($employeeId, $photoPath);
+        $updated++;
+      } catch (\Throwable $e) {
+        $skipped++;
+        $errors[] = "{$baseName}: photo could not be saved.";
+      }
+    }
+
+    if ($updated > 0) {
+      AuditLog::create([
+        'user_id' => (int)($u['id'] ?? 0),
+        'action' => 'employees.bulk_photo_upload',
+        'details' => "Bulk profile photo upload completed for agency {$agencyId}. Updated: {$updated}; skipped: {$skipped}.",
+      ]);
+
+      $message = "Bulk profile photo upload completed. {$updated} photo(s) updated";
+      $message .= $skipped > 0 ? ", {$skipped} skipped." : '.';
+      if (!empty($errors)) {
+        $message .= ' ' . implode(' ', array_slice($errors, 0, 3));
+        if (count($errors) > 3) {
+          $message .= ' More files were skipped.';
+        }
+      }
+      flash_set('success', $message);
+    } else {
+      $message = 'No profile photos were updated.';
+      if (!empty($errors)) {
+        $message .= ' ' . implode(' ', array_slice($errors, 0, 5));
+        if (count($errors) > 5) {
+          $message .= ' More files were skipped.';
+        }
+      }
+      flash_set('error', $message);
     }
 
     $this->redirect('/employees');
@@ -453,7 +598,8 @@ final class EmployeesController extends BaseController {
 
     $aliases = [
       'agency_id' => ['agency_id', 'agencyid', 'agency'],
-      'employee_no' => ['employee_id', 'employee_no', 'employeeno', 'employeeid', 'id_no', 'id_number'],
+      'agency_employee_id' => ['employee_id', 'agency_employee_id', 'agencyemployeeid', 'employeeid', 'id_no', 'id_number'],
+      'employee_no' => ['employee_number', 'employee_no', 'employeeno', 'system_employee_number'],
       'first_name' => ['first_name', 'firstname', 'first'],
       'last_name' => ['last_name', 'lastname', 'last', 'surname'],
       'position' => ['position_designation', 'position', 'designation'],
@@ -556,26 +702,35 @@ final class EmployeesController extends BaseController {
       $first = $this->cleanText($_POST['first_name'] ?? '');
       $last = $this->cleanText($_POST['last_name'] ?? '');
       $position = $this->cleanText($_POST['position'] ?? '');
-      $employeeNo = $this->cleanText($_POST['employee_no'] ?? '');
+      $agencyEmployeeId = $this->cleanText($_POST['agency_employee_id'] ?? '');
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
 
-      if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
+      if ($agencyEmployeeId === '' || $first === '' || $last === '' || $position === '') {
         flash_set('error', 'Employee ID, first name, last name, and position/designation are required.');
         $this->redirect('/employees');
         return;
       }
 
-      if ($this->employeeNoExistsForAgency($agencyId, $employeeNo)) {
-        flash_set('error', 'Employee ID is already used by another employee in this agency.');
+      if ($this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId)) {
+        flash_set('error', 'Employee ID is already used by another manpower record in this agency.');
         $this->redirect('/employees');
         return;
       }
 
-      $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
-      $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+      $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
+      if ($positionRate === null) {
+        flash_set('error', 'Position/designation must match an active position for your agency.');
+        $this->redirect('/employees');
+        return;
+      }
+
+      $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+      $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
       $newEmpId = Employee::create([
         'agency_id' => $agencyId,
         'employee_no' => $employeeNo,
+        'agency_employee_id' => $agencyEmployeeId,
         'first_name' => $first,
         'last_name' => $last,
         'position' => $position,
@@ -591,8 +746,9 @@ final class EmployeesController extends BaseController {
         'action' => 'create',
         'description' =>
           "Manpower Created (by Agency)\n" .
-          "Employee ID: {$newEmpId}\n" .
-          "Employee No: {$employeeNo}\n" .
+          "System Record ID: {$newEmpId}\n" .
+          "Employee Number: {$employeeNo}\n" .
+          "Employee ID: {$agencyEmployeeId}\n" .
           "Name: {$first} {$last}\n" .
           "Position: {$position}\n" .
           "Agency ID: {$agencyId}\n" .
@@ -631,17 +787,24 @@ final class EmployeesController extends BaseController {
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
     $employeeNo = $this->cleanText($_POST['employee_no'] ?? '');
+    $agencyEmployeeId = $this->cleanText($_POST['agency_employee_id'] ?? '');
     $photoUploadError = null;
     $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
 
     if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
-      flash_set('error', 'Employee ID, first name, last name, and position/designation are required.');
+      flash_set('error', 'Employee Number, first name, last name, and position/designation are required.');
       $this->redirect('/employees');
       return;
     }
 
     if ($this->employeeNoExistsForAgency($agencyId, $employeeNo)) {
-      flash_set('error', 'Employee ID is already used by another employee in this agency.');
+      flash_set('error', 'Employee Number is already used by another manpower record in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($agencyEmployeeId !== '' && $this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId)) {
+      flash_set('error', 'Employee ID is already used by another manpower record in this agency.');
       $this->redirect('/employees');
       return;
     }
@@ -653,8 +816,15 @@ final class EmployeesController extends BaseController {
     }
 
     $status = $this->normalizeStatus($_POST['status'] ?? 'active');
-    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
-    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+    $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
+    if ($positionRate === null) {
+      flash_set('error', 'Position/designation must match an active position for the selected agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+    $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
     $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
@@ -687,6 +857,7 @@ final class EmployeesController extends BaseController {
     $newEmpId = Employee::create([
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
+      'agency_employee_id' => $agencyEmployeeId,
       'first_name' => $first,
       'last_name' => $last,
       'position' => $position,
@@ -717,8 +888,9 @@ final class EmployeesController extends BaseController {
       'action' => 'create',
       'description' =>
         "Manpower Created\n" .
-        "Employee ID: {$newEmpId}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$newEmpId}\n" .
+        "Employee Number: {$employeeNo}\n" .
+        "Employee ID: " . ($agencyEmployeeId !== '' ? $agencyEmployeeId : 'N/A') . "\n" .
         "Name: {$first} {$last}\n" .
         "Position: {$position}\n" .
         "Agency ID: {$agencyId}\n" .
@@ -872,17 +1044,24 @@ final class EmployeesController extends BaseController {
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
     $employeeNo = $this->cleanText($_POST['employee_no'] ?? '');
+    $agencyEmployeeId = $this->cleanText($_POST['agency_employee_id'] ?? '');
     $photoUploadError = null;
     $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
 
     if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
-      flash_set('error', 'Employee ID, first name, last name, and position/designation are required.');
+      flash_set('error', 'Employee Number, first name, last name, and position/designation are required.');
       $this->redirect('/employees');
       return;
     }
 
     if ($this->employeeNoExistsForAgency($agencyId, $employeeNo, $id)) {
-      flash_set('error', 'Employee ID is already used by another employee in this agency.');
+      flash_set('error', 'Employee Number is already used by another manpower record in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($agencyEmployeeId !== '' && $this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId, $id)) {
+      flash_set('error', 'Employee ID is already used by another manpower record in this agency.');
       $this->redirect('/employees');
       return;
     }
@@ -894,8 +1073,15 @@ final class EmployeesController extends BaseController {
     }
 
     $status = $this->normalizeStatus($_POST['status'] ?? ($emp['status'] ?? 'active'));
-    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? $emp['daily_rate'] ?? 0));
-    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? $emp['hourly_rate'] ?? 0));
+    $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
+    if ($positionRate === null) {
+      flash_set('error', 'Position/designation must match an active position for the selected agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+    $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
     $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
@@ -929,6 +1115,7 @@ final class EmployeesController extends BaseController {
     $oldPosition = (string)($emp['position'] ?? '');
     $oldStatus = (string)($emp['status'] ?? 'active');
     $oldEmployeeNo = (string)($emp['employee_no'] ?? '');
+    $oldAgencyEmployeeId = (string)($emp['agency_employee_id'] ?? '');
     $oldBioUid = trim((string)($emp['biometrics_uid'] ?? ''));
     $oldDailyRate = (float)($emp['daily_rate'] ?? 0);
     $oldHourlyRate = (float)($emp['hourly_rate'] ?? 0);
@@ -936,6 +1123,7 @@ final class EmployeesController extends BaseController {
     Employee::update($id, [
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
+      'agency_employee_id' => $agencyEmployeeId,
       'first_name' => $first,
       'last_name' => $last,
       'position' => $position,
@@ -970,7 +1158,10 @@ final class EmployeesController extends BaseController {
       $changes[] = "Status: {$oldStatus} -> {$status}";
     }
     if ($oldEmployeeNo !== $employeeNo) {
-      $changes[] = "Employee ID: {$oldEmployeeNo} -> {$employeeNo}";
+      $changes[] = "Employee Number: {$oldEmployeeNo} -> {$employeeNo}";
+    }
+    if ($oldAgencyEmployeeId !== $agencyEmployeeId) {
+      $changes[] = "Employee ID: " . ($oldAgencyEmployeeId !== '' ? $oldAgencyEmployeeId : 'N/A') . " -> " . ($agencyEmployeeId !== '' ? $agencyEmployeeId : 'N/A');
     }
     if ($oldBioUid !== (string)($bioUid ?? '')) {
       $changes[] = "Biometrics UID: " . ($oldBioUid !== '' ? $oldBioUid : 'NULL') . " -> " . ($bioUid ?? 'NULL');
@@ -989,8 +1180,9 @@ final class EmployeesController extends BaseController {
       'action' => 'update',
       'description' =>
         "Manpower Updated\n" .
-        "Employee ID: {$id}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$id}\n" .
+        "Employee Number: {$employeeNo}\n" .
+        "Employee ID: " . ($agencyEmployeeId !== '' ? $agencyEmployeeId : 'N/A') . "\n" .
         "Name: {$first} {$last}\n" .
         "Agency ID: {$agencyId}\n" .
         (!empty($changes) ? implode("\n", $changes) : "No material field changes captured"),
@@ -1056,8 +1248,8 @@ final class EmployeesController extends BaseController {
       'action' => 'create',
       'description' =>
         "Employee File Uploaded\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: " . (string)($employee['employee_no'] ?? '') . "\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: " . (string)($employee['employee_no'] ?? '') . "\n" .
         "Name: {$displayName}\n" .
         "Files: " . implode(', ', $storedNames),
     ]);
@@ -1104,6 +1296,7 @@ final class EmployeesController extends BaseController {
     Employee::update($id, [
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
+      'agency_employee_id' => $emp['agency_employee_id'] ?? null,
       'first_name' => $first,
       'last_name' => $last,
       'position' => (string)($emp['position'] ?? ''),
@@ -1119,8 +1312,8 @@ final class EmployeesController extends BaseController {
       'action' => 'update',
       'description' =>
         "Manpower Rate Updated\n" .
-        "Employee ID: {$id}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$id}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Name: {$first} {$last}\n" .
         "Agency ID: {$agencyId}\n" .
         "Daily Rate: {$oldDailyRate} -> {$dailyRate}\n" .
@@ -1183,8 +1376,8 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Created\n" .
         "Proposal ID: {$proposalId}\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: " . ($employee['employee_no'] ?? '') . "\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: " . ($employee['employee_no'] ?? '') . "\n" .
         "Agency ID: {$agencyId}",
     ]);
 
@@ -1228,7 +1421,7 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Submitted\n" .
         "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: {$agencyId}",
     ]);
 
@@ -1304,7 +1497,7 @@ final class EmployeesController extends BaseController {
         'description' =>
           "Manpower Schedule Proposal Approved (Security)\n" .
           "Proposal ID: {$id}\n" .
-          "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+          "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
           "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
           "Approver Role: {$role}",
       ]);
@@ -1328,7 +1521,7 @@ final class EmployeesController extends BaseController {
         'description' =>
           "Manpower Schedule Proposal First Approved\n" .
           "Proposal ID: {$id}\n" .
-          "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+          "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
           "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
           "Approver Role: {$role}",
       ]);
@@ -1390,7 +1583,7 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Final Approved\n" .
         "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: " . (int)($proposal['agency_id'] ?? 0),
     ]);
 
@@ -1458,7 +1651,7 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Rejected\n" .
         "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
         "Remarks: " . ($remarks ?? ''),
     ]);
@@ -1502,8 +1695,8 @@ final class EmployeesController extends BaseController {
       'action' => 'deactivate',
       'description' =>
         "Manpower Deactivated\n" .
-        "Employee ID: {$id}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$id}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Name: {$fullName}\n" .
         "Biometrics UID: cleared",
     ]);
@@ -1645,8 +1838,8 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Posting Final Approved by BU Head\n" .
         "Request ID: {$id}\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Agency ID: {$agencyId}\n" .
         "System User: not created",
     ]);
@@ -1743,8 +1936,8 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Posting Approved by Security Head\n" .
         "Request ID: {$id}\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Agency ID: {$agencyId}",
     ]);
 
@@ -1885,6 +2078,27 @@ final class EmployeesController extends BaseController {
 
     $sql = "SELECT id FROM employees WHERE agency_id = ? AND LOWER(employee_no) = LOWER(?)";
     $params = [$agencyId, $employeeNo];
+
+    if ($excludeEmployeeId !== null && $excludeEmployeeId > 0) {
+      $sql .= " AND id <> ?";
+      $params[] = $excludeEmployeeId;
+    }
+
+    $sql .= " LIMIT 1";
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    return (bool)$st->fetchColumn();
+  }
+
+  private function agencyEmployeeIdExistsForAgency(int $agencyId, string $agencyEmployeeId, ?int $excludeEmployeeId = null): bool {
+    $agencyEmployeeId = trim($agencyEmployeeId);
+    if ($agencyId <= 0 || $agencyEmployeeId === '') {
+      return false;
+    }
+
+    $sql = "SELECT id FROM employees WHERE agency_id = ? AND LOWER(agency_employee_id) = LOWER(?)";
+    $params = [$agencyId, $agencyEmployeeId];
 
     if ($excludeEmployeeId !== null && $excludeEmployeeId > 0) {
       $sql .= " AND id <> ?";
@@ -2141,14 +2355,20 @@ final class EmployeesController extends BaseController {
     return $ids;
   }
 
-  private function payrollPositionProfiles(): array {
+  private function payrollPositionProfiles(?int $agencyId = null): array {
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS agency_id INT NULL AFTER id
+    ");
+
     DB::pdo()->exec("
       ALTER TABLE payroll_positions
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
     ");
 
-    $st = DB::pdo()->query("
+    $sql = "
       SELECT
+        agency_id,
         position_name,
         rates_description,
         monthly_salary,
@@ -2157,7 +2377,16 @@ final class EmployeesController extends BaseController {
       FROM payroll_positions
       WHERE is_active = 1
       ORDER BY position_name ASC
-    ");
+    ";
+    $params = [];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $sql = str_replace('WHERE is_active = 1', 'WHERE is_active = 1 AND agency_id = ?', $sql);
+      $params[] = $agencyId;
+    }
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
 
     $rows = $st ? $st->fetchAll() : [];
     $profiles = [];
@@ -2174,6 +2403,7 @@ final class EmployeesController extends BaseController {
         }
 
         $profiles[] = [
+          'agency_id' => (int)($row['agency_id'] ?? 0),
           'position_name' => $name,
           'rates_description' => (string)($row['rates_description'] ?? ''),
           'monthly_salary' => (float)($row['monthly_salary'] ?? 0),
@@ -2190,18 +2420,47 @@ final class EmployeesController extends BaseController {
     $map = [];
 
     foreach ($this->payrollPositionProfiles() as $profile) {
+      $agencyId = (int)($profile['agency_id'] ?? 0);
       $key = $this->normalizePositionLookupKey((string)($profile['position_name'] ?? ''));
-      if ($key === '') {
+      if ($agencyId <= 0 || $key === '') {
         continue;
       }
 
-      $map[$key] = [
+      if (!isset($map[$agencyId])) {
+        $map[$agencyId] = [];
+      }
+
+      $map[$agencyId][$key] = [
         'daily_rate' => (float)($profile['daily_rate'] ?? 0),
         'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
       ];
     }
 
     return $map;
+  }
+
+  private function payrollPositionRateForAgency(int $agencyId, string $position): ?array {
+    if ($agencyId <= 0) {
+      return null;
+    }
+
+    $lookupKey = $this->normalizePositionLookupKey($position);
+    if ($lookupKey === '') {
+      return null;
+    }
+
+    foreach ($this->payrollPositionProfiles($agencyId) as $profile) {
+      if ($this->normalizePositionLookupKey((string)($profile['position_name'] ?? '')) !== $lookupKey) {
+        continue;
+      }
+
+      return [
+        'daily_rate' => (float)($profile['daily_rate'] ?? 0),
+        'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
+      ];
+    }
+
+    return null;
   }
 
   private function normalizePositionLookupKey(string $position): string {
@@ -2642,6 +2901,12 @@ final class EmployeesController extends BaseController {
 
     $value = $this->cleanText((string)$value);
     return $value === '' ? null : $value;
+  }
+
+  private function normalizeEmployeePhotoImportKey(string $employeeNo): string {
+    $employeeNo = trim($employeeNo);
+    $employeeNo = preg_replace('/\s+/', '', $employeeNo);
+    return strtolower((string)$employeeNo);
   }
 
   private function normalizeStatus(string $status): string {
