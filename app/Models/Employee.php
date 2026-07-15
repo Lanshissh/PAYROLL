@@ -427,6 +427,45 @@ final class Employee extends BaseModel
         $st->execute([$uid, $id]);
     }
 
+    public static function biometricsUidAvailability(): array
+    {
+        $rows = self::pdo()->query("
+            SELECT biometrics_uid FROM employees
+            WHERE biometrics_uid IS NOT NULL AND TRIM(biometrics_uid) <> ''
+            UNION ALL
+            SELECT biometrics_uid FROM employee_biometrics
+            WHERE biometrics_uid IS NOT NULL AND TRIM(biometrics_uid) <> ''
+        ")->fetchAll();
+
+        $used = [];
+        foreach ($rows as $row) {
+            $uid = trim((string)($row['biometrics_uid'] ?? ''));
+            if (preg_match('/^\d+$/', $uid) !== 1) {
+                continue;
+            }
+
+            $uidNumber = (int)$uid;
+            if ($uidNumber > 0 && $uidNumber <= 65535) {
+                $used[$uidNumber] = true;
+            }
+        }
+
+        $nextUid = null;
+        for ($candidate = 1; $candidate <= 65535; $candidate++) {
+            if (!isset($used[$candidate])) {
+                $nextUid = $candidate;
+                break;
+            }
+        }
+
+        return [
+            'next_uid' => $nextUid,
+            'highest_uid' => $used !== [] ? max(array_keys($used)) : null,
+            'used_count' => count($used),
+            'generated_at' => date(DATE_ATOM),
+        ];
+    }
+
     private static function normalizePayload(array $d): array
     {
         $bio = $d['biometrics_uid'] ?? null;

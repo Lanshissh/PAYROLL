@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\DB;
+use App\Core\Response;
 use App\Models\Agency;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
@@ -26,6 +27,9 @@ final class EmployeesController extends BaseController {
 
     $agencies = $this->agenciesForUser($u);
     $employees = $this->visibleEmployeesForUser($u, $agencyId, $statusFilter);
+    $biometricsUidAvailability = $role === 'admin'
+      ? Employee::biometricsUidAvailability()
+      : null;
     $employeeFilesByEmployee = $this->employeeFilesByEmployeeIds(array_map(
       static fn(array $employee): int => (int)($employee['id'] ?? 0),
       $employees
@@ -47,6 +51,16 @@ final class EmployeesController extends BaseController {
       'pendingPostingRequests' => [],
       'agencyCategoryMap' => $this->agencyCategoryMap(),
       'positionProfiles' => $this->payrollPositionProfiles($lockedAgencyId > 0 ? $lockedAgencyId : null),
+      'biometricsUidAvailability' => $biometricsUidAvailability,
+    ]);
+  }
+
+  public function biometricsUidAvailability(): void {
+    Auth::requireRole('admin');
+
+    Response::json([
+      'ok' => true,
+      'availability' => Employee::biometricsUidAvailability(),
     ]);
   }
 

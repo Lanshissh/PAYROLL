@@ -11,6 +11,9 @@ $agencies = $agencies ?? [];
 $employees = $employees ?? [];
 $employeeFilesByEmployee = $employeeFilesByEmployee ?? [];
 $positionProfiles = $positionProfiles ?? [];
+if (!isset($biometricsUidAvailability) || !is_array($biometricsUidAvailability)) {
+  $biometricsUidAvailability = [];
+}
 
 if ($selectedAgencyId !== null && $selectedAgencyId !== '') {
   $selectedAgencyId = (int)$selectedAgencyId;
@@ -295,6 +298,99 @@ function employee_status_badge_class(string $status): string {
     border-color:#fed7aa;
     background:#fff7ed;
     color:#c2410c;
+  }
+  .biometric-availability-widget{
+    display:grid;
+    grid-template-columns:minmax(0, 1fr) auto auto;
+    align-items:center;
+    gap:18px;
+    margin:0 0 14px;
+    padding:16px 18px;
+    border:1px solid #bfdbfe;
+    border-radius:18px;
+    background:linear-gradient(135deg, #eff6ff 0%, #f8fbff 58%, #ecfeff 100%);
+    box-shadow:0 14px 30px rgba(37, 99, 235, .08);
+  }
+  .biometric-availability-copy{
+    min-width:0;
+  }
+  .biometric-availability-eyebrow{
+    margin-bottom:4px;
+    color:#2563eb;
+    font-size:11px;
+    font-weight:900;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+  }
+  .biometric-availability-title{
+    margin:0;
+    color:#10213d;
+    font-size:17px;
+    line-height:1.25;
+  }
+  .biometric-availability-meta{
+    margin-top:5px;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.45;
+  }
+  .biometric-availability-value{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:86px;
+    min-height:58px;
+    padding:8px 18px;
+    border:1px solid #93c5fd;
+    border-radius:16px;
+    background:#fff;
+    color:#1d4ed8;
+    font:inherit;
+    font-size:28px;
+    font-weight:900;
+    cursor:pointer;
+    box-shadow:0 10px 22px rgba(37, 99, 235, .12);
+  }
+  .biometric-availability-value:hover,
+  .biometric-availability-value:focus-visible{
+    border-color:#2563eb;
+    background:#f8fbff;
+    outline:3px solid rgba(37, 99, 235, .18);
+    outline-offset:2px;
+  }
+  .biometric-availability-value:disabled{
+    cursor:not-allowed;
+    opacity:.55;
+  }
+  .biometric-availability-actions{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .biometric-availability-status{
+    min-height:18px;
+    margin-top:4px;
+    color:#2563eb;
+    font-size:11px;
+    font-weight:700;
+  }
+  .biometric-availability-status[data-error="true"]{
+    color:#b91c1c;
+  }
+  .biometric-field-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .biometric-field-row .input{
+    min-width:0;
+    flex:1 1 auto;
+  }
+  .biometric-field-row .btn{
+    flex:0 0 auto;
+    white-space:nowrap;
   }
   .field-hint{
     margin-top:6px;
@@ -602,6 +698,30 @@ function employee_status_badge_class(string $status): string {
     background:rgba(251,191,36,.14) !important;
     color:#fde68a !important;
   }
+  html[data-theme="dark"] .biometric-availability-widget{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+    box-shadow:none !important;
+  }
+  html[data-theme="dark"] .biometric-availability-eyebrow,
+  html[data-theme="dark"] .biometric-availability-status{
+    color:#93c5fd !important;
+  }
+  html[data-theme="dark"] .biometric-availability-status[data-error="true"]{
+    color:#fca5a5 !important;
+  }
+  html[data-theme="dark"] .biometric-availability-title{
+    color:#f4f7fb !important;
+  }
+  html[data-theme="dark"] .biometric-availability-meta{
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .biometric-availability-value{
+    border-color:#3b82f6 !important;
+    background:#0f172a !important;
+    color:#bfdbfe !important;
+    box-shadow:none !important;
+  }
   html[data-theme="dark"] .rate-badge{
     border-color:rgba(74,222,128,.34) !important;
     background:rgba(74,222,128,.14) !important;
@@ -680,6 +800,30 @@ function employee_status_badge_class(string $status): string {
     color:#9aa7b8 !important;
   }
   @media (max-width: 720px){
+    .biometric-availability-widget{
+      grid-template-columns:1fr;
+      gap:12px;
+      padding:14px;
+    }
+    .biometric-availability-value{
+      width:100%;
+    }
+    .biometric-availability-actions{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+    }
+    .biometric-availability-actions .btn{
+      width:100%;
+      justify-content:center;
+    }
+    .biometric-field-row{
+      align-items:stretch;
+      flex-direction:column;
+    }
+    .biometric-field-row .btn{
+      width:100%;
+      justify-content:center;
+    }
     .employee-page-actions{
       justify-content:stretch;
     }
@@ -992,6 +1136,48 @@ function employee_status_badge_class(string $status): string {
           : 'This data affects attendance review and payroll results.') ?>
     </div>
   </div>
+
+  <?php if ($isAdmin): ?>
+    <?php
+      $nextBiometricsUid = $biometricsUidAvailability['next_uid'] ?? null;
+      $highestBiometricsUid = $biometricsUidAvailability['highest_uid'] ?? null;
+      $usedBiometricsUidCount = (int)($biometricsUidAvailability['used_count'] ?? 0);
+    ?>
+    <section
+      class="biometric-availability-widget"
+      data-biometric-availability
+      data-refresh-url="<?= e(Response::url('/employees/biometrics/next-available')) ?>"
+      data-next-uid="<?= e($nextBiometricsUid !== null ? (string)$nextBiometricsUid : '') ?>"
+      aria-labelledby="biometricAvailabilityTitle"
+    >
+      <div class="biometric-availability-copy">
+        <div class="biometric-availability-eyebrow">Admin biometrics helper</div>
+        <h3 class="biometric-availability-title" id="biometricAvailabilityTitle">Next available biometrics UID</h3>
+        <div class="biometric-availability-meta">
+          Lowest unused UID across employee records and device mappings.
+          Highest assigned: <strong data-highest-uid><?= e($highestBiometricsUid !== null ? (string)$highestBiometricsUid : 'None') ?></strong>
+          &middot; Used: <strong data-used-uid-count><?= e((string)$usedBiometricsUidCount) ?></strong>
+        </div>
+        <div class="biometric-availability-status" data-biometric-status role="status" aria-live="polite"></div>
+      </div>
+
+      <button
+        class="biometric-availability-value"
+        type="button"
+        data-biometric-copy
+        title="Copy the next available UID"
+        aria-label="Copy next available biometrics UID <?= e($nextBiometricsUid !== null ? (string)$nextBiometricsUid : '') ?>"
+        <?= $nextBiometricsUid === null ? 'disabled' : '' ?>
+      >
+        <span data-next-uid-value><?= e($nextBiometricsUid !== null ? (string)$nextBiometricsUid : '—') ?></span>
+      </button>
+
+      <div class="biometric-availability-actions">
+        <button class="btn" type="button" data-biometric-refresh>Refresh</button>
+        <button class="btn primary" type="button" data-biometric-copy <?= $nextBiometricsUid === null ? 'disabled' : '' ?>>Copy UID</button>
+      </div>
+    </section>
+  <?php endif; ?>
 
   <div class="table-wrap">
     <table class="table responsive-table">
@@ -1425,7 +1611,12 @@ function employee_status_badge_class(string $status): string {
           </div>
           <div>
             <label>Biometrics UID</label>
-            <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Example: 1 or 4">
+            <div class="biometric-field-row">
+              <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" inputmode="numeric" placeholder="Example: 1 or 4">
+              <?php if ($isAdmin): ?>
+                <button class="btn" type="button" data-biometric-use-next>Use next available</button>
+              <?php endif; ?>
+            </div>
             <div class="field-hint">
               This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee Number.
             </div>
@@ -1500,6 +1691,138 @@ function employee_status_badge_class(string $status): string {
     if(!overlay) return;
     overlay.classList.remove('is-open');
     overlay.setAttribute('aria-hidden', 'true');
+  }
+
+  var biometricAvailabilityWidget = document.querySelector('[data-biometric-availability]');
+
+  function setBiometricStatus(message, isError){
+    if(!biometricAvailabilityWidget) return;
+    var status = biometricAvailabilityWidget.querySelector('[data-biometric-status]');
+    if(!status) return;
+    status.textContent = message || '';
+    status.setAttribute('data-error', isError ? 'true' : 'false');
+  }
+
+  function currentNextBiometricsUid(){
+    return biometricAvailabilityWidget
+      ? String(biometricAvailabilityWidget.getAttribute('data-next-uid') || '')
+      : '';
+  }
+
+  function renderBiometricAvailability(availability){
+    if(!biometricAvailabilityWidget || !availability) return;
+
+    var nextUid = availability.next_uid === null || typeof availability.next_uid === 'undefined'
+      ? ''
+      : String(availability.next_uid);
+    var highestUid = availability.highest_uid === null || typeof availability.highest_uid === 'undefined'
+      ? 'None'
+      : String(availability.highest_uid);
+    var usedCount = String(availability.used_count || 0);
+    var nextValue = biometricAvailabilityWidget.querySelector('[data-next-uid-value]');
+    var highestValue = biometricAvailabilityWidget.querySelector('[data-highest-uid]');
+    var countValue = biometricAvailabilityWidget.querySelector('[data-used-uid-count]');
+
+    biometricAvailabilityWidget.setAttribute('data-next-uid', nextUid);
+    if(nextValue) nextValue.textContent = nextUid || '—';
+    if(highestValue) highestValue.textContent = highestUid;
+    if(countValue) countValue.textContent = usedCount;
+
+    biometricAvailabilityWidget.querySelectorAll('[data-biometric-copy]').forEach(function(button){
+      button.disabled = nextUid === '';
+      button.setAttribute('aria-label', nextUid !== ''
+        ? 'Copy next available biometrics UID ' + nextUid
+        : 'No biometrics UID is currently available');
+    });
+  }
+
+  async function refreshBiometricAvailability(){
+    if(!biometricAvailabilityWidget) return '';
+    var url = biometricAvailabilityWidget.getAttribute('data-refresh-url') || '';
+    var refreshButton = biometricAvailabilityWidget.querySelector('[data-biometric-refresh]');
+    if(url === '') return currentNextBiometricsUid();
+
+    if(refreshButton){
+      refreshButton.disabled = true;
+      refreshButton.textContent = 'Refreshing…';
+    }
+    setBiometricStatus('Checking current UID assignments…', false);
+
+    try {
+      var response = await fetch(url, {
+        method:'GET',
+        credentials:'same-origin',
+        cache:'no-store',
+        headers:{'Accept':'application/json'}
+      });
+      if(!response.ok) throw new Error('Request failed');
+      var payload = await response.json();
+      if(!payload || payload.ok !== true || !payload.availability) throw new Error('Invalid response');
+      renderBiometricAvailability(payload.availability);
+      setBiometricStatus('Availability refreshed just now.', false);
+      return currentNextBiometricsUid();
+    } catch(error) {
+      setBiometricStatus('Could not refresh the UID. Please try again.', true);
+      return currentNextBiometricsUid();
+    } finally {
+      if(refreshButton){
+        refreshButton.disabled = false;
+        refreshButton.textContent = 'Refresh';
+      }
+    }
+  }
+
+  function copyText(value){
+    if(navigator.clipboard && window.isSecureContext){
+      return navigator.clipboard.writeText(value);
+    }
+
+    return new Promise(function(resolve, reject){
+      var helper = document.createElement('textarea');
+      helper.value = value;
+      helper.setAttribute('readonly', '');
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      try {
+        document.execCommand('copy') ? resolve() : reject(new Error('Copy failed'));
+      } catch(error) {
+        reject(error);
+      } finally {
+        document.body.removeChild(helper);
+      }
+    });
+  }
+
+  function copyNextBiometricsUid(){
+    var uid = currentNextBiometricsUid();
+    if(uid === ''){
+      setBiometricStatus('No available UID to copy.', true);
+      return;
+    }
+
+    copyText(uid).then(function(){
+      setBiometricStatus('UID ' + uid + ' copied.', false);
+    }).catch(function(){
+      setBiometricStatus('Copy failed. Select the UID and copy it manually.', true);
+    });
+  }
+
+  async function useNextBiometricsUid(){
+    var uid = currentNextBiometricsUid();
+    if(uid === '') uid = await refreshBiometricAvailability();
+
+    var input = document.getElementById('emp_edit_biometrics_uid');
+    if(!input || uid === ''){
+      setBiometricStatus('No available UID could be filled.', true);
+      return;
+    }
+
+    input.value = uid;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    input.focus();
+    setBiometricStatus('UID ' + uid + ' filled in the edit form. Save to assign it.', false);
   }
 
   function applyPositionProfile(selectEl){
@@ -1727,6 +2050,24 @@ function employee_status_badge_class(string $status): string {
   });
 
   document.addEventListener('click', function(e){
+    var biometricRefreshBtn = e.target.closest('[data-biometric-refresh]');
+    if(biometricRefreshBtn){
+      refreshBiometricAvailability();
+      return;
+    }
+
+    var biometricCopyBtn = e.target.closest('[data-biometric-copy]');
+    if(biometricCopyBtn){
+      copyNextBiometricsUid();
+      return;
+    }
+
+    var biometricUseBtn = e.target.closest('[data-biometric-use-next]');
+    if(biometricUseBtn){
+      useNextBiometricsUid();
+      return;
+    }
+
     var photoPreviewBtn = e.target.closest('[data-employee-photo-preview]');
     if(photoPreviewBtn){
       populateEmployeePhotoPreview(photoPreviewBtn);

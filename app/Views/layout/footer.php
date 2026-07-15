@@ -350,7 +350,109 @@ html[data-theme="dark"] .ot-workflow-help-button{
 <script>
 (function(){
   var DEFAULT_PAGE_SIZE = 10;
+  var PAGE_STORAGE_PREFIX = 'jdn:table-page:v1:';
   var renderTimer = 0;
+
+  function storageAvailable(){
+    try {
+      return !!window.sessionStorage;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function tableStateKey(table){
+    if (!table) return '';
+
+    var explicitKey = table.getAttribute('data-pagination-key') || table.id || '';
+    if (explicitKey !== '') {
+      return PAGE_STORAGE_PREFIX + window.location.pathname + window.location.search + ':table:' + explicitKey;
+    }
+
+    var scope = table.closest('[data-pagination-scope], [id]');
+    var scopeKey = scope
+      ? (scope.getAttribute('data-pagination-scope') || scope.id || scope.tagName.toLowerCase())
+      : 'document';
+    var scopeTables = scope
+      ? Array.prototype.slice.call(scope.querySelectorAll('table.responsive-table, table.table'))
+      : Array.prototype.slice.call(document.querySelectorAll('table.responsive-table, table.table'));
+    var tableIndex = Math.max(0, scopeTables.indexOf(table));
+
+    return PAGE_STORAGE_PREFIX + window.location.pathname + window.location.search + ':scope:' + scopeKey + ':table:' + tableIndex;
+  }
+
+  function rememberedPage(table, pages){
+    if (!storageAvailable()) return 1;
+
+    var key = tableStateKey(table);
+    if (key === '') return 1;
+
+    var stored = parseInt(window.sessionStorage.getItem(key) || '1', 10);
+    if (!Number.isFinite(stored) || stored < 1) stored = 1;
+    return Math.min(stored, Math.max(1, pages));
+  }
+
+  function rememberPage(table, page, pages){
+    if (!storageAvailable()) return;
+
+    var key = tableStateKey(table);
+    if (key === '') return;
+
+    var safePage = Math.min(Math.max(parseInt(page || '1', 10) || 1, 1), Math.max(1, pages || 1));
+    try {
+      window.sessionStorage.setItem(key, String(safePage));
+    } catch (error) {}
+  }
+
+  function tableForPaginationFooter(footer){
+    if (!footer) return null;
+
+    var sibling = footer.previousElementSibling;
+    if (sibling) {
+      if (sibling.matches && sibling.matches('table.responsive-table, table.table')) return sibling;
+      var siblingTable = sibling.querySelector && sibling.querySelector('table.responsive-table, table.table');
+      if (siblingTable) return siblingTable;
+    }
+
+    var parent = footer.parentElement;
+    return parent ? parent.querySelector('table.responsive-table, table.table') : null;
+  }
+
+  function paginationNumbers(footer){
+    if (!footer) return null;
+    var status = footer.querySelector('.card-pagination-status, .table-pagination-status');
+    var match = status ? String(status.textContent || '').match(/Page\s+(\d+)\s+of\s+(\d+)/i) : null;
+    if (!match) return null;
+
+    return {
+      page: Math.max(1, parseInt(match[1], 10) || 1),
+      pages: Math.max(1, parseInt(match[2], 10) || 1)
+    };
+  }
+
+  function restoreCustomPagination(){
+    document.querySelectorAll('.card-pagination').forEach(function(footer){
+      if (footer.dataset.paginationRestored === '1') return;
+
+      var table = tableForPaginationFooter(footer);
+      var numbers = paginationNumbers(footer);
+      var next = footer.querySelector('[data-page-next]');
+      if (!table || !numbers || !next) return;
+
+      footer.dataset.paginationRestored = '1';
+      var targetPage = rememberedPage(table, numbers.pages);
+      var remaining = Math.max(0, targetPage - numbers.page);
+      while (remaining > 0 && !next.disabled) {
+        next.click();
+        remaining -= 1;
+      }
+
+      var restoredNumbers = paginationNumbers(footer);
+      if (restoredNumbers) {
+        rememberPage(table, restoredNumbers.page, restoredNumbers.pages);
+      }
+    });
+  }
 
   function shouldPaginateTable(table){
     if (!table || table.dataset.globalPaginated === '1') return false;
@@ -388,8 +490,8 @@ html[data-theme="dark"] .ot-workflow-help-button{
       pageSize = DEFAULT_PAGE_SIZE;
     }
 
-    var page = 1;
     var pages = Math.ceil(rows.length / pageSize);
+    var page = rememberedPage(table, pages);
     var wrap = tableWrapFor(table);
     if (!wrap) return;
 
@@ -414,6 +516,8 @@ html[data-theme="dark"] .ot-workflow-help-button{
       status.textContent = 'Page ' + page + ' of ' + pages + ' - ' + rows.length + ' rows';
       prev.disabled = page <= 1;
       next.disabled = page >= pages;
+      table.dataset.paginationPage = String(page);
+      rememberPage(table, page, pages);
     }
 
     prev.addEventListener('click', function(){
@@ -433,6 +537,7 @@ html[data-theme="dark"] .ot-workflow-help-button{
 
   function setupTablePagination(){
     document.querySelectorAll('table.responsive-table, table.table').forEach(paginateTable);
+    restoreCustomPagination();
   }
 
   function scheduleSetup(){
@@ -454,6 +559,22 @@ html[data-theme="dark"] .ot-workflow-help-button{
   }
 
   document.addEventListener('jdn:table-updated', scheduleSetup);
+
+  document.addEventListener('click', function(event){
+    var button = event.target && event.target.closest
+      ? event.target.closest('[data-page-prev], [data-page-next]')
+      : null;
+    if (!button) return;
+
+    window.setTimeout(function(){
+      var footer = button.closest('.card-pagination');
+      var table = tableForPaginationFooter(footer);
+      var numbers = paginationNumbers(footer);
+      if (table && numbers) {
+        rememberPage(table, numbers.page, numbers.pages);
+      }
+    }, 0);
+  });
 })();
 </script>
 <?php endif; ?>

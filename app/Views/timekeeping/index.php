@@ -91,9 +91,11 @@ if (function_exists('is_role')) {
 $scheduleLockedStages = ['agency_submitted', 'operation_approved', 'bu_head_approved'];
 
 $selectedAgencyName = '-';
+$selectedAgencyCategory = '';
 foreach ($agencies as $a) {
   if ((string)$agencyId === (string)($a['id'] ?? '')) {
     $selectedAgencyName = (string)($a['name'] ?? '-');
+    $selectedAgencyCategory = strtolower(trim((string)($a['category'] ?? '')));
     if (!empty($a['building_name'])) {
       $selectedAgencyName .= ' (' . (string)($a['building_name'] ?? '') . ')';
     }
@@ -481,7 +483,9 @@ $canBuHeadFinalApprovalRole = function_exists('is_role')
 $canSecurityHeadFinalApprovalRole = function_exists('is_role')
   ? is_role('security_head')
   : $currentRole === 'security_head';
+$canViewFinalApprovalRemarks = $isAgency || $currentRole === 'bu_head';
 $scheduleFinalApprovalLabel = $canSecurityHeadFinalApprovalRole ? 'Security Head' : 'BU Head';
+$isSelectedSecuritySchedule = $selectedAgencyCategory === 'security' || $currentRole === 'security_head';
 $canSubmitApproval = $canSubmitApprovalRole
   && !empty($agencyId)
   && $hasScheduleDateRange
@@ -512,6 +516,20 @@ $showScheduleRejectionNotice =
   strtolower(trim((string)($attendanceApproval['status'] ?? ''))) === 'draft'
   && trim((string)($attendanceApproval['reviewed_at'] ?? '')) !== ''
   && $scheduleRejectionRemarks !== '';
+$scheduleFinalApprovalRemarks = trim((string)($attendanceApproval['final_approval_remarks'] ?? ''));
+$scheduleFinalApprovedBy = trim((string)($attendanceApproval['bu_head_approved_by_name'] ?? ''));
+$showScheduleFinalApprovalNotice =
+  $canViewFinalApprovalRemarks
+  && $attendanceWorkflowStage === 'bu_head_approved'
+  && trim((string)($attendanceApproval['bu_head_approved_at'] ?? '')) !== ''
+  && $scheduleFinalApprovalRemarks !== '';
+$scheduleFirstApprovalRemarks = trim((string)($attendanceApproval['operation_approval_remarks'] ?? ''));
+$scheduleFirstApprovedBy = trim((string)($attendanceApproval['operation_approved_by_name'] ?? ''));
+$showScheduleFirstApprovalNotice =
+  $canViewFinalApprovalRemarks
+  && in_array($attendanceWorkflowStage, ['operation_approved', 'bu_head_approved'], true)
+  && trim((string)($attendanceApproval['operation_approved_at'] ?? '')) !== ''
+  && $scheduleFirstApprovalRemarks !== '';
 $approvalUnavailableMessage = 'No approval action is available for your role at this stage.';
 
 if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && !$canRejectApproval) {
@@ -531,9 +549,19 @@ if (!$canSubmitApproval && !$canApproveApproval && !$canFinalApproveApproval && 
     } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
       $approvalUnavailableMessage = 'This schedule period was already fully approved.';
     }
+  } elseif ($currentRole === 'security_head' && !empty($agencyId)) {
+    if ($attendanceWorkflowStage === 'draft') {
+      $approvalUnavailableMessage = 'Waiting for Agency submission before Security Head review.';
+    } elseif ($attendanceWorkflowStage === 'operation_approved') {
+      $approvalUnavailableMessage = 'Security Head already approved this schedule period. It is now waiting for BU Head final approval.';
+    } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
+      $approvalUnavailableMessage = 'This schedule period was already fully approved by BU Head.';
+    }
   } elseif ($isBuHead && !empty($agencyId)) {
     if ($attendanceWorkflowStage === 'draft' || $attendanceWorkflowStage === 'agency_submitted') {
-      $approvalUnavailableMessage = 'Waiting for BU Operation approval before BU Head can give final approval.';
+      $approvalUnavailableMessage = $isSelectedSecuritySchedule
+        ? 'Waiting for Security Head approval before BU Head can give final approval.'
+        : 'Waiting for BU Operation approval before BU Head can give final approval.';
     } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
       $approvalUnavailableMessage = 'This schedule period was already fully approved.';
     }
@@ -662,19 +690,25 @@ if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (in
     $scheduleViewerReminder = [
       'tone' => 'draft',
       'title' => 'New upload is still in draft',
-      'body' => 'This selected schedule period already has uploaded rows, but it still needs Agency submission before BU Operation can review it.',
+      'body' => $isSelectedSecuritySchedule
+        ? 'This selected schedule period already has uploaded rows, but it still needs Agency submission before Security Head can review it.'
+        : 'This selected schedule period already has uploaded rows, but it still needs Agency submission before BU Operation can review it.',
     ];
   } elseif ($attendanceWorkflowStage === 'agency_submitted') {
     $scheduleViewerReminder = [
       'tone' => 'submitted',
-      'title' => 'Waiting for BU Operation review',
-      'body' => 'This selected schedule period was already submitted by Agency and is now queued for BU Operation approval.',
+      'title' => $isSelectedSecuritySchedule ? 'Waiting for Security Head review' : 'Waiting for BU Operation review',
+      'body' => $isSelectedSecuritySchedule
+        ? 'This selected schedule period was already submitted by Agency and is now queued for Security Head approval.'
+        : 'This selected schedule period was already submitted by Agency and is now queued for BU Operation approval.',
     ];
   } elseif ($attendanceWorkflowStage === 'operation_approved') {
     $scheduleViewerReminder = [
       'tone' => 'operation_approved',
       'title' => 'Waiting for BU Head final approval',
-      'body' => 'BU Operation already approved this schedule period. The next step is BU Head final approval.',
+      'body' => $isSelectedSecuritySchedule
+        ? 'Security Head already approved this schedule period. The next step is BU Head final approval.'
+        : 'BU Operation already approved this schedule period. The next step is BU Head final approval.',
     ];
   } elseif ($attendanceWorkflowStage === 'bu_head_approved') {
     $scheduleViewerReminder = [
@@ -692,14 +726,14 @@ if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (in
 } elseif ($scheduleViewerStatusCounts['submitted'] > 0) {
   $scheduleViewerReminder = [
     'tone' => 'submitted',
-    'title' => 'Schedule periods are waiting for BU Operation',
-    'body' => $scheduleViewerStatusCounts['submitted'] . ' schedule period(s) are already submitted and waiting for BU Operation review.',
+    'title' => 'Schedule periods are waiting for first review',
+    'body' => $scheduleViewerStatusCounts['submitted'] . ' schedule period(s) are submitted and waiting for BU Operation or Security Head review.',
   ];
 } elseif ($scheduleViewerStatusCounts['operation_approved'] > 0) {
   $scheduleViewerReminder = [
     'tone' => 'operation_approved',
     'title' => 'Schedule periods are waiting for BU Head',
-    'body' => $scheduleViewerStatusCounts['operation_approved'] . ' schedule period(s) already passed BU Operation and now need BU Head final approval.',
+    'body' => $scheduleViewerStatusCounts['operation_approved'] . ' schedule period(s) already passed BU Operation or Security Head review and now need BU Head final approval.',
   ];
 } elseif ($scheduleViewerStatusCounts['approved'] > 0) {
   $scheduleViewerReminder = [
@@ -831,6 +865,28 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   .schedule-browser-card{
     display:grid;
     gap:14px;
+  }
+
+  .approval-review-note{
+    padding:12px 14px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    color:#475569;
+    background:#f8fafc;
+    line-height:1.55;
+    overflow-wrap:anywhere;
+  }
+
+  .approval-review-note.is-approved{
+    border-color:#86efac;
+    color:#166534;
+    background:#f0fdf4;
+  }
+
+  .approval-review-note.is-forwarded{
+    border-color:#93c5fd;
+    color:#1e40af;
+    background:#eff6ff;
   }
 
   .schedule-browser-surface{
@@ -1653,7 +1709,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 
   #scheduleBrowserModal .modal{
-    width:min(1320px, calc(100vw - 32px)) !important;
+    width:min(1100px, calc(100vw - 32px)) !important;
     max-width:none;
     overflow-x:hidden;
   }
@@ -1783,6 +1839,24 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
   html[data-theme="dark"] .timekeeping-page{
     color:#e8edf5;
+  }
+
+  html[data-theme="dark"] .approval-review-note{
+    border-color:rgba(148, 163, 184, .18);
+    color:#dbeafe;
+    background:#0f172a;
+  }
+
+  html[data-theme="dark"] .approval-review-note.is-approved{
+    border-color:rgba(74, 222, 128, .35);
+    color:#bbf7d0;
+    background:rgba(20, 83, 45, .28);
+  }
+
+  html[data-theme="dark"] .approval-review-note.is-forwarded{
+    border-color:rgba(96, 165, 250, .38);
+    color:#bfdbfe;
+    background:rgba(30, 64, 175, .24);
   }
 
   html[data-theme="dark"] .timekeeping-page .card,
@@ -2301,6 +2375,24 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 <div><strong>Rejection Reason:</strong> <?= e($scheduleRejectionRemarks) ?></div>
               </div>
             <?php endif; ?>
+
+            <?php if ($showScheduleFinalApprovalNotice): ?>
+              <div class="small approval-review-note is-approved" style="margin-top:10px;">
+                <?php if ($scheduleFinalApprovedBy !== ''): ?>
+                  <div><strong>Approved by:</strong> <?= e($scheduleFinalApprovedBy) ?></div>
+                <?php endif; ?>
+                <div><strong>Approval Remarks:</strong> <?= e($scheduleFinalApprovalRemarks) ?></div>
+              </div>
+            <?php endif; ?>
+
+            <?php if ($showScheduleFirstApprovalNotice): ?>
+              <div class="small approval-review-note is-forwarded" style="margin-top:10px;">
+                <?php if ($scheduleFirstApprovedBy !== ''): ?>
+                  <div><strong><?= e($isSelectedSecuritySchedule ? 'Security Head' : 'BU Operation') ?>:</strong> <?= e($scheduleFirstApprovedBy) ?></div>
+                <?php endif; ?>
+                <div><strong>Review Remarks:</strong> <?= e($scheduleFirstApprovalRemarks) ?></div>
+              </div>
+            <?php endif; ?>
           </div>
 
           <button
@@ -2329,11 +2421,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             type="button"
             data-open-modal="scheduleBrowserModal"
             data-schedule-status-filter="agency_submitted"
-            data-schedule-status-label="Waiting for BU Operation"
+            data-schedule-status-label="Waiting for First Review"
           >
-            <div class="small">Waiting for BU Operation</div>
+            <div class="small">Waiting for First Review</div>
             <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['submitted'] ?? 0)) ?></div>
-            <div class="small">Submitted schedule periods that still need BU Operation review.</div>
+            <div class="small">Submitted periods that still need BU Operation or Security Head review.</div>
           </button>
 
           <button
@@ -2345,7 +2437,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           >
             <div class="small">Waiting for BU Head</div>
             <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['operation_approved'] ?? 0)) ?></div>
-            <div class="small">Periods already approved by BU Operation and now waiting for BU Head.</div>
+            <div class="small">Periods approved by BU Operation or Security Head and now waiting for BU Head.</div>
           </button>
 
           <button
@@ -2514,6 +2606,21 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   strtolower(trim((string)($approvalPeriod['status'] ?? ''))) === 'draft'
                   && trim((string)($approvalPeriod['reviewed_at'] ?? '')) !== ''
                   && $periodRejectionRemarks !== '';
+                $periodFinalApprovalRemarks = trim((string)($approvalPeriod['final_approval_remarks'] ?? ''));
+                $periodFinalApprovedBy = trim((string)($approvalPeriod['final_approved_by_name'] ?? ''));
+                $showPeriodFinalApprovalNotice =
+                  $canViewFinalApprovalRemarks
+                  && $periodStage === 'bu_head_approved'
+                  && trim((string)($approvalPeriod['bu_head_approved_at'] ?? '')) !== ''
+                  && $periodFinalApprovalRemarks !== '';
+                $periodFirstApprovalRemarks = trim((string)($approvalPeriod['operation_approval_remarks'] ?? ''));
+                $periodFirstApprovedBy = trim((string)($approvalPeriod['operation_approved_by_name'] ?? ''));
+                $periodIsSecurity = strtolower(trim((string)($approvalPeriod['category'] ?? ''))) === 'security';
+                $showPeriodFirstApprovalNotice =
+                  $canViewFinalApprovalRemarks
+                  && in_array($periodStage, ['operation_approved', 'bu_head_approved'], true)
+                  && trim((string)($approvalPeriod['operation_approved_at'] ?? '')) !== ''
+                  && $periodFirstApprovalRemarks !== '';
               ?>
               <div
                 class="schedule-browser-period-item"
@@ -2534,6 +2641,22 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         <div><strong>Rejected by:</strong> <?= e($periodRejectedBy) ?></div>
                       <?php endif; ?>
                       <div><strong>Rejection Reason:</strong> <?= e($periodRejectionRemarks) ?></div>
+                    </div>
+                  <?php endif; ?>
+                  <?php if ($showPeriodFinalApprovalNotice): ?>
+                    <div class="small approval-review-note is-approved" style="margin-top:8px;">
+                      <?php if ($periodFinalApprovedBy !== ''): ?>
+                        <div><strong>Approved by:</strong> <?= e($periodFinalApprovedBy) ?></div>
+                      <?php endif; ?>
+                      <div><strong>Approval Remarks:</strong> <?= e($periodFinalApprovalRemarks) ?></div>
+                    </div>
+                  <?php endif; ?>
+                  <?php if ($showPeriodFirstApprovalNotice): ?>
+                    <div class="small approval-review-note is-forwarded" style="margin-top:8px;">
+                      <?php if ($periodFirstApprovedBy !== ''): ?>
+                        <div><strong><?= e($periodIsSecurity ? 'Security Head' : 'BU Operation') ?>:</strong> <?= e($periodFirstApprovedBy) ?></div>
+                      <?php endif; ?>
+                      <div><strong>Review Remarks:</strong> <?= e($periodFirstApprovalRemarks) ?></div>
                     </div>
                   <?php endif; ?>
                 </div>
@@ -2610,11 +2733,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                       data-review-from="<?= e($periodFrom) ?>"
                       data-review-to="<?= e($periodTo) ?>"
                       data-review-title="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve Security Schedule Period' : 'Final Approve Schedule Period') ?>"
-                      data-review-subtitle="Add final approval remarks before clearing this period for payroll."
+                      data-review-subtitle="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Add Security Head remarks before sending this period to BU Head.' : 'Add final approval remarks before clearing this period for payroll.') ?>"
                       data-review-placeholder="Add approval remarks, minimum 5 words."
-                      data-review-submit-label="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?>"
+                      data-review-submit-label="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve and Send to BU Head' : 'Final Approve as BU Head') ?>"
                       data-review-tone="primary"
-                    ><?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?></button>
+                    ><?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve and Send to BU Head' : 'Final Approve as BU Head') ?></button>
                   <?php endif; ?>
 
                   <?php if ($canRejectPeriodApproval): ?>
@@ -2767,11 +2890,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     data-review-from="<?= e((string)$from) ?>"
                     data-review-to="<?= e((string)$to) ?>"
                     data-review-title="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve Security Schedule Period' : 'Final Approve Schedule Period') ?>"
-                    data-review-subtitle="Add final approval remarks before clearing this period for payroll."
+                    data-review-subtitle="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Add Security Head remarks before sending this period to BU Head.' : 'Add final approval remarks before clearing this period for payroll.') ?>"
                     data-review-placeholder="Add approval remarks, minimum 5 words."
-                    data-review-submit-label="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?>"
+                    data-review-submit-label="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve and Send to BU Head' : 'Final Approve as BU Head') ?>"
                     data-review-tone="primary"
-                  ><?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve as Security Head' : 'Final Approve as BU Head') ?></button>
+                  ><?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve and Send to BU Head' : 'Final Approve as BU Head') ?></button>
                 <?php endif; ?>
 
                 <?php if ($isCurrentModalAgency && $hasReviewableBuildingScope && $canRejectApproval): ?>

@@ -96,7 +96,6 @@ $hasWorkflowAction =
   $canSubmit ||
   $canFinanceApprove ||
   $canBuHeadApprove ||
-  $canUploadInvoice ||
   $canTreasuryRelease;
 
 $sourceQuery = [
@@ -915,7 +914,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
             <div style="height:10px"></div>
-            <input class="input" type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
+            <input class="input" type="file" name="invoice_file" accept="application/pdf,.pdf" required>
             <div style="height:10px"></div>
             <button class="btn primary" type="submit">Replace Invoice</button>
           </form>
@@ -925,7 +924,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         <form method="post" action="<?= e(Response::url('/payroll/upload-invoice')) ?>" enctype="multipart/form-data" data-confirm="Submit this invoice to BU Treasury?">
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
           <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-          <input class="input" type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
+          <input class="input" type="file" name="invoice_file" accept="application/pdf,.pdf" required>
           <div style="height:10px"></div>
           <button class="btn primary" type="submit">Upload Invoice</button>
         </form>
@@ -1326,15 +1325,6 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
             <button class="btn primary" type="submit">Approve (BU Head)</button>
-          </form>
-        <?php endif; ?>
-
-        <?php if ($canUploadInvoice): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/upload-invoice')) ?>" enctype="multipart/form-data" data-confirm="Submit this invoice to BU Treasury?">
-            <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-            <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
-            <input type="file" name="invoice_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
-            <button class="btn primary" type="submit"><?= $hasInvoice ? 'Replace Invoice' : 'Upload Invoice' ?></button>
           </form>
         <?php endif; ?>
 

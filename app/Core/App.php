@@ -177,6 +177,7 @@ final class App {
     $this->router->post('/agencies/delete', fn() => $agencies->delete());
 
     $this->router->get('/employees', fn() => $employees->index());
+    $this->router->get('/employees/biometrics/next-available', fn() => $employees->biometricsUidAvailability());
     $this->router->get('/employees/bulk-template', fn() => $employees->downloadBulkTemplate());
     $this->router->post('/employees/bulk-import', fn() => $employees->bulkImport());
     $this->router->post('/employees/store', fn() => $employees->store());

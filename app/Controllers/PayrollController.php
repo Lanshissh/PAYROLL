@@ -5617,9 +5617,28 @@ final class PayrollController extends BaseController {
     }
 
     $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-    $allowed = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'];
-    if (!in_array($extension, $allowed, true)) {
-      throw new RuntimeException('Allowed uploads: PDF, image, Word, or Excel files only.');
+    if ($kind === 'invoice') {
+      if ($extension !== 'pdf') {
+        throw new RuntimeException('Invoice uploads must be PDF files only.');
+      }
+
+      $mimeType = '';
+      if (function_exists('finfo_open')) {
+        $fileInfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($fileInfo !== false) {
+          $detectedMimeType = finfo_file($fileInfo, $tmpName);
+          $mimeType = is_string($detectedMimeType) ? $detectedMimeType : '';
+          finfo_close($fileInfo);
+        }
+      }
+      if ($mimeType !== '' && !in_array($mimeType, ['application/pdf', 'application/x-pdf'], true)) {
+        throw new RuntimeException('The selected invoice is not a valid PDF file.');
+      }
+    } else {
+      $allowed = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'];
+      if (!in_array($extension, $allowed, true)) {
+        throw new RuntimeException('Allowed uploads: PDF, image, Word, or Excel files only.');
+      }
     }
 
     $dir = dirname(__DIR__, 2)
