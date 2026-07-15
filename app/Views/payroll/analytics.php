@@ -2136,6 +2136,21 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
     font-weight:500;
   }
 
+  .attendance-report-table tfoot .attendance-grand-total{
+    height:auto;
+    padding:12px;
+    background:#f4f7fb;
+    font-weight:900;
+    text-align:right;
+  }
+
+  .attendance-grand-total span{
+    margin-left:8px;
+    color:#526078;
+    font-size:12px;
+    font-weight:700;
+  }
+
   .attendance-dtr-summary{
     margin-top:14px;
     padding:10px;
@@ -3055,6 +3070,12 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
                     <td colspan="2"><?= e((string)($sheetTotals['first_duty'] ?? '')) ?></td>
                     <td colspan="2"><?= e((string)($sheetTotals['second_duty'] ?? '')) ?></td>
                     <td colspan="2"><?= e((string)($sheetTotals['third_duty'] ?? '')) ?></td>
+                  </tr>
+                  <tr>
+                    <td colspan="7" class="attendance-grand-total">
+                      Grand Total: <?= e((string)($sheetTotals['grand_total'] ?? '0 MIN')) ?>
+                      <span>(<?= e((string)($sheetTotals['grand_total_decimal'] ?? '0.00 DECIMAL HRS')) ?>)</span>
+                    </td>
                   </tr>
                 </tfoot>
               </table>

@@ -4087,6 +4087,7 @@ final class PayrollController extends BaseController {
             'building' => $this->reportText($row['building_name'] ?? null),
             'days' => [],
             'total_minutes' => 0,
+            'total_hours' => 0.0,
           ];
         }
 
@@ -4104,6 +4105,7 @@ final class PayrollController extends BaseController {
             'total' => $this->reportDtrHours($minutesWorked),
           ];
           $dtrEmployees[$employeeKey]['total_minutes'] += $minutesWorked;
+          $dtrEmployees[$employeeKey]['total_hours'] += round($minutesWorked / 60, 2);
         }
       }
 
@@ -4178,12 +4180,22 @@ final class PayrollController extends BaseController {
           'first_duty' => $this->reportHoursLabel((int)$sheetTotals['first_duty_minutes']),
           'second_duty' => $this->reportHoursLabel((int)$sheetTotals['second_duty_minutes']),
           'third_duty' => $this->reportHoursLabel((int)$sheetTotals['third_duty_minutes']),
+          'grand_total' => $this->reportHoursLabel(
+            (int)$sheetTotals['first_duty_minutes']
+            + (int)$sheetTotals['second_duty_minutes']
+            + (int)$sheetTotals['third_duty_minutes']
+          ),
+          'grand_total_decimal' => number_format((
+            (int)$sheetTotals['first_duty_minutes']
+            + (int)$sheetTotals['second_duty_minutes']
+            + (int)$sheetTotals['third_duty_minutes']
+          ) / 60, 2) . ' DECIMAL HRS',
         ],
       ] : null,
       'attendance_dtr_summary' => empty($filters['employee_id']) ? [
         'days' => array_values($dtrDays),
         'employees' => array_values(array_map(function (array $employee): array {
-          $employee['total_hours'] = $this->reportDtrHours((int)($employee['total_minutes'] ?? 0));
+          $employee['total_hours'] = number_format((float)($employee['total_hours'] ?? 0), 2, '.', '');
           return $employee;
         }, $dtrEmployees)),
         'period_label' => $this->reportDtrPeriodLabel((string)($filters['from'] ?? ''), (string)($filters['to'] ?? '')),
@@ -5518,15 +5530,21 @@ final class PayrollController extends BaseController {
 
   private function reportHoursLabel(int $minutes): string {
     if ($minutes <= 0) {
-      return '';
+      return '0 MIN';
     }
 
-    $hours = $minutes / 60;
-    $label = abs($hours - round($hours)) < 0.01
-      ? number_format($hours, 0)
-      : number_format($hours, 2);
+    $hours = intdiv($minutes, 60);
+    $remainingMinutes = $minutes % 60;
+    $parts = [];
 
-    return $label . ' HRS';
+    if ($hours > 0) {
+      $parts[] = $hours . ' ' . ($hours === 1 ? 'HR' : 'HRS');
+    }
+    if ($remainingMinutes > 0) {
+      $parts[] = $remainingMinutes . ' MIN';
+    }
+
+    return implode(' ', $parts);
   }
 
   private function reportTimeRange($start, $end, string $fallback = '-'): string {

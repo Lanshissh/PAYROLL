@@ -270,7 +270,7 @@ final class ZKEmployeeSyncService
     private static function deviceUserName(string $deviceName, array $employee): string
     {
         $deviceName = trim($deviceName);
-        if ($deviceName !== '') {
+        if ($deviceName !== '' && !self::isWarningDisplayName($deviceName)) {
             return $deviceName;
         }
 
@@ -280,6 +280,23 @@ final class ZKEmployeeSyncService
         }
 
         return trim((string)($employee['employee_no'] ?? ''));
+    }
+
+    private static function isWarningDisplayName(string $name): bool
+    {
+        $name = strtoupper(trim($name));
+        if ($name === '') {
+            return false;
+        }
+
+        $warningNames = [
+            'NO DUTY',
+            'NO BUILDING',
+            strtoupper(trim((string)($_ENV['ZK_NO_DUTY_DISPLAY_NAME'] ?? ''))),
+            strtoupper(trim((string)($_ENV['ZK_WRONG_BUILDING_DISPLAY_NAME'] ?? ''))),
+        ];
+
+        return in_array($name, array_filter(array_unique($warningNames)), true);
     }
 
     private static function desiredDeviceUserId(string $uid, string $userId, array $employee): string

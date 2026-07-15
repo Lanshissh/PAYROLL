@@ -41,7 +41,7 @@ final class AttendanceController extends BaseController {
 
   public function index(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('admin','operation','agency','bu_head');
+    Auth::requireRole('admin','operation','agency','bu_head','security_head');
 
     $u = Auth::user();
     $data = $this->buildAttendanceIndexData($u);
@@ -143,7 +143,7 @@ final class AttendanceController extends BaseController {
 
   public function live(): void {
     $this->ensureAttendanceApprovalColumns();
-    Auth::requireRole('admin','operation','agency','bu_head');
+    Auth::requireRole('admin','operation','agency','bu_head','security_head');
 
     $user = Auth::user();
     $this->releaseSessionLock();
@@ -3740,6 +3740,10 @@ final class AttendanceController extends BaseController {
       $originalName = $this->employeeDeviceDisplayName($employee);
 
       if ($matchingSchedules === []) {
+        if (!empty($employee['schedules'])) {
+          continue;
+        }
+
         if ($includeNoDuty) {
           $candidates[] = array_merge($employee, [
             'display_name' => $this->wrongBuildingBlockedDisplayName('no_duty'),

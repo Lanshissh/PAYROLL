@@ -103,8 +103,8 @@ foreach ($items as $item) {
   <title><?= e('Payroll Voucher #' . (string)$runId . ' PDF') ?></title>
   <style>
     @page{
-      size: legal landscape;
-      margin: 10mm;
+      size: A4 landscape;
+      margin: 12mm;
     }
 
     *{ box-sizing:border-box; }
@@ -256,7 +256,7 @@ foreach ($items as $item) {
     }
 
     .voucher-attendance{
-      min-width:1180px;
+      min-width:1120px;
       table-layout:fixed;
       border:2px solid #111111;
       background:#ffffff;
@@ -320,8 +320,15 @@ foreach ($items as $item) {
     }
 
     @media print{
+      html,
       body{
+        width:100%;
+        max-width:100%;
+        min-height:0;
+        overflow:visible;
         background:#ffffff;
+        -webkit-print-color-adjust:exact;
+        print-color-adjust:exact;
       }
 
       .no-print{
@@ -329,13 +336,168 @@ foreach ($items as $item) {
       }
 
       .page{
+        width:auto;
+        max-width:none;
+        margin:0;
         padding:0;
+        overflow:visible;
       }
 
       .sheet{
+        width:100%;
+        max-width:100%;
         border:none;
         border-radius:0;
         padding:0;
+        overflow:visible;
+      }
+
+      .hero{
+        margin-bottom:6mm;
+        gap:8mm;
+        padding-left:7mm;
+        padding-right:7mm;
+      }
+
+      .hero h1{
+        margin-bottom:2mm;
+        font-size:20px;
+      }
+
+      .meta{
+        gap:1mm;
+        font-size:10px;
+      }
+
+      .side-card{
+        min-width:48mm;
+        padding:3mm 4mm;
+        border-radius:2mm;
+      }
+
+      .side-card .value{
+        font-size:16px;
+      }
+
+      .section{
+        margin-top:5mm;
+        padding-left:7mm;
+        padding-right:7mm;
+      }
+
+      .section h2{
+        margin-bottom:2.5mm;
+        font-size:14px;
+      }
+
+      table{
+        width:100%;
+        max-width:100%;
+        table-layout:fixed;
+      }
+
+      thead{
+        display:table-header-group;
+      }
+
+      tfoot{
+        display:table-footer-group;
+      }
+
+      tr,
+      td,
+      th{
+        break-inside:avoid;
+        page-break-inside:avoid;
+      }
+
+      th,
+      td{
+        padding:1.2mm .9mm;
+        font-size:7px;
+        line-height:1.12;
+        overflow-wrap:anywhere;
+      }
+
+      th{
+        font-size:6.7px;
+        letter-spacing:0;
+      }
+
+      .payroll-items-table th:nth-child(1){ width:7%; }
+      .payroll-items-table th:nth-child(2){ width:12%; }
+      .payroll-items-table th:nth-child(3),
+      .payroll-items-table th:nth-child(4),
+      .payroll-items-table th:nth-child(5),
+      .payroll-items-table th:nth-child(6){ width:5%; }
+      .payroll-items-table th:nth-child(7),
+      .payroll-items-table th:nth-child(8),
+      .payroll-items-table th:nth-child(9),
+      .payroll-items-table th:nth-child(10),
+      .payroll-items-table th:nth-child(11),
+      .payroll-items-table th:nth-child(12),
+      .payroll-items-table th:nth-child(13){ width:8.7%; }
+
+      .attendance-section,
+      .summary-section{
+        break-before:page;
+        page-break-before:always;
+        margin-top:0;
+      }
+
+      .voucher-attendance-wrap{
+        width:100%;
+        max-width:100%;
+        overflow:visible;
+      }
+
+      .voucher-attendance{
+        width:100%;
+        min-width:0;
+        table-layout:fixed;
+      }
+
+      .voucher-attendance th,
+      .voucher-attendance td{
+        height:6mm;
+        padding:.7mm .3mm;
+        font-size:5.8px;
+        line-height:1.05;
+        overflow-wrap:normal;
+      }
+
+      .voucher-attendance-name{
+        width:26mm;
+      }
+
+      .voucher-attendance-label{
+        width:7mm;
+      }
+
+      .voucher-attendance-day{
+        width:auto;
+      }
+
+      .voucher-attendance-total{
+        width:11mm;
+      }
+
+      .summary-table th,
+      .summary-table td{
+        padding:1.25mm 1.8mm;
+        font-size:8px;
+      }
+
+      .note{
+        margin-top:2.5mm;
+        font-size:8px;
+      }
+
+      .footer-note{
+        margin-top:4mm;
+        padding-left:7mm;
+        padding-right:7mm;
+        font-size:7px;
       }
     }
   </style>
@@ -377,7 +539,7 @@ foreach ($items as $item) {
 
       <div class="section">
         <h2>Payroll Items</h2>
-        <table>
+        <table class="payroll-items-table">
           <thead>
             <tr>
               <th>Emp No</th>
@@ -423,7 +585,7 @@ foreach ($items as $item) {
         </table>
       </div>
 
-      <div class="section">
+      <div class="section attendance-section">
         <h2>Attendance Time Record</h2>
         <?php if ($attendanceDateColumns !== [] && $attendanceEmployees !== []): ?>
           <div class="voucher-attendance-wrap">
@@ -483,9 +645,9 @@ foreach ($items as $item) {
         <?php endif; ?>
       </div>
 
-      <div class="section">
+      <div class="section summary-section">
         <h2>Payroll Breakdown Summary</h2>
-        <table>
+        <table class="summary-table">
           <thead>
             <tr>
               <th>Component</th>

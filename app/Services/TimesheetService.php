@@ -328,10 +328,11 @@ final class TimesheetService
                 $rawMinutesOT = 0;
 
                 if (!empty($regularSegments)) {
-                    [$rawRegularWorked, $minutesLate, $minutesUT] = self::computeRegularMetrics(
+                    [, $minutesLate, $minutesUT] = self::computeRegularMetrics(
                         $presenceIntervals,
                         $regularSegments
                     );
+                    $rawRegularWorked = self::sumIntervalMinutesForKind($presenceIntervals, 'regular');
                     if ($hasOpenRegularShift) {
                         $minutesUT = 0;
                     }
@@ -441,6 +442,7 @@ final class TimesheetService
             FROM employee_schedules
             WHERE agency_id = ?
               AND work_date BETWEEN ? AND ?
+            ORDER BY employee_id ASC, work_date ASC, id ASC
         ");
         $st->execute([$agencyId, $from, $to]);
 
@@ -451,10 +453,45 @@ final class TimesheetService
             if ($employeeId <= 0 || $workDate === '') {
                 continue;
             }
-            $map[self::scheduleMapKey($employeeId, $workDate)] = $row;
+
+            $key = self::scheduleMapKey($employeeId, $workDate);
+            if (
+                !isset($map[$key])
+                || self::scheduleCompletenessScore($row) >= self::scheduleCompletenessScore($map[$key])
+            ) {
+                $map[$key] = $row;
+            }
         }
 
         return $map;
+    }
+
+    private static function scheduleCompletenessScore(array $row): int
+    {
+        $score = 0;
+        $pairs = [
+            ['first_duty_in', 'first_duty_out'],
+            ['second_duty_in', 'second_duty_out'],
+            ['third_duty_in', 'third_duty_out'],
+            ['overtime_in', 'overtime_out'],
+        ];
+
+        foreach ($pairs as [$inKey, $outKey]) {
+            $in = trim((string)($row[$inKey] ?? ''));
+            $out = trim((string)($row[$outKey] ?? ''));
+
+            if ($in !== '' && $out !== '') {
+                $score += 10;
+            } elseif ($in !== '' || $out !== '') {
+                $score += 3;
+            }
+        }
+
+        if ((int)($row['building_id'] ?? 0) > 0) {
+            $score += 1;
+        }
+
+        return $score;
     }
 
     private static function scheduleMapKey(int $employeeId, string $workDate): string
@@ -584,6 +621,9 @@ final class TimesheetService
 
         if ($firstIn !== '' && $firstOut === '' && $secondIn === '' && $secondOut !== '') {
             $combinedDuty = self::buildSegment($date, $firstIn, $secondOut);
+            if ($combinedDuty !== null) {
+                $combinedDuty['duty_kind'] = 'regular';
+            }
             return $combinedDuty !== null ? [$combinedDuty] : [];
         }
 
@@ -593,6 +633,7 @@ final class TimesheetService
             $firstOut
         );
         if ($firstDuty !== null) {
+            $firstDuty['duty_kind'] = 'regular';
             $segments[] = $firstDuty;
         }
 
@@ -602,6 +643,7 @@ final class TimesheetService
             $secondOut
         );
         if ($secondDuty !== null) {
+            $secondDuty['duty_kind'] = 'regular';
             $segments[] = $secondDuty;
         }
 
@@ -627,6 +669,8 @@ final class TimesheetService
         if ($segment === null) {
             return [];
         }
+
+        $segment['duty_kind'] = 'overtime';
 
         if (!empty($regularSegments)) {
             usort($regularSegments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
@@ -748,7 +792,7 @@ final class TimesheetService
 
         $timestamps = [];
         foreach ($logTimes as $logTime) {
-            $ts = self::logTimeToMinuteTimestamp((string)$logTime);
+            $ts = strtotime((string)$logTime);
             if ($ts !== false) {
                 $timestamps[] = $ts;
             }
@@ -800,6 +844,7 @@ final class TimesheetService
         return [[
             'start' => $start,
             'end' => $end,
+            'duty_kind' => (string)($segments[0]['duty_kind'] ?? ''),
         ]];
     }
 
@@ -809,59 +854,34 @@ final class TimesheetService
         sort($timestamps);
         usort($segments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
 
-        $boundaries = [];
+        $intervals = [];
         foreach ($segments as $index => $segment) {
-            $boundaries[] = [
-                'segment' => $index,
-                'kind' => 'in',
-                'ts' => (int)$segment['start'],
-            ];
-            $boundaries[] = [
-                'segment' => $index,
-                'kind' => 'out',
-                'ts' => (int)$segment['end'],
-            ];
-        }
+            $segmentStart = (int)($segment['start'] ?? 0);
+            $segmentEnd = (int)($segment['end'] ?? 0);
+            $windowStart = PHP_INT_MIN;
+            $windowEnd = PHP_INT_MAX;
 
-        $assigned = [];
-        foreach ($timestamps as $timestamp) {
-            $bestIndex = null;
-            $bestDistance = null;
-
-            foreach ($boundaries as $boundaryIndex => $boundary) {
-                if (isset($assigned[$boundaryIndex])) {
-                    continue;
-                }
-
-                $distance = abs($timestamp - (int)$boundary['ts']);
-                if ($bestDistance === null || $distance < $bestDistance) {
-                    $bestDistance = $distance;
-                    $bestIndex = $boundaryIndex;
-                }
+            if ($index > 0) {
+                $previousEnd = (int)($segments[$index - 1]['end'] ?? 0);
+                $windowStart = intdiv($previousEnd + $segmentStart, 2) + 1;
             }
 
-            if ($bestIndex !== null) {
-                $assigned[$bestIndex] = $timestamp;
+            if (isset($segments[$index + 1])) {
+                $nextStart = (int)($segments[$index + 1]['start'] ?? 0);
+                $windowEnd = intdiv($segmentEnd + $nextStart, 2);
             }
-        }
 
-        $paired = [];
-        foreach ($boundaries as $boundaryIndex => $boundary) {
-            if (!isset($assigned[$boundaryIndex])) {
+            $segmentPunches = array_values(array_filter(
+                $timestamps,
+                static fn(int $timestamp): bool => $timestamp >= $windowStart && $timestamp <= $windowEnd
+            ));
+
+            if (count($segmentPunches) < 2) {
                 continue;
             }
 
-            $segmentIndex = (int)$boundary['segment'];
-            $kind = (string)$boundary['kind'];
-            $paired[$segmentIndex][$kind] = $assigned[$boundaryIndex];
-        }
-
-        $intervals = [];
-        foreach ($segments as $index => $segment) {
-            $start = (int)($paired[$index]['in'] ?? 0);
-            $end = (int)($paired[$index]['out'] ?? 0);
-            $segmentStart = (int)($segment['start'] ?? 0);
-            $segmentEnd = (int)($segment['end'] ?? 0);
+            $start = min($segmentPunches);
+            $end = max($segmentPunches);
 
             if ($start <= 0 || $end <= 0 || $end <= $start || $segmentEnd <= $segmentStart) {
                 continue;
@@ -874,6 +894,7 @@ final class TimesheetService
             $intervals[] = [
                 'start' => $start,
                 'end' => $end,
+                'duty_kind' => (string)($segment['duty_kind'] ?? ''),
             ];
         }
 
@@ -988,6 +1009,25 @@ final class TimesheetService
             $end = (int)($interval['end'] ?? 0);
             if ($end > $start) {
                 $minutes += (int)round(($end - $start) / 60);
+            }
+        }
+
+        return $minutes;
+    }
+
+    private static function sumIntervalMinutesForKind(array $presenceIntervals, string $dutyKind): int
+    {
+        $minutes = 0;
+
+        foreach ($presenceIntervals as $interval) {
+            if ((string)($interval['duty_kind'] ?? '') !== $dutyKind) {
+                continue;
+            }
+
+            $start = (int)($interval['start'] ?? 0);
+            $end = (int)($interval['end'] ?? 0);
+            if ($end > $start) {
+                $minutes += (int)(($end - $start) / 60);
             }
         }
 

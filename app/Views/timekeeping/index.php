@@ -3098,7 +3098,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               </div>
 
               <div class="schedule-detail-table-wrap">
-                <table class="table responsive-table">
+                <table class="table responsive-table no-table-pagination">
                   <thead>
                     <tr>
                       <th>Date</th>
@@ -3112,7 +3112,17 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     </tr>
                   </thead>
                   <tbody>
-                    <?php foreach (($group['rows'] ?? []) as $row): ?>
+                    <?php
+                      $detailRows = $group['rows'] ?? [];
+                      if (is_array($detailRows)) {
+                        usort($detailRows, static function ($left, $right): int {
+                          return strcmp((string)($left['work_date'] ?? ''), (string)($right['work_date'] ?? ''));
+                        });
+                      } else {
+                        $detailRows = [];
+                      }
+                    ?>
+                    <?php foreach ($detailRows as $row): ?>
                       <?php
                         $firstDuty = $fmtTime($row['first_duty_in'] ?? null) . ' - ' . $fmtTime($row['first_duty_out'] ?? null);
                         $secondDuty = $fmtTime($row['second_duty_in'] ?? null) . ' - ' . $fmtTime($row['second_duty_out'] ?? null);

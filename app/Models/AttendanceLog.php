@@ -240,8 +240,22 @@ final class AttendanceLog extends BaseModel {
             LIMIT 1
           )
         LEFT JOIN timesheets ts
-          ON ts.employee_id = COALESCE(e.id, em.id)
-         AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
+          ON ts.id = (
+            SELECT ts2.id
+            FROM timesheets ts2
+            WHERE ts2.employee_id = COALESCE(e.id, em.id)
+              AND ts2.work_date = COALESCE(es.work_date, DATE(al.log_time))
+            ORDER BY CASE COALESCE(ts2.validation_status, 'valid')
+                WHEN 'valid' THEN 0
+                WHEN 'ot_pending_approval' THEN 1
+                WHEN 'wrong_building' THEN 2
+                WHEN 'no_schedule' THEN 3
+                ELSE 4
+              END,
+              ts2.updated_at DESC,
+              ts2.id DESC
+            LIMIT 1
+          )
         WHERE al.log_time BETWEEN ? AND ?
           AND (
             COALESCE(e.agency_id, em.agency_id) = ?
@@ -353,8 +367,22 @@ final class AttendanceLog extends BaseModel {
             LIMIT 1
           )
         LEFT JOIN timesheets ts
-          ON ts.employee_id = COALESCE(e.id, em.id)
-         AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
+          ON ts.id = (
+            SELECT ts2.id
+            FROM timesheets ts2
+            WHERE ts2.employee_id = COALESCE(e.id, em.id)
+              AND ts2.work_date = COALESCE(es.work_date, DATE(al.log_time))
+            ORDER BY CASE COALESCE(ts2.validation_status, 'valid')
+                WHEN 'valid' THEN 0
+                WHEN 'ot_pending_approval' THEN 1
+                WHEN 'wrong_building' THEN 2
+                WHEN 'no_schedule' THEN 3
+                ELSE 4
+              END,
+              ts2.updated_at DESC,
+              ts2.id DESC
+            LIMIT 1
+          )
         LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
         WHERE (
           bd.building_id IN ($placeholders)
@@ -446,8 +474,22 @@ final class AttendanceLog extends BaseModel {
           LIMIT 1
         )
       LEFT JOIN timesheets ts
-        ON ts.employee_id = COALESCE(e.id, em.id)
-       AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
+        ON ts.id = (
+          SELECT ts2.id
+          FROM timesheets ts2
+          WHERE ts2.employee_id = COALESCE(e.id, em.id)
+            AND ts2.work_date = COALESCE(es.work_date, DATE(al.log_time))
+          ORDER BY CASE COALESCE(ts2.validation_status, 'valid')
+              WHEN 'valid' THEN 0
+              WHEN 'ot_pending_approval' THEN 1
+              WHEN 'wrong_building' THEN 2
+              WHEN 'no_schedule' THEN 3
+              ELSE 4
+            END,
+            ts2.updated_at DESC,
+            ts2.id DESC
+          LIMIT 1
+        )
       WHERE al.log_time BETWEEN ? AND ?
       ORDER BY al.log_time DESC
       LIMIT 500");

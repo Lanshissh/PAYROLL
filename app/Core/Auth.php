@@ -2,8 +2,41 @@
 namespace App\Core;
 
 final class Auth {
+  private static bool $loadedUser = false;
+  private static ?array $cachedUser = null;
+
   public static function user(): ?array {
-    return $_SESSION['user'] ?? null;
+    if (self::$loadedUser) {
+      return self::$cachedUser;
+    }
+
+    self::$loadedUser = true;
+
+    $sessionUser = $_SESSION['user'] ?? null;
+    if (!is_array($sessionUser)) {
+      self::$cachedUser = null;
+      return null;
+    }
+
+    $userId = (int)($sessionUser['id'] ?? 0);
+    if ($userId <= 0) {
+      self::$cachedUser = $sessionUser;
+      return self::$cachedUser;
+    }
+
+    try {
+      $freshUser = \App\Models\User::find($userId);
+      if (is_array($freshUser) && (int)($freshUser['is_active'] ?? 1) === 1) {
+        $_SESSION['user'] = array_merge($sessionUser, $freshUser);
+        self::$cachedUser = $_SESSION['user'];
+        return self::$cachedUser;
+      }
+    } catch (\Throwable $e) {
+      // Keep the existing session if the database is unavailable during bootstrap.
+    }
+
+    self::$cachedUser = $sessionUser;
+    return self::$cachedUser;
   }
 
   public static function id(): ?int {

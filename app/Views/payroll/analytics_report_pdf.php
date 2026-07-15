@@ -40,8 +40,8 @@ $autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
   <title><?= e((string)($report['title'] ?? 'Analytics Report')) ?> PDF View</title>
   <style>
     @page{
-      size: legal <?= $showEmployeeAttendanceSheet ? 'portrait' : 'landscape' ?>;
-      margin: <?= ($showEmployeeAttendanceSheet || $showAttendanceDtrSummary) ? '8mm' : '10mm' ?>;
+      size: A4 <?= $showEmployeeAttendanceSheet ? 'portrait' : 'landscape' ?>;
+      margin: <?= $showEmployeeAttendanceSheet ? '8mm' : ($showAttendanceDtrSummary ? '7mm' : '10mm') ?>;
     }
 
     *{ box-sizing:border-box; }
@@ -353,6 +353,21 @@ $autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
       font-weight:500;
     }
 
+    .attendance-report-table tfoot .attendance-grand-total{
+      height:auto;
+      padding:10px;
+      background:#f4f7fb;
+      font-weight:900;
+      text-align:right;
+    }
+
+    .attendance-grand-total span{
+      margin-left:6px;
+      color:#475569;
+      font-size:11px;
+      font-weight:700;
+    }
+
     .attendance-dtr-summary{
       width:100%;
       background:#ffffff;
@@ -444,11 +459,19 @@ $autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
     }
 
     @media print{
+      html,
       body{
+        width:100%;
+        min-height:0;
         background:#ffffff;
+        -webkit-print-color-adjust:exact;
+        print-color-adjust:exact;
       }
 
       .page{
+        width:auto;
+        max-width:none;
+        margin:0;
         padding:0;
       }
 
@@ -462,6 +485,21 @@ $autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
         padding:0;
       }
 
+      thead{
+        display:table-header-group;
+      }
+
+      tfoot{
+        display:table-footer-group;
+      }
+
+      tr,
+      th,
+      td{
+        break-inside:avoid;
+        page-break-inside:avoid;
+      }
+
       <?php if ($showEmployeeAttendanceSheet): ?>
         .hero,
         .summary-grid,
@@ -472,23 +510,43 @@ $autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
 
         .attendance-report-sheet{
           width:100%;
-          max-width:190mm;
+          max-width:194mm;
+          padding-top:10mm;
         }
 
         .attendance-report-title{
-          font-size:30px;
+          font-size:24px;
+          line-height:1;
         }
 
         .attendance-report-meta{
-          margin-bottom:14px;
-          font-size:14px;
+          margin:4px 0 8px;
+          gap:1px;
+          font-size:11px;
+          line-height:1.1;
         }
 
         .attendance-report-table th,
         .attendance-report-table td{
-          height:42px;
-          padding:6px 4px;
-          font-size:12px;
+          height:9.5mm;
+          padding:1.4mm 1mm;
+          border-width:1.5px;
+          font-size:10.5px;
+          line-height:1.05;
+        }
+
+        .attendance-report-table .date-col{
+          width:14mm;
+        }
+
+        .attendance-report-table tfoot .attendance-grand-total{
+          height:auto;
+          padding:2.5mm;
+          font-size:10.5px;
+        }
+
+        .attendance-grand-total span{
+          font-size:9px;
         }
       <?php endif; ?>
 
@@ -671,6 +729,12 @@ $autoPrint = (int)($_GET['auto_print'] ?? 0) === 1;
                   <td colspan="2"><?= e((string)($sheetTotals['first_duty'] ?? '')) ?></td>
                   <td colspan="2"><?= e((string)($sheetTotals['second_duty'] ?? '')) ?></td>
                   <td colspan="2"><?= e((string)($sheetTotals['third_duty'] ?? '')) ?></td>
+                </tr>
+                <tr>
+                  <td colspan="7" class="attendance-grand-total">
+                    Grand Total: <?= e((string)($sheetTotals['grand_total'] ?? '0 MIN')) ?>
+                    <span>(<?= e((string)($sheetTotals['grand_total_decimal'] ?? '0.00 DECIMAL HRS')) ?>)</span>
+                  </td>
                 </tr>
               </tfoot>
             </table>

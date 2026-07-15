@@ -450,7 +450,14 @@ final class AgenciesController extends BaseController {
     foreach ($files as $item) {
       $uploadError = (int)($item['error'] ?? UPLOAD_ERR_NO_FILE);
       if ($uploadError !== UPLOAD_ERR_OK) {
-        $error = 'Contract upload failed. Please try again.';
+        $error = match ($uploadError) {
+          UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The contract exceeds the server upload limit. Upload a file no larger than 15 MB.',
+          UPLOAD_ERR_PARTIAL => 'The contract was only partially uploaded. Please try again.',
+          UPLOAD_ERR_NO_TMP_DIR => 'Contract upload is unavailable because the server temporary directory is missing.',
+          UPLOAD_ERR_CANT_WRITE => 'Contract upload failed because the server could not write the temporary file.',
+          UPLOAD_ERR_EXTENSION => 'Contract upload was stopped by a server extension.',
+          default => 'Contract upload failed. Please try again.',
+        };
         return null;
       }
 

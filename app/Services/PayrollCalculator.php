@@ -179,6 +179,7 @@ final class PayrollCalculator {
 
       $daysPresent   = 0;
       $minutesWorked = 0;
+      $hoursWorked   = 0.0;
       $late          = 0;
       $ut            = 0;
       $ot            = 0;
@@ -223,6 +224,7 @@ final class PayrollCalculator {
         }
 
         $minutesWorked += $worked;
+        $hoursWorked += round($worked / 60.0, 2);
         $late += $lateMinutes;
         $ut += $utMinutes;
         $ot += $otMinutes;
@@ -342,7 +344,7 @@ final class PayrollCalculator {
       $rows[] = [
         'employee_id'                    => $employeeId,
         'days_present'                   => $daysPresent,
-        'hours_worked'                   => round($minutesWorked / 60.0, 2),
+        'hours_worked'                   => round($hoursWorked, 2),
         'late_minutes'                   => $late,
         'ut_minutes'                     => $ut,
         'ot_minutes'                     => $ot,
