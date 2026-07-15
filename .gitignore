@@ -1,1 +1,18 @@
 .env
+
+# Local runtime state and authenticated sessions
+/app/storage/realtime_sync/
+/app/storage/sessions/
+/sess_*
+
+# Database dumps, seeds, and local maintenance scripts
+/database/
+
+# User-uploaded employee, contract, payroll, and payment files
+/public/assets/uploads/
+
+# Local scratch/helper artifacts
+/Manpower
+/.codex_*
+/deploy_payload_*.tar.gz
+/security-pre-purge-*.bundle
