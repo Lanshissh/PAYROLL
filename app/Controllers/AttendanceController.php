@@ -50,7 +50,8 @@ final class AttendanceController extends BaseController {
       (((($u['role'] ?? '') !== 'agency') && !empty($data['agencyId'])) ? 1 : 0) +
       (!empty($data['selectedBuildingId']) ? 1 : 0) +
       (((string)($data['from'] ?? '') !== $currentCutoffRange['from']) ? 1 : 0) +
-      (((string)($data['to'] ?? '') !== $currentCutoffRange['to']) ? 1 : 0);
+      (((string)($data['to'] ?? '') !== $currentCutoffRange['to']) ? 1 : 0) +
+      (((int)($_GET['biometric_device_id'] ?? 0) > 0) ? 1 : 0);
     $data['title'] = 'Attendance';
     $data['headerFilter'] = [
       'modal' => 'attendanceFilterModal',
@@ -159,7 +160,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function autoSync(): void {
-    Auth::requireRole('operation');
+    Auth::requireRole('admin', 'operation', 'bu_head', 'security_head', 'agency');
 
     $u = Auth::user();
     $actorUserId = (int)(Auth::id() ?? 0);
@@ -215,7 +216,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function realtimeHeartbeat(): void {
-    Auth::requireRole('operation');
+    Auth::requireRole('admin', 'operation', 'bu_head', 'security_head', 'agency');
 
     $user = Auth::user();
     $actorUserId = (int)(Auth::id() ?? 0);
@@ -1172,6 +1173,7 @@ final class AttendanceController extends BaseController {
       'to' => $to,
       'hasScheduleDateRange' => $hasSelectedScheduleRange,
       'employees' => $employees,
+      'schedulePositionProfiles' => $this->schedulePositionProfilesForAgency($agencyId),
       'schedules' => $schedules,
       'scheduleSummary' => $scheduleSummary,
       'attendanceApproval' => $attendanceApproval,
@@ -1452,6 +1454,13 @@ final class AttendanceController extends BaseController {
     }
 
     $effectiveWorkDate = $workDateNorm;
+    $positionName = trim((string)($_POST['position_name'] ?? ''));
+    $positionRates = $this->resolveSchedulePositionRates($agencyId, $positionName, $effectiveWorkDate);
+    if ($positionRates === null) {
+      flash_set('error', 'Select an active schedule position with configured rates.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$agencyId));
+      return;
+    }
     $firstDutyIn = $this->normalizeImportTimeValue($_POST['first_duty_in'] ?? null);
     $firstDutyOut = $this->normalizeImportTimeValue($_POST['first_duty_out'] ?? null);
     $secondDutyIn = $this->normalizeImportTimeValue($_POST['second_duty_in'] ?? null);
@@ -1464,6 +1473,10 @@ final class AttendanceController extends BaseController {
       'agency_id' => $agencyId,
       'building_id' => $buildingId > 0 ? $buildingId : null,
       'employee_id' => $employeeId,
+      'position_id' => $positionRates['position_id'],
+      'position_name' => $positionRates['position_name'],
+      'daily_rate' => $positionRates['daily_rate'],
+      'hourly_rate' => $positionRates['hourly_rate'],
       'pc_from' => $pcFromNorm,
       'pc_to' => $pcToNorm,
       'work_date' => $effectiveWorkDate,
@@ -1813,6 +1826,7 @@ final class AttendanceController extends BaseController {
 
           // Get values using column map
           $employeeCell = $this->getColumnValue($row, $colMap, 'employee');
+          $positionCell = $this->getColumnValue($row, $colMap, 'position');
           $dateCell = $this->getColumnValue($row, $colMap, 'date');
           $firstDutyInCell = $this->getColumnValue($row, $colMap, 'in', 0);
 
@@ -1969,29 +1983,25 @@ final class AttendanceController extends BaseController {
           $secondDutyIn = $this->normalizeImportTimeValue($secondDutyInCell);
           $secondDutyOut = $this->normalizeImportTimeValue($secondDutyOutCell);
           $remarks = trim((string)($remarksCell ?? ''));
+          $positionName = trim((string)$positionCell);
+          $positionRates = $positionName !== ''
+              ? $this->resolveSchedulePositionRates($agencyId, $positionName, $workDate)
+              : null;
 
-          $securitySplit = $this->securityAutoSplitOvertimeFromSingleDuty(
-              $workDate,
-              $firstDutyIn,
-              $firstDutyOut,
-              $secondDutyIn,
-              $secondDutyOut,
-              $overtimeIn,
-              $overtimeOut,
-              (string)($ctx['agency_category'] ?? '')
-          );
-
-          if ($securitySplit !== null) {
-              $firstDutyOut = $securitySplit['first_duty_out'];
-              $overtimeIn = $securitySplit['overtime_in'];
-              $overtimeOut = $securitySplit['overtime_out'];
-              $warnings[] = "Row {$lineNo}: Security schedule longer than 8 hours was split into regular duty and overtime.";
+          if ($positionName !== '' && $positionRates === null) {
+              $errors[] = "Row {$lineNo}: Position '{$positionName}' does not have an active rate profile for this agency.";
+              $skipped++;
+              continue;
           }
 
           $payload = [
               'agency_id' => $agencyId,
               'building_id' => $scheduleBuildingId > 0 ? $scheduleBuildingId : null,
               'employee_id' => $employeeId,
+              'position_id' => $positionRates['position_id'] ?? null,
+              'position_name' => $positionRates['position_name'] ?? null,
+              'daily_rate' => $positionRates['daily_rate'] ?? null,
+              'hourly_rate' => $positionRates['hourly_rate'] ?? null,
               'pc_from' => $pcFrom,
               'pc_to' => $pcTo,
               'work_date' => $workDate,
@@ -2016,6 +2026,10 @@ final class AttendanceController extends BaseController {
                   $overtimeOut !== null;
 
               if ($isOvertimeOnlyImportRow) {
+                  $payload['position_id'] = $existing['position_id'] ?? null;
+                  $payload['position_name'] = $existing['position_name'] ?? ($existing['position'] ?? null);
+                  $payload['daily_rate'] = $existing['daily_rate'] ?? null;
+                  $payload['hourly_rate'] = $existing['hourly_rate'] ?? null;
                   $payload['first_duty_in'] = $existing['first_duty_in'] ?? null;
                   $payload['first_duty_out'] = $existing['first_duty_out'] ?? null;
                   $payload['second_duty_in'] = $existing['second_duty_in'] ?? null;
@@ -2026,6 +2040,12 @@ final class AttendanceController extends BaseController {
                       $payload['remarks'] = $existing['remarks'] ?? null;
                   }
               }
+          }
+
+          if (trim((string)($payload['position_name'] ?? '')) === '') {
+              $errors[] = "Row {$lineNo}: Position is required and must match an active payroll position.";
+              $skipped++;
+              continue;
           }
 
           $limitError = $this->dutyScheduleLimitError($workDate, $payload);
@@ -2284,9 +2304,67 @@ final class AttendanceController extends BaseController {
   /**
    * Build a mapping of column names to indexes based on header row.
    */
+  private function schedulePositionProfilesForAgency(?int $agencyId): array {
+    $agencyId = (int)($agencyId ?? 0);
+    if ($agencyId <= 0) {
+      return [];
+    }
+
+    $st = DB::pdo()->prepare("
+      SELECT
+        id,
+        position_name,
+        daily_rate,
+        hourly_rate
+      FROM payroll_positions
+      WHERE is_active = 1
+        AND (agency_id = ? OR agency_id IS NULL)
+      ORDER BY CASE WHEN agency_id = ? THEN 0 ELSE 1 END, position_name ASC, id DESC
+    ");
+    $st->execute([$agencyId, $agencyId]);
+
+    $seen = [];
+    $profiles = [];
+    foreach ($st->fetchAll() as $row) {
+      $key = strtolower(trim((string)($row['position_name'] ?? '')));
+      if ($key === '' || isset($seen[$key])) {
+        continue;
+      }
+      $seen[$key] = true;
+      $profiles[] = $row;
+    }
+
+    return $profiles;
+  }
+
+  private function resolveSchedulePositionRates(
+    int $agencyId,
+    string $positionName,
+    ?string $effectiveDate = null
+  ): ?array {
+    $agencyId = (int)$agencyId;
+    $positionName = trim($positionName);
+    if ($agencyId <= 0 || $positionName === '') {
+      return null;
+    }
+
+    $rates = PayrollCalculator::getRatesForPosition($positionName, $agencyId, $effectiveDate);
+    if (!$rates || (int)($rates['position_id'] ?? 0) <= 0) {
+      return null;
+    }
+
+    return [
+      'position_id' => (int)$rates['position_id'],
+      'position_name' => (string)$rates['position_name'],
+      'daily_rate' => max(0.0, (float)($rates['daily_rate'] ?? 0)),
+      'hourly_rate' => max(0.0, (float)($rates['hourly_rate'] ?? 0)),
+    ];
+  }
+
   private function buildColumnMap(array $headerRow): array {
     $map = [
       'employee' => null,
+      'position' => null,
       'agency' => null,
       'building' => null,
       'pc from' => null,
@@ -2309,6 +2387,8 @@ final class AttendanceController extends BaseController {
         $map['employee'] = $idx;
       } elseif (str_contains($lower, 'employee') && $map['employee'] === null) {
         $map['employee'] = $idx;
+      } elseif (str_contains($lower, 'position') || str_contains($lower, 'designation')) {
+        $map['position'] = $idx;
       } elseif (str_contains($lower, 'agency')) {
         $map['agency'] = $idx;
       } elseif (str_contains($lower, 'building')) {
@@ -2330,6 +2410,7 @@ final class AttendanceController extends BaseController {
 
     // Fallback to fixed positions if mapping fails
     if ($map['employee'] === null) $map['employee'] = 0;
+    if ($map['position'] === null) $map['position'] = 2;
     if ($map['agency'] === null) $map['agency'] = 3;
     if ($map['building'] === null) $map['building'] = 4;
     if ($map['pc from'] === null) $map['pc from'] = 5;
@@ -2471,6 +2552,14 @@ final class AttendanceController extends BaseController {
       return;
     }
 
+    $positionName = trim((string)($_POST['position_name'] ?? ($row['position_name'] ?? $row['position'] ?? '')));
+    $positionRates = $this->resolveSchedulePositionRates($newAgencyId, $positionName, $workDateNorm);
+    if ($positionRates === null) {
+      flash_set('error', 'Select an active schedule position with configured rates.');
+      $this->redirect('/timekeeping?agency_id='.urlencode((string)$newAgencyId));
+      return;
+    }
+
     $firstDutyIn = $this->normalizeImportTimeValue($_POST['first_duty_in'] ?? ($row['first_duty_in'] ?? null));
     $firstDutyOut = $this->normalizeImportTimeValue($_POST['first_duty_out'] ?? ($row['first_duty_out'] ?? null));
     $secondDutyIn = $this->normalizeImportTimeValue($_POST['second_duty_in'] ?? ($row['second_duty_in'] ?? null));
@@ -2483,6 +2572,10 @@ final class AttendanceController extends BaseController {
       'agency_id' => $newAgencyId,
       'building_id' => $buildingId > 0 ? $buildingId : null,
       'employee_id' => $employeeId,
+      'position_id' => $positionRates['position_id'],
+      'position_name' => $positionRates['position_name'],
+      'daily_rate' => $positionRates['daily_rate'],
+      'hourly_rate' => $positionRates['hourly_rate'],
       'pc_from' => $pcFromNorm,
       'pc_to' => $pcToNorm,
       'work_date' => $workDateNorm,
@@ -2813,7 +2906,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function sync(): void {
-    Auth::requireRole('operation');
+    Auth::requireRole('admin', 'operation', 'bu_head', 'security_head', 'agency');
 
     $deviceId = (int)($_POST['biometric_device_id'] ?? 0);
     $ip = trim((string)($_POST['device_ip'] ?? ''));
@@ -3378,6 +3471,13 @@ final class AttendanceController extends BaseController {
       return $summary;
     }
 
+    // The ZKTeco SDK helper is Windows-only. On Linux/web servers, skip the
+    // optional device-side template enforcement instead of generating one
+    // failure audit row per biometric user on every realtime sync.
+    if (!ZKSdkUserAccessService::templateActionsAvailable()) {
+      return $summary;
+    }
+
     $statePath = $this->wrongBuildingAccessBlockStatePath($deviceId);
     $state = $this->readWrongBuildingAccessBlockState($statePath);
     $blocked = is_array($state['blocked'] ?? null) ? $state['blocked'] : [];
@@ -3528,6 +3628,12 @@ final class AttendanceController extends BaseController {
     ];
 
     if ($deviceId <= 0 || $deviceBuildingId <= 0) {
+      return $summary;
+    }
+
+    // Attendance validation remains active even when this optional Windows
+    // SDK helper is unavailable. Avoid repeated per-user audit failures.
+    if (!ZKSdkUserDisplayService::available()) {
       return $summary;
     }
 
@@ -4610,13 +4716,6 @@ final class AttendanceController extends BaseController {
       }));
     }
 
-    $attendanceDevices = array_values(array_filter($devices, static function (array $device): bool {
-      return (int)($device['is_enrollment_device'] ?? 0) !== 1;
-    }));
-    if ($attendanceDevices !== []) {
-      $devices = $attendanceDevices;
-    }
-
     return array_values(array_filter($devices, static function (array $device): bool {
       $ip = trim((string)($device['ip_address'] ?? ''));
       $port = (int)($device['port'] ?? 4370);
@@ -4698,7 +4797,10 @@ final class AttendanceController extends BaseController {
       $failed = (int)($result['failed_writes'] ?? 0);
       $deviceFailures = (int)($result['device_failures'] ?? 0);
 
-      if ($replicated > 0 || $failed > 0 || $deviceFailures > 0) {
+      // Automatic enrollment checks run continuously. Audit only actual
+      // successful replication; routine offline-device failures are returned
+      // in realtime status without filling the audit table.
+      if ($replicated > 0) {
         AuditLog::log(
           $userId,
           'Attendance Realtime Enrollment Push',
@@ -4718,13 +4820,10 @@ final class AttendanceController extends BaseController {
         'message' => (string)($result['message'] ?? ''),
       ];
     } catch (\Throwable $e) {
-      $this->finishAttendanceRealtimeTask($gate, false);
-
-      AuditLog::log(
-        $userId,
-        'Attendance Realtime Enrollment Push Failed',
-        "Scope: All active devices\nBuilding ID: {$buildingId}\nSource Device ID: {$sourceDeviceId}\nError: " . $e->getMessage()
-      );
+      // Respect the configured enrollment-push interval after a connectivity
+      // failure. Immediate retry on every heartbeat previously created large
+      // volumes of identical timeout audit rows.
+      $this->finishAttendanceRealtimeTask($gate, true);
 
       return [
         'status' => 'failed',
@@ -8355,7 +8454,7 @@ final class AttendanceController extends BaseController {
       return $all;
     }
 
-    if ($role === 'operation' || $role === 'bu_head') {
+    if (in_array($role, ['operation', 'bu_head', 'security_head'], true)) {
       $buildingIds = $this->userBuildingIds($user);
       if ($buildingIds === []) {
         return [];
@@ -8405,7 +8504,7 @@ final class AttendanceController extends BaseController {
       return true;
     }
 
-    if ($role === 'operation' || $role === 'bu_head') {
+    if (in_array($role, ['operation', 'bu_head', 'security_head'], true)) {
       return in_array($deviceBuildingId, $this->userBuildingIds($user), true);
     }
 
@@ -8590,63 +8689,6 @@ final class AttendanceController extends BaseController {
 
     $this->scheduleImportContextCache[$employeeId] = $row ?: null;
     return $this->scheduleImportContextCache[$employeeId];
-  }
-
-  private function securityAutoSplitOvertimeFromSingleDuty(
-    string $workDate,
-    ?string $firstDutyIn,
-    ?string $firstDutyOut,
-    ?string $secondDutyIn,
-    ?string $secondDutyOut,
-    ?string $overtimeIn,
-    ?string $overtimeOut,
-    string $agencyCategory
-  ): ?array {
-    if (strtolower(trim($agencyCategory)) !== 'security') {
-      return null;
-    }
-
-    if (
-      $firstDutyIn === null
-      || $firstDutyOut === null
-      || $secondDutyIn !== null
-      || $secondDutyOut !== null
-      || $overtimeIn !== null
-      || $overtimeOut !== null
-    ) {
-      return null;
-    }
-
-    $regularMinutes = 8 * 60;
-    $dutyMinutes = $this->dutySegmentMinutes($workDate, $firstDutyIn, $firstDutyOut);
-    if ($dutyMinutes <= $regularMinutes) {
-      return null;
-    }
-
-    $splitTime = $this->addMinutesToImportTime($workDate, $firstDutyIn, $regularMinutes);
-    if ($splitTime === null || $splitTime === $firstDutyIn || $splitTime === $firstDutyOut) {
-      return null;
-    }
-
-    return [
-      'first_duty_out' => $splitTime,
-      'overtime_in' => $splitTime,
-      'overtime_out' => $firstDutyOut,
-    ];
-  }
-
-  private function addMinutesToImportTime(string $workDate, string $time, int $minutes): ?string {
-    $time = $this->normalizeImportTimeValue($time);
-    if ($time === null) {
-      return null;
-    }
-
-    $ts = strtotime($workDate . ' ' . $time . ':00');
-    if ($ts === false) {
-      return null;
-    }
-
-    return date('H:i', $ts + ($minutes * 60));
   }
 
   private function agencyScheduleEditLockMessage(array $user, int $agencyId, string $from, string $to, ?int $buildingId = null): ?string {

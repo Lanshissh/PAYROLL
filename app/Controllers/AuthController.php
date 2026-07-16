@@ -6,6 +6,7 @@ use App\Core\Response;
 use App\Core\View;
 use App\Models\User;
 use App\Models\AuditLog;
+use App\Services\RecaptchaService;
 
 final class AuthController extends BaseController
 {
@@ -21,7 +22,11 @@ final class AuthController extends BaseController
             return;
         }
 
-        View::render('auth/login', []);
+        View::render('auth/login', [
+            'recaptchaEnabled' => RecaptchaService::enabled(),
+            'recaptchaSiteKey' => RecaptchaService::siteKey(),
+            'recaptchaAction' => RecaptchaService::action(),
+        ]);
     }
 
     public function showChangePassword(): void
@@ -38,6 +43,16 @@ final class AuthController extends BaseController
     {
         $username = trim($_POST['username'] ?? '');
         $password = $_POST['password'] ?? '';
+        $recaptcha = RecaptchaService::verify(
+            (string)($_POST['g-recaptcha-response'] ?? ''),
+            (string)($_SERVER['REMOTE_ADDR'] ?? '')
+        );
+
+        if (($recaptcha['success'] ?? false) !== true) {
+            flash_set('error', 'Security verification failed. Please try signing in again.');
+            $this->redirect('/login');
+            return;
+        }
 
         $user = User::findByUsername($username);
         $isSupportedRole = $user && in_array((string)($user['role'] ?? ''), User::roles(), true);

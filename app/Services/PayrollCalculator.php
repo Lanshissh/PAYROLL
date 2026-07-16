@@ -11,7 +11,52 @@ use RuntimeException;
 
 final class PayrollCalculator {
 
-  public static function getPositionProfile(?string $position): ?array {
+  public static function isLeapYear(int $year): bool {
+    return $year > 0
+      && (($year % 400) === 0 || (($year % 4) === 0 && ($year % 100) !== 0));
+  }
+
+  public static function annualWorkingDaysForYear(int $year): int {
+    return self::isLeapYear($year) ? 314 : 313;
+  }
+
+  public static function rateYearFromDate(?string $effectiveDate = null): int {
+    $value = trim((string)$effectiveDate);
+    if ($value !== '' && preg_match('/^(\d{4})-\d{2}-\d{2}/', $value, $matches) === 1) {
+      $year = (int)$matches[1];
+      if ($year > 0) {
+        return $year;
+      }
+    }
+
+    return (int)date('Y');
+  }
+
+  public static function calculateBaseRates(
+    float $monthlySalary,
+    float $regularHoursPerDay,
+    int $year
+  ): array {
+    $monthlySalary = max(0.0, $monthlySalary);
+    $regularHoursPerDay = max(0.0, $regularHoursPerDay);
+    $annualWorkingDays = self::annualWorkingDaysForYear($year);
+    $dailyRate = $monthlySalary > 0
+      ? ($monthlySalary * 12.0) / $annualWorkingDays
+      : 0.0;
+    $hourlyRate = $dailyRate > 0 && $regularHoursPerDay > 0
+      ? $dailyRate / $regularHoursPerDay
+      : 0.0;
+
+    return [
+      'rate_year' => $year,
+      'annual_working_days' => $annualWorkingDays,
+      'monthly_no_of_days' => $annualWorkingDays / 12.0,
+      'daily_rate' => $dailyRate,
+      'hourly_rate' => $hourlyRate,
+    ];
+  }
+
+  public static function getPositionProfile(?string $position, ?int $agencyId = null): ?array {
     $position = trim((string)$position);
     if ($position === '') {
       return null;
@@ -53,29 +98,38 @@ final class PayrollCalculator {
       INNER JOIN payroll_multiplier_profiles m
         ON m.id = p.multiplier_profile_id
       WHERE p.position_name = ?
+        AND (? IS NULL OR p.agency_id = ? OR p.agency_id IS NULL)
         AND p.is_active = 1
+      ORDER BY CASE WHEN p.agency_id = ? THEN 0 ELSE 1 END, p.id DESC
       LIMIT 1
     ");
-    $st->execute([$position]);
+    $st->execute([$position, $agencyId, $agencyId, $agencyId]);
     $row = $st->fetch();
 
     return is_array($row) ? $row : null;
   }
 
-  public static function getRatesForPosition(?string $position): ?array {
-    $profile = self::getPositionProfile($position);
+  public static function getRatesForPosition(
+    ?string $position,
+    ?int $agencyId = null,
+    ?string $effectiveDate = null
+  ): ?array {
+    $profile = self::getPositionProfile($position, $agencyId);
     if (!$profile) {
       return null;
     }
 
     $monthlySalary = max(0.0, (float)($profile['monthly_salary'] ?? 0));
-    $monthlyDays = max(0.0, (float)($profile['monthly_no_of_days'] ?? 0));
     $regularHoursPerDay = max(0.0, (float)($profile['regular_hours_per_day'] ?? 8));
     $dailyRate = max(0.0, (float)($profile['daily_rate'] ?? 0));
     $hourlyRate = max(0.0, (float)($profile['hourly_rate'] ?? 0));
+    $rateYear = self::rateYearFromDate($effectiveDate);
+    $baseRates = self::calculateBaseRates($monthlySalary, $regularHoursPerDay, $rateYear);
+    $monthlyDays = (float)$baseRates['monthly_no_of_days'];
 
-    if ($dailyRate <= 0 && $monthlySalary > 0 && $monthlyDays > 0) {
-      $dailyRate = $monthlySalary / $monthlyDays;
+    if ($monthlySalary > 0) {
+      $dailyRate = (float)$baseRates['daily_rate'];
+      $hourlyRate = (float)$baseRates['hourly_rate'];
     }
 
     if ($hourlyRate <= 0 && $dailyRate > 0 && $regularHoursPerDay > 0) {
@@ -88,6 +142,8 @@ final class PayrollCalculator {
       'rates_description' => (string)($profile['rates_description'] ?? ''),
       'monthly_salary' => $monthlySalary,
       'monthly_no_of_days' => $monthlyDays,
+      'rate_year' => $rateYear,
+      'annual_working_days' => (int)$baseRates['annual_working_days'],
       'regular_hours_per_day' => $regularHoursPerDay,
       'daily_rate' => $dailyRate,
       'hourly_rate' => $hourlyRate,
@@ -106,9 +162,13 @@ final class PayrollCalculator {
     ];
   }
 
-  public static function getRatesForPositionOrFail(?string $position): array {
+  public static function getRatesForPositionOrFail(
+    ?string $position,
+    ?int $agencyId = null,
+    ?string $effectiveDate = null
+  ): array {
     $position = trim((string)$position);
-    $rates = self::getRatesForPosition($position);
+    $rates = self::getRatesForPosition($position, $agencyId, $effectiveDate);
 
     if (!$rates) {
       throw new RuntimeException('No payroll position profile found for position/designation: ' . $position);
@@ -164,27 +224,8 @@ final class PayrollCalculator {
         continue;
       }
 
-      $position = trim((string)($e['position'] ?? ''));
-      if ($position === '') {
-        $missingPositions[] = 'Employee #' . $employeeId . ' has no position/designation';
-        continue;
-      }
-
-      $profile = self::getPositionProfile($position);
-      if (!$profile) {
-        $missingPositions[] = $position;
-        continue;
-      }
-
-      $rates = self::getRatesForPositionOrFail($position);
-
-      $dailyRate  = (float)$rates['daily_rate'];
-      $hourlyRate = (float)$rates['hourly_rate'];
-
-      $regularHoursPerDay = max(0.0, (float)($rates['regular_hours_per_day'] ?? 8));
-      if ($hourlyRate <= 0 && $dailyRate > 0 && $regularHoursPerDay > 0) {
-        $hourlyRate = $dailyRate / $regularHoursPerDay;
-      }
+      $rateBuckets = [];
+      $resolvedHourlyRates = [];
 
       $daysPresent   = 0;
       $minutesWorked = 0;
@@ -206,7 +247,6 @@ final class PayrollCalculator {
       $regularNightDiffMinutes = 0;
       $otNightDiffMinutes      = 0;
       $nightDiffPay            = 0.0;
-      $nightDiffPremiumRate    = self::nightDiffPremiumRate($rates);
 
       foreach ($ts as $t) {
         if (!is_array($t)) {
@@ -215,6 +255,61 @@ final class PayrollCalculator {
         if (!self::isPayrollEligibleTimesheet($t)) {
           continue;
         }
+
+        $position = trim((string)($t['schedule_position_name'] ?? ''));
+        if ($position === '') {
+          $missingPositions[] = 'Employee #' . $employeeId . ' has a schedule without a position/designation';
+          continue;
+        }
+
+        $rates = self::getRatesForPosition(
+          $position,
+          $agencyId,
+          (string)($t['work_date'] ?? $from)
+        );
+        if (!$rates) {
+          $missingPositions[] = $position;
+          continue;
+        }
+
+        $dailyRate = max(0.0, (float)($t['schedule_daily_rate'] ?? 0));
+        $hourlyRate = max(0.0, (float)($t['schedule_hourly_rate'] ?? 0));
+        if ($dailyRate <= 0 && $hourlyRate <= 0) {
+          $missingPositions[] = $position . ' (schedule rate is missing)';
+          continue;
+        }
+        $regularHoursPerDay = max(0.0, (float)($rates['regular_hours_per_day'] ?? 8));
+        if ($hourlyRate <= 0 && $dailyRate > 0 && $regularHoursPerDay > 0) {
+          $hourlyRate = $dailyRate / $regularHoursPerDay;
+        }
+        $resolvedHourlyRates[] = $hourlyRate;
+
+        $bucketKey = implode('|', [
+          (string)($rates['position_id'] ?? 0),
+          number_format($dailyRate, 8, '.', ''),
+          number_format($hourlyRate, 8, '.', ''),
+        ]);
+        if (!isset($rateBuckets[$bucketKey])) {
+          $rateBuckets[$bucketKey] = [
+            'position' => $position,
+            'rates' => $rates,
+            'daily_rate' => $dailyRate,
+            'hourly_rate' => $hourlyRate,
+            'days_present' => 0,
+            'regular_minutes' => 0,
+            'regular_ot_minutes' => 0,
+            'holiday_minutes' => 0,
+            'holiday_ot_minutes' => 0,
+            'special_holiday_minutes' => 0,
+            'special_holiday_ot_minutes' => 0,
+            'sunday_minutes' => 0,
+            'sunday_ot_minutes' => 0,
+            'late_minutes' => 0,
+            'ut_minutes' => 0,
+          ];
+        }
+        $bucket =& $rateBuckets[$bucketKey];
+        $nightDiffPremiumRate = self::nightDiffPremiumRate($rates);
 
         $worked = max(0, (int)($t['minutes_worked'] ?? 0));
         $lateMinutes = max(0, (int)($t['minutes_late'] ?? 0));
@@ -230,6 +325,7 @@ final class PayrollCalculator {
 
         if ($worked > 0) {
           $daysPresent++;
+          $bucket['days_present']++;
         }
 
         $minutesWorked += $worked;
@@ -237,6 +333,8 @@ final class PayrollCalculator {
         $late += $lateMinutes;
         $ut += $utMinutes;
         $ot += $otMinutes;
+        $bucket['late_minutes'] += $lateMinutes;
+        $bucket['ut_minutes'] += $utMinutes;
 
         $holidayType = $t['holiday_type'] ?? null;
         if ($holidayType === '' || $holidayType === false) {
@@ -269,65 +367,113 @@ final class PayrollCalculator {
         if ($holidayType === 'regular') {
           $holidayMinutes += $baseMinutes;
           $holidayOtMinutes += $classifiedOtMinutes;
+          $bucket['holiday_minutes'] += $baseMinutes;
+          $bucket['holiday_ot_minutes'] += $classifiedOtMinutes;
           $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['holiday'] * $nightDiffPremiumRate);
           $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['holiday_ot'] * $nightDiffPremiumRate);
         } elseif ($holidayType === 'special') {
           $specialHolidayMinutes += $baseMinutes;
           $specialHolidayOtMinutes += $classifiedOtMinutes;
+          $bucket['special_holiday_minutes'] += $baseMinutes;
+          $bucket['special_holiday_ot_minutes'] += $classifiedOtMinutes;
           $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['special_holiday'] * $nightDiffPremiumRate);
           $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['special_holiday_ot'] * $nightDiffPremiumRate);
         } elseif ($isRestDay) {
           $sundayMinutes += $baseMinutes;
           $sundayOtMinutes += $classifiedOtMinutes;
+          $bucket['sunday_minutes'] += $baseMinutes;
+          $bucket['sunday_ot_minutes'] += $classifiedOtMinutes;
           $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['sunday'] * $nightDiffPremiumRate);
           $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['sunday_ot'] * $nightDiffPremiumRate);
         } else {
           $regularMinutes += $baseMinutes;
           $regularOtMinutes += $classifiedOtMinutes;
+          $bucket['regular_minutes'] += $baseMinutes;
+          $bucket['regular_ot_minutes'] += $classifiedOtMinutes;
           $nightDiffPay += self::computeByMinutes($hourlyRate, $baseNightDiffMinutes, (float)$rates['regular'] * $nightDiffPremiumRate);
           $nightDiffPay += self::computeByMinutes($hourlyRate, $classifiedOtNightDiffMinutes, (float)$rates['regular_ot'] * $nightDiffPremiumRate);
         }
 
         $nightDiffMinutes += $ndMinutes;
+        unset($bucket);
       }
 
       if ($minutesWorked <= 0 && $late <= 0 && $ut <= 0 && $ot <= 0 && $nd <= 0) {
         continue;
       }
 
-      $regularMultiplier = (float)$rates['regular'];
-      $monthlySalary = max(0.0, (float)($rates['monthly_salary'] ?? 0));
-      $monthlyNoOfDays = max(0.0, (float)($rates['monthly_no_of_days'] ?? 0));
+      $regularPay = 0.0;
+      $regularOtPay = 0.0;
+      $regularHolidayPay = 0.0;
+      $regularHolidayOtPay = 0.0;
+      $specialHolidayPay = 0.0;
+      $specialHolidayOtPay = 0.0;
+      $sundayPay = 0.0;
+      $sundayOtPay = 0.0;
+      $deductions = 0.0;
+      $singleRateBucket = count($rateBuckets) === 1;
       $scheduledDays = self::scheduledDaysForEmployee($employeeId, $from, $to, $buildingId);
-      $absentDays = max(0, $scheduledDays - $daysPresent);
       $periodDays = self::inclusivePeriodDays($from, $to);
-      $usesMonthlySalaryBasis = $monthlySalary > 0
-        && $monthlyNoOfDays > 0
-        && $periodDays >= (int)ceil($monthlyNoOfDays);
 
-      if ($usesMonthlySalaryBasis) {
-        $absenceDeduction = $dailyRate * $absentDays * $regularMultiplier;
-        $regularPay = max(0.0, ($monthlySalary * $regularMultiplier) - $absenceDeduction);
-      } else {
-        $regularPay = self::computeRegularBasePay($regularMinutes, $dailyRate, $hourlyRate, $regularMultiplier);
+      foreach ($rateBuckets as $bucket) {
+        $bucketRates = $bucket['rates'];
+        $bucketDailyRate = (float)$bucket['daily_rate'];
+        $bucketHourlyRate = (float)$bucket['hourly_rate'];
+        $regularMultiplier = (float)$bucketRates['regular'];
+        $monthlySalary = max(0.0, (float)($bucketRates['monthly_salary'] ?? 0));
+        $monthlyNoOfDays = max(0.0, (float)($bucketRates['monthly_no_of_days'] ?? 0));
+        $usesMonthlySalaryBasis = $singleRateBucket
+          && $monthlySalary > 0
+          && $monthlyNoOfDays > 0
+          && $periodDays >= (int)ceil($monthlyNoOfDays);
+
+        if ($usesMonthlySalaryBasis) {
+          $absentDays = max(0, $scheduledDays - (int)$bucket['days_present']);
+          $absenceDeduction = $bucketDailyRate * $absentDays * $regularMultiplier;
+          $regularPay += max(0.0, ($monthlySalary * $regularMultiplier) - $absenceDeduction);
+        } else {
+          $regularPay += self::computeRegularBasePay(
+            (int)$bucket['regular_minutes'],
+            $bucketDailyRate,
+            $bucketHourlyRate,
+            $regularMultiplier
+          );
+        }
+
+        $regularOtPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['regular_ot_minutes'], (float)$bucketRates['regular_ot']);
+        $holidayBaseMultiplier = $usesMonthlySalaryBasis
+          ? max(0.0, (float)$bucketRates['holiday'] - $regularMultiplier)
+          : (float)$bucketRates['holiday'];
+        $specialHolidayBaseMultiplier = $usesMonthlySalaryBasis
+          ? max(0.0, (float)$bucketRates['special_holiday'] - $regularMultiplier)
+          : (float)$bucketRates['special_holiday'];
+        $sundayBaseMultiplier = $usesMonthlySalaryBasis
+          ? max(0.0, (float)$bucketRates['sunday'] - $regularMultiplier)
+          : (float)$bucketRates['sunday'];
+        $regularHolidayPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['holiday_minutes'], $holidayBaseMultiplier);
+        $regularHolidayOtPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['holiday_ot_minutes'], (float)$bucketRates['holiday_ot']);
+        $specialHolidayPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['special_holiday_minutes'], $specialHolidayBaseMultiplier);
+        $specialHolidayOtPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['special_holiday_ot_minutes'], (float)$bucketRates['special_holiday_ot']);
+        $sundayPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['sunday_minutes'], $sundayBaseMultiplier);
+        $sundayOtPay += self::computeByMinutes($bucketHourlyRate, (int)$bucket['sunday_ot_minutes'], (float)$bucketRates['sunday_ot']);
+
+        $bucketDeductMinutes = max(0, (int)$bucket['late_minutes'] + (int)$bucket['ut_minutes']);
+        $bucketBaseMinutes = max(
+          0,
+          (int)$bucket['regular_minutes']
+          + (int)$bucket['holiday_minutes']
+          + (int)$bucket['special_holiday_minutes']
+          + (int)$bucket['sunday_minutes']
+        );
+        $bucketDeductMinutes = $bucketBaseMinutes > 0 ? min($bucketDeductMinutes, $bucketBaseMinutes) : 0;
+        $deductions += self::computeByMinutes($bucketHourlyRate, $bucketDeductMinutes, 1.0);
       }
 
-      $regularOtPay = self::computeByMinutes($hourlyRate, $regularOtMinutes, (float)$rates['regular_ot']);
-      $holidayBaseMultiplier = $usesMonthlySalaryBasis
-        ? max(0.0, (float)$rates['holiday'] - $regularMultiplier)
-        : (float)$rates['holiday'];
-      $specialHolidayBaseMultiplier = $usesMonthlySalaryBasis
-        ? max(0.0, (float)$rates['special_holiday'] - $regularMultiplier)
-        : (float)$rates['special_holiday'];
-      $sundayBaseMultiplier = $usesMonthlySalaryBasis
-        ? max(0.0, (float)$rates['sunday'] - $regularMultiplier)
-        : (float)$rates['sunday'];
-      $regularHolidayPay = self::computeByMinutes($hourlyRate, $holidayMinutes, $holidayBaseMultiplier);
-      $regularHolidayOtPay = self::computeByMinutes($hourlyRate, $holidayOtMinutes, (float)$rates['holiday_ot']);
-      $specialHolidayPay = self::computeByMinutes($hourlyRate, $specialHolidayMinutes, $specialHolidayBaseMultiplier);
-      $specialHolidayOtPay = self::computeByMinutes($hourlyRate, $specialHolidayOtMinutes, (float)$rates['special_holiday_ot']);
-      $sundayPay = self::computeByMinutes($hourlyRate, $sundayMinutes, $sundayBaseMultiplier);
-      $sundayOtPay = self::computeByMinutes($hourlyRate, $sundayOtMinutes, (float)$rates['sunday_ot']);
+      $summaryBucket = reset($rateBuckets);
+      $summaryRates = is_array($summaryBucket) ? (array)$summaryBucket['rates'] : [];
+      $hourlyRate = $resolvedHourlyRates !== []
+        ? array_sum($resolvedHourlyRates) / count($resolvedHourlyRates)
+        : 0.0;
 
       $subtotalPay = max(0.0,
         $regularPay
@@ -346,20 +492,6 @@ final class PayrollCalculator {
       $vatAmount = $taxBase * $vatRate;
       $withholdingTax = $taxBase * $withholdingRate;
       $totalAmount = $subtotalPay + $adminFee + $vatAmount - $withholdingTax;
-
-      $deductMinutes = max(0, $late + $ut);
-      $payableBaseMinutes = max(0, $regularMinutes + $holidayMinutes + $specialHolidayMinutes + $sundayMinutes);
-
-      if ($payableBaseMinutes > 0) {
-        $deductMinutes = min($deductMinutes, $payableBaseMinutes);
-      } else {
-        $deductMinutes = 0;
-      }
-
-      $deductions = 0.0;
-      if ($deductMinutes > 0 && $hourlyRate > 0) {
-        $deductions = $hourlyRate * ($deductMinutes / 60.0);
-      }
 
       $baseEarnings = $regularPay + $regularHolidayPay + $specialHolidayPay + $sundayPay;
       if ($deductions > $baseEarnings) {
@@ -420,7 +552,7 @@ final class PayrollCalculator {
         'adjustments'                    => round($adjustments, 2),
         'gross_pay'                      => round($grossPay, 2),
         'hourly_rate'                    => round($hourlyRate, 6),
-        'regular_ot_multiplier'          => round((float)($rates['regular_ot'] ?? 0), 6),
+        'regular_ot_multiplier'          => round((float)($summaryRates['regular_ot'] ?? 0), 6),
       ];
     }
 

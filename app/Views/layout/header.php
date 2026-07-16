@@ -9,8 +9,26 @@ $u = Auth::user();
 $path = Response::requestPath();
 
 $isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false || $path === '/change-password';
+$faviconVersionPath = __DIR__ . '/../../../public/favicon/site.webmanifest';
+$faviconVersion = is_file($faviconVersionPath) ? (string)filemtime($faviconVersionPath) : '1';
+$faviconUrl = static fn(string $file): string => e(Response::url('/favicon/' . $file) . '?v=' . $faviconVersion);
 
 if ($isAuthPage) {
+  $authTitle = $title ?? 'Timekeeping Management System';
+  ?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="apple-touch-icon" sizes="180x180" href="<?= $faviconUrl('apple-touch-icon.png') ?>">
+  <link rel="icon" type="image/png" sizes="32x32" href="<?= $faviconUrl('favicon-32x32.png') ?>">
+  <link rel="icon" type="image/png" sizes="16x16" href="<?= $faviconUrl('favicon-16x16.png') ?>">
+  <link rel="manifest" href="<?= $faviconUrl('site.webmanifest') ?>">
+  <title><?= e($authTitle) ?></title>
+</head>
+<body>
+  <?php
   return;
 }
 
@@ -170,6 +188,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       }
     })();
   </script>
+  <link rel="apple-touch-icon" sizes="180x180" href="<?= $faviconUrl('apple-touch-icon.png') ?>">
+  <link rel="icon" type="image/png" sizes="32x32" href="<?= $faviconUrl('favicon-32x32.png') ?>">
+  <link rel="icon" type="image/png" sizes="16x16" href="<?= $faviconUrl('favicon-16x16.png') ?>">
+  <link rel="manifest" href="<?= $faviconUrl('site.webmanifest') ?>">
   <link rel="stylesheet" href="<?= e(Response::url('/assets/style.css') . '?v=' . $styleVersion) ?>">
   <title><?= e($title) ?></title>
 

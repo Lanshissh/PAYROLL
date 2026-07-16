@@ -357,6 +357,10 @@ final class EmployeeSchedule extends BaseModel {
         agency_id,
         building_id,
         employee_id,
+        position_id,
+        position_name,
+        daily_rate,
+        hourly_rate,
         pc_from,
         pc_to,
         work_date,
@@ -370,7 +374,7 @@ final class EmployeeSchedule extends BaseModel {
         created_at,
         updated_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
       )
     ");
 
@@ -378,6 +382,10 @@ final class EmployeeSchedule extends BaseModel {
       $d['agency_id'],
       $d['building_id'],
       $d['employee_id'],
+      $d['position_id'],
+      $d['position_name'],
+      $d['daily_rate'],
+      $d['hourly_rate'],
       $d['pc_from'],
       $d['pc_to'],
       $d['work_date'],
@@ -404,6 +412,10 @@ final class EmployeeSchedule extends BaseModel {
         agency_id = ?,
         building_id = ?,
         employee_id = ?,
+        position_id = ?,
+        position_name = ?,
+        daily_rate = ?,
+        hourly_rate = ?,
         pc_from = ?,
         pc_to = ?,
         work_date = ?,
@@ -422,6 +434,10 @@ final class EmployeeSchedule extends BaseModel {
       $d['agency_id'],
       $d['building_id'],
       $d['employee_id'],
+      $d['position_id'],
+      $d['position_name'],
+      $d['daily_rate'],
+      $d['hourly_rate'],
       $d['pc_from'],
       $d['pc_to'],
       $d['work_date'],
@@ -625,6 +641,10 @@ final class EmployeeSchedule extends BaseModel {
       'agency_id' => $agencyId,
       'building_id' => !empty($coveredSchedule['building_id']) ? (int)$coveredSchedule['building_id'] : null,
       'employee_id' => $relieverEmployeeId,
+      'position_id' => self::nullableInt($coveredSchedule['position_id'] ?? null),
+      'position_name' => self::nullableText($coveredSchedule['position_name'] ?? null),
+      'daily_rate' => self::nullableRate($coveredSchedule['daily_rate'] ?? null),
+      'hourly_rate' => self::nullableRate($coveredSchedule['hourly_rate'] ?? null),
       'pc_from' => self::normalizeDateOrNull((string)($coveredSchedule['pc_from'] ?? '')) ?? $dutyDate,
       'pc_to' => self::normalizeDateOrNull((string)($coveredSchedule['pc_to'] ?? '')) ?? $dutyDate,
       'work_date' => $dutyDate,
@@ -644,6 +664,10 @@ final class EmployeeSchedule extends BaseModel {
         SET
           agency_id = ?,
           building_id = ?,
+          position_id = ?,
+          position_name = ?,
+          daily_rate = ?,
+          hourly_rate = ?,
           pc_from = ?,
           pc_to = ?,
           first_duty_in = ?,
@@ -661,6 +685,10 @@ final class EmployeeSchedule extends BaseModel {
       $st->execute([
         $values['agency_id'],
         $values['building_id'],
+        $values['position_id'],
+        $values['position_name'],
+        $values['daily_rate'],
+        $values['hourly_rate'],
         $values['pc_from'],
         $values['pc_to'],
         $values['first_duty_in'],
@@ -682,6 +710,10 @@ final class EmployeeSchedule extends BaseModel {
         agency_id,
         building_id,
         employee_id,
+        position_id,
+        position_name,
+        daily_rate,
+        hourly_rate,
         pc_from,
         pc_to,
         work_date,
@@ -697,13 +729,17 @@ final class EmployeeSchedule extends BaseModel {
         created_at,
         updated_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW()
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NOW()
       )
     ");
     $st->execute([
       $values['agency_id'],
       $values['building_id'],
       $values['employee_id'],
+      $values['position_id'],
+      $values['position_name'],
+      $values['daily_rate'],
+      $values['hourly_rate'],
       $values['pc_from'],
       $values['pc_to'],
       $values['work_date'],
@@ -858,6 +894,10 @@ final class EmployeeSchedule extends BaseModel {
           agency_id,
           building_id,
           employee_id,
+          position_id,
+          position_name,
+          daily_rate,
+          hourly_rate,
           pc_from,
           pc_to,
           work_date,
@@ -870,11 +910,15 @@ final class EmployeeSchedule extends BaseModel {
           created_at,
           updated_at
         ) VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW()
         )
         ON DUPLICATE KEY UPDATE
           agency_id = VALUES(agency_id),
           building_id = VALUES(building_id),
+          position_id = VALUES(position_id),
+          position_name = VALUES(position_name),
+          daily_rate = VALUES(daily_rate),
+          hourly_rate = VALUES(hourly_rate),
           pc_from = VALUES(pc_from),
           pc_to = VALUES(pc_to),
           first_duty_in = VALUES(first_duty_in),
@@ -889,6 +933,10 @@ final class EmployeeSchedule extends BaseModel {
         $effectiveAgencyId,
         $buildingId,
         $employeeId,
+        self::nullableInt($newRow['position_id'] ?? null),
+        self::nullableText($newRow['position_name'] ?? null),
+        self::nullableRate($newRow['daily_rate'] ?? null),
+        self::nullableRate($newRow['hourly_rate'] ?? null),
         $pcFrom,
         $pcTo,
         $currentRestDate,
@@ -958,6 +1006,10 @@ final class EmployeeSchedule extends BaseModel {
       'agency_id' => (int)($data['agency_id'] ?? 0),
       'building_id' => self::nullableInt($data['building_id'] ?? null),
       'employee_id' => (int)($data['employee_id'] ?? 0),
+      'position_id' => self::nullableInt($data['position_id'] ?? null),
+      'position_name' => self::nullableText($data['position_name'] ?? null),
+      'daily_rate' => self::nullableRate($data['daily_rate'] ?? null),
+      'hourly_rate' => self::nullableRate($data['hourly_rate'] ?? null),
       'pc_from' => self::normalizeDateOrNull($data['pc_from'] ?? null),
       'pc_to' => self::normalizeDateOrNull($data['pc_to'] ?? null),
       'work_date' => self::normalizeDate($data['work_date'] ?? ''),
@@ -987,6 +1039,14 @@ final class EmployeeSchedule extends BaseModel {
 
     $intVal = (int)$value;
     return $intVal > 0 ? $intVal : null;
+  }
+
+  private static function nullableRate($value): ?float {
+    if ($value === null || $value === '') {
+      return null;
+    }
+
+    return max(0.0, (float)$value);
   }
 
   private static function normalizeDate($value): string {
@@ -1058,6 +1118,10 @@ final class EmployeeSchedule extends BaseModel {
 
     $pdo = self::pdo();
     $columns = [
+      'position_id' => "ALTER TABLE employee_schedules ADD COLUMN position_id int(11) DEFAULT NULL AFTER employee_id",
+      'position_name' => "ALTER TABLE employee_schedules ADD COLUMN position_name varchar(120) DEFAULT NULL AFTER position_id",
+      'daily_rate' => "ALTER TABLE employee_schedules ADD COLUMN daily_rate decimal(18,13) DEFAULT NULL AFTER position_name",
+      'hourly_rate' => "ALTER TABLE employee_schedules ADD COLUMN hourly_rate decimal(18,13) DEFAULT NULL AFTER daily_rate",
       'reliever_request_id' => "ALTER TABLE employee_schedules ADD COLUMN reliever_request_id int(11) DEFAULT NULL AFTER overtime_out",
       'reliever_employee_id' => "ALTER TABLE employee_schedules ADD COLUMN reliever_employee_id int(11) DEFAULT NULL AFTER reliever_request_id",
       'reliever_name' => "ALTER TABLE employee_schedules ADD COLUMN reliever_name varchar(255) DEFAULT NULL AFTER reliever_employee_id",
@@ -1074,6 +1138,66 @@ final class EmployeeSchedule extends BaseModel {
 
       $pdo->exec($alterSql);
     }
+
+    $pdo->exec("
+      UPDATE employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      SET
+        es.position_name = COALESCE(NULLIF(TRIM(es.position_name), ''), NULLIF(TRIM(e.position), '')),
+        es.position_id = COALESCE(es.position_id, (
+          SELECT p.id
+          FROM payroll_positions p
+          WHERE p.is_active = 1
+            AND LOWER(TRIM(p.position_name)) = LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), e.position)))
+            AND (p.agency_id = es.agency_id OR p.agency_id IS NULL)
+          ORDER BY CASE WHEN p.agency_id = es.agency_id THEN 0 ELSE 1 END, p.id DESC
+          LIMIT 1
+        )),
+        es.daily_rate = COALESCE(es.daily_rate, (
+          SELECT CASE
+            WHEN p.monthly_salary > 0 THEN
+              (p.monthly_salary * 12) /
+              CASE
+                WHEN MOD(YEAR(es.work_date), 400) = 0
+                  OR (MOD(YEAR(es.work_date), 4) = 0 AND MOD(YEAR(es.work_date), 100) <> 0)
+                THEN 314
+                ELSE 313
+              END
+            ELSE p.daily_rate
+          END
+          FROM payroll_positions p
+          WHERE p.is_active = 1
+            AND LOWER(TRIM(p.position_name)) = LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), e.position)))
+            AND (p.agency_id = es.agency_id OR p.agency_id IS NULL)
+          ORDER BY CASE WHEN p.agency_id = es.agency_id THEN 0 ELSE 1 END, p.id DESC
+          LIMIT 1
+        )),
+        es.hourly_rate = COALESCE(es.hourly_rate, (
+          SELECT CASE
+            WHEN p.monthly_salary > 0 AND p.regular_hours_per_day > 0 THEN
+              ((p.monthly_salary * 12) /
+              CASE
+                WHEN MOD(YEAR(es.work_date), 400) = 0
+                  OR (MOD(YEAR(es.work_date), 4) = 0 AND MOD(YEAR(es.work_date), 100) <> 0)
+                THEN 314
+                ELSE 313
+              END) / p.regular_hours_per_day
+            ELSE p.hourly_rate
+          END
+          FROM payroll_positions p
+          WHERE p.is_active = 1
+            AND LOWER(TRIM(p.position_name)) = LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), e.position)))
+            AND (p.agency_id = es.agency_id OR p.agency_id IS NULL)
+          ORDER BY CASE WHEN p.agency_id = es.agency_id THEN 0 ELSE 1 END, p.id DESC
+          LIMIT 1
+        ))
+      WHERE
+        es.position_name IS NULL
+        OR TRIM(es.position_name) = ''
+        OR es.position_id IS NULL
+        OR es.daily_rate IS NULL
+        OR es.hourly_rate IS NULL
+    ");
 
     self::$relieverColumnsReady = true;
   }

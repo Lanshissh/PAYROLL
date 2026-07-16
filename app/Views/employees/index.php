@@ -28,26 +28,6 @@ if (!in_array($selectedStatus, ['all', 'active', 'inactive'], true)) {
   $selectedStatus = 'all';
 }
 
-$positionProfileMap = [];
-foreach ($positionProfiles as $profile) {
-  if (!is_array($profile)) {
-    continue;
-  }
-
-  $positionName = trim((string)($profile['position_name'] ?? ''));
-  if ($positionName === '') {
-    continue;
-  }
-
-  $positionProfileMap[$positionName] = [
-    'position_name' => $positionName,
-    'rates_description' => (string)($profile['rates_description'] ?? ''),
-    'monthly_salary' => (float)($profile['monthly_salary'] ?? 0),
-    'daily_rate' => (float)($profile['daily_rate'] ?? 0),
-    'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
-  ];
-}
-
 $employeeInitials = static function (?string $label): string {
   $label = trim((string)$label);
   if ($label === '') {
@@ -195,9 +175,6 @@ $totalEmployees = count($employees);
 $activeEmployees = 0;
 $inactiveEmployees = 0;
 $withBiometrics = 0;
-$totalDailyRate = 0.0;
-$totalHourlyRate = 0.0;
-
 foreach ($employees as $emp) {
   $status = strtolower((string)($emp['status'] ?? ''));
   $bioUid = trim((string)($emp['biometrics_uid'] ?? ''));
@@ -211,9 +188,6 @@ foreach ($employees as $emp) {
   if ($bioUid !== '') {
     $withBiometrics++;
   }
-
-  $totalDailyRate += (float)($emp['daily_rate'] ?? 0);
-  $totalHourlyRate += (float)($emp['hourly_rate'] ?? 0);
 }
 
 function employee_status_badge_class(string $status): string {
@@ -423,17 +397,6 @@ function employee_status_badge_class(string $status): string {
     border:1px solid #e5e7eb;
     border-radius:14px;
     background:#fff;
-  }
-  .rate-badge{
-    display:inline-flex;
-    align-items:center;
-    padding:4px 10px;
-    border-radius:999px;
-    font-size:12px;
-    font-weight:700;
-    border:1px solid #dcfce7;
-    background:#f0fdf4;
-    color:#166534;
   }
   .employee-file-empty{
     padding:16px;
@@ -721,11 +684,6 @@ function employee_status_badge_class(string $status): string {
     background:#0f172a !important;
     color:#bfdbfe !important;
     box-shadow:none !important;
-  }
-  html[data-theme="dark"] .rate-badge{
-    border-color:rgba(74,222,128,.34) !important;
-    background:rgba(74,222,128,.14) !important;
-    color:#86efac !important;
   }
   html[data-theme="dark"] .employee-file-empty{
     border-color:#334155 !important;
@@ -1022,10 +980,6 @@ function employee_status_badge_class(string $status): string {
           </div>
 
           <div class="field-hint">
-            Daily and hourly rates are applied automatically from <strong>Position / Designation</strong>.
-          </div>
-
-          <div class="field-hint">
             <strong>Biometrics UID</strong> is assigned later by the system admin.
           </div>
 
@@ -1116,24 +1070,18 @@ function employee_status_badge_class(string $status): string {
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
       <h2 style="margin-bottom:6px;">
-        <?= $isFinance
-          ? 'Manpower Rate List'
-          : ($isBuHead || $isOperation ? 'Manpower Schedule Review List' : 'Employee Deployment List') ?>
+        <?= $isBuHead || $isOperation ? 'Manpower Schedule Review List' : 'Employee Deployment List' ?>
       </h2>
       <div class="small" style="opacity:.85;">
-        <?= $isFinance
-          ? 'Review manpower records and update employee daily/hourly rates.'
-          : (($isBuHead || $isOperation)
-            ? 'Review employee schedule details.'
-            : ($isAgency ? 'View existing manpower records and add new manpower directly.' : 'Manage manpower profile.')) ?>
+        <?= ($isBuHead || $isOperation)
+          ? 'Review employee schedule details.'
+          : ($isAgency ? 'View existing manpower records and add new manpower directly.' : 'Manage manpower profile.') ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
-      <?= $isFinance
-        ? 'Rate entries here affect payroll voucher amounts.'
-        : (($isBuHead || $isOperation)
-          ? 'Schedule approvals affect attendance generation and payroll interpretation.'
-          : 'This data affects attendance review and payroll results.') ?>
+      <?= ($isBuHead || $isOperation)
+        ? 'Schedule approvals affect attendance generation and payroll interpretation.'
+        : 'This data affects attendance review and payroll results.' ?>
     </div>
   </div>
 
@@ -1188,8 +1136,6 @@ function employee_status_badge_class(string $status): string {
           <th>Name</th>
           <th>Agency</th>
           <th>Position</th>
-          <th>Daily Rate</th>
-          <th>Hourly Rate</th>
           <th>Biometrics UID</th>
           <th>Status</th>
           <th class="employee-actions-col" style="text-align:center;">Actions</th>
@@ -1199,7 +1145,6 @@ function employee_status_badge_class(string $status): string {
       <tbody>
       <?php foreach ($employees as $e): ?>
         <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
-        <?php $matchedProfile = $positionProfileMap[(string)($e['position'] ?? '')] ?? null; ?>
         <?php $displayName = trim((string)($e['first_name'] ?? '') . ' ' . (string)($e['last_name'] ?? '')); ?>
         <?php $photoUrl = $employeePhotoUrl($e); ?>
         <?php $employeeFiles = $employeeFilesByEmployee[(int)($e['id'] ?? 0)] ?? []; ?>
@@ -1223,14 +1168,6 @@ function employee_status_badge_class(string $status): string {
           </td>
           <td data-label="Agency"><?= e($e['agency_name'] ?? ($e['agency'] ?? '')) ?></td>
           <td data-label="Position"><?= e($e['position'] ?? '') ?></td>
-
-          <td data-label="Daily Rate">
-            <span class="rate-badge"><?= e(number_format((float)($e['daily_rate'] ?? 0), 2)) ?></span>
-          </td>
-
-          <td data-label="Hourly Rate">
-            <span class="rate-badge"><?= e(number_format((float)($e['hourly_rate'] ?? 0), 2)) ?></span>
-          </td>
 
           <td data-label="Biometrics UID">
             <span class="uid-badge <?= $bioUid === '' ? 'missing' : '' ?>">
@@ -1258,9 +1195,6 @@ function employee_status_badge_class(string $status): string {
                   data-first_name="<?= e($e['first_name'] ?? '') ?>"
                   data-last_name="<?= e($e['last_name'] ?? '') ?>"
                   data-position="<?= e($e['position'] ?? '') ?>"
-                  data-monthly_salary="<?= e((string)($matchedProfile['monthly_salary'] ?? '0')) ?>"
-                  data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
-                  data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
                   data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
                   data-status="<?= e($e['status'] ?? 'active') ?>"
                   data-photo-url="<?= e($photoUrl) ?>"
@@ -1299,7 +1233,7 @@ function employee_status_badge_class(string $status): string {
 
       <?php if (empty($employees)): ?>
         <tr>
-          <td colspan="10" style="text-align:center; padding:24px;">
+          <td colspan="8" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;"><?= $hasEmployeeFilter ? 'No manpower records matched the selected filter.' : ($isFinance ? 'No manpower records loaded.' : 'No manpower records found.') ?></div>
             <div class="small" style="opacity:.8;">
               <?= $hasEmployeeFilter
@@ -1465,9 +1399,6 @@ function employee_status_badge_class(string $status): string {
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
                   data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
-                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
-                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
-                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
                 >
                   <?= e((string)($profile['position_name'] ?? '')) ?>
                 </option>
@@ -1483,25 +1414,6 @@ function employee_status_badge_class(string $status): string {
               </div>
             </div>
           <?php endif; ?>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Monthly Rate</label>
-            <input class="input js-monthly-rate" type="number" step="0.01" value="0" readonly>
-          </div>
-          <div>
-            <label>Daily Rate</label>
-            <input class="input js-daily-rate" type="number" step="any" min="0" name="daily_rate" value="0" required>
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Hourly Rate</label>
-            <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" value="0" required>
-          </div>
-          <div></div>
         </div>
 
         <?php if ($isAdmin): ?>
@@ -1600,9 +1512,6 @@ function employee_status_badge_class(string $status): string {
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
                   data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
-                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
-                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
-                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
                 >
                   <?= e((string)($profile['position_name'] ?? '')) ?>
                 </option>
@@ -1621,25 +1530,6 @@ function employee_status_badge_class(string $status): string {
               This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee Number.
             </div>
           </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Monthly Rate</label>
-            <input class="input js-monthly-rate" type="number" step="0.01" id="emp_edit_monthly_salary" value="0" readonly>
-          </div>
-          <div>
-            <label>Daily Rate</label>
-            <input class="input js-daily-rate" type="number" step="any" min="0" name="daily_rate" id="emp_edit_daily_rate" required>
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Hourly Rate</label>
-            <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" id="emp_edit_hourly_rate" required>
-          </div>
-          <div></div>
         </div>
 
         <div>
@@ -1825,27 +1715,6 @@ function employee_status_badge_class(string $status): string {
     setBiometricStatus('UID ' + uid + ' filled in the edit form. Save to assign it.', false);
   }
 
-  function applyPositionProfile(selectEl){
-    if(!selectEl) return;
-    var form = selectEl.closest('form');
-    if(!form) return;
-
-    var option = selectEl.options[selectEl.selectedIndex];
-    if(!option) return;
-
-    var monthlySalary = option.getAttribute('data-monthly-salary');
-    var dailyRate = option.getAttribute('data-daily-rate');
-    var hourlyRate = option.getAttribute('data-hourly-rate');
-
-    var monthlyEl = form.querySelector('.js-monthly-rate');
-    var dailyEl = form.querySelector('.js-daily-rate');
-    var hourlyEl = form.querySelector('.js-hourly-rate');
-
-    if(monthlyEl && monthlySalary !== null) monthlyEl.value = monthlySalary || '0';
-    if(dailyEl && dailyRate !== null) dailyEl.value = dailyRate || '0';
-    if(hourlyEl && hourlyRate !== null) hourlyEl.value = hourlyRate || '0';
-  }
-
   function agencyIdForForm(form){
     if(!form) return '';
 
@@ -1881,7 +1750,6 @@ function employee_status_badge_class(string $status): string {
     var selected = positionSelect.options[positionSelect.selectedIndex];
     if(selected && selected.disabled && positionSelect.value !== ''){
       positionSelect.value = '';
-      applyPositionProfile(positionSelect);
     }
   }
 
@@ -1917,14 +1785,6 @@ function employee_status_badge_class(string $status): string {
     var form = document.querySelector('#empCreateModal form');
     if(!form) return;
     form.reset();
-
-    var monthlyEl = form.querySelector('.js-monthly-rate');
-    var dailyEl = form.querySelector('.js-daily-rate');
-    var hourlyEl = form.querySelector('.js-hourly-rate');
-
-    if(monthlyEl) monthlyEl.value = '0';
-    if(dailyEl) dailyEl.value = '0';
-    if(hourlyEl) hourlyEl.value = '0';
 
     filterPositionOptions(form);
     resetPhotoPreview('emp_create_photo_preview');
@@ -2026,11 +1886,6 @@ function employee_status_badge_class(string $status): string {
       return;
     }
 
-    if(e.target.matches('.js-position-select')){
-      applyPositionProfile(e.target);
-      return;
-    }
-
     if(e.target.matches('#emp_create_photo')){
       previewSelectedPhoto(e.target, 'emp_create_photo_preview');
       return;
@@ -2105,12 +1960,8 @@ function employee_status_badge_class(string $status): string {
         var editPosition = document.getElementById('emp_edit_position');
         if(editPosition) {
           editPosition.value = openBtn.getAttribute('data-position') || '';
-          applyPositionProfile(editPosition);
         }
 
-        document.getElementById('emp_edit_monthly_salary').value = openBtn.getAttribute('data-monthly_salary') || '0';
-        document.getElementById('emp_edit_daily_rate').value = openBtn.getAttribute('data-daily_rate') || '0';
-        document.getElementById('emp_edit_hourly_rate').value = openBtn.getAttribute('data-hourly_rate') || '0';
         document.getElementById('emp_edit_biometrics_uid').value = openBtn.getAttribute('data-biometrics_uid') || '';
         document.getElementById('emp_edit_status').value = openBtn.getAttribute('data-status') || 'active';
 
@@ -2131,7 +1982,6 @@ function employee_status_badge_class(string $status): string {
         filterPositionOptions(sel ? sel.closest('form') : null);
         if(editPosition) {
           editPosition.value = openBtn.getAttribute('data-position') || '';
-          applyPositionProfile(editPosition);
         }
       }
 

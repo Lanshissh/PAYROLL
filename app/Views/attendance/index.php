@@ -4,7 +4,7 @@ use App\Core\Response;
 use App\Core\View;
 
 $isAdminAttendanceReadOnly = is_role('admin');
-$canSyncAttendance = !$isAdminAttendanceReadOnly && is_role('operation');
+$canSyncAttendance = is_role('admin', 'operation', 'bu_head', 'security_head', 'agency');
 $canGenerateAttendance = !$isAdminAttendanceReadOnly && is_role('operation', 'agency');
 
 // Safe defaults for templates / static analysis
@@ -14,6 +14,8 @@ $from = $from ?? ($_GET['from'] ?? '');
 $to = $to ?? ($_GET['to'] ?? '');
 $attendanceBuildingOptions = $attendanceBuildingOptions ?? [];
 $attendanceSchedules = $attendanceSchedules ?? [];
+$biometricsDevices = $biometricsDevices ?? [];
+$selectedBiometricDeviceId = max(0, (int)($_GET['biometric_device_id'] ?? 0));
 $logs = $logs ?? [];
 $timesheets = $timesheets ?? [];
 $attendanceApproval = $attendanceApproval ?? null;
@@ -989,6 +991,25 @@ $attendancePartialData = [
               <input class="input" type="date" name="to" value="<?= e($to) ?>">
             </div>
           </div>
+
+          <?php if ($canSyncAttendance): ?>
+            <div style="margin-top:12px;">
+              <label>Saved Biometrics Device</label>
+              <select class="input" name="biometric_device_id" id="attendance_biometric_device_id">
+                <option value="">-- select device --</option>
+                <?php foreach ($biometricsDevices as $device): ?>
+                  <option
+                    value="<?= e((string)($device['id'] ?? '')) ?>"
+                    <?= (string)$selectedBiometricDeviceId === (string)($device['id'] ?? '') ? 'selected' : '' ?>
+                  >
+                    <?= e((string)($device['device_name'] ?? '')) ?>
+                    <?= !empty($device['building_name']) ? ' - ' . e((string)$device['building_name']) : '' ?>
+                    <?= !empty($device['ip_address']) ? ' (' . e((string)$device['ip_address']) . ')' : '' ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          <?php endif; ?>
         </div>
 
         <div class="modal-actions attendance-filter-actions">
@@ -1206,65 +1227,8 @@ $attendancePartialData = [
     </div>
   </div>
 
-  <div class="grid grid-2">
-    <?php if ($canSyncAttendance): ?>
-      <div class="card">
-        <div class="attendance-section-title">
-          <div>
-            <h2 style="margin:0 0 6px;">Select Biometrics Device</h2>
-            <div class="small">Choose which saved biometrics device the realtime attendance check should use.</div>
-          </div>
-        </div>
-
-        <?php $biometricsDevices = $biometricsDevices ?? []; ?>
-
-        <div class="attendance-guide">
-          <div style="font-weight:800; margin-bottom:8px;">Quick Guide</div>
-          <div class="attendance-guide-grid small">
-            <div>1. Make sure the device is powered on and connected to the same network.</div>
-            <div>2. Select the saved biometrics device for the building you want to monitor.</div>
-            <div>3. Keep this page open so realtime sync can keep checking the selected device.</div>
-            <div>4. New logs are validated into timesheets automatically as soon as they sync.</div>
-          </div>
-        </div>
-
-        <div>
-          <label>Saved Biometrics Device</label>
-          <select class="input" name="biometric_device_id" id="attendance_biometric_device_id">
-            <option value="">-- select device --</option>
-            <?php foreach ($biometricsDevices as $device): ?>
-              <option
-                value="<?= e((string)($device['id'] ?? '')) ?>"
-              >
-                <?= e((string)($device['device_name'] ?? '')) ?>
-                <?= !empty($device['building_name']) ? ' - ' . e((string)$device['building_name']) : '' ?>
-                <?= !empty($device['ip_address']) ? ' (' . e((string)$device['ip_address']) . ')' : '' ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-          <div class="small" style="margin-top:6px;">
-            Choose a biometrics device saved under Buildings. Realtime sync checks the selected device every 10 seconds while this page stays open.
-          </div>
-
-          <div class="attendance-tip-box">
-            <div class="small">
-              <b>Realtime:</b> Sync imports logs, pushes enrollments, and refreshes affected timesheets automatically.
-            </div>
-          </div>
-        </div>
-      </div>
-    <?php else: ?>
-      <div class="card">
-        <h2>Attendance Summary</h2>
-        <div class="small">
-          <?= $isAdminAttendanceReadOnly
-            ? 'Use the selected range to review attendance logs.'
-            : 'Use the selected range to submit attendance and monitor approval status.' ?>
-        </div>
-      </div>
-    <?php endif; ?>
-
-    <?php if ($canGenerateAttendance): ?>
+  <?php if ($canGenerateAttendance): ?>
+    <div class="grid grid-2">
       <div class="card">
         <div class="attendance-section-title">
           <div>
@@ -1315,10 +1279,8 @@ $attendancePartialData = [
           </div>
         </form>
       </div>
-    <?php else: ?>
-      <div></div>
-    <?php endif; ?>
-  </div>
+    </div>
+  <?php endif; ?>
 
   <?php if (!$isAdminAttendanceReadOnly): ?>
     <div class="card" id="attendance-approval-dashboard">

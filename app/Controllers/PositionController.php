@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Agency;
 use App\Models\Notification;
 use App\Models\PositionApprovalRequest;
+use App\Services\PayrollCalculator;
 use RuntimeException;
 
 final class PositionController extends BaseController {
@@ -50,6 +51,8 @@ final class PositionController extends BaseController {
       $user,
       $visibleAgencyIds
     );
+    $rateYear = (int)date('Y');
+    $annualWorkingDays = PayrollCalculator::annualWorkingDaysForYear($rateYear);
 
     $this->view('position/index', [
       'title' => 'Position / Designation',
@@ -61,6 +64,9 @@ final class PositionController extends BaseController {
       'isAgencyView' => $isAgency,
       'agencies' => $visibleAgencies,
       'selectedAgencyId' => $selectedAgencyId,
+      'rateYear' => $rateYear,
+      'annualWorkingDays' => $annualWorkingDays,
+      'monthlyEquivalentDays' => $annualWorkingDays / 12.0,
       'hideHeaderAgencyPicker' => true,
       'headerFilter' => $isAgency ? [] : [
         'modal' => 'positionAgencyFilterModal',
@@ -79,7 +85,6 @@ final class PositionController extends BaseController {
     $positionName = trim((string)($_POST['position_name'] ?? ''));
     $ratesDescription = trim((string)($_POST['rates_description'] ?? ''));
     $monthlySalary = (float)($_POST['monthly_salary'] ?? 0);
-    $monthlyNoOfDays = (float)($_POST['monthly_no_of_days'] ?? 0);
     $regularHoursPerDay = (float)($_POST['regular_hours_per_day'] ?? 0);
     $multiplierProfileId = (int)($_POST['multiplier_profile_id'] ?? 0);
     $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
@@ -93,8 +98,8 @@ final class PositionController extends BaseController {
       return;
     }
 
-    if ($monthlySalary < 0 || $monthlyNoOfDays <= 0 || $regularHoursPerDay <= 0 || $regularHoursPerDay > 24) {
-      flash_set('error', 'Monthly Salary, Monthly No. of Days, and Regular Hours per Day must be valid.');
+    if ($monthlySalary < 0 || $regularHoursPerDay <= 0 || $regularHoursPerDay > 24) {
+      flash_set('error', 'Monthly Salary and Regular Hours per Day must be valid.');
       $this->redirect($redirectPath);
       return;
     }
@@ -120,9 +125,12 @@ final class PositionController extends BaseController {
       }
     }
 
-    $annualWorkingDays = 313.0;
-    $dailyRate = $monthlySalary > 0 ? ($monthlySalary * 12.0) / $annualWorkingDays : 0.00;
-    $hourlyRate = $regularHoursPerDay > 0 ? $dailyRate / $regularHoursPerDay : 0.00;
+    $rateYear = (int)date('Y');
+    $baseRates = PayrollCalculator::calculateBaseRates($monthlySalary, $regularHoursPerDay, $rateYear);
+    $annualWorkingDays = (int)$baseRates['annual_working_days'];
+    $monthlyNoOfDays = (float)$baseRates['monthly_no_of_days'];
+    $dailyRate = (float)$baseRates['daily_rate'];
+    $hourlyRate = (float)$baseRates['hourly_rate'];
 
     try {
       $requestId = PositionApprovalRequest::saveRequest([
@@ -149,7 +157,7 @@ final class PositionController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Position Submitted',
-      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nMonthly No. of Days: {$monthlyNoOfDays}\nAnnual Working Days: 313\nRegular Hours per Day: {$regularHoursPerDay}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
+      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nRate Year: {$rateYear}\nAnnual Working Days: {$annualWorkingDays}\nRegular Hours per Day: {$regularHoursPerDay}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
     );
 
     $this->notifyPositionReviewers(

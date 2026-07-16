@@ -213,13 +213,14 @@ final class ZKService
             }
 
             if (array_key_exists('uid', $row) || array_key_exists('time', $row)) {
-                $uid = trim((string)($row['uid'] ?? ''));
+                $recordUid = trim((string)($row['record_uid'] ?? $row['uid'] ?? ''));
+                $userId = trim((string)($row['user_id'] ?? $row['id'] ?? ''));
+                $uid = $userId !== '' ? $userId : $recordUid;
                 $timestamp = trim((string)($row['time'] ?? ''));
-                $recordUid = trim((string)($row['record_uid'] ?? $uid));
             } else {
                 $recordUid = trim((string)($row[0] ?? ''));
                 $userId = trim((string)($row[1] ?? ''));
-                $uid = $recordUid !== '' ? $recordUid : $userId;
+                $uid = $userId !== '' ? $userId : $recordUid;
                 $timestamp = trim((string)($row[3] ?? ''));
             }
 

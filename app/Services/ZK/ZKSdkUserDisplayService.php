@@ -3,6 +3,12 @@ namespace App\Services\ZK;
 
 final class ZKSdkUserDisplayService
 {
+    public static function available(): bool
+    {
+        return is_file(__DIR__ . '/zk_user_display_name.ps1')
+            && is_file(self::powershellPath());
+    }
+
     public static function setDisplayName(array $device, string $deviceUserId, string $displayName): array
     {
         $ip = trim((string)($device['ip_address'] ?? ''));
@@ -27,10 +33,7 @@ final class ZKSdkUserDisplayService
             throw new \RuntimeException('ZKTeco SDK user display helper was not found: ' . $helper);
         }
 
-        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
-        if ($powershell === '') {
-            $powershell = 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
-        }
+        $powershell = self::powershellPath();
 
         if (!is_file($powershell)) {
             throw new \RuntimeException('32-bit Windows PowerShell was not found: ' . $powershell);
@@ -98,6 +101,14 @@ final class ZKSdkUserDisplayService
             'output' => $output,
             'fields' => self::parseFields($protocolLine),
         ];
+    }
+
+    private static function powershellPath(): string
+    {
+        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
+        return $powershell !== ''
+            ? $powershell
+            : 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
     }
 
     private static function parseFields(string $line): array

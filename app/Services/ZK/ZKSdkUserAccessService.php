@@ -3,6 +3,12 @@ namespace App\Services\ZK;
 
 final class ZKSdkUserAccessService
 {
+    public static function templateActionsAvailable(): bool
+    {
+        return is_file(__DIR__ . '/zk_user_template_access.ps1')
+            && is_file(self::powershellPath());
+    }
+
     public static function blockTemplates(array $device, string $deviceUserId, string $backupPath): array
     {
         return self::runTemplateAction($device, $deviceUserId, 'block', $backupPath);
@@ -32,10 +38,7 @@ final class ZKSdkUserAccessService
             throw new \RuntimeException('ZKTeco SDK user access helper was not found: ' . $helper);
         }
 
-        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
-        if ($powershell === '') {
-            $powershell = 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
-        }
+        $powershell = self::powershellPath();
 
         if (!is_file($powershell)) {
             throw new \RuntimeException('32-bit Windows PowerShell was not found: ' . $powershell);
@@ -87,10 +90,7 @@ final class ZKSdkUserAccessService
             throw new \RuntimeException('ZKTeco SDK user template helper was not found: ' . $helper);
         }
 
-        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
-        if ($powershell === '') {
-            $powershell = 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
-        }
+        $powershell = self::powershellPath();
 
         if (!is_file($powershell)) {
             throw new \RuntimeException('32-bit Windows PowerShell was not found: ' . $powershell);
@@ -219,6 +219,14 @@ final class ZKSdkUserAccessService
             'output' => $output,
             'fields' => self::parseFields($protocolLine),
         ];
+    }
+
+    private static function powershellPath(): string
+    {
+        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
+        return $powershell !== ''
+            ? $powershell
+            : 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
     }
 
     private static function parseFields(string $line): array

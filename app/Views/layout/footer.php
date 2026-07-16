@@ -16,7 +16,9 @@ $isAuthPage = in_array($path, ['/login', '/register', '/forgot-password', '/chan
 $user = Auth::user();
 $role = strtolower(trim((string)($user['role'] ?? '')));
 $canRunBiometricsHeartbeat = !$isAuthPage && $role === 'admin';
-$canRunAttendanceHeartbeat = !$isAuthPage && $path !== '/attendance' && in_array($role, ['admin', 'operation'], true);
+$canRunAttendanceHeartbeat = !$isAuthPage
+  && in_array($role, ['admin', 'operation', 'bu_head', 'security_head', 'agency'], true)
+  && $path !== '/attendance';
 $globalRealtimeGroupsByPath = [
   '/' => 'directory,timekeeping,manpower,payroll',
   '/users' => 'directory',

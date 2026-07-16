@@ -14,6 +14,7 @@ $from = trim((string)($from ?? ''));
 $to = trim((string)($to ?? ''));
 $hasScheduleDateRange = (bool)($hasScheduleDateRange ?? ($from !== '' && $to !== ''));
 $employees = $employees ?? [];
+$schedulePositionProfiles = is_array($schedulePositionProfiles ?? null) ? $schedulePositionProfiles : [];
 $schedules = $schedules ?? [];
 $viewerSchedules = $viewerSchedules ?? [];
 $viewerWorkflowStages = $viewerWorkflowStages ?? [];
@@ -351,6 +352,7 @@ foreach ($viewerSchedules as $scheduleRow) {
       'employee_name' => $groupEmployeeName,
       'employee_no' => (string)($scheduleRow['employee_no'] ?? ''),
       'position' => (string)($scheduleRow['position'] ?? ''),
+      'position_name' => (string)($scheduleRow['position_name'] ?? $scheduleRow['position'] ?? ''),
       'photo_path' => (string)($scheduleRow['photo_path'] ?? ''),
       'building_name' => (string)($scheduleRow['building_name'] ?? ''),
       'date_from' => $groupWorkDate,
@@ -3145,7 +3147,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     (string)($pickerGroup['employee_name'] ?? ''),
                     (string)($pickerGroup['employee_id'] ?? '')
                   );
-                  $pickerPosition = trim((string)($pickerGroup['position'] ?? ''));
+                  $pickerPosition = trim((string)($pickerGroup['position_name'] ?? $pickerGroup['position'] ?? ''));
                   $pickerMetaParts = [];
                   if (!empty($pickerGroup['employee_no'])) {
                     $pickerMetaParts[] = 'Employee No: ' . (string)$pickerGroup['employee_no'];
@@ -3185,7 +3187,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 (string)($group['employee_name'] ?? ''),
                 (string)($group['employee_id'] ?? '')
               );
-              $groupPosition = trim((string)($group['position'] ?? ''));
+              $groupPosition = trim((string)($group['position_name'] ?? $group['position'] ?? ''));
               $groupFilterText = trim(strtolower(
                 (string)($group['employee_name'] ?? '') . ' ' .
                 (string)($group['employee_no'] ?? '') . ' ' .
@@ -3225,6 +3227,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                   <thead>
                     <tr>
                       <th>Date</th>
+                      <th>Position</th>
+                      <th>Rates</th>
                       <th>1st Duty</th>
                       <th>2nd Duty</th>
                       <th>Overtime</th>
@@ -3251,6 +3255,9 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         $secondDuty = $fmtTime($row['second_duty_in'] ?? null) . ' - ' . $fmtTime($row['second_duty_out'] ?? null);
                         $otDuty = $fmtTime($row['overtime_in'] ?? null) . ' - ' . $fmtTime($row['overtime_out'] ?? null);
                         $remarks = trim((string)($row['remarks'] ?? ''));
+                        $rowPosition = trim((string)($row['position_name'] ?? $row['position'] ?? ''));
+                        $rowDailyRate = (float)($row['daily_rate'] ?? 0);
+                        $rowHourlyRate = (float)($row['hourly_rate'] ?? 0);
                         $relieverName = trim((string)($row['reliever_name'] ?? ''));
                         $relieverContact = trim((string)($row['reliever_contact'] ?? ''));
                         $rowAgencyId = (int)($row['agency_id'] ?? 0);
@@ -3267,6 +3274,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         $canManageScheduleRow = $canManageSchedules && !$rowScheduleLocked;
                         $rowFilterText = trim(strtolower(
                           $fmtDate((string)($row['work_date'] ?? '')) . ' ' .
+                          $rowPosition . ' ' .
                           $firstDuty . ' ' .
                           $secondDuty . ' ' .
                           $otDuty . ' ' .
@@ -3294,6 +3302,11 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                             </div>
                           <?php endif; ?>
                         </td>
+                        <td data-label="Position"><?= $rowPosition !== '' ? e($rowPosition) : '-' ?></td>
+                        <td data-label="Rates">
+                          <span class="small">Daily: <?= e(number_format($rowDailyRate, 2)) ?></span><br>
+                          <span class="small">Hourly: <?= e(number_format($rowHourlyRate, 2)) ?></span>
+                        </td>
                         <td data-label="1st Duty"><span class="tk-badge"><?= e($firstDuty) ?></span></td>
                         <td data-label="2nd Duty"><span class="tk-badge"><?= e($secondDuty) ?></span></td>
                         <td data-label="Overtime"><span class="tk-badge success"><?= e($otDuty) ?></span></td>
@@ -3311,6 +3324,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                                 data-work_date="<?= e((string)($row['work_date'] ?? '')) ?>"
                                 data-pc_from="<?= e((string)($row['pc_from'] ?? '')) ?>"
                                 data-pc_to="<?= e((string)($row['pc_to'] ?? '')) ?>"
+                                data-position_name="<?= e((string)($row['position_name'] ?? $row['position'] ?? '')) ?>"
                                 data-first_duty_in="<?= e((string)($row['first_duty_in'] ?? '')) ?>"
                                 data-first_duty_out="<?= e((string)($row['first_duty_out'] ?? '')) ?>"
                                 data-second_duty_in="<?= e((string)($row['second_duty_in'] ?? '')) ?>"
@@ -3518,6 +3532,29 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
         <div class="row">
           <div>
+            <label>Schedule Position</label>
+            <select class="input js-schedule-position" name="position_name" id="tk_schedule_position" required>
+              <option value="">-- select position --</option>
+              <?php foreach ($schedulePositionProfiles as $profile): ?>
+                <option
+                  value="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
+                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
+                ><?= e((string)($profile['position_name'] ?? '')) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="schedule-rate-preview">
+            <label>Position Rates</label>
+            <div class="small">
+              Daily: <strong data-schedule-daily-rate>0.00</strong>
+              &middot; Hourly: <strong data-schedule-hourly-rate>0.00</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
             <label>PC From</label>
             <input class="input" type="date" name="pc_from">
           </div>
@@ -3638,6 +3675,29 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           <div>
             <label>Building</label>
             <input class="input" type="text" id="edit_schedule_building_name" readonly>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Schedule Position</label>
+            <select class="input js-schedule-position" name="position_name" id="edit_schedule_position" required>
+              <option value="">-- select position --</option>
+              <?php foreach ($schedulePositionProfiles as $profile): ?>
+                <option
+                  value="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
+                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
+                ><?= e((string)($profile['position_name'] ?? '')) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="schedule-rate-preview">
+            <label>Position Rates</label>
+            <div class="small">
+              Daily: <strong data-schedule-daily-rate>0.00</strong>
+              &middot; Hourly: <strong data-schedule-hourly-rate>0.00</strong>
+            </div>
           </div>
         </div>
 
@@ -3779,6 +3839,29 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     if(agencyTarget) agencyTarget.value = agencyName;
     if(buildingTarget) buildingTarget.value = buildingName;
     syncEmployeePreview(previewPrefix, opt);
+  }
+
+  function syncSchedulePosition(selectEl){
+    if(!selectEl) return;
+    var form = selectEl.closest('form');
+    if(!form) return;
+    var option = selectEl.options[selectEl.selectedIndex];
+    var daily = option ? (option.getAttribute('data-daily-rate') || '0') : '0';
+    var hourly = option ? (option.getAttribute('data-hourly-rate') || '0') : '0';
+    var dailyTarget = form.querySelector('[data-schedule-daily-rate]');
+    var hourlyTarget = form.querySelector('[data-schedule-hourly-rate]');
+    if(dailyTarget) dailyTarget.textContent = Number(daily || 0).toFixed(2);
+    if(hourlyTarget) hourlyTarget.textContent = Number(hourly || 0).toFixed(2);
+  }
+
+  function selectEmployeeDefaultSchedulePosition(employeeSelect, positionSelect){
+    if(!employeeSelect || !positionSelect) return;
+    var employeeOption = employeeSelect.options[employeeSelect.selectedIndex];
+    var employeePosition = employeeOption ? (employeeOption.getAttribute('data-position') || '') : '';
+    if(employeePosition !== ''){
+      positionSelect.value = employeePosition;
+    }
+    syncSchedulePosition(positionSelect);
   }
 
   function resetAddScheduleModal(){
@@ -4147,16 +4230,29 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   }
 
   var createEmployeeSelect = document.getElementById('tk_employee_id');
+  var createPositionSelect = document.getElementById('tk_schedule_position');
   if(createEmployeeSelect){
     createEmployeeSelect.addEventListener('change', function(){
       syncEmployeeContext(createEmployeeSelect, 'tk_agency_name', 'tk_building_name', 'tk_employee');
+      selectEmployeeDefaultSchedulePosition(createEmployeeSelect, createPositionSelect);
+    });
+  }
+  if(createPositionSelect){
+    createPositionSelect.addEventListener('change', function(){
+      syncSchedulePosition(createPositionSelect);
     });
   }
 
   var editEmployeeSelect = document.getElementById('edit_schedule_employee_id');
+  var editPositionSelect = document.getElementById('edit_schedule_position');
   if(editEmployeeSelect){
     editEmployeeSelect.addEventListener('change', function(){
       syncEmployeeContext(editEmployeeSelect, 'edit_schedule_agency_name', 'edit_schedule_building_name', 'edit_schedule_employee');
+    });
+  }
+  if(editPositionSelect){
+    editPositionSelect.addEventListener('change', function(){
+      syncSchedulePosition(editPositionSelect);
     });
   }
 
@@ -4532,6 +4628,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         setVal('edit_schedule_work_date', openBtn.getAttribute('data-work_date'));
         setVal('edit_schedule_pc_from', openBtn.getAttribute('data-pc_from'));
         setVal('edit_schedule_pc_to', openBtn.getAttribute('data-pc_to'));
+        setVal('edit_schedule_position', openBtn.getAttribute('data-position_name'));
         setVal('edit_schedule_first_duty_in', openBtn.getAttribute('data-first_duty_in'));
         setVal('edit_schedule_first_duty_out', openBtn.getAttribute('data-first_duty_out'));
         setVal('edit_schedule_second_duty_in', openBtn.getAttribute('data-second_duty_in'));
@@ -4545,6 +4642,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         if(editEmployeeSelect){
           syncEmployeeContext(editEmployeeSelect, 'edit_schedule_agency_name', 'edit_schedule_building_name', 'edit_schedule_employee');
         }
+        syncSchedulePosition(editPositionSelect);
       }
 
       if(currentOverlay && currentOverlay.id !== modalId && !keepParentOpen){

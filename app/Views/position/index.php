@@ -12,6 +12,11 @@ $isAgencyView = (isset($isAgencyView) && $isAgencyView) || (function_exists('is_
 $canInputPositions = function_exists('is_role') && is_role('finance');
 $canApprovePositions = function_exists('is_role') && is_role('finance_supervisor');
 $selectedAgencyId = isset($selectedAgencyId) && $selectedAgencyId !== null ? (int)$selectedAgencyId : null;
+$rateYear = isset($rateYear) ? (int)$rateYear : (int)date('Y');
+$annualWorkingDays = isset($annualWorkingDays) ? (int)$annualWorkingDays : 313;
+$monthlyEquivalentDays = isset($monthlyEquivalentDays)
+  ? (float)$monthlyEquivalentDays
+  : $annualWorkingDays / 12.0;
 $selectedAgencyName = '';
 foreach ($agencies as $agencyRow) {
   if (is_array($agencyRow) && $selectedAgencyId !== null && (int)($agencyRow['id'] ?? 0) === $selectedAgencyId) {
@@ -213,7 +218,7 @@ if (!function_exists('position_status_label')) {
           <th style="min-width:180px;">Description</th>
           <th style="min-width:140px;">Multiplier</th>
           <th style="min-width:140px;">Monthly Salary</th>
-          <th style="min-width:130px;">Monthly Days</th>
+          <th style="min-width:150px;">Annual Working Days</th>
           <th style="min-width:130px;">Regular Hours</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:120px;">Hourly Rate</th>
@@ -231,7 +236,7 @@ if (!function_exists('position_status_label')) {
             <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
             <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
             <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
-            <td data-label="Monthly Days"><?= e(number_format((float)($profile['monthly_no_of_days'] ?? 0), 2)) ?></td>
+            <td data-label="Annual Working Days"><?= e((string)$annualWorkingDays) ?> (<?= e((string)$rateYear) ?>)</td>
             <td data-label="Regular Hours"><?= e(number_format((float)($profile['regular_hours_per_day'] ?? 8), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
@@ -291,7 +296,7 @@ if (!function_exists('position_status_label')) {
           <th style="min-width:180px;">Description</th>
           <th style="min-width:140px;">Multiplier</th>
           <th style="min-width:140px;">Monthly Salary</th>
-          <th style="min-width:130px;">Monthly Days</th>
+          <th style="min-width:150px;">Annual Working Days</th>
           <th style="min-width:130px;">Regular Hours</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:120px;">Hourly Rate</th>
@@ -309,7 +314,7 @@ if (!function_exists('position_status_label')) {
             <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
             <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
             <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
-            <td data-label="Monthly Days"><?= e(number_format((float)($profile['monthly_no_of_days'] ?? 0), 2)) ?></td>
+            <td data-label="Annual Working Days"><?= e((string)$annualWorkingDays) ?> (<?= e((string)$rateYear) ?>)</td>
             <td data-label="Regular Hours"><?= e(number_format((float)($profile['regular_hours_per_day'] ?? 8), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
@@ -488,8 +493,9 @@ if (!function_exists('position_status_label')) {
             <input class="input" type="number" step="0.01" min="0" name="monthly_salary" id="create_monthly_salary" required>
           </div>
           <div>
-            <label>Monthly No. of Days</label>
-            <input class="input" type="number" step="0.01" min="1" name="monthly_no_of_days" id="create_monthly_no_of_days" required>
+            <label>Annual Working Days (<?= e((string)$rateYear) ?>)</label>
+            <input class="input" type="number" value="<?= e((string)$annualWorkingDays) ?>" readonly>
+            <input type="hidden" name="monthly_no_of_days" id="create_monthly_no_of_days" value="<?= e((string)$monthlyEquivalentDays) ?>">
           </div>
         </div>
 
@@ -509,7 +515,7 @@ if (!function_exists('position_status_label')) {
             <label>Hourly Rate</label>
             <input class="input" type="number" step="0.01" min="0" name="hourly_rate" id="create_hourly_rate" readonly>
           </div>
-          <div class="small" style="align-self:end; padding-bottom:12px;">Daily Rate = Monthly Salary &times; 12 &divide; 313. Hourly Rate = Daily Rate &divide; Regular Hours per Day.</div>
+          <div class="small" style="align-self:end; padding-bottom:12px;">Daily Rate = Monthly Salary &times; 12 &divide; <?= e((string)$annualWorkingDays) ?>. The divisor is 313 for a normal year and 314 for a leap year.</div>
         </div>
       </div>
 
@@ -574,8 +580,9 @@ if (!function_exists('position_status_label')) {
             <input class="input" type="number" step="0.01" min="0" name="monthly_salary" id="edit_monthly_salary" value="<?= e(position_value($positionRecord, 'monthly_salary')) ?>" required>
           </div>
           <div>
-            <label>Monthly No. of Days</label>
-            <input class="input" type="number" step="0.01" min="1" name="monthly_no_of_days" id="edit_monthly_no_of_days" value="<?= e(position_value($positionRecord, 'monthly_no_of_days')) ?>" required>
+            <label>Annual Working Days (<?= e((string)$rateYear) ?>)</label>
+            <input class="input" type="number" value="<?= e((string)$annualWorkingDays) ?>" readonly>
+            <input type="hidden" name="monthly_no_of_days" id="edit_monthly_no_of_days" value="<?= e((string)$monthlyEquivalentDays) ?>">
           </div>
         </div>
 
@@ -595,7 +602,7 @@ if (!function_exists('position_status_label')) {
             <label>Hourly Rate</label>
             <input class="input" type="number" step="0.01" min="0" name="hourly_rate" id="edit_hourly_rate" value="<?= e(position_value($positionRecord, 'hourly_rate')) ?>" readonly>
           </div>
-          <div class="small" style="align-self:end; padding-bottom:12px;">Daily Rate = Monthly Salary &times; 12 &divide; 313. Hourly Rate = Daily Rate &divide; Regular Hours per Day.</div>
+          <div class="small" style="align-self:end; padding-bottom:12px;">Daily Rate = Monthly Salary &times; 12 &divide; <?= e((string)$annualWorkingDays) ?>. The divisor is 313 for a normal year and 314 for a leap year.</div>
         </div>
       </div>
 
@@ -718,6 +725,7 @@ if (!function_exists('position_status_label')) {
   }
 
   function bindRateComputation(prefix){
+    var annualWorkingDays = <?= json_encode($annualWorkingDays) ?>;
     var monthlySalary = document.getElementById(prefix + '_monthly_salary');
     var regularHours = document.getElementById(prefix + '_regular_hours_per_day');
     var dailyRate = document.getElementById(prefix + '_daily_rate');
@@ -733,7 +741,7 @@ if (!function_exists('position_status_label')) {
       var hourly = 0;
 
       if (salary > 0 && hours > 0) {
-        daily = (salary * 12) / 313;
+        daily = (salary * 12) / annualWorkingDays;
         hourly = daily / hours;
       }
 
@@ -781,7 +789,7 @@ if (!function_exists('position_status_label')) {
         if(ratesDescriptionEl) ratesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
         if(multiplierEl) multiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
         if(monthlySalaryEl) monthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
-        if(monthlyDaysEl) monthlyDaysEl.value = openBtn.getAttribute('data-monthly-no-of-days') || '';
+        if(monthlyDaysEl) monthlyDaysEl.value = <?= json_encode((string)$monthlyEquivalentDays) ?>;
         if(regularHoursEl) regularHoursEl.value = openBtn.getAttribute('data-regular-hours-per-day') || '8';
         if(dailyRateEl) dailyRateEl.value = openBtn.getAttribute('data-daily-rate') || '0.00';
         if(hourlyRateEl) hourlyRateEl.value = openBtn.getAttribute('data-hourly-rate') || '0.00';
@@ -813,7 +821,7 @@ if (!function_exists('position_status_label')) {
           if(createRatesDescriptionEl) createRatesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
           if(createMultiplierEl) createMultiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
           if(createMonthlySalaryEl) createMonthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
-          if(createMonthlyDaysEl) createMonthlyDaysEl.value = openBtn.getAttribute('data-monthly-no-of-days') || '';
+          if(createMonthlyDaysEl) createMonthlyDaysEl.value = <?= json_encode((string)$monthlyEquivalentDays) ?>;
           if(createRegularHoursEl) createRegularHoursEl.value = openBtn.getAttribute('data-regular-hours-per-day') || '8';
           if(createDailyRateEl) createDailyRateEl.value = openBtn.getAttribute('data-daily-rate') || '0.00';
           if(createHourlyRateEl) createHourlyRateEl.value = openBtn.getAttribute('data-hourly-rate') || '0.00';

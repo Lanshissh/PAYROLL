@@ -176,9 +176,16 @@ final class Timesheet extends BaseModel {
   public static function forEmployeeRange(int $employeeId, string $from, string $to, ?int $buildingId = null): array {
     self::ensureValidationColumns();
 
-    $sql = "SELECT t.*, 1 AS has_payroll_schedule
+    $sql = "SELECT
+        t.*,
+        1 AS has_payroll_schedule,
+        es.position_id AS schedule_position_id,
+        es.position_name AS schedule_position_name,
+        es.daily_rate AS schedule_daily_rate,
+        es.hourly_rate AS schedule_hourly_rate
       FROM timesheets t
       INNER JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
+      INNER JOIN employees e ON e.id = t.employee_id
       WHERE t.employee_id = ?
         AND t.work_date BETWEEN ? AND ?
         " . self::payrollEligibleWhereSql('t', 'es');
