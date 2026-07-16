@@ -225,6 +225,7 @@ final class CalendarController extends BaseController
           SELECT 1
           FROM attendance_approvals aa
           WHERE aa.agency_id = es.agency_id
+            AND aa.workflow_type = 'schedule'
             AND (aa.building_id = 0 OR aa.building_id = COALESCE(es.building_id, 0))
             AND es.work_date BETWEEN aa.period_start AND aa.period_end
             AND (aa.status = 'bu_head_approved' OR aa.bu_head_approved_at IS NOT NULL)

@@ -225,6 +225,7 @@ final class DashboardController extends BaseController
       FROM attendance_approvals aa
       JOIN agencies a ON a.id = aa.agency_id
       WHERE aa.status = 'agency_submitted'
+        AND aa.workflow_type = 'schedule'
         AND aa.operation_approved_at IS NULL
         AND (
           a.building_id IN ($placeholders)

@@ -31,6 +31,7 @@ final class App {
   public function run(): void {
     CSRF::verify();
     User::ensurePasswordPolicyColumns();
+    AttendanceController::ensureAttendanceApprovalColumns();
 
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

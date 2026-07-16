@@ -763,18 +763,27 @@ final class AttendanceController extends BaseController {
     $useTwoStepWorkflow = (bool)($data['attendanceUsesTwoStepWorkflow'] ?? false);
     $hasSelectedBuilding = $selectedBuildingId > 0;
 
+    $selectedAgencyCategory = '';
+    foreach ($agencies as $agency) {
+      if ((string)$agencyId === (string)($agency['id'] ?? '')) {
+        $selectedAgencyCategory = strtolower(trim((string)($agency['category'] ?? '')));
+        break;
+      }
+    }
+
     $canSubmitAttendance = $this->userHasAnyRole($u, 'agency');
-    $canOperationApproveAttendance = $this->userHasAnyRole($u, 'operation');
-    $canSecurityHeadApproveAttendance = $this->userHasAnyRole($u, 'security_head');
+    $canOperationApproveAttendance =
+      $this->userHasAnyRole($u, 'operation') &&
+      $selectedAgencyCategory === 'housekeeping';
+    $canSecurityHeadApproveAttendance =
+      $this->userHasAnyRole($u, 'security_head') &&
+      $selectedAgencyCategory === 'security';
 
     $canSubmitNow =
       $canSubmitAttendance &&
       !empty($agencyId) &&
       $attendanceWorkflowStage === 'draft' &&
-      (
-        (int)($attendanceSummary['rows_count'] ?? 0) > 0 ||
-        (int)($scheduleSummary['total_rows'] ?? 0) > 0
-      );
+      (int)($attendanceSummary['rows_count'] ?? 0) > 0;
 
     $canApproveNow =
       $canOperationApproveAttendance &&
@@ -782,7 +791,11 @@ final class AttendanceController extends BaseController {
       $hasSelectedBuilding &&
       $attendanceWorkflowStage === 'agency_submitted';
 
-    $canFinalApproveNow = false;
+    $canFinalApproveNow =
+      $canSecurityHeadApproveAttendance &&
+      !empty($agencyId) &&
+      $hasSelectedBuilding &&
+      $attendanceWorkflowStage === 'agency_submitted';
 
     $canRejectNow =
       !empty($agencyId) &&
@@ -1044,7 +1057,7 @@ final class AttendanceController extends BaseController {
           $viewerBuildingIds = $this->accessibleAttendanceBuildingIdsForAgency($u, $viewerAgencyId);
           $viewerBuildingId = count($viewerBuildingIds) === 1 ? (int)$viewerBuildingIds[0] : 0;
         }
-        $viewerApproval = $this->findAttendanceApproval($viewerAgencyId, $from, $to, $viewerBuildingId > 0 ? $viewerBuildingId : null);
+        $viewerApproval = $this->findAttendanceApproval($viewerAgencyId, $from, $to, $viewerBuildingId > 0 ? $viewerBuildingId : null, 'schedule');
         $viewerWorkflowStages[$viewerAgencyId] = $this->scheduleWorkflowStage($viewerApproval, $agenciesById[$viewerAgencyId] ?? null);
         $viewerWorkflowLabels[$viewerAgencyId] = $this->scheduleWorkflowLabel($viewerApproval, $agenciesById[$viewerAgencyId] ?? null);
       } else {
@@ -1116,7 +1129,7 @@ final class AttendanceController extends BaseController {
       $schedules = EmployeeSchedule::all($agencyId, $from, $to, $employeeId, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
       if ($hasSelectedScheduleRange) {
-        $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null);
+        $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to, $selectedScheduleBuildingId > 0 ? $selectedScheduleBuildingId : null, 'schedule');
         if ($attendanceApproval === null && $selectedScheduleBuildingId <= 0) {
           foreach ($scheduleApprovalPeriods as $approvalPeriod) {
             if (
@@ -1314,6 +1327,7 @@ final class AttendanceController extends BaseController {
         ))), 0) AS content_sig
       FROM attendance_approvals
       WHERE agency_id IN ($agencyPlaceholders)
+        AND workflow_type = 'schedule'
     ";
 
     if ($from !== '' && $to !== '') {
@@ -2145,7 +2159,7 @@ final class AttendanceController extends BaseController {
       if ($agencyIdFilter !== null && $agencyIdFilter > 0 && $firstWorkDate !== null && $lastWorkDate !== null && ($created > 0 || $updated > 0)) {
           $approvalBuildingIds = array_values($importedScheduleBuildingIds);
           if ($approvalBuildingIds === []) {
-              $this->upsertAttendanceApprovalGenerated($agencyIdFilter, $firstWorkDate, $lastWorkDate, (int)Auth::id(), true);
+              $this->upsertAttendanceApprovalGenerated($agencyIdFilter, $firstWorkDate, $lastWorkDate, (int)Auth::id(), true, null, 'schedule');
           } else {
               foreach ($approvalBuildingIds as $approvalBuildingId) {
                   $this->upsertAttendanceApprovalGenerated(
@@ -2154,7 +2168,8 @@ final class AttendanceController extends BaseController {
                       $lastWorkDate,
                       (int)Auth::id(),
                       true,
-                      (int)$approvalBuildingId
+                      (int)$approvalBuildingId,
+                      'schedule'
                   );
               }
           }
@@ -2660,7 +2675,7 @@ final class AttendanceController extends BaseController {
       $oldPcTo = trim((string)($row['pc_to'] ?? ''));
       $oldScopeFrom = $oldPcFrom !== '' ? $oldPcFrom : $workDate;
       $oldScopeTo = $oldPcTo !== '' ? $oldPcTo : $workDate;
-      $approval = $this->findAttendanceApproval($rowAgencyId, $oldScopeFrom, $oldScopeTo, $rowBuildingId > 0 ? $rowBuildingId : null);
+      $approval = $this->findAttendanceApproval($rowAgencyId, $oldScopeFrom, $oldScopeTo, $rowBuildingId > 0 ? $rowBuildingId : null, 'schedule');
       if ($this->scheduleWorkflowStage($approval, ['category' => (string)($row['agency_category'] ?? '')]) !== 'draft') {
         flash_set('error', 'Only draft schedule periods can be edited in bulk.');
         $this->redirect('/timekeeping?agency_id=' . urlencode((string)$rowAgencyId));
@@ -5285,18 +5300,20 @@ final class AttendanceController extends BaseController {
     $timesheetCount = Timesheet::countByAgencyRange($agencyId, $from, $to, $scopedBuildingId);
     $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to, $scopedBuildingId);
     $scheduleCount = (int)($scheduleSummary['total_rows'] ?? 0);
+    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
+    $useTwoStepWorkflow = $returnTo === 'timekeeping';
 
-    if ($timesheetCount <= 0 && $scheduleCount <= 0) {
+    if (($useTwoStepWorkflow && $scheduleCount <= 0) || (!$useTwoStepWorkflow && $timesheetCount <= 0)) {
+      $recordType = $useTwoStepWorkflow ? 'schedule rows' : 'timesheets';
       flash_set('error', $buildingId > 0
-        ? 'No timesheets or schedule rows found for this agency, building, and date range.'
-        : 'No timesheets or schedule rows found for this agency and date range.');
+        ? "No {$recordType} found for this agency, building, and date range."
+        : "No {$recordType} found for this agency and date range.");
       $this->redirect($redirect);
       return;
     }
 
-    $returnTo = strtolower(trim((string)($_POST['return_to'] ?? 'attendance')));
-    $useTwoStepWorkflow = $returnTo === 'timekeeping';
-    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
+    $workflowType = $useTwoStepWorkflow ? 'schedule' : 'attendance';
+    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId, $workflowType);
     $stage = $this->attendanceWorkflowStage($approval, $useTwoStepWorkflow);
 
     if ($stage !== 'draft') {
@@ -5305,7 +5322,7 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $this->markAttendanceSubmitted($agencyId, $from, $to, (int)Auth::id(), $buildingId);
+    $this->markAttendanceSubmitted($agencyId, $from, $to, (int)Auth::id(), $buildingId, $workflowType);
 
     AuditLog::log((int)Auth::id(), 'Attendance Submitted by Agency',
       "Agency ID: {$agencyId}\nBuilding ID: " . ($buildingId > 0 ? (string)$buildingId : 'ALL') . "\nRange: {$from} to {$to}\nTimesheets: {$timesheetCount}\nSchedule Rows: {$scheduleCount}"
@@ -5382,7 +5399,8 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
+    $workflowType = $isSchedulePeriod ? 'schedule' : 'attendance';
+    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId, $workflowType);
     $stage = $isSchedulePeriod
       ? $this->scheduleWorkflowStage($approval, $agency)
       : $this->attendanceWorkflowStage($approval, false);
@@ -5400,7 +5418,7 @@ final class AttendanceController extends BaseController {
     }
 
     $reviewerId = (int)Auth::id();
-    $this->markAttendanceOperationApproved($agencyId, $from, $to, $reviewerId, $remarks, $buildingId);
+    $this->markAttendanceOperationApproved($agencyId, $from, $to, $reviewerId, $remarks, $buildingId, $workflowType);
 
     AuditLog::log((int)Auth::id(), 'Attendance Approved by BU Operation',
       "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nRemarks: {$remarks}"
@@ -5499,7 +5517,8 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
+    $workflowType = $isSchedulePeriod ? 'schedule' : 'attendance';
+    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId, $workflowType);
 
     $stage = $isSchedulePeriod
       ? $this->scheduleWorkflowStage($approval, $agency)
@@ -5522,7 +5541,7 @@ final class AttendanceController extends BaseController {
     $reviewerId = (int)Auth::id();
 
     if ($isSchedulePeriod && $role === 'security_head') {
-      $this->markAttendanceOperationApproved($agencyId, $from, $to, $reviewerId, $remarks, $buildingId);
+      $this->markAttendanceOperationApproved($agencyId, $from, $to, $reviewerId, $remarks, $buildingId, $workflowType);
 
       AuditLog::log($reviewerId, 'Schedule Approved by Security Head',
         "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nForwarded To: BU Head\nRemarks: {$remarks}"
@@ -5541,15 +5560,34 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $this->markAttendanceBuHeadApproved($agencyId, $from, $to, $reviewerId, $remarks, $buildingId);
-    $approvedImportedOt = OvertimeRequest::approveImportedScheduleRange(
-      $agencyId,
-      $from,
-      $to,
-      $reviewerId,
-      'Approved with schedule period. ' . $remarks,
-      $buildingId
-    );
+    $approvedImportedOt = 0;
+
+    // Attendance must be stamped approved after all payroll-affecting OT
+    // synchronization. Otherwise the freshness check sees newer timesheets and
+    // immediately hides this approved period from payroll voucher creation.
+    if (!$isSchedulePeriod) {
+      $approvedImportedOt = OvertimeRequest::approveImportedScheduleRange(
+        $agencyId,
+        $from,
+        $to,
+        $reviewerId,
+        'Approved with schedule period. ' . $remarks,
+        $buildingId
+      );
+    }
+
+    $this->markAttendanceBuHeadApproved($agencyId, $from, $to, $reviewerId, $remarks, $buildingId, $workflowType);
+
+    if ($isSchedulePeriod) {
+      $approvedImportedOt = OvertimeRequest::approveImportedScheduleRange(
+        $agencyId,
+        $from,
+        $to,
+        $reviewerId,
+        'Approved with schedule period. ' . $remarks,
+        $buildingId
+      );
+    }
 
     $auditTitle = $role === 'bu_head' ? 'Schedule Approved by BU Head' : 'Attendance Approved by Security Head';
     AuditLog::log((int)Auth::id(), $auditTitle,
@@ -5645,7 +5683,8 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId);
+    $workflowType = $isSchedulePeriod ? 'schedule' : 'attendance';
+    $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId, $workflowType);
 
     $stage = $isSchedulePeriod
       ? $this->scheduleWorkflowStage($approval, $agency)
@@ -5665,7 +5704,7 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    $this->markAttendanceRejectedToDraft($agencyId, $from, $to, (int)Auth::id(), $remarks, $buildingId);
+    $this->markAttendanceRejectedToDraft($agencyId, $from, $to, (int)Auth::id(), $remarks, $buildingId, $workflowType);
 
     $roleLabel = match($role) {
       'bu_head' => 'BU Head',
@@ -7357,6 +7396,7 @@ final class AttendanceController extends BaseController {
       'admin' => "aa.status <> 'draft'",
       default => '',
     };
+    $workflowType = $isSchedulePeriod ? 'schedule' : 'attendance';
 
     if ($approvalCondition === '') {
       return 0;
@@ -7367,13 +7407,14 @@ final class AttendanceController extends BaseController {
       SELECT DISTINCT aa.building_id
       FROM attendance_approvals aa
       WHERE aa.agency_id = ?
+        AND aa.workflow_type = ?
         AND aa.period_start = ?
         AND aa.period_end = ?
         AND aa.building_id IN ($placeholders)
         AND {$approvalCondition}
       ORDER BY aa.building_id ASC
     ");
-    $st->execute(array_merge([$agencyId, $from, $to], $reviewableBuildingIds));
+    $st->execute(array_merge([$agencyId, $workflowType, $from, $to], $reviewableBuildingIds));
 
     $buildingIds = array_values(array_unique(array_filter(
       array_map(static fn($value): int => (int)$value, array_column($st->fetchAll(), 'building_id')),
@@ -7592,6 +7633,7 @@ final class AttendanceController extends BaseController {
       JOIN agencies a ON a.id = aa.agency_id
       LEFT JOIN buildings b ON b.id = COALESCE(NULLIF(aa.building_id, 0), a.building_id)
       WHERE aa.status = 'agency_submitted'
+        AND aa.workflow_type = 'schedule'
         AND aa.agency_id IN ($placeholders)
         AND {$approvalCondition}
       ORDER BY
@@ -7686,6 +7728,7 @@ final class AttendanceController extends BaseController {
       JOIN agencies a ON a.id = aa.agency_id
       LEFT JOIN buildings b ON b.id = COALESCE(NULLIF(aa.building_id, 0), a.building_id)
       WHERE aa.status = 'agency_submitted'
+        AND aa.workflow_type = 'attendance'
         AND aa.agency_id IN ($agencyPlaceholders)
         {$buildingSql}
         AND {$approvalCondition}
@@ -7717,7 +7760,7 @@ final class AttendanceController extends BaseController {
       $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $periodStart, $periodEnd, $buildingId > 0 ? $buildingId : null);
       $scheduleRows = (int)($scheduleSummary['total_rows'] ?? 0);
       $timesheetRows = (int)($attendanceSummary['rows_count'] ?? 0);
-      if ($scheduleRows <= 0 && $timesheetRows <= 0) {
+      if ($timesheetRows <= 0) {
         continue;
       }
 
@@ -7790,6 +7833,7 @@ final class AttendanceController extends BaseController {
       LEFT JOIN users approval_reviewer ON approval_reviewer.id = aa.bu_head_approved_by
       LEFT JOIN users operation_reviewer ON operation_reviewer.id = aa.operation_approved_by
       WHERE aa.agency_id IN ($agencyPlaceholders)
+        AND aa.workflow_type = 'schedule'
         {$buildingSql}
       ORDER BY
         aa.period_end DESC,
@@ -8136,6 +8180,7 @@ final class AttendanceController extends BaseController {
       SELECT *
       FROM attendance_approvals
       WHERE agency_id = ?
+        AND workflow_type = 'schedule'
       ORDER BY
         COALESCE(bu_head_approved_at, operation_approved_at, submitted_at, generated_at, updated_at, created_at) DESC,
         period_end DESC,
@@ -8633,6 +8678,7 @@ final class AttendanceController extends BaseController {
       FROM attendance_approvals aa
       LEFT JOIN agencies a ON a.id = aa.agency_id
       WHERE aa.agency_id = ?
+        AND aa.workflow_type = 'schedule'
         AND aa.building_id = ?
         AND aa.period_start <= ?
         AND aa.period_end >= ?
@@ -8658,10 +8704,11 @@ final class AttendanceController extends BaseController {
     return $row ?: null;
   }
 
-  private function findAttendanceApproval(int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
+  private function findAttendanceApproval(int $agencyId, string $from, string $to, ?int $buildingId = null, string $workflowType = 'attendance'): ?array {
     $this->ensureAttendanceApprovalColumns();
 
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $workflowType = $workflowType === 'schedule' ? 'schedule' : 'attendance';
 
     $st = DB::pdo()->prepare("
       SELECT aa.*,
@@ -8678,6 +8725,7 @@ final class AttendanceController extends BaseController {
         AND aa.building_id = ?
         AND aa.period_start = ?
         AND aa.period_end = ?
+        AND aa.workflow_type = ?
       ORDER BY
         CASE aa.status
           WHEN 'bu_head_approved' THEN 3
@@ -8693,7 +8741,7 @@ final class AttendanceController extends BaseController {
         aa.created_at DESC
       LIMIT 1
     ");
-    $st->execute([$agencyId, $scopeBuildingId, $from, $to]);
+    $st->execute([$agencyId, $scopeBuildingId, $from, $to, $workflowType]);
     $row = $st->fetch();
     return $row ?: null;
   }
@@ -9064,6 +9112,7 @@ final class AttendanceController extends BaseController {
         updated_at = NOW()
       WHERE agency_id = ?
         AND building_id = ?
+        AND workflow_type = 'schedule'
         AND period_start <= ?
         AND period_end >= ?
         AND (
@@ -9081,16 +9130,17 @@ final class AttendanceController extends BaseController {
     return (int)$st->rowCount();
   }
 
-  private function upsertAttendanceApprovalGenerated(int $agencyId, string $from, string $to, int $userId, bool $resetWorkflow = false, ?int $buildingId = null): void {
+  private function upsertAttendanceApprovalGenerated(int $agencyId, string $from, string $to, int $userId, bool $resetWorkflow = false, ?int $buildingId = null, string $workflowType = 'attendance'): void {
     $this->ensureAttendanceApprovalColumns();
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $workflowType = $workflowType === 'schedule' ? 'schedule' : 'attendance';
 
     if ($resetWorkflow) {
       $st = DB::pdo()->prepare("
         INSERT INTO attendance_approvals
-          (agency_id, building_id, period_start, period_end, status, generated_by, generated_at, created_at, updated_at)
+          (agency_id, building_id, workflow_type, period_start, period_end, status, generated_by, generated_at, created_at, updated_at)
         VALUES
-          (?, ?, ?, ?, 'draft', ?, NOW(), NOW(), NOW())
+          (?, ?, ?, ?, ?, 'draft', ?, NOW(), NOW(), NOW())
         ON DUPLICATE KEY UPDATE
           generated_by = VALUES(generated_by),
           generated_at = VALUES(generated_at),
@@ -9105,15 +9155,15 @@ final class AttendanceController extends BaseController {
           updated_at = NOW(),
           status = 'draft'
       ");
-      $st->execute([$agencyId, $scopeBuildingId, $from, $to, $userId]);
+      $st->execute([$agencyId, $scopeBuildingId, $workflowType, $from, $to, $userId]);
       return;
     }
 
     $st = DB::pdo()->prepare("
       INSERT INTO attendance_approvals
-        (agency_id, building_id, period_start, period_end, status, generated_by, generated_at, created_at, updated_at)
+        (agency_id, building_id, workflow_type, period_start, period_end, status, generated_by, generated_at, created_at, updated_at)
       VALUES
-        (?, ?, ?, ?, 'draft', ?, NOW(), NOW(), NOW())
+        (?, ?, ?, ?, ?, 'draft', ?, NOW(), NOW(), NOW())
       ON DUPLICATE KEY UPDATE
         generated_by = COALESCE(generated_by, VALUES(generated_by)),
         generated_at = COALESCE(generated_at, VALUES(generated_at)),
@@ -9124,17 +9174,18 @@ final class AttendanceController extends BaseController {
       ELSE 'draft'
         END
     ");
-    $st->execute([$agencyId, $scopeBuildingId, $from, $to, $userId]);
+    $st->execute([$agencyId, $scopeBuildingId, $workflowType, $from, $to, $userId]);
   }
 
-  private function markAttendanceSubmitted(int $agencyId, string $from, string $to, int $userId, ?int $buildingId = null): void {
+  private function markAttendanceSubmitted(int $agencyId, string $from, string $to, int $userId, ?int $buildingId = null, string $workflowType = 'attendance'): void {
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $workflowType = $workflowType === 'schedule' ? 'schedule' : 'attendance';
 
     $st = DB::pdo()->prepare("
       INSERT INTO attendance_approvals
-        (agency_id, building_id, period_start, period_end, status, submitted_by, submitted_at, created_at, updated_at)
+        (agency_id, building_id, workflow_type, period_start, period_end, status, submitted_by, submitted_at, created_at, updated_at)
       VALUES
-        (?, ?, ?, ?, 'agency_submitted', ?, NOW(), NOW(), NOW())
+        (?, ?, ?, ?, ?, 'agency_submitted', ?, NOW(), NOW(), NOW())
       ON DUPLICATE KEY UPDATE
         status = 'agency_submitted',
         submitted_by = VALUES(submitted_by),
@@ -9147,17 +9198,19 @@ final class AttendanceController extends BaseController {
         final_approval_remarks = NULL,
         updated_at = NOW()
     ");
-    $st->execute([$agencyId, $scopeBuildingId, $from, $to, $userId]);
+    $st->execute([$agencyId, $scopeBuildingId, $workflowType, $from, $to, $userId]);
   }
 
-  private function markAttendanceOperationApproved(int $agencyId, string $from, string $to, int $userId, string $remarks, ?int $buildingId = null): void {
+  private function markAttendanceOperationApproved(int $agencyId, string $from, string $to, int $userId, string $remarks, ?int $buildingId = null, string $workflowType = 'attendance'): void {
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $workflowType = $workflowType === 'schedule' ? 'schedule' : 'attendance';
 
     $st = DB::pdo()->prepare("
       INSERT INTO attendance_approvals
         (
           agency_id,
           building_id,
+          workflow_type,
           period_start,
           period_end,
           status,
@@ -9168,7 +9221,7 @@ final class AttendanceController extends BaseController {
           updated_at
         )
       VALUES
-        (?, ?, ?, ?, 'agency_submitted', ?, NOW(), ?, NOW(), NOW())
+        (?, ?, ?, ?, ?, 'agency_submitted', ?, NOW(), ?, NOW(), NOW())
       ON DUPLICATE KEY UPDATE
         status = 'agency_submitted',
         operation_approved_by = VALUES(operation_approved_by),
@@ -9179,17 +9232,19 @@ final class AttendanceController extends BaseController {
         final_approval_remarks = NULL,
         updated_at = NOW()
     ");
-    $st->execute([$agencyId, $scopeBuildingId, $from, $to, $userId, $remarks]);
+    $st->execute([$agencyId, $scopeBuildingId, $workflowType, $from, $to, $userId, $remarks]);
   }
 
-  private function markAttendanceBuHeadApproved(int $agencyId, string $from, string $to, int $userId, string $remarks, ?int $buildingId = null): void {
+  private function markAttendanceBuHeadApproved(int $agencyId, string $from, string $to, int $userId, string $remarks, ?int $buildingId = null, string $workflowType = 'attendance'): void {
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $workflowType = $workflowType === 'schedule' ? 'schedule' : 'attendance';
 
     $st = DB::pdo()->prepare("
       INSERT INTO attendance_approvals
       (
         agency_id,
         building_id,
+        workflow_type,
         period_start,
         period_end,
         status,
@@ -9200,7 +9255,7 @@ final class AttendanceController extends BaseController {
         updated_at
       )
       VALUES
-      (?, ?, ?, ?, 'bu_head_approved', ?, NOW(), ?, NOW(), NOW())
+      (?, ?, ?, ?, ?, 'bu_head_approved', ?, NOW(), ?, NOW(), NOW())
       ON DUPLICATE KEY UPDATE
       status = 'bu_head_approved',
       bu_head_approved_by = VALUES(bu_head_approved_by),
@@ -9210,17 +9265,18 @@ final class AttendanceController extends BaseController {
       operation_approved_at = COALESCE(operation_approved_at, VALUES(bu_head_approved_at)),
       updated_at = NOW()
     ");
-    $st->execute([$agencyId, $scopeBuildingId, $from, $to, $userId, $remarks]);
+    $st->execute([$agencyId, $scopeBuildingId, $workflowType, $from, $to, $userId, $remarks]);
   }
 
-  private function markAttendanceRejectedToDraft(int $agencyId, string $from, string $to, int $userId, string $remarks, ?int $buildingId = null): void {
+  private function markAttendanceRejectedToDraft(int $agencyId, string $from, string $to, int $userId, string $remarks, ?int $buildingId = null, string $workflowType = 'attendance'): void {
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $workflowType = $workflowType === 'schedule' ? 'schedule' : 'attendance';
 
     $st = DB::pdo()->prepare("
       INSERT INTO attendance_approvals
-        (agency_id, building_id, period_start, period_end, status, reviewed_by, reviewed_at, remarks, created_at, updated_at)
+        (agency_id, building_id, workflow_type, period_start, period_end, status, reviewed_by, reviewed_at, remarks, created_at, updated_at)
       VALUES
-        (?, ?, ?, ?, 'draft', ?, NOW(), ?, NOW(), NOW())
+        (?, ?, ?, ?, ?, 'draft', ?, NOW(), ?, NOW(), NOW())
       ON DUPLICATE KEY UPDATE
         status = 'draft',
         submitted_by = NULL,
@@ -9236,7 +9292,7 @@ final class AttendanceController extends BaseController {
         remarks = VALUES(remarks),
         updated_at = NOW()
     ");
-    $st->execute([$agencyId, $scopeBuildingId, $from, $to, $userId, $remarks]);
+    $st->execute([$agencyId, $scopeBuildingId, $workflowType, $from, $to, $userId, $remarks]);
   }
 
   private function attendanceWorkflowStage(?array $approval, bool $useTwoStepWorkflow = false): string {
@@ -9366,15 +9422,15 @@ final class AttendanceController extends BaseController {
     return $matchCount >= $minimumWords;
   }
 
-  private function ensureAttendanceApprovalColumns(): void {
+  public static function ensureAttendanceApprovalColumns(): void {
     if (self::$attendanceApprovalColumnsReady) {
       return;
     }
 
     $pdo = DB::pdo();
-
     $columns = [
       'building_id' => "ALTER TABLE attendance_approvals ADD COLUMN building_id int(11) NOT NULL DEFAULT 0 AFTER agency_id",
+      'workflow_type' => "ALTER TABLE attendance_approvals ADD COLUMN workflow_type varchar(20) NOT NULL DEFAULT 'attendance' AFTER building_id",
       'operation_approved_by' => "ALTER TABLE attendance_approvals ADD COLUMN operation_approved_by int(11) DEFAULT NULL AFTER submitted_at",
       'operation_approved_at' => "ALTER TABLE attendance_approvals ADD COLUMN operation_approved_at datetime DEFAULT NULL AFTER operation_approved_by",
       'reviewed_by' => "ALTER TABLE attendance_approvals ADD COLUMN reviewed_by int(11) DEFAULT NULL AFTER bu_head_approved_at",
@@ -9419,6 +9475,7 @@ final class AttendanceController extends BaseController {
       LEFT JOIN attendance_approvals scoped
         ON scoped.agency_id = aa.agency_id
        AND scoped.building_id = a.building_id
+       AND scoped.workflow_type = aa.workflow_type
        AND scoped.period_start = aa.period_start
        AND scoped.period_end = aa.period_end
        AND scoped.id <> aa.id
@@ -9434,15 +9491,86 @@ final class AttendanceController extends BaseController {
       return (bool)$st->fetch();
     };
 
-    if (!$indexExists('uniq_attendance_approvals_scope')) {
+    if ($indexExists('uniq_attendance_approvals_scope')) {
+      $pdo->exec("ALTER TABLE attendance_approvals DROP INDEX uniq_attendance_approvals_scope");
+    }
+
+    if (!$indexExists('uniq_attendance_approvals_workflow_scope')) {
       $pdo->exec("
         ALTER TABLE attendance_approvals
-        ADD UNIQUE KEY uniq_attendance_approvals_scope (agency_id, building_id, period_start, period_end)
+        ADD UNIQUE KEY uniq_attendance_approvals_workflow_scope (agency_id, building_id, workflow_type, period_start, period_end)
       ");
     }
 
     if ($indexExists('uniq_attendance_approvals_period')) {
       $pdo->exec("ALTER TABLE attendance_approvals DROP INDEX uniq_attendance_approvals_period");
+    }
+
+    $pdo->exec("
+      CREATE TABLE IF NOT EXISTS app_migrations (
+        migration_key varchar(190) NOT NULL PRIMARY KEY,
+        applied_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $workflowMigrationKey = 'separate_schedule_attendance_approvals_v2';
+    $workflowMigration = $pdo->prepare("SELECT 1 FROM app_migrations WHERE migration_key = ? LIMIT 1");
+    $workflowMigration->execute([$workflowMigrationKey]);
+
+    if (!$workflowMigration->fetchColumn()) {
+      $pdo->exec("
+        INSERT INTO attendance_approvals (
+          agency_id, building_id, workflow_type, period_start, period_end, status,
+          generated_by, generated_at, submitted_by, submitted_at,
+          operation_approved_by, operation_approved_at,
+          bu_head_approved_by, bu_head_approved_at,
+          reviewed_by, reviewed_at, remarks,
+          operation_approval_remarks, final_approval_remarks,
+          created_at, updated_at
+        )
+        SELECT
+          legacy.agency_id, legacy.building_id, 'schedule', legacy.period_start, legacy.period_end, legacy.status,
+          legacy.generated_by, legacy.generated_at, legacy.submitted_by, legacy.submitted_at,
+          legacy.operation_approved_by, legacy.operation_approved_at,
+          legacy.bu_head_approved_by, legacy.bu_head_approved_at,
+          legacy.reviewed_by, legacy.reviewed_at, legacy.remarks,
+          legacy.operation_approval_remarks, legacy.final_approval_remarks,
+          legacy.created_at, legacy.updated_at
+        FROM attendance_approvals legacy
+        WHERE legacy.workflow_type = 'attendance'
+          AND EXISTS (
+            SELECT 1
+            FROM employee_schedules es
+            WHERE es.agency_id = legacy.agency_id
+              AND (legacy.building_id = 0 OR es.building_id = legacy.building_id)
+              AND COALESCE(es.pc_from, es.work_date) = legacy.period_start
+              AND COALESCE(es.pc_to, es.work_date) = legacy.period_end
+          )
+        ON DUPLICATE KEY UPDATE workflow_type = VALUES(workflow_type)
+      ");
+
+      $pdo->exec("
+        DELETE legacy
+        FROM attendance_approvals legacy
+        WHERE legacy.workflow_type = 'attendance'
+          AND EXISTS (
+            SELECT 1
+            FROM employee_schedules es
+            WHERE es.agency_id = legacy.agency_id
+              AND (legacy.building_id = 0 OR es.building_id = legacy.building_id)
+              AND es.work_date BETWEEN legacy.period_start AND legacy.period_end
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM timesheets t
+            JOIN employees e ON e.id = t.employee_id
+            WHERE e.agency_id = legacy.agency_id
+              AND (legacy.building_id = 0 OR COALESCE(t.building_id, 0) = legacy.building_id)
+              AND t.work_date BETWEEN legacy.period_start AND legacy.period_end
+          )
+      ");
+
+      $recordWorkflowMigration = $pdo->prepare("INSERT INTO app_migrations (migration_key, applied_at) VALUES (?, NOW())");
+      $recordWorkflowMigration->execute([$workflowMigrationKey]);
     }
 
     $indexColumns = [

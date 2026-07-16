@@ -22,6 +22,11 @@ final class PayrollCalculator {
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
     ");
 
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
+    ");
+
     $st = DB::pdo()->prepare("
       SELECT
         p.id,
@@ -29,6 +34,7 @@ final class PayrollCalculator {
         p.rates_description,
         p.monthly_salary,
         p.monthly_no_of_days,
+        p.regular_hours_per_day,
         p.daily_rate,
         p.hourly_rate,
         p.multiplier_profile_id,
@@ -64,6 +70,7 @@ final class PayrollCalculator {
 
     $monthlySalary = max(0.0, (float)($profile['monthly_salary'] ?? 0));
     $monthlyDays = max(0.0, (float)($profile['monthly_no_of_days'] ?? 0));
+    $regularHoursPerDay = max(0.0, (float)($profile['regular_hours_per_day'] ?? 8));
     $dailyRate = max(0.0, (float)($profile['daily_rate'] ?? 0));
     $hourlyRate = max(0.0, (float)($profile['hourly_rate'] ?? 0));
 
@@ -71,8 +78,8 @@ final class PayrollCalculator {
       $dailyRate = $monthlySalary / $monthlyDays;
     }
 
-    if ($hourlyRate <= 0 && $dailyRate > 0) {
-      $hourlyRate = $dailyRate / 8.0;
+    if ($hourlyRate <= 0 && $dailyRate > 0 && $regularHoursPerDay > 0) {
+      $hourlyRate = $dailyRate / $regularHoursPerDay;
     }
 
     return [
@@ -81,6 +88,7 @@ final class PayrollCalculator {
       'rates_description' => (string)($profile['rates_description'] ?? ''),
       'monthly_salary' => $monthlySalary,
       'monthly_no_of_days' => $monthlyDays,
+      'regular_hours_per_day' => $regularHoursPerDay,
       'daily_rate' => $dailyRate,
       'hourly_rate' => $hourlyRate,
       'multiplier_profile_id' => (int)($profile['multiplier_profile_id'] ?? 0),
@@ -173,8 +181,9 @@ final class PayrollCalculator {
       $dailyRate  = (float)$rates['daily_rate'];
       $hourlyRate = (float)$rates['hourly_rate'];
 
-      if ($hourlyRate <= 0 && $dailyRate > 0) {
-        $hourlyRate = $dailyRate / 8.0;
+      $regularHoursPerDay = max(0.0, (float)($rates['regular_hours_per_day'] ?? 8));
+      if ($hourlyRate <= 0 && $dailyRate > 0 && $regularHoursPerDay > 0) {
+        $hourlyRate = $dailyRate / $regularHoursPerDay;
       }
 
       $daysPresent   = 0;
@@ -286,14 +295,38 @@ final class PayrollCalculator {
         continue;
       }
 
-      $regularPay = self::computeRegularBasePay($regularMinutes, $dailyRate, $hourlyRate, (float)$rates['regular']);
+      $regularMultiplier = (float)$rates['regular'];
+      $monthlySalary = max(0.0, (float)($rates['monthly_salary'] ?? 0));
+      $monthlyNoOfDays = max(0.0, (float)($rates['monthly_no_of_days'] ?? 0));
+      $scheduledDays = self::scheduledDaysForEmployee($employeeId, $from, $to, $buildingId);
+      $absentDays = max(0, $scheduledDays - $daysPresent);
+      $periodDays = self::inclusivePeriodDays($from, $to);
+      $usesMonthlySalaryBasis = $monthlySalary > 0
+        && $monthlyNoOfDays > 0
+        && $periodDays >= (int)ceil($monthlyNoOfDays);
+
+      if ($usesMonthlySalaryBasis) {
+        $absenceDeduction = $dailyRate * $absentDays * $regularMultiplier;
+        $regularPay = max(0.0, ($monthlySalary * $regularMultiplier) - $absenceDeduction);
+      } else {
+        $regularPay = self::computeRegularBasePay($regularMinutes, $dailyRate, $hourlyRate, $regularMultiplier);
+      }
 
       $regularOtPay = self::computeByMinutes($hourlyRate, $regularOtMinutes, (float)$rates['regular_ot']);
-      $regularHolidayPay = self::computeByMinutes($hourlyRate, $holidayMinutes, (float)$rates['holiday']);
+      $holidayBaseMultiplier = $usesMonthlySalaryBasis
+        ? max(0.0, (float)$rates['holiday'] - $regularMultiplier)
+        : (float)$rates['holiday'];
+      $specialHolidayBaseMultiplier = $usesMonthlySalaryBasis
+        ? max(0.0, (float)$rates['special_holiday'] - $regularMultiplier)
+        : (float)$rates['special_holiday'];
+      $sundayBaseMultiplier = $usesMonthlySalaryBasis
+        ? max(0.0, (float)$rates['sunday'] - $regularMultiplier)
+        : (float)$rates['sunday'];
+      $regularHolidayPay = self::computeByMinutes($hourlyRate, $holidayMinutes, $holidayBaseMultiplier);
       $regularHolidayOtPay = self::computeByMinutes($hourlyRate, $holidayOtMinutes, (float)$rates['holiday_ot']);
-      $specialHolidayPay = self::computeByMinutes($hourlyRate, $specialHolidayMinutes, (float)$rates['special_holiday']);
+      $specialHolidayPay = self::computeByMinutes($hourlyRate, $specialHolidayMinutes, $specialHolidayBaseMultiplier);
       $specialHolidayOtPay = self::computeByMinutes($hourlyRate, $specialHolidayOtMinutes, (float)$rates['special_holiday_ot']);
-      $sundayPay = self::computeByMinutes($hourlyRate, $sundayMinutes, (float)$rates['sunday']);
+      $sundayPay = self::computeByMinutes($hourlyRate, $sundayMinutes, $sundayBaseMultiplier);
       $sundayOtPay = self::computeByMinutes($hourlyRate, $sundayOtMinutes, (float)$rates['sunday_ot']);
 
       $subtotalPay = max(0.0,
@@ -433,6 +466,44 @@ final class PayrollCalculator {
     }
 
     return max(0.0, self::computeByMinutes($hourlyRate, $minutes, $regularMultiplier));
+  }
+
+  private static function scheduledDaysForEmployee(int $employeeId, string $from, string $to, ?int $buildingId): int {
+    if ($employeeId <= 0 || $from === '' || $to === '') {
+      return 0;
+    }
+
+    $sql = "
+      SELECT COUNT(DISTINCT work_date)
+      FROM employee_schedules
+      WHERE employee_id = ?
+        AND work_date BETWEEN ? AND ?
+    ";
+    $params = [$employeeId, $from, $to];
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND building_id = ?";
+      $params[] = $buildingId;
+    }
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    return max(0, (int)$st->fetchColumn());
+  }
+
+  private static function inclusivePeriodDays(string $from, string $to): int {
+    try {
+      $start = new \DateTimeImmutable($from);
+      $end = new \DateTimeImmutable($to);
+    } catch (\Throwable $e) {
+      return 0;
+    }
+
+    if ($end < $start) {
+      return 0;
+    }
+
+    return (int)$start->diff($end)->days + 1;
   }
 
   private static function computeByMinutes(float $hourlyRate, int $minutes, float $multiplier): float {

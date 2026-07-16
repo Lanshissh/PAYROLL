@@ -513,7 +513,7 @@ $canRejectApproval =
 $scheduleRejectionRemarks = trim((string)($attendanceApproval['remarks'] ?? ''));
 $scheduleRejectedBy = trim((string)($attendanceApproval['reviewed_by_name'] ?? ''));
 $showScheduleRejectionNotice =
-  strtolower(trim((string)($attendanceApproval['status'] ?? ''))) === 'draft'
+  $attendanceWorkflowStage !== 'bu_head_approved'
   && trim((string)($attendanceApproval['reviewed_at'] ?? '')) !== ''
   && $scheduleRejectionRemarks !== '';
 $scheduleFinalApprovalRemarks = trim((string)($attendanceApproval['final_approval_remarks'] ?? ''));
@@ -2603,7 +2603,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                 $periodRejectionRemarks = trim((string)($approvalPeriod['remarks'] ?? ''));
                 $periodRejectedBy = trim((string)($approvalPeriod['reviewed_by_name'] ?? ''));
                 $showPeriodRejectionNotice =
-                  strtolower(trim((string)($approvalPeriod['status'] ?? ''))) === 'draft'
+                  $periodStage !== 'bu_head_approved'
                   && trim((string)($approvalPeriod['reviewed_at'] ?? '')) !== ''
                   && $periodRejectionRemarks !== '';
                 $periodFinalApprovalRemarks = trim((string)($approvalPeriod['final_approval_remarks'] ?? ''));

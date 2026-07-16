@@ -24,6 +24,11 @@ final class PositionApprovalRequest extends BaseModel {
     ");
 
     $pdo->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
+    ");
+
+    $pdo->exec("
       ALTER TABLE payroll_multiplier_profiles
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
     ");
@@ -65,6 +70,7 @@ final class PositionApprovalRequest extends BaseModel {
         rates_description varchar(255) DEFAULT NULL,
         monthly_salary decimal(12,2) NOT NULL DEFAULT 0.00,
         monthly_no_of_days decimal(10,2) NOT NULL DEFAULT 0.00,
+        regular_hours_per_day decimal(5,2) NOT NULL DEFAULT 8.00,
         daily_rate decimal(12,4) NOT NULL DEFAULT 0.0000,
         hourly_rate decimal(12,4) NOT NULL DEFAULT 0.0000,
         multiplier_profile_id int(11) NOT NULL,
@@ -89,6 +95,11 @@ final class PositionApprovalRequest extends BaseModel {
     self::pdo()->exec("
       ALTER TABLE payroll_position_requests
       ADD COLUMN IF NOT EXISTS agency_id INT NULL AFTER target_position_id
+    ");
+
+    self::pdo()->exec("
+      ALTER TABLE payroll_position_requests
+      ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
     ");
 
     $requestAgencyIndexSt = self::pdo()->prepare("
@@ -385,6 +396,7 @@ final class PositionApprovalRequest extends BaseModel {
         rates_description,
         monthly_salary,
         monthly_no_of_days,
+        regular_hours_per_day,
         daily_rate,
         hourly_rate,
         multiplier_profile_id,
@@ -393,7 +405,7 @@ final class PositionApprovalRequest extends BaseModel {
         submitted_at,
         created_at,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
     ");
     $st->execute([
       $targetId > 0 ? $targetId : null,
@@ -403,6 +415,7 @@ final class PositionApprovalRequest extends BaseModel {
       trim((string)($data['rates_description'] ?? '')) !== '' ? trim((string)$data['rates_description']) : null,
       (float)($data['monthly_salary'] ?? 0),
       (float)($data['monthly_no_of_days'] ?? 0),
+      (float)($data['regular_hours_per_day'] ?? 8),
       (float)($data['daily_rate'] ?? 0),
       (float)($data['hourly_rate'] ?? 0),
       (int)($data['multiplier_profile_id'] ?? 0),
@@ -448,6 +461,7 @@ final class PositionApprovalRequest extends BaseModel {
         rates_description,
         monthly_salary,
         monthly_no_of_days,
+        regular_hours_per_day,
         daily_rate,
         hourly_rate,
         multiplier_profile_id,
@@ -456,7 +470,7 @@ final class PositionApprovalRequest extends BaseModel {
         submitted_at,
         created_at,
         updated_at
-      ) VALUES (?, ?, 'inactive', ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+      ) VALUES (?, ?, 'inactive', ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
     ");
     $st->execute([
       $id,
@@ -465,6 +479,7 @@ final class PositionApprovalRequest extends BaseModel {
       $position['rates_description'] !== '' ? $position['rates_description'] : null,
       (float)($position['monthly_salary'] ?? 0),
       (float)($position['monthly_no_of_days'] ?? 0),
+      (float)($position['regular_hours_per_day'] ?? 8),
       (float)($position['daily_rate'] ?? 0),
       (float)($position['hourly_rate'] ?? 0),
       (int)($position['multiplier_profile_id'] ?? 0),
@@ -522,6 +537,7 @@ final class PositionApprovalRequest extends BaseModel {
             rates_description,
             monthly_salary,
             monthly_no_of_days,
+            regular_hours_per_day,
             daily_rate,
             hourly_rate,
             multiplier_profile_id,
@@ -529,7 +545,7 @@ final class PositionApprovalRequest extends BaseModel {
             updated_by,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $agencyId,
@@ -537,6 +553,7 @@ final class PositionApprovalRequest extends BaseModel {
           $request['rates_description'],
           $request['monthly_salary'],
           $request['monthly_no_of_days'],
+          $request['regular_hours_per_day'],
           $request['daily_rate'],
           $request['hourly_rate'],
           $request['multiplier_profile_id'],
@@ -573,6 +590,7 @@ final class PositionApprovalRequest extends BaseModel {
             rates_description,
             monthly_salary,
             monthly_no_of_days,
+            regular_hours_per_day,
             daily_rate,
             hourly_rate,
             multiplier_profile_id,
@@ -581,7 +599,7 @@ final class PositionApprovalRequest extends BaseModel {
             updated_by,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $agencyId,
@@ -589,6 +607,7 @@ final class PositionApprovalRequest extends BaseModel {
           $request['rates_description'],
           $request['monthly_salary'],
           $request['monthly_no_of_days'],
+          $request['regular_hours_per_day'],
           $request['daily_rate'],
           $request['hourly_rate'],
           $request['multiplier_profile_id'],

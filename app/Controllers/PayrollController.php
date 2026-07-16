@@ -22,7 +22,6 @@ use App\Models\OvertimeRequest;
 use App\Services\CutoffPeriod;
 use App\Services\ExportService;
 use App\Services\PayrollCalculator;
-use App\Services\TimesheetService;
 use RuntimeException;
 
 final class PayrollController extends BaseController {
@@ -1076,7 +1075,13 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    $timesheetRefresh = TimesheetService::generateForAgency($agencyId, $from, $to);
+    // Payroll must consume the already approved timesheet snapshot. Regenerating
+    // here changes payroll-affecting rows after approval and makes the same
+    // attendance period fail the freshness check when a draft voucher is removed.
+    $timesheetRefresh = [
+      'generated' => 0,
+      'overtime_synced' => 0,
+    ];
     $attendanceSummary = $this->summaryAttendanceForAgencyRange($agencyId, $from, $to, $buildingId);
     $rowsCount = (int)($attendanceSummary['rows_count'] ?? 0);
     $employeesCount = (int)($attendanceSummary['employees_count'] ?? 0);
@@ -2592,6 +2597,7 @@ final class PayrollController extends BaseController {
        AND pr.cutoff_start = aa.period_start
        AND pr.cutoff_end = aa.period_end
       WHERE aa.agency_id IN ({$placeholders})
+        AND aa.workflow_type = 'attendance'
         AND aa.building_id > 0
         AND pr.id IS NULL
         AND (
@@ -2647,7 +2653,7 @@ final class PayrollController extends BaseController {
 
   private function findAttendanceApproval(int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
     $scopeBuildingId = max(0, (int)($buildingId ?? 0));
-    $st = DB::pdo()->prepare("SELECT * FROM attendance_approvals WHERE agency_id = ? AND building_id = ? AND period_start = ? AND period_end = ? LIMIT 1");
+    $st = DB::pdo()->prepare("SELECT * FROM attendance_approvals WHERE agency_id = ? AND building_id = ? AND workflow_type = 'attendance' AND period_start = ? AND period_end = ? LIMIT 1");
     $st->execute([$agencyId, $scopeBuildingId, $from, $to]);
     $row = $st->fetch();
     return $row ?: null;
@@ -2658,7 +2664,7 @@ final class PayrollController extends BaseController {
       return null;
     }
 
-    $st = DB::pdo()->prepare("SELECT * FROM attendance_approvals WHERE id = ? LIMIT 1");
+    $st = DB::pdo()->prepare("SELECT * FROM attendance_approvals WHERE id = ? AND workflow_type = 'attendance' LIMIT 1");
     $st->execute([$approvalId]);
     $row = $st->fetch();
     return $row ?: null;

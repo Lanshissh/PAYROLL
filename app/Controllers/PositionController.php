@@ -80,6 +80,7 @@ final class PositionController extends BaseController {
     $ratesDescription = trim((string)($_POST['rates_description'] ?? ''));
     $monthlySalary = (float)($_POST['monthly_salary'] ?? 0);
     $monthlyNoOfDays = (float)($_POST['monthly_no_of_days'] ?? 0);
+    $regularHoursPerDay = (float)($_POST['regular_hours_per_day'] ?? 0);
     $multiplierProfileId = (int)($_POST['multiplier_profile_id'] ?? 0);
     $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
     $agencyId = (int)($_POST['agency_id'] ?? 0);
@@ -92,8 +93,8 @@ final class PositionController extends BaseController {
       return;
     }
 
-    if ($monthlySalary < 0 || $monthlyNoOfDays <= 0) {
-      flash_set('error', 'Monthly Salary and Monthly No. of Days must be valid.');
+    if ($monthlySalary < 0 || $monthlyNoOfDays <= 0 || $regularHoursPerDay <= 0 || $regularHoursPerDay > 24) {
+      flash_set('error', 'Monthly Salary, Monthly No. of Days, and Regular Hours per Day must be valid.');
       $this->redirect($redirectPath);
       return;
     }
@@ -119,13 +120,9 @@ final class PositionController extends BaseController {
       }
     }
 
-    $dailyRate = 0.00;
-    $hourlyRate = 0.00;
-
-    if ($monthlySalary > 0 && $monthlyNoOfDays > 0) {
-      $dailyRate = $monthlySalary / $monthlyNoOfDays;
-      $hourlyRate = $dailyRate / 8;
-    }
+    $annualWorkingDays = 313.0;
+    $dailyRate = $monthlySalary > 0 ? ($monthlySalary * 12.0) / $annualWorkingDays : 0.00;
+    $hourlyRate = $regularHoursPerDay > 0 ? $dailyRate / $regularHoursPerDay : 0.00;
 
     try {
       $requestId = PositionApprovalRequest::saveRequest([
@@ -134,6 +131,7 @@ final class PositionController extends BaseController {
         'rates_description' => $ratesDescription,
         'monthly_salary' => $monthlySalary,
         'monthly_no_of_days' => $monthlyNoOfDays,
+        'regular_hours_per_day' => $regularHoursPerDay,
         'daily_rate' => $dailyRate,
         'hourly_rate' => $hourlyRate,
         'multiplier_profile_id' => $multiplierProfileId,
@@ -151,7 +149,7 @@ final class PositionController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Position Submitted',
-      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nMonthly No. of Days: {$monthlyNoOfDays}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
+      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nMonthly No. of Days: {$monthlyNoOfDays}\nAnnual Working Days: 313\nRegular Hours per Day: {$regularHoursPerDay}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
     );
 
     $this->notifyPositionReviewers(

@@ -1396,7 +1396,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         <tr>
           <td data-label="Component">Regular Pay</td>
           <td data-label="Amount"><b><?= e($fmt($summary['regular_pay'] ?? 0)) ?></b></td>
-          <td data-label="Notes" class="small">Regular hours computation</td>
+          <td data-label="Notes" class="small">Full-month salary less scheduled absences; partial periods use regular hours</td>
         </tr>
         <tr>
           <td data-label="Component">OT Pay</td>

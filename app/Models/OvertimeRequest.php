@@ -83,6 +83,52 @@ final class OvertimeRequest extends BaseModel {
       return;
     }
 
+    $approvedSchedule = self::approvedScheduleForOvertime($employeeId, $agencyId, $workDate);
+    if ($approvedSchedule) {
+      $reviewedBy = (int)($approvedSchedule['reviewed_by'] ?? 0);
+      $approvalRemarks = trim((string)($approvedSchedule['approval_remarks'] ?? ''));
+      if ($approvalRemarks === '') {
+        $approvalRemarks = 'Approved with the finalized schedule period.';
+      }
+
+      if (!$existing) {
+        $ins = $pdo->prepare("INSERT INTO overtime_requests
+          (timesheet_id, employee_id, agency_id, work_date, minutes_ot, approved_minutes, status, needs_recheck, reviewed_by, reviewed_at, remarks, created_at, updated_at)
+          VALUES (?,?,?,?,?,?,'approved',0,?,NOW(),?,NOW(),NOW())");
+        $ins->execute([
+          $timesheetId,
+          $employeeId,
+          $agencyId,
+          $workDate,
+          $minutesOt,
+          $minutesOt,
+          $reviewedBy > 0 ? $reviewedBy : null,
+          $approvalRemarks,
+        ]);
+      } else {
+        $up = $pdo->prepare("UPDATE overtime_requests
+          SET minutes_ot = ?,
+              approved_minutes = ?,
+              status = 'approved',
+              reviewed_by = ?,
+              reviewed_at = NOW(),
+              remarks = ?,
+              needs_recheck = 0,
+              updated_at = NOW()
+          WHERE timesheet_id = ?");
+        $up->execute([
+          $minutesOt,
+          $minutesOt,
+          $reviewedBy > 0 ? $reviewedBy : null,
+          $approvalRemarks,
+          $timesheetId,
+        ]);
+      }
+
+      Timesheet::syncApprovedOvertime($timesheetId, $minutesOt);
+      return;
+    }
+
     if (!$existing) {
       $ins = $pdo->prepare("INSERT INTO overtime_requests
         (timesheet_id, employee_id, agency_id, work_date, minutes_ot, approved_minutes, status, needs_recheck, created_at, updated_at)
@@ -1022,6 +1068,50 @@ final class OvertimeRequest extends BaseModel {
       LIMIT 1
     ");
     $st->execute([$employeeId, $agencyId, $workDate]);
+    $row = $st->fetch();
+
+    return $row ?: null;
+  }
+
+  private static function approvedScheduleForOvertime(int $employeeId, int $agencyId, string $workDate): ?array {
+    $employeeId = (int)$employeeId;
+    $agencyId = (int)$agencyId;
+    $workDate = trim($workDate);
+
+    if ($employeeId <= 0 || $agencyId <= 0 || $workDate === '') {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT
+        COALESCE(
+          aa.bu_head_approved_by,
+          aa.reviewed_by,
+          aa.operation_approved_by,
+          aa.generated_by
+        ) AS reviewed_by,
+        COALESCE(
+          NULLIF(TRIM(aa.final_approval_remarks), ''),
+          NULLIF(TRIM(aa.remarks), ''),
+          'Approved with the finalized schedule period.'
+        ) AS approval_remarks
+      FROM attendance_approvals aa
+      JOIN employee_schedules es
+        ON es.agency_id = aa.agency_id
+       AND es.employee_id = ?
+       AND es.work_date = ?
+       AND (aa.building_id = 0 OR aa.building_id = es.building_id)
+      WHERE aa.agency_id = ?
+        AND aa.workflow_type = 'schedule'
+        AND aa.status = 'bu_head_approved'
+        AND aa.period_start <= ?
+        AND aa.period_end >= ?
+        AND es.overtime_in IS NOT NULL
+        AND es.overtime_out IS NOT NULL
+      ORDER BY aa.bu_head_approved_at DESC, aa.id DESC
+      LIMIT 1
+    ");
+    $st->execute([$employeeId, $workDate, $agencyId, $workDate, $workDate]);
     $row = $st->fetch();
 
     return $row ?: null;
