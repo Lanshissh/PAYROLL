@@ -552,10 +552,10 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
           <div class="row">
             <div>
-              <label>Finger Slot</label>
+              <label>Finger</label>
               <select class="input" name="finger" id="enroll_finger">
                 <?php for ($finger = 0; $finger <= 9; $finger++): ?>
-                  <option value="<?= e((string)$finger) ?>"><?= e((string)$finger) ?></option>
+                  <option value="<?= e((string)$finger) ?>">Finger <?= e((string)($finger + 1)) ?> (slot <?= e((string)$finger) ?>)</option>
                 <?php endfor; ?>
               </select>
             </div>
@@ -566,8 +566,12 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
             The K40 User ID should stay numeric, such as 1. Leave Internal Device UID blank and the system will reuse the device UID when possible.
           </div>
 
+          <div class="small" style="margin-top:8px;">
+            <strong>Two-finger setup:</strong> enroll the first finger and finish all 3 scans on the device. Then open this control again for the same employee and UID, choose a different finger slot, and enroll the second finger.
+          </div>
+
           <div class="modal-actions" style="padding-left:0; padding-right:0; padding-bottom:0;">
-            <button class="btn primary" type="submit">Start Enrollment</button>
+            <button class="btn primary" type="submit">Enroll Selected Finger</button>
           </div>
         </form>
       </div>

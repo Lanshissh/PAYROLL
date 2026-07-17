@@ -12,6 +12,9 @@ $isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== fa
 $faviconVersionPath = __DIR__ . '/../../../public/favicon/site.webmanifest';
 $faviconVersion = is_file($faviconVersionPath) ? (string)filemtime($faviconVersionPath) : '1';
 $faviconUrl = static fn(string $file): string => e(Response::url('/favicon/' . $file) . '?v=' . $faviconVersion);
+$brandLogoPath = __DIR__ . '/../../../public/favicon.png';
+$brandLogoVersion = is_file($brandLogoPath) ? (string)filemtime($brandLogoPath) : '1';
+$brandLogoUrl = Response::url('/favicon.png') . '?v=' . $brandLogoVersion;
 
 if ($isAuthPage) {
   $authTitle = $title ?? 'Timekeeping Management System';
@@ -1436,6 +1439,19 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       height:16px;
     }
 
+    .topbar-brand-mark img{
+      display:block;
+      position:absolute;
+      inset:0;
+      width:26px;
+      height:26px;
+      margin:auto;
+      border-radius:8px;
+      object-fit:contain;
+      object-position:center;
+      background:#ffffff;
+    }
+
     .topbar-brand-copy{
       display:grid;
       gap:2px;
@@ -2640,13 +2656,17 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     .topbar-brand-chip{
-      padding:7px 12px 7px 7px;
-      max-width:330px;
+      width:50px;
+      height:50px;
+      flex:0 0 50px;
+      padding:0;
+      max-width:50px;
+      justify-content:center;
     }
 
     .topbar-brand-mark{
-      width:36px;
-      height:36px;
+      width:38px;
+      height:38px;
       border-radius:13px;
       background:linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.09));
     }
@@ -2919,7 +2939,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       }
 
       .topbar-brand-chip{
-        padding:7px;
+        width:54px;
+        height:54px;
+        flex-basis:54px;
+        max-width:54px;
+        padding:0;
       }
 
       .topbar-brand-copy{
@@ -3165,7 +3189,9 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           </button>
           <div class="ptitle">
             <a class="topbar-brand-chip" href="<?= e(Response::url('/')) ?>" title="<?= e(dashboard_label($role)) ?>">
-              <span class="topbar-brand-mark" aria-hidden="true"><?= icon_svg('clock') ?></span>
+              <span class="topbar-brand-mark" aria-hidden="true">
+                <img src="<?= e($brandLogoUrl) ?>" alt="">
+              </span>
               <span class="topbar-brand-copy">
                 <strong>TIMEKEEPING MANAGEMENT SYSTEM</strong>
                 <span><?= e(role_label($role)) ?></span>
@@ -3250,7 +3276,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             <button id="meBtn" class="chip-menu-btn" type="button" aria-expanded="false" aria-controls="meMenu" aria-haspopup="menu" aria-label="Open account menu" title="Open account menu">
               <span class="chip-menu-avatar"><?= e(strtoupper(substr($u['name'] ?? role_label($role), 0, 1))) ?></span>
               <span class="chip-menu-copy">
-                <span class="chip-menu-role"><?= e(role_label($role)) ?></span>
+                <span class="chip-menu-role"><?= e(trim((string)($u['name'] ?? '')) !== '' ? (string)$u['name'] : role_label($role)) ?></span>
                 <span class="chip-menu-hint">Settings &amp; Logout</span>
               </span>
               <span class="chip-menu-caret" aria-hidden="true"><?= icon_svg('chevdown') ?></span>

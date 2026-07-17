@@ -50,6 +50,12 @@ if (!function_exists('position_status_label')) {
     return ucwords(str_replace(['_', '-'], ' ', $status !== '' ? $status : 'pending'));
   }
 }
+
+if (!function_exists('position_shift_label')) {
+  function position_shift_label($shiftType): string {
+    return strtolower(trim((string)$shiftType)) === 'night' ? 'Night Shift' : 'Day Shift';
+  }
+}
 ?>
 
 <style>
@@ -215,6 +221,7 @@ if (!function_exists('position_status_label')) {
         <tr>
           <th style="min-width:160px;">Agency</th>
           <th style="min-width:160px;">Position</th>
+          <th style="min-width:120px;">Shift</th>
           <th style="min-width:180px;">Description</th>
           <th style="min-width:140px;">Multiplier</th>
           <th style="min-width:140px;">Monthly Salary</th>
@@ -233,6 +240,7 @@ if (!function_exists('position_status_label')) {
           <tr>
             <td data-label="Agency"><?= e((string)($profile['agency_name'] ?? 'Unassigned')) ?></td>
             <td data-label="Position"><strong><?= e((string)($profile['position_name'] ?? '')) ?></strong></td>
+            <td data-label="Shift"><?= e(position_shift_label($profile['shift_type'] ?? 'day')) ?></td>
             <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
             <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
             <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
@@ -250,6 +258,7 @@ if (!function_exists('position_status_label')) {
                     data-id="<?= e((string)($profile['id'] ?? '')) ?>"
                     data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
                     data-position-name="<?= e((string)($profile['position_name'] ?? '')) ?>"
+                    data-shift-type="<?= e((string)($profile['shift_type'] ?? 'day')) ?>"
                     data-rates-description="<?= e((string)($profile['rates_description'] ?? '')) ?>"
                     data-multiplier-profile-id="<?= e((string)($profile['multiplier_profile_id'] ?? '')) ?>"
                     data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '')) ?>"
@@ -273,7 +282,7 @@ if (!function_exists('position_status_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="10" style="text-align:center; padding:24px;">
+          <td colspan="11" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No positions yet.</div>
             <div class="small" style="opacity:.8;">Select an agency, then create your first position / designation.</div>
           </td>
@@ -293,6 +302,7 @@ if (!function_exists('position_status_label')) {
         <tr>
           <th style="min-width:160px;">Agency</th>
           <th style="min-width:160px;">Position</th>
+          <th style="min-width:120px;">Shift</th>
           <th style="min-width:180px;">Description</th>
           <th style="min-width:140px;">Multiplier</th>
           <th style="min-width:140px;">Monthly Salary</th>
@@ -311,6 +321,7 @@ if (!function_exists('position_status_label')) {
           <tr>
             <td data-label="Agency"><?= e((string)($profile['agency_name'] ?? 'Unassigned')) ?></td>
             <td data-label="Position"><strong><?= e((string)($profile['position_name'] ?? '')) ?></strong></td>
+            <td data-label="Shift"><?= e(position_shift_label($profile['shift_type'] ?? 'day')) ?></td>
             <td data-label="Description"><?= e((string)($profile['rates_description'] ?? '')) ?></td>
             <td data-label="Multiplier"><?= e((string)($profile['multiplier_name'] ?? '')) ?></td>
             <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
@@ -324,7 +335,7 @@ if (!function_exists('position_status_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="11" style="text-align:center; padding:24px;">
+          <td colspan="12" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No inactive position history yet.</div>
             <div class="small" style="opacity:.8;">Past position/designation versions will appear here after approved updates or inactive requests.</div>
           </td>
@@ -346,6 +357,7 @@ if (!function_exists('position_status_label')) {
           <th style="min-width:120px;">Action</th>
           <th style="min-width:160px;">Agency</th>
           <th style="min-width:170px;">Position</th>
+          <th style="min-width:120px;">Shift</th>
           <th style="min-width:140px;">Multiplier</th>
           <th style="min-width:140px;">Monthly Salary</th>
           <th style="min-width:120px;">Daily Rate</th>
@@ -366,6 +378,7 @@ if (!function_exists('position_status_label')) {
             <td data-label="Action"><?= e(position_request_action_label((string)($request['action'] ?? ''))) ?></td>
             <td data-label="Agency"><?= e((string)($request['agency_name'] ?? 'Unassigned')) ?></td>
             <td data-label="Position"><strong><?= e((string)($request['position_name'] ?? '')) ?></strong></td>
+            <td data-label="Shift"><?= e(position_shift_label($request['shift_type'] ?? 'day')) ?></td>
             <td data-label="Multiplier"><?= e((string)($request['multiplier_name'] ?? '-')) ?></td>
             <td data-label="Monthly Salary"><?= e(number_format((float)($request['monthly_salary'] ?? 0), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($request['daily_rate'] ?? 0), 2)) ?></td>
@@ -413,6 +426,7 @@ if (!function_exists('position_status_label')) {
                   data-id="<?= e((string)($request['target_position_id'] ?? '')) ?>"
                   data-agency-id="<?= e((string)($request['agency_id'] ?? '')) ?>"
                   data-position-name="<?= e((string)($request['position_name'] ?? '')) ?>"
+                  data-shift-type="<?= e((string)($request['shift_type'] ?? 'day')) ?>"
                   data-rates-description="<?= e((string)($request['rates_description'] ?? '')) ?>"
                   data-multiplier-profile-id="<?= e((string)($request['multiplier_profile_id'] ?? '')) ?>"
                   data-monthly-salary="<?= e((string)($request['monthly_salary'] ?? '')) ?>"
@@ -432,7 +446,7 @@ if (!function_exists('position_status_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="10" style="text-align:center; padding:24px;">
+          <td colspan="11" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No approval requests.</div>
             <div class="small" style="opacity:.8;">Finance submissions will appear here for Finance Supervisor review.</div>
           </td>
@@ -472,6 +486,12 @@ if (!function_exists('position_status_label')) {
 
         <label>Position / Designation</label>
         <input class="input" name="position_name" id="create_position_name" required>
+
+        <label>Shift</label>
+        <select class="input" name="shift_type" id="create_shift_type" required>
+          <option value="day">Day Shift</option>
+          <option value="night">Night Shift</option>
+        </select>
 
         <label>Rates Description</label>
         <input class="input" name="rates_description" id="create_rates_description">
@@ -556,6 +576,12 @@ if (!function_exists('position_status_label')) {
 
         <label>Position / Designation</label>
         <input class="input" name="position_name" id="edit_position_name" value="<?= e(position_value($positionRecord, 'position_name')) ?>" required>
+
+        <label>Shift</label>
+        <select class="input" name="shift_type" id="edit_shift_type" required>
+          <option value="day" <?= position_value($positionRecord, 'shift_type') !== 'night' ? 'selected' : '' ?>>Day Shift</option>
+          <option value="night" <?= position_value($positionRecord, 'shift_type') === 'night' ? 'selected' : '' ?>>Night Shift</option>
+        </select>
 
         <label>Rates Description</label>
         <input class="input" name="rates_description" id="edit_rates_description" value="<?= e(position_value($positionRecord, 'rates_description')) ?>">
@@ -774,6 +800,7 @@ if (!function_exists('position_status_label')) {
         var sourceRequestEl = document.getElementById('edit_source_request_id');
         var agencyEl = document.getElementById('edit_agency_id');
         var positionNameEl = document.getElementById('edit_position_name');
+        var shiftTypeEl = document.getElementById('edit_shift_type');
         var ratesDescriptionEl = document.getElementById('edit_rates_description');
         var multiplierEl = document.getElementById('edit_multiplier_profile_id');
         var monthlySalaryEl = document.getElementById('edit_monthly_salary');
@@ -786,6 +813,7 @@ if (!function_exists('position_status_label')) {
         if(sourceRequestEl) sourceRequestEl.value = openBtn.getAttribute('data-source-request-id') || '';
         if(agencyEl) agencyEl.value = openBtn.getAttribute('data-agency-id') || '';
         if(positionNameEl) positionNameEl.value = openBtn.getAttribute('data-position-name') || '';
+        if(shiftTypeEl) shiftTypeEl.value = openBtn.getAttribute('data-shift-type') || 'day';
         if(ratesDescriptionEl) ratesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
         if(multiplierEl) multiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
         if(monthlySalaryEl) monthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
@@ -803,6 +831,7 @@ if (!function_exists('position_status_label')) {
         var createSourceRequestEl = document.getElementById('create_source_request_id');
         var createAgencyEl = document.getElementById('create_agency_id');
         var createPositionNameEl = document.getElementById('create_position_name');
+        var createShiftTypeEl = document.getElementById('create_shift_type');
         var createRatesDescriptionEl = document.getElementById('create_rates_description');
         var createMultiplierEl = document.getElementById('create_multiplier_profile_id');
         var createMonthlySalaryEl = document.getElementById('create_monthly_salary');
@@ -818,6 +847,7 @@ if (!function_exists('position_status_label')) {
 
         if(openBtn.hasAttribute('data-position-name')){
           if(createPositionNameEl) createPositionNameEl.value = openBtn.getAttribute('data-position-name') || '';
+          if(createShiftTypeEl) createShiftTypeEl.value = openBtn.getAttribute('data-shift-type') || 'day';
           if(createRatesDescriptionEl) createRatesDescriptionEl.value = openBtn.getAttribute('data-rates-description') || '';
           if(createMultiplierEl) createMultiplierEl.value = openBtn.getAttribute('data-multiplier-profile-id') || '';
           if(createMonthlySalaryEl) createMonthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
@@ -826,6 +856,8 @@ if (!function_exists('position_status_label')) {
           if(createDailyRateEl) createDailyRateEl.value = openBtn.getAttribute('data-daily-rate') || '0.00';
           if(createHourlyRateEl) createHourlyRateEl.value = openBtn.getAttribute('data-hourly-rate') || '0.00';
         }
+
+        if(createShiftTypeEl && !createShiftTypeEl.value) createShiftTypeEl.value = 'day';
 
         if(createRegularHoursEl && !createRegularHoursEl.value) createRegularHoursEl.value = '8';
 

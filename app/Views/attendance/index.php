@@ -1458,6 +1458,7 @@ $attendancePartialData = [
   };
   var timerId = 0;
   var isLoading = false;
+  var requestTimeout = Math.max(8000, Math.min(30000, interval + 5000));
 
   function setLiveStatus(text){
     var status = document.getElementById('attendance-live-status-text');
@@ -1535,16 +1536,34 @@ $attendancePartialData = [
   function requestLivePayload(){
     if (autoSyncUrl && csrfToken) {
       setLiveStatus('Realtime sync checking...');
+      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timeoutId = controller ? window.setTimeout(function(){ controller.abort(); }, requestTimeout) : 0;
+
       return fetch(autoSyncUrl, {
         method: 'POST',
         cache: 'no-store',
         credentials: 'same-origin',
+        signal: controller ? controller.signal : undefined,
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           'X-Requested-With': 'XMLHttpRequest'
         },
         body: buildAutoSyncBody()
+      }).finally(function(){
+        if (timeoutId) window.clearTimeout(timeoutId);
+      }).catch(function(){
+        // The server continues the started import. Refresh from the database
+        // so an offline device does not leave the attendance page stale.
+        return fetch(buildLiveUrl(), {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+          }
+        });
       });
     }
 

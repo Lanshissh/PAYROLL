@@ -186,6 +186,9 @@ final class AttendanceController extends BaseController {
     }
 
     $this->releaseSessionLock();
+    // A browser may stop waiting when a device is slow. Continue the started
+    // import so the next live refresh can render any punches already saved.
+    @ignore_user_abort(true);
 
     $run = $this->runAttendanceRealtimeSyncForUser(
       $u,
@@ -221,6 +224,7 @@ final class AttendanceController extends BaseController {
     $user = Auth::user();
     $actorUserId = (int)(Auth::id() ?? 0);
     $this->releaseSessionLock();
+    @ignore_user_abort(true);
 
     $run = $this->runAttendanceRealtimeSyncForUser(
       $user,
@@ -317,6 +321,32 @@ final class AttendanceController extends BaseController {
       $stats['attempted']++;
 
       try {
+        // Store attendance before enrollment replication or device maintenance.
+        // An offline target must never prevent a reachable device's punches
+        // from reaching the attendance table.
+        $sync = $this->importAttendanceDeviceLogs(
+          $deviceId,
+          $ip,
+          $port,
+          $userId,
+          'Attendance Realtime Sync',
+          false,
+          false
+        );
+
+        $stats['fetched'] += (int)$sync['fetched'];
+        $stats['inserted'] += (int)$sync['inserted'];
+        $stats['remapped'] += (int)($sync['remapped'] ?? 0);
+        $stats['duplicates'] += (int)$sync['duplicates'];
+        $stats['unmapped'] += (int)$sync['unmapped'];
+        $stats['no_schedule_rejected'] += (int)($sync['no_schedule_rejected'] ?? 0);
+        $stats['wrong_building_rejected'] += (int)($sync['wrong_building_rejected'] ?? 0);
+        $affectedRows = is_array($sync['affected_rows'] ?? null) ? $sync['affected_rows'] : [];
+        $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows($affectedRows, $userId);
+        $stats['timesheet_agencies'] += (int)($timesheetSync['agencies'] ?? 0);
+        $stats['timesheet_employees'] += (int)($timesheetSync['employees'] ?? 0);
+        $stats['timesheets_generated'] += (int)($timesheetSync['generated'] ?? 0);
+
         $push = $this->runAttendanceRealtimeEnrollmentPush(
           $device,
           $userId,
@@ -347,28 +377,6 @@ final class AttendanceController extends BaseController {
         $stats['wrong_building_name_restores'] += (int)($nameWarnings['restored'] ?? 0);
         $stats['wrong_building_name_failures'] += (int)($nameWarnings['failed'] ?? 0);
 
-        $sync = $this->importAttendanceDeviceLogs(
-          $deviceId,
-          $ip,
-          $port,
-          $userId,
-          'Attendance Realtime Sync',
-          false,
-          false
-        );
-
-        $stats['fetched'] += (int)$sync['fetched'];
-        $stats['inserted'] += (int)$sync['inserted'];
-        $stats['remapped'] += (int)($sync['remapped'] ?? 0);
-        $stats['duplicates'] += (int)$sync['duplicates'];
-        $stats['unmapped'] += (int)$sync['unmapped'];
-        $stats['no_schedule_rejected'] += (int)($sync['no_schedule_rejected'] ?? 0);
-        $stats['wrong_building_rejected'] += (int)($sync['wrong_building_rejected'] ?? 0);
-        $affectedRows = is_array($sync['affected_rows'] ?? null) ? $sync['affected_rows'] : [];
-        $timesheetSync = $this->generateRealtimeTimesheetsForAffectedRows($affectedRows, $userId);
-        $stats['timesheet_agencies'] += (int)($timesheetSync['agencies'] ?? 0);
-        $stats['timesheet_employees'] += (int)($timesheetSync['employees'] ?? 0);
-        $stats['timesheets_generated'] += (int)($timesheetSync['generated'] ?? 0);
         $lcdAlert = $this->showWrongBuildingLcdAlertForDevice($device, $affectedRows, $userId);
         $stats['wrong_building_lcd_alerts'] += (int)($lcdAlert['shown'] ?? 0);
         $stats['wrong_building_lcd_failures'] += (int)($lcdAlert['failed'] ?? 0);
@@ -1575,6 +1583,7 @@ final class AttendanceController extends BaseController {
 
       $spreadsheet = $ioFactoryClass::load($templatePath);
       $employees = $agencyId > 0 ? EmployeeSchedule::employeesForAgency($agencyId) : [];
+      $positions = $agencyId > 0 ? $this->schedulePositionProfilesForAgency($agencyId) : [];
       $scheduleHeaders = [
           'Employee ID',
           'Employee Name',
@@ -1715,6 +1724,46 @@ final class AttendanceController extends BaseController {
       $employeeSheet->setAutoFilter('A1:E1');
       foreach (range('A', 'E') as $column) {
           $employeeSheet->getColumnDimension($column)->setAutoSize(true);
+      }
+
+      $positionSheet = $spreadsheet->getSheetByName('Positions');
+      if ($positionSheet !== null) {
+          $spreadsheet->removeSheetByIndex($spreadsheet->getIndex($positionSheet));
+      }
+
+      $positionSheet = new \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet($spreadsheet, 'Positions');
+      $spreadsheet->addSheet($positionSheet);
+
+      $positionHeaders = ['Position Name', 'Shift', 'Monthly Salary', 'Regular Hours per Day'];
+      foreach ($positionHeaders as $index => $header) {
+          $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . '1';
+          $positionSheet->setCellValueExplicit($cell, $header, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      }
+
+      $positionRow = 2;
+      foreach ($positions as $position) {
+          $shiftType = strtolower(trim((string)($position['shift_type'] ?? 'day')));
+          $positionSheet->setCellValueExplicit('A' . $positionRow, (string)($position['position_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+          $positionSheet->setCellValueExplicit('B' . $positionRow, $shiftType === 'night' ? 'Night Shift' : 'Day Shift', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+          $positionSheet->setCellValue('C' . $positionRow, (float)($position['monthly_salary'] ?? 0));
+          $positionSheet->setCellValue('D' . $positionRow, (float)($position['regular_hours_per_day'] ?? 8));
+          $positionRow++;
+      }
+
+      $positionSheet->getStyle('A1:D1')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+      $positionSheet->getStyle('A1:D1')->getFill()
+          ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+          ->getStartColor()->setRGB('1D4ED8');
+      $positionSheet->getStyle('C2:C' . max(2, $positionRow - 1))
+          ->getNumberFormat()
+          ->setFormatCode('#,##0.00');
+      $positionSheet->getStyle('D2:D' . max(2, $positionRow - 1))
+          ->getNumberFormat()
+          ->setFormatCode('0.00');
+      $positionSheet->freezePane('A2');
+      $positionSheet->setAutoFilter('A1:D1');
+      foreach (range('A', 'D') as $column) {
+          $positionSheet->getColumnDimension($column)->setAutoSize(true);
       }
 
       $spreadsheet->setActiveSheetIndex(0);
@@ -2310,10 +2359,23 @@ final class AttendanceController extends BaseController {
       return [];
     }
 
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS shift_type VARCHAR(10) NOT NULL DEFAULT 'day' AFTER position_name
+    ");
+
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
+    ");
+
     $st = DB::pdo()->prepare("
       SELECT
         id,
         position_name,
+        shift_type,
+        monthly_salary,
+        regular_hours_per_day,
         daily_rate,
         hourly_rate
       FROM payroll_positions
@@ -3053,7 +3115,10 @@ final class AttendanceController extends BaseController {
     bool $auditFailures = true
   ): array {
     try {
-      $syncData = ZKService::fetchSyncData($ip, $port);
+      $timeout = str_contains($auditAction, 'Realtime')
+        ? max(1, min(5, (int)($_ENV['ATTENDANCE_REALTIME_DEVICE_TIMEOUT'] ?? 3)))
+        : null;
+      $syncData = ZKService::fetchSyncData($ip, $port, $timeout);
     } catch (\Throwable $e) {
       $detail = $e->getMessage();
       if ($detail === '') {

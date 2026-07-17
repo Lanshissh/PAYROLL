@@ -83,6 +83,7 @@ final class PositionController extends BaseController {
 
     $id = (int)($_POST['id'] ?? 0);
     $positionName = trim((string)($_POST['position_name'] ?? ''));
+    $shiftType = strtolower(trim((string)($_POST['shift_type'] ?? 'day')));
     $ratesDescription = trim((string)($_POST['rates_description'] ?? ''));
     $monthlySalary = (float)($_POST['monthly_salary'] ?? 0);
     $regularHoursPerDay = (float)($_POST['regular_hours_per_day'] ?? 0);
@@ -94,6 +95,12 @@ final class PositionController extends BaseController {
 
     if ($positionName === '') {
       flash_set('error', 'Position / Designation is required.');
+      $this->redirect($redirectPath);
+      return;
+    }
+
+    if (!in_array($shiftType, ['day', 'night'], true)) {
+      flash_set('error', 'Please select Day Shift or Night Shift.');
       $this->redirect($redirectPath);
       return;
     }
@@ -136,6 +143,7 @@ final class PositionController extends BaseController {
       $requestId = PositionApprovalRequest::saveRequest([
         'id' => $id,
         'position_name' => $positionName,
+        'shift_type' => $shiftType,
         'rates_description' => $ratesDescription,
         'monthly_salary' => $monthlySalary,
         'monthly_no_of_days' => $monthlyNoOfDays,
@@ -157,7 +165,7 @@ final class PositionController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Position Submitted',
-      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nRate Year: {$rateYear}\nAnnual Working Days: {$annualWorkingDays}\nRegular Hours per Day: {$regularHoursPerDay}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
+      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nShift: " . ucfirst($shiftType) . " Shift\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nRate Year: {$rateYear}\nAnnual Working Days: {$annualWorkingDays}\nRegular Hours per Day: {$regularHoursPerDay}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
     );
 
     $this->notifyPositionReviewers(

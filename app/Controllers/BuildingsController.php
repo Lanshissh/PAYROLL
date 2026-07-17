@@ -639,7 +639,14 @@ final class BuildingsController extends BaseController {
         ? ' The K40 will create the enrollment record during the scan. The system will finalize the saved device profile, import it, and push it automatically within a few seconds after the employee finishes the 3 scans.'
         : ' If the employee name does not appear on the K40 right away, finish the scan first and the system will finalize it automatically.');
 
-    flash_set('success', 'Enrollment command sent using internal UID ' . $uid . '. Ask the employee to place the selected finger on ' . (string)($device['device_name'] ?? 'the device') . '.' . $profileNote);
+    flash_set(
+      'success',
+      'Enrollment command sent using internal UID ' . $uid
+        . ' for finger slot ' . $finger . '. Ask the employee to place the selected finger on '
+        . (string)($device['device_name'] ?? 'the device') . ' and finish all 3 scans. '
+        . 'To register a second finger, repeat enrollment for the same employee and UID using a different finger slot.'
+        . $profileNote
+    );
     $this->redirect('/biometrics');
   }
 

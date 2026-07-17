@@ -9,12 +9,12 @@ final class ZKService
         return $result['logs'];
     }
 
-    public static function fetchSyncData(string $ip, int $port = 4370): array
+    public static function fetchSyncData(string $ip, int $port = 4370, ?int $timeoutOverride = null): array
     {
         $logs = [];
         $latestLogTime = null;
         $deviceTime = null;
-        $client = self::connectClient($ip, $port);
+        $client = self::connectClient($ip, $port, $timeoutOverride);
         $clientMeta = self::describeClient($client);
 
         try {
@@ -108,14 +108,14 @@ final class ZKService
         return $result['clock_drift_minutes'];
     }
 
-    public static function connectClient(string $ip, int $port = 4370): object
+    public static function connectClient(string $ip, int $port = 4370, ?int $timeoutOverride = null): object
     {
         $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
         if (!function_exists('socket_create')) {
             throw new \RuntimeException('PHP sockets extension is not enabled.');
         }
 
-        $timeout = (int)($_ENV['ZK_TIMEOUT'] ?? 8);
+        $timeout = $timeoutOverride ?? (int)($_ENV['ZK_TIMEOUT'] ?? 8);
         if ($timeout <= 0) {
             $timeout = 8;
         }

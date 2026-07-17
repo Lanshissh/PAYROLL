@@ -29,6 +29,11 @@ final class PositionApprovalRequest extends BaseModel {
     ");
 
     $pdo->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS shift_type VARCHAR(10) NOT NULL DEFAULT 'day' AFTER position_name
+    ");
+
+    $pdo->exec("
       ALTER TABLE payroll_multiplier_profiles
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER ot_night_diff
     ");
@@ -67,6 +72,7 @@ final class PositionApprovalRequest extends BaseModel {
         agency_id int(11) DEFAULT NULL,
         action varchar(20) NOT NULL DEFAULT 'create',
         position_name varchar(160) NOT NULL,
+        shift_type varchar(10) NOT NULL DEFAULT 'day',
         rates_description varchar(255) DEFAULT NULL,
         monthly_salary decimal(12,2) NOT NULL DEFAULT 0.00,
         monthly_no_of_days decimal(10,2) NOT NULL DEFAULT 0.00,
@@ -100,6 +106,11 @@ final class PositionApprovalRequest extends BaseModel {
     self::pdo()->exec("
       ALTER TABLE payroll_position_requests
       ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
+    ");
+
+    self::pdo()->exec("
+      ALTER TABLE payroll_position_requests
+      ADD COLUMN IF NOT EXISTS shift_type VARCHAR(10) NOT NULL DEFAULT 'day' AFTER position_name
     ");
 
     $requestAgencyIndexSt = self::pdo()->prepare("
@@ -369,7 +380,12 @@ final class PositionApprovalRequest extends BaseModel {
     $targetId = (int)($data['id'] ?? 0);
     $action = $targetId > 0 ? 'update' : 'create';
     $positionName = trim((string)($data['position_name'] ?? ''));
+    $shiftType = strtolower(trim((string)($data['shift_type'] ?? 'day')));
     $agencyId = (int)($data['agency_id'] ?? 0);
+
+    if (!in_array($shiftType, ['day', 'night'], true)) {
+      throw new RuntimeException('Please select Day Shift or Night Shift.');
+    }
 
     if ($agencyId <= 0 || !self::agencyExists($agencyId)) {
       throw new RuntimeException('Please select a valid agency for this position / designation.');
@@ -393,6 +409,7 @@ final class PositionApprovalRequest extends BaseModel {
         agency_id,
         action,
         position_name,
+        shift_type,
         rates_description,
         monthly_salary,
         monthly_no_of_days,
@@ -405,13 +422,14 @@ final class PositionApprovalRequest extends BaseModel {
         submitted_at,
         created_at,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
     ");
     $st->execute([
       $targetId > 0 ? $targetId : null,
       $agencyId,
       $action,
       $positionName,
+      $shiftType,
       trim((string)($data['rates_description'] ?? '')) !== '' ? trim((string)$data['rates_description']) : null,
       (float)($data['monthly_salary'] ?? 0),
       (float)($data['monthly_no_of_days'] ?? 0),
@@ -458,6 +476,7 @@ final class PositionApprovalRequest extends BaseModel {
         agency_id,
         action,
         position_name,
+        shift_type,
         rates_description,
         monthly_salary,
         monthly_no_of_days,
@@ -470,12 +489,13 @@ final class PositionApprovalRequest extends BaseModel {
         submitted_at,
         created_at,
         updated_at
-      ) VALUES (?, ?, 'inactive', ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+      ) VALUES (?, ?, 'inactive', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
     ");
     $st->execute([
       $id,
       $agencyId > 0 ? $agencyId : null,
       $positionName,
+      in_array((string)($position['shift_type'] ?? 'day'), ['day', 'night'], true) ? (string)$position['shift_type'] : 'day',
       $position['rates_description'] !== '' ? $position['rates_description'] : null,
       (float)($position['monthly_salary'] ?? 0),
       (float)($position['monthly_no_of_days'] ?? 0),
@@ -534,6 +554,7 @@ final class PositionApprovalRequest extends BaseModel {
           INSERT INTO payroll_positions (
             agency_id,
             position_name,
+            shift_type,
             rates_description,
             monthly_salary,
             monthly_no_of_days,
@@ -545,11 +566,12 @@ final class PositionApprovalRequest extends BaseModel {
             updated_by,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $agencyId,
           $request['position_name'],
+          $request['shift_type'],
           $request['rates_description'],
           $request['monthly_salary'],
           $request['monthly_no_of_days'],
@@ -587,6 +609,7 @@ final class PositionApprovalRequest extends BaseModel {
           INSERT INTO payroll_positions (
             agency_id,
             position_name,
+            shift_type,
             rates_description,
             monthly_salary,
             monthly_no_of_days,
@@ -599,11 +622,12 @@ final class PositionApprovalRequest extends BaseModel {
             updated_by,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $agencyId,
           $request['position_name'],
+          $request['shift_type'],
           $request['rates_description'],
           $request['monthly_salary'],
           $request['monthly_no_of_days'],
