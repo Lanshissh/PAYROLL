@@ -42,6 +42,9 @@ $globalRealtimeGroups = (string)($globalRealtimeGroupsByPath[$path] ?? '');
 $canRunGlobalRealtime = !$isAuthPage && Auth::check() && $globalRealtimeGroups !== '';
 $appJsPath = __DIR__ . '/../../../public/assets/app.js';
 $appJsVersion = is_file($appJsPath) ? (string)filemtime($appJsPath) : '1';
+$idleLogoPath = __DIR__ . '/../../../public/logo.png';
+$idleLogoVersion = is_file($idleLogoPath) ? (string)filemtime($idleLogoPath) : '1';
+$idleLogoUrl = Response::url('/logo.png') . '?v=' . rawurlencode($idleLogoVersion);
 ?>
 
 <?php if (!$isAuthPage): ?>
@@ -856,6 +859,255 @@ html[data-theme="dark"] .ot-workflow-help-button{
 
     schedule(1000);
   });
+})();
+</script>
+<?php endif; ?>
+
+<?php if (!$isAuthPage && Auth::check()): ?>
+<style>
+.idle-dvd-screensaver{
+  position:fixed;
+  inset:0;
+  z-index:100000;
+  overflow:hidden;
+  visibility:hidden;
+  opacity:0;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(30,64,175,.24), transparent 48%),
+    #020617;
+  transition:opacity .2s ease, visibility 0s linear .2s;
+}
+.idle-dvd-screensaver.is-active{
+  visibility:visible;
+  opacity:1;
+  transition:opacity .2s ease;
+}
+.idle-dvd-logo{
+  position:absolute;
+  top:0;
+  left:0;
+  width:min(380px, 72vw);
+  aspect-ratio:3.45 / 1;
+  overflow:hidden;
+  background:transparent;
+  will-change:transform;
+}
+.idle-dvd-logo img{
+  display:none;
+}
+.idle-dvd-logo canvas{
+  position:absolute;
+  top:0;
+  left:0;
+  display:block;
+  width:100%;
+  height:100%;
+  filter:hue-rotate(var(--dvd-hue, 0deg)) saturate(3.2) brightness(1.2);
+  transition:filter .16s linear;
+  user-select:none;
+}
+@media (prefers-reduced-motion: reduce){
+  .idle-dvd-screensaver{ transition:none; }
+}
+</style>
+
+<div id="idle-dvd-screensaver" class="idle-dvd-screensaver" aria-hidden="true">
+  <div class="idle-dvd-logo" data-idle-dvd-logo role="img" aria-label="Timekeeping Management System">
+    <img src="<?= htmlspecialchars($idleLogoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="" data-idle-logo-source>
+    <canvas data-idle-logo-canvas></canvas>
+  </div>
+</div>
+
+<script>
+(function(){
+  var screensaver = document.getElementById('idle-dvd-screensaver');
+  var logo = screensaver ? screensaver.querySelector('[data-idle-dvd-logo]') : null;
+  var logoSource = logo ? logo.querySelector('[data-idle-logo-source]') : null;
+  var logoCanvas = logo ? logo.querySelector('[data-idle-logo-canvas]') : null;
+  var idleDelay = 30000;
+  var idleTimer = 0;
+  var animationFrame = 0;
+  var active = false;
+  var x = 0;
+  var y = 0;
+  var velocityX = 155;
+  var velocityY = 125;
+  var maxX = 0;
+  var maxY = 0;
+  var previousTime = 0;
+  var logoHue = 0;
+
+  if (!screensaver || !logo || !logoSource || !logoCanvas) return;
+
+  function renderTransparentLogo(){
+    var width = logoSource.naturalWidth;
+    var height = logoSource.naturalHeight;
+    var context;
+    var imageData;
+    var pixels;
+    var minX = width;
+    var minY = height;
+    var maxX = -1;
+    var maxY = -1;
+
+    if (!width || !height) return;
+    logoCanvas.width = width;
+    logoCanvas.height = height;
+    context = logoCanvas.getContext('2d', { willReadFrequently:true });
+    if (!context) return;
+
+    context.clearRect(0, 0, width, height);
+    context.drawImage(logoSource, 0, 0);
+
+    try {
+      imageData = context.getImageData(0, 0, width, height);
+      pixels = imageData.data;
+      for (var index = 0; index < pixels.length; index += 4) {
+        var distanceFromWhite = Math.max(
+          255 - pixels[index],
+          255 - pixels[index + 1],
+          255 - pixels[index + 2]
+        );
+        var transparency = Math.max(0, Math.min(1, (distanceFromWhite - 4) / 28));
+        pixels[index + 3] = Math.round(pixels[index + 3] * transparency);
+
+        if (pixels[index + 3] > 8) {
+          var pixelNumber = index / 4;
+          var pixelX = pixelNumber % width;
+          var pixelY = Math.floor(pixelNumber / width);
+          minX = Math.min(minX, pixelX);
+          minY = Math.min(minY, pixelY);
+          maxX = Math.max(maxX, pixelX);
+          maxY = Math.max(maxY, pixelY);
+        }
+      }
+      context.putImageData(imageData, 0, 0);
+
+      if (maxX >= minX && maxY >= minY) {
+        var cropWidth = maxX - minX + 1;
+        var cropHeight = maxY - minY + 1;
+        var croppedCanvas = document.createElement('canvas');
+        var croppedContext;
+        croppedCanvas.width = cropWidth;
+        croppedCanvas.height = cropHeight;
+        croppedContext = croppedCanvas.getContext('2d');
+        if (croppedContext) {
+          croppedContext.drawImage(
+            logoCanvas,
+            minX, minY, cropWidth, cropHeight,
+            0, 0, cropWidth, cropHeight
+          );
+          logoCanvas.width = cropWidth;
+          logoCanvas.height = cropHeight;
+          logoCanvas.getContext('2d').drawImage(croppedCanvas, 0, 0);
+          logo.style.aspectRatio = cropWidth + ' / ' + cropHeight;
+          updateBounds();
+        }
+      }
+    } catch (error) {
+      context.clearRect(0, 0, width, height);
+    }
+  }
+
+  if (logoSource.complete && logoSource.naturalWidth) {
+    renderTransparentLogo();
+  } else {
+    logoSource.addEventListener('load', renderTransparentLogo, { once:true });
+  }
+
+  function updateBounds(){
+    var rect = logo.getBoundingClientRect();
+    maxX = Math.max(0, window.innerWidth - rect.width);
+    maxY = Math.max(0, window.innerHeight - rect.height);
+    x = Math.min(Math.max(0, x), maxX);
+    y = Math.min(Math.max(0, y), maxY);
+  }
+
+  function updateLogoColor(){
+    logoHue = (logoHue + 67) % 360;
+    logo.style.setProperty('--dvd-hue', logoHue + 'deg');
+  }
+
+  function animate(time){
+    if (!active) return;
+
+    if (!previousTime) previousTime = time;
+    var elapsed = Math.min((time - previousTime) / 1000, .05);
+    previousTime = time;
+    x += velocityX * elapsed;
+    y += velocityY * elapsed;
+
+    var collided = false;
+    if (x <= 0 || x >= maxX) {
+      x = Math.min(Math.max(0, x), maxX);
+      velocityX *= -1;
+      collided = true;
+    }
+    if (y <= 0 || y >= maxY) {
+      y = Math.min(Math.max(0, y), maxY);
+      velocityY *= -1;
+      collided = true;
+    }
+    if (collided) updateLogoColor();
+
+    logo.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+    animationFrame = window.requestAnimationFrame(animate);
+  }
+
+  function showScreensaver(){
+    if (document.hidden || active) {
+      resetIdleTimer();
+      return;
+    }
+
+    active = true;
+    screensaver.classList.add('is-active');
+    screensaver.setAttribute('aria-hidden', 'false');
+    updateBounds();
+    x = Math.random() * maxX;
+    y = Math.random() * maxY;
+    velocityX = (Math.random() < .5 ? -1 : 1) * 155;
+    velocityY = (Math.random() < .5 ? -1 : 1) * 125;
+    previousTime = 0;
+    logo.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+    animationFrame = window.requestAnimationFrame(animate);
+  }
+
+  function hideScreensaver(){
+    if (!active) return;
+    active = false;
+    screensaver.classList.remove('is-active');
+    screensaver.setAttribute('aria-hidden', 'true');
+    window.cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  }
+
+  function resetIdleTimer(){
+    window.clearTimeout(idleTimer);
+    idleTimer = window.setTimeout(showScreensaver, idleDelay);
+  }
+
+  function noteActivity(){
+    hideScreensaver();
+    resetIdleTimer();
+  }
+
+  ['mousemove', 'mousedown', 'keydown', 'input', 'touchstart', 'wheel', 'scroll'].forEach(function(eventName){
+    window.addEventListener(eventName, noteActivity, { passive:true });
+  });
+
+  window.addEventListener('resize', updateBounds, { passive:true });
+  document.addEventListener('visibilitychange', function(){
+    hideScreensaver();
+    if (!document.hidden) resetIdleTimer();
+  });
+  window.addEventListener('beforeunload', function(){
+    window.clearTimeout(idleTimer);
+    window.cancelAnimationFrame(animationFrame);
+  });
+
+  resetIdleTimer();
 })();
 </script>
 <?php endif; ?>
