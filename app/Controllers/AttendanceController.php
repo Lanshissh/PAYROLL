@@ -347,11 +347,23 @@ final class AttendanceController extends BaseController {
         $stats['timesheet_employees'] += (int)($timesheetSync['employees'] ?? 0);
         $stats['timesheets_generated'] += (int)($timesheetSync['generated'] ?? 0);
 
-        $push = $this->runAttendanceRealtimeEnrollmentPush(
-          $device,
-          $userId,
-          $enrollmentPushInterval
-        );
+        // Fingerprint/template replication can take several minutes on a K40
+        // and must not hold the punch-import lock on every attendance heartbeat.
+        // Keep it opt-in; punch collection remains fast and independent.
+        $push = [
+          'status' => 'skipped',
+          'replicated_writes' => 0,
+          'failed_writes' => 0,
+          'device_failures' => 0,
+          'message' => 'Automatic enrollment replication is disabled for attendance heartbeats.',
+        ];
+        if ($this->attendanceRealtimeEnrollmentPushEnabled()) {
+          $push = $this->runAttendanceRealtimeEnrollmentPush(
+            $device,
+            $userId,
+            $enrollmentPushInterval
+          );
+        }
 
         if (($push['status'] ?? '') === 'pushed') {
           $stats['enrollment_push_attempted']++;
@@ -4819,6 +4831,13 @@ final class AttendanceController extends BaseController {
     }
 
     return $seconds;
+  }
+
+  private function attendanceRealtimeEnrollmentPushEnabled(): bool {
+    return filter_var(
+      $_ENV['ATTENDANCE_REALTIME_ENROLLMENT_PUSH_ENABLED'] ?? '0',
+      FILTER_VALIDATE_BOOLEAN
+    );
   }
 
   private function runAttendanceRealtimeEnrollmentPush(array $device, int $userId, int $interval): array {

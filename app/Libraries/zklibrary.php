@@ -60,7 +60,7 @@ class ZKLibrary
     public $user_data = array();
     public $attendance_data = array();
     public $timeout_sec = 5;
-    public $timeout_usec = 5000000;
+    public $timeout_usec = 0;
 
     public function __construct($ip = null, $port = null)
     {
@@ -140,14 +140,22 @@ class ZKLibrary
 
     public function setTimeout($sec = 0, $usec = 0)
     {
-        if ($sec != 0) {
-            $this->timeout_sec = $sec;
+        $sec = max(0, (int)$sec);
+        $usec = max(0, (int)$usec);
+
+        // SO_RCVTIMEO requires microseconds in the 0..999999 range. The
+        // previous 5,000,000 default was rejected by Linux, leaving the UDP
+        // socket without a timeout and allowing attendance heartbeats to hang.
+        if ($usec >= 1000000) {
+            $sec += intdiv($usec, 1000000);
+            $usec %= 1000000;
         }
-        if ($usec != 0) {
-            $this->timeout_usec = $usec;
-        }
+
+        $this->timeout_sec = $sec;
+        $this->timeout_usec = $usec;
         $timeout = array('sec' => $this->timeout_sec, 'usec' => $this->timeout_usec);
-        socket_set_option($this->socket, SOL_SOCKET, SO_RCVTIMEO, $timeout);
+        @socket_set_option($this->socket, SOL_SOCKET, SO_RCVTIMEO, $timeout);
+        @socket_set_option($this->socket, SOL_SOCKET, SO_SNDTIMEO, $timeout);
     }
 
     public function ping($timeout = 1)

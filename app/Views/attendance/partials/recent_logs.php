@@ -318,8 +318,28 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
 
     $logGroups[$groupKey]['punches'][] = $log;
   }
+
+  $logGroupOrder = array_values(array_filter(
+    $logGroupOrder,
+    static function (string $groupKey) use ($logGroups): bool {
+      foreach (($logGroups[$groupKey]['punches'] ?? []) as $punch) {
+        if (strtolower(trim((string)($punch['validation_status'] ?? ''))) !== 'no_schedule') {
+          return true;
+        }
+
+        if (
+          strtolower(trim((string)($punch['timesheet_validation_status'] ?? ''))) === 'valid'
+          && trim((string)($punch['schedule_work_date'] ?? '')) !== ''
+        ) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+  ));
 ?>
-<?php if (!empty($logs)): ?>
+<?php if ($logGroupOrder !== []): ?>
   <div class="attendance-log-wrap">
     <table class="table responsive-table">
       <thead>

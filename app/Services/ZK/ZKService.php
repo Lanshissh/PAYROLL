@@ -18,10 +18,24 @@ final class ZKService
         $clientMeta = self::describeClient($client);
 
         try {
+            // Attendance must be the first command on the fresh session. Some
+            // K40 TCP firmwares accept user/admin writes but do not answer the
+            // clock command; issuing getTime() first then poisons the socket
+            // and makes a working attendance download appear empty.
+            $deviceLogs = self::fetchLogsFromClient($client);
             $deviceTime = self::getDeviceTimeForClient($client);
-            self::disableClient($client);
+            if ($deviceTime === null && $deviceLogs === [] && method_exists($client, 'getLastErrorMessage')) {
+                $clientError = trim((string)$client->getLastErrorMessage());
+                if ($clientError !== '') {
+                    throw new \RuntimeException(
+                        'Connected to the ZKTeco device, but it did not respond to attendance commands. '
+                        . 'Check UDP/TCP port 4370 through the VPN/firewall or restart the terminal. '
+                        . 'Device response: ' . $clientError
+                    );
+                }
+            }
 
-            foreach (self::fetchLogsFromClient($client) as $row) {
+            foreach ($deviceLogs as $row) {
                 if (!is_array($row)) {
                     continue;
                 }
@@ -45,7 +59,6 @@ final class ZKService
                 ];
             }
         } finally {
-            self::enableClient($client);
             self::disconnectClient($client);
         }
 
