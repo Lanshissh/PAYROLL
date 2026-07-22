@@ -235,8 +235,16 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
 
     $segmentFirst = min($segmentPunches);
     $segmentLast = max($segmentPunches);
+    $isOpenSegment = $segmentLast > 0
+      && $latestPunch === $segmentLast
+      && $nowTs > $segmentLast
+      && $nowTs < (int)$segment['end'];
     $inLabel = 'In: ' . ($segmentFirst > 0 ? date('h:i A', $segmentFirst) : '-');
-    $outLabel = 'Out: ' . ($segmentLast > 0 && $segmentLast !== $segmentFirst ? date('h:i A', $segmentLast) : '-');
+    $outLabel = 'Out: ' . (
+      !$isOpenSegment && $segmentLast > 0 && $segmentLast !== $segmentFirst
+        ? date('h:i A', $segmentLast)
+        : '-'
+    );
 
     $lines = [];
 
@@ -248,11 +256,6 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
         $lines[] = 'Late ' . $fmtDuration($lateMinutes);
       }
     }
-
-    $isOpenSegment = $segmentLast > 0
-      && $latestPunch === $segmentLast
-      && $nowTs > $segmentLast
-      && $nowTs < (int)$segment['end'];
 
     if ($segmentLast <= 0) {
       $lines[] = 'Missing out';
