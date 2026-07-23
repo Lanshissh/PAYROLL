@@ -39,11 +39,33 @@ final class AttendanceLog extends BaseModel {
     $deviceBuildingMap = self::deviceBuildingMap($rows);
     $pdo->beginTransaction();
     $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, device_id, device_building_id, employee_id, validation_status, created_at) VALUES (?,?,?,?,?,?,?,NOW())");
+    $existingDeviceLog = $pdo->prepare("
+      SELECT id
+      FROM attendance_logs
+      WHERE device_id = ?
+        AND biometrics_uid = ?
+        AND log_time = ?
+      LIMIT 1
+    ");
     $count = 0;
     $affected = [];
     foreach ($rows as $r) {
       $deviceId = isset($r['device_id']) ? (int)$r['device_id'] : 0;
       $employeeId = isset($r['employee_id']) ? (int)$r['employee_id'] : 0;
+
+      // A device can move from a private LAN address to a public NAT endpoint.
+      // Treat its stable device ID, UID, and punch time as the attendance identity
+      // so a network-address change cannot duplicate the terminal's full history.
+      if ($deviceId > 0) {
+        $existingDeviceLog->execute([
+          $deviceId,
+          (string)($r['biometrics_uid'] ?? ''),
+          (string)($r['log_time'] ?? ''),
+        ]);
+        if ($existingDeviceLog->fetchColumn() !== false) {
+          continue;
+        }
+      }
 
       $st->execute([
         $r['biometrics_uid'],

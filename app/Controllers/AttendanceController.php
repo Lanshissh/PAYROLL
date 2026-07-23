@@ -3128,7 +3128,7 @@ final class AttendanceController extends BaseController {
   ): array {
     try {
       $timeout = str_contains($auditAction, 'Realtime')
-        ? max(1, min(5, (int)($_ENV['ATTENDANCE_REALTIME_DEVICE_TIMEOUT'] ?? 3)))
+        ? max(20, min(60, (int)($_ENV['ATTENDANCE_REALTIME_DEVICE_TIMEOUT'] ?? 20)))
         : null;
       $syncData = ZKService::fetchSyncData($ip, $port, $timeout);
     } catch (\Throwable $e) {

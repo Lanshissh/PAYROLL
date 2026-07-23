@@ -417,6 +417,7 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
               $bestStatus = '';
               $bestStatusSeverity = -1;
               $groupHasOvertimeSchedule = false;
+              $groupTimesheetStatus = trim((string)($repLog['timesheet_validation_status'] ?? ''));
               foreach ($punches as $punch) {
                 if (
                   trim((string)($punch['sched_overtime_in'] ?? '')) !== ''
@@ -427,21 +428,29 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
                 }
               }
 
-              foreach ($punches as $punch) {
-                $punchStatus = trim((string)($punch['validation_status'] ?? ''));
-                $punchTimesheetStatus = trim((string)($punch['timesheet_validation_status'] ?? ''));
-                $punchShiftDate = trim((string)($punch['schedule_work_date'] ?? ''));
-                if ($punchStatus === 'no_schedule' && $punchTimesheetStatus === 'valid' && $punchShiftDate !== '') {
-                  $punchStatus = 'valid';
-                }
-                if ($punchStatus === 'invalid_no_overtime_approved' && !$groupHasOvertimeSchedule) {
-                  $punchStatus = 'outside_schedule';
-                }
+              if ($shiftDate !== '' && $groupTimesheetStatus !== '') {
+                // This row represents a scheduled duty, so its generated
+                // timesheet is authoritative. An unrelated same-calendar-day
+                // punch outside the duty window must not relabel a valid shift.
+                $bestStatus = $groupTimesheetStatus;
+                $bestStatusSeverity = $statusSeverity($bestStatus);
+              } else {
+                foreach ($punches as $punch) {
+                  $punchStatus = trim((string)($punch['validation_status'] ?? ''));
+                  $punchTimesheetStatus = trim((string)($punch['timesheet_validation_status'] ?? ''));
+                  $punchShiftDate = trim((string)($punch['schedule_work_date'] ?? ''));
+                  if ($punchStatus === 'no_schedule' && $punchTimesheetStatus === 'valid' && $punchShiftDate !== '') {
+                    $punchStatus = 'valid';
+                  }
+                  if ($punchStatus === 'invalid_no_overtime_approved' && !$groupHasOvertimeSchedule) {
+                    $punchStatus = 'outside_schedule';
+                  }
 
-                $severity = $statusSeverity($punchStatus);
-                if ($severity >= $bestStatusSeverity) {
-                  $bestStatus = $punchStatus;
-                  $bestStatusSeverity = $severity;
+                  $severity = $statusSeverity($punchStatus);
+                  if ($severity >= $bestStatusSeverity) {
+                    $bestStatus = $punchStatus;
+                    $bestStatusSeverity = $severity;
+                  }
                 }
               }
 
