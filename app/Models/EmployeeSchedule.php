@@ -111,6 +111,191 @@ final class EmployeeSchedule extends BaseModel {
     return $st->fetchAll();
   }
 
+  public static function personnelDeploymentPositions(
+    int $agencyId,
+    int $buildingId,
+    string $from,
+    string $to
+  ): array {
+    self::ensureRelieverColumns();
+
+    if ($agencyId <= 0 || $buildingId <= 0 || trim($from) === '' || trim($to) === '') {
+      return [];
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT DISTINCT
+        TRIM(COALESCE(NULLIF(es.position_name, ''), NULLIF(e.position, ''))) AS position_name
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      WHERE es.agency_id = ?
+        AND es.building_id = ?
+        AND es.work_date BETWEEN ? AND ?
+        AND (
+          es.first_duty_in IS NOT NULL
+          OR es.first_duty_out IS NOT NULL
+        )
+        AND NOT (
+          es.reliever_request_id IS NOT NULL
+          AND es.reliever_employee_id = es.employee_id
+          AND (es.reliever_name IS NULL OR TRIM(es.reliever_name) = '')
+        )
+      HAVING position_name IS NOT NULL AND position_name <> ''
+      ORDER BY position_name ASC
+    ");
+    $st->execute([$agencyId, $buildingId, $from, $to]);
+
+    return array_values(array_filter(
+      array_map(
+        static fn(array $row): string => trim((string)($row['position_name'] ?? '')),
+        $st->fetchAll()
+      ),
+      static fn(string $position): bool => $position !== ''
+    ));
+  }
+
+  public static function personnelDeploymentPositionOptions(
+    array $agencyIds,
+    string $from,
+    string $to
+  ): array {
+    self::ensureRelieverColumns();
+
+    $agencyIds = array_values(array_unique(array_filter(
+      array_map('intval', $agencyIds),
+      static fn(int $id): bool => $id > 0
+    )));
+    if ($agencyIds === [] || trim($from) === '' || trim($to) === '') {
+      return [];
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT DISTINCT
+        es.agency_id,
+        es.building_id,
+        TRIM(COALESCE(NULLIF(es.position_name, ''), NULLIF(e.position, ''))) AS position_name
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      WHERE es.agency_id IN (" . implode(',', array_fill(0, count($agencyIds), '?')) . ")
+        AND es.work_date BETWEEN ? AND ?
+        AND es.building_id IS NOT NULL
+        AND (
+          es.first_duty_in IS NOT NULL
+          OR es.first_duty_out IS NOT NULL
+        )
+        AND NOT (
+          es.reliever_request_id IS NOT NULL
+          AND es.reliever_employee_id = es.employee_id
+          AND (es.reliever_name IS NULL OR TRIM(es.reliever_name) = '')
+        )
+      HAVING position_name IS NOT NULL AND position_name <> ''
+      ORDER BY es.agency_id ASC, es.building_id ASC, position_name ASC
+    ");
+    $st->execute(array_merge($agencyIds, [$from, $to]));
+
+    return $st->fetchAll();
+  }
+
+  public static function personnelDeploymentRows(
+    int $agencyId,
+    int $buildingId,
+    string $from,
+    string $to,
+    string $positionName
+  ): array {
+    self::ensureRelieverColumns();
+
+    $positionName = trim($positionName);
+    if ($agencyId <= 0 || $buildingId <= 0 || trim($from) === '' || trim($to) === '' || $positionName === '') {
+      return [];
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT
+        es.id,
+        es.work_date,
+        es.first_duty_in,
+        es.first_duty_out,
+        es.second_duty_in,
+        es.second_duty_out,
+        es.remarks,
+        ts.time_in AS actual_duty_in,
+        ts.time_out AS actual_duty_out,
+        COALESCE(ts.validation_status, '') AS actual_validation_status,
+        TRIM(COALESCE(NULLIF(es.position_name, ''), NULLIF(e.position, ''))) AS position_name,
+        TRIM(CONCAT_WS(' ', NULLIF(e.first_name, ''), NULLIF(e.last_name, ''))) AS scheduled_employee_name,
+        CASE
+          WHEN es.reliever_approved_at IS NOT NULL
+            AND es.reliever_name IS NOT NULL
+            AND TRIM(es.reliever_name) <> ''
+          THEN 1
+          ELSE 0
+        END AS is_reliever,
+        CASE
+          WHEN es.reliever_approved_at IS NOT NULL
+            AND es.reliever_name IS NOT NULL
+            AND TRIM(es.reliever_name) <> ''
+          THEN COALESCE(
+            NULLIF(TRIM(CONCAT_WS(' ', NULLIF(re.first_name, ''), NULLIF(re.last_name, ''))), ''),
+            NULLIF(TRIM(es.reliever_name), '')
+          )
+          ELSE TRIM(CONCAT_WS(' ', NULLIF(e.first_name, ''), NULLIF(e.last_name, '')))
+        END AS employee_on_duty,
+        CASE
+          WHEN es.reliever_approved_at IS NOT NULL
+            AND es.reliever_name IS NOT NULL
+            AND TRIM(es.reliever_name) <> ''
+          THEN COALESCE(NULLIF(TRIM(re.position), ''), 'Reliever')
+          ELSE ''
+        END AS reliever_position
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      LEFT JOIN employees re ON re.id = es.reliever_employee_id
+      LEFT JOIN timesheets ts ON ts.id = (
+        SELECT ts2.id
+        FROM timesheets ts2
+        WHERE ts2.employee_id = CASE
+            WHEN es.reliever_approved_at IS NOT NULL
+              AND es.reliever_name IS NOT NULL
+              AND TRIM(es.reliever_name) <> ''
+            THEN re.id
+            ELSE e.id
+          END
+          AND ts2.work_date = es.work_date
+          AND (ts2.building_id = es.building_id OR ts2.building_id IS NULL)
+        ORDER BY
+          CASE WHEN ts2.building_id = es.building_id THEN 0 ELSE 1 END,
+          CASE COALESCE(ts2.validation_status, 'valid')
+            WHEN 'valid' THEN 0
+            WHEN 'ot_pending_approval' THEN 1
+            WHEN 'wrong_building' THEN 2
+            WHEN 'no_schedule' THEN 3
+            ELSE 4
+          END,
+          ts2.updated_at DESC,
+          ts2.id DESC
+        LIMIT 1
+      )
+      WHERE es.agency_id = ?
+        AND es.building_id = ?
+        AND es.work_date BETWEEN ? AND ?
+        AND LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), NULLIF(e.position, '')))) = LOWER(?)
+        AND (
+          es.first_duty_in IS NOT NULL
+          OR es.first_duty_out IS NOT NULL
+        )
+        AND NOT (
+          es.reliever_request_id IS NOT NULL
+          AND es.reliever_employee_id = es.employee_id
+          AND (es.reliever_name IS NULL OR TRIM(es.reliever_name) = '')
+        )
+      ORDER BY es.work_date ASC, e.last_name ASC, e.first_name ASC, es.id ASC
+    ");
+    $st->execute([$agencyId, $buildingId, $from, $to, $positionName]);
+
+    return $st->fetchAll();
+  }
+
   public static function find(int $id): ?array {
     Employee::ensurePhotoSchema();
     self::ensureRelieverColumns();

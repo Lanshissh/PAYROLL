@@ -8,12 +8,13 @@ use App\Core\Response;
 final class RealtimeController extends BaseController {
   private const STREAM_SECONDS = 60;
   private const POLL_SECONDS = 3;
+  private const STATE_VERSION = 'polling-v2';
 
   public function state(): void {
     Auth::requireLogin();
 
     $this->releaseSessionLock();
-    Response::json($this->buildStatePayload());
+    Response::json($this->buildStatePayload($this->requestedGroups()));
   }
 
   public function stream(): void {
@@ -30,7 +31,7 @@ final class RealtimeController extends BaseController {
     $lastHash = '';
 
     while (!connection_aborted() && (time() - $startedAt) < self::STREAM_SECONDS) {
-      $payload = $this->buildStatePayload();
+      $payload = $this->buildStatePayload($this->requestedGroups());
       $hash = (string)($payload['hash'] ?? '');
 
       if ($hash !== $lastHash) {
@@ -50,7 +51,7 @@ final class RealtimeController extends BaseController {
     ]);
   }
 
-  private function buildStatePayload(): array {
+  private function buildStatePayload(array $requestedGroups = []): array {
     $groups = [
       'directory' => [
         'users',
@@ -97,6 +98,10 @@ final class RealtimeController extends BaseController {
       ],
     ];
 
+    if ($requestedGroups !== []) {
+      $groups = array_intersect_key($groups, array_fill_keys($requestedGroups, true));
+    }
+
     $groupStates = [];
     foreach ($groups as $group => $tables) {
       $tableStates = [];
@@ -108,7 +113,10 @@ final class RealtimeController extends BaseController {
       }
 
       $groupStates[$group] = [
-        'hash' => hash('sha256', json_encode($tableStates, JSON_UNESCAPED_SLASHES) ?: ''),
+        'hash' => hash(
+          'sha256',
+          self::STATE_VERSION . '|' . (json_encode($tableStates, JSON_UNESCAPED_SLASHES) ?: '')
+        ),
         'tables' => $tableStates,
       ];
     }
@@ -124,6 +132,16 @@ final class RealtimeController extends BaseController {
       'groups' => $hashParts,
       'refreshed_at' => date(DATE_ATOM),
     ];
+  }
+
+  private function requestedGroups(): array {
+    $rawGroups = explode(',', (string)($_GET['groups'] ?? ''));
+    $allowedGroups = ['directory', 'timekeeping', 'manpower', 'payroll', 'inbox', 'audit'];
+
+    return array_values(array_unique(array_filter(
+      array_map(static fn(string $group): string => strtolower(trim($group)), $rawGroups),
+      static fn(string $group): bool => in_array($group, $allowedGroups, true)
+    )));
   }
 
   private function tableState(string $table): ?array {

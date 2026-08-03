@@ -56,6 +56,27 @@ if (!function_exists('voucher_dtr_hours')) {
   }
 }
 
+if (!function_exists('voucher_calculation_data')) {
+  function voucher_calculation_data(array $item): array {
+    $value = $item['calculation_data'] ?? null;
+    if (is_array($value)) {
+      return $value;
+    }
+    if (!is_string($value) || trim($value) === '') {
+      return [];
+    }
+
+    $decoded = json_decode($value, true);
+    return is_array($decoded) ? $decoded : [];
+  }
+}
+
+if (!function_exists('voucher_formula_hours')) {
+  function voucher_formula_hours(int $minutes): string {
+    return rtrim(rtrim(number_format(max(0, $minutes) / 60.0, 2, '.', ''), '0'), '.');
+  }
+}
+
 $status = (string)($run['status'] ?? 'draft');
 $workflowLabel = (string)($run['workflow_label'] ?? ucfirst(str_replace('_', ' ', (string)($run['workflow_stage'] ?? 'draft'))));
 $runId = (int)($run['id'] ?? 0);
@@ -249,6 +270,35 @@ foreach ($items as $item) {
       text-align:right;
       white-space:nowrap;
       font-variant-numeric:tabular-nums;
+    }
+
+    .voucher-position{
+      display:block;
+      margin-top:3px;
+      color:#475569;
+      font-size:9px;
+      font-weight:700;
+    }
+
+    .voucher-computation-cell{
+      padding:7px 10px;
+      background:#f8fafc;
+      color:#334155;
+      font-size:9px;
+      line-height:1.45;
+    }
+
+    .voucher-computation-grid{
+      display:grid;
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+      gap:3px 16px;
+    }
+
+    .voucher-computation-title{
+      grid-column:1 / -1;
+      color:#0f172a;
+      font-weight:800;
+      margin-bottom:2px;
     }
 
     .voucher-attendance-wrap{
@@ -564,9 +614,30 @@ foreach ($items as $item) {
               </tr>
             <?php else: ?>
               <?php foreach ($items as $item): ?>
+                <?php
+                  $calculationData = voucher_calculation_data($item);
+                  $positionCalculations = is_array($calculationData['positions'] ?? null)
+                    ? $calculationData['positions']
+                    : [];
+                  $finalComponents = is_array($calculationData['final_components'] ?? null)
+                    ? $calculationData['final_components']
+                    : [];
+                  $singlePositionCalculation = count($positionCalculations) === 1
+                    ? $positionCalculations[0]
+                    : null;
+                  $displayPosition = trim((string)($item['position_name'] ?? ''));
+                  if ($displayPosition === '') {
+                    $displayPosition = trim((string)($item['position'] ?? ''));
+                  }
+                ?>
                 <tr>
                   <td><?= e((string)($item['employee_no'] ?? '')) ?></td>
-                  <td><?= e(trim((string)($item['last_name'] ?? '') . ', ' . (string)($item['first_name'] ?? ''))) ?></td>
+                  <td>
+                    <?= e(trim((string)($item['last_name'] ?? '') . ', ' . (string)($item['first_name'] ?? ''))) ?>
+                    <?php if ($displayPosition !== ''): ?>
+                      <span class="voucher-position"><?= e($displayPosition) ?></span>
+                    <?php endif; ?>
+                  </td>
                   <td class="num"><?= e((string)($item['days_present'] ?? 0)) ?></td>
                   <td class="num"><?= e(voucher_money($item['hours_worked'] ?? 0)) ?></td>
                   <td class="num"><?= e((string)($item['ot_minutes'] ?? 0)) ?></td>
@@ -579,6 +650,69 @@ foreach ($items as $item) {
                   <td class="num"><?= e(voucher_money($item['adjustments'] ?? 0)) ?></td>
                   <td class="num"><?= e(voucher_money($item['gross_pay'] ?? 0)) ?></td>
                 </tr>
+                <?php if ($positionCalculations !== []): ?>
+                  <tr>
+                    <td colspan="13" class="voucher-computation-cell">
+                      <div class="voucher-computation-grid">
+                        <div class="voucher-computation-title">Position and employee computation</div>
+                        <?php foreach ($positionCalculations as $positionCalculation): ?>
+                          <?php
+                            $positionLabel = trim((string)($positionCalculation['position_name'] ?? 'Position rate'));
+                            $monthlySalary = (float)($positionCalculation['monthly_salary'] ?? 0);
+                            $annualWorkingDays = (int)($positionCalculation['annual_working_days'] ?? 0);
+                            $dailyRate = (float)($positionCalculation['daily_rate'] ?? 0);
+                            $hourlyRate = (float)($positionCalculation['hourly_rate'] ?? 0);
+                            $regularHoursPerDay = (float)($positionCalculation['regular_hours_per_day'] ?? 0);
+                          ?>
+                          <div><strong><?= e($positionLabel) ?></strong>: Daily <?= e(voucher_money($monthlySalary)) ?> &times; 12 &divide; <?= e((string)$annualWorkingDays) ?> = <?= e(voucher_money($dailyRate)) ?></div>
+                          <div>Hourly <?= e(voucher_money($dailyRate)) ?> &divide; <?= e(rtrim(rtrim(number_format($regularHoursPerDay, 2, '.', ''), '0'), '.')) ?> = <?= e(number_format($hourlyRate, 4)) ?></div>
+                        <?php endforeach; ?>
+
+                        <?php
+                          $componentLabels = [
+                            'regular' => 'Regular',
+                            'regular_ot' => 'Regular OT',
+                            'holiday' => 'Regular Holiday',
+                            'holiday_ot' => 'Holiday OT',
+                            'special_holiday' => 'Special Holiday',
+                            'special_holiday_ot' => 'Special Holiday OT',
+                            'sunday' => 'Sunday / Rest Day',
+                            'sunday_ot' => 'Sunday OT',
+                            'night_diff' => 'Night Differential',
+                          ];
+                        ?>
+                        <?php foreach ($componentLabels as $componentKey => $componentLabel): ?>
+                          <?php
+                            $component = is_array($finalComponents[$componentKey] ?? null) ? $finalComponents[$componentKey] : [];
+                            $minutes = (int)($component['minutes'] ?? 0);
+                            $pay = (float)($component['pay'] ?? 0);
+                            if ($minutes <= 0 && abs($pay) < 0.005) {
+                              continue;
+                            }
+                            $basisComponent = is_array($singlePositionCalculation['components'][$componentKey] ?? null)
+                              ? $singlePositionCalculation['components'][$componentKey]
+                              : [];
+                            $multiplier = (float)($basisComponent['multiplier'] ?? 0);
+                          ?>
+                          <div>
+                            <?= e($componentLabel) ?>:
+                            <?php if ($componentKey === 'regular' && !empty($singlePositionCalculation['uses_monthly_salary_basis'])): ?>
+                              monthly basis less <?= e((string)($singlePositionCalculation['absent_days'] ?? 0)) ?> absence day(s)
+                            <?php elseif ($componentKey === 'regular' && !empty($singlePositionCalculation['uses_semimonthly_day_factor'])): ?>
+                              <?= e(rtrim(rtrim(number_format((float)($singlePositionCalculation['semimonthly_day_factor'] ?? 0), 2, '.', ''), '0'), '.')) ?> days &times; <?= e(voucher_money($singlePositionCalculation['daily_rate'] ?? 0)) ?> &times; <?= e(number_format($multiplier, 4)) ?>
+                            <?php elseif ($singlePositionCalculation !== null && $componentKey !== 'night_diff'): ?>
+                              <?= e(voucher_formula_hours($minutes)) ?> hrs &times; <?= e(number_format((float)($singlePositionCalculation['hourly_rate'] ?? 0), 4)) ?> &times; <?= e(number_format($multiplier, 4)) ?>
+                            <?php else: ?>
+                              <?= e(voucher_formula_hours($minutes)) ?> hrs
+                            <?php endif; ?>
+                            = <strong><?= e(voucher_money($pay)) ?></strong>
+                          </div>
+                        <?php endforeach; ?>
+                        <div><strong>Gross:</strong> Subtotal <?= e(voucher_money($item['subtotal_pay'] ?? 0)) ?> + Fee <?= e(voucher_money($item['admin_fee'] ?? 0)) ?> + VAT <?= e(voucher_money($item['vat_amount'] ?? 0)) ?> - Withholding <?= e(voucher_money($item['withholding_tax'] ?? 0)) ?> + Adjustments <?= e(voucher_money($item['adjustments'] ?? 0)) ?> = <?= e(voucher_money($item['gross_pay'] ?? 0)) ?></div>
+                      </div>
+                    </td>
+                  </tr>
+                <?php endif; ?>
               <?php endforeach; ?>
             <?php endif; ?>
           </tbody>

@@ -5,8 +5,7 @@ final class ZKSdkUserDisplayService
 {
     public static function available(): bool
     {
-        return is_file(__DIR__ . '/zk_user_display_name.ps1')
-            && is_file(self::powershellPath());
+        return self::windowsHelperAvailable() || function_exists('socket_create');
     }
 
     public static function setDisplayName(array $device, string $deviceUserId, string $displayName): array
@@ -28,16 +27,72 @@ final class ZKSdkUserDisplayService
             throw new \InvalidArgumentException('Display name is required.');
         }
 
+        if (!self::windowsHelperAvailable()) {
+            return self::setDisplayNameWithPhpClient($device, $deviceUserId, $displayName);
+        }
+
+        return self::setDisplayNameWithWindowsHelper($device, $deviceUserId, $displayName);
+    }
+
+    public static function setDisplayNames(array $device, array $updates): array
+    {
+        $normalized = [];
+        foreach ($updates as $update) {
+            if (!is_array($update)) {
+                continue;
+            }
+
+            $deviceUserId = trim((string)($update['device_user_id'] ?? ''));
+            $displayName = self::formatDisplayName((string)($update['display_name'] ?? ''));
+            if ($deviceUserId === '' || $displayName === '') {
+                continue;
+            }
+
+            $normalized[$deviceUserId] = [
+                'device_user_id' => $deviceUserId,
+                'display_name' => $displayName,
+            ];
+        }
+
+        if ($normalized === []) {
+            return [];
+        }
+
+        if (!self::windowsHelperAvailable()) {
+            return self::setDisplayNamesWithPhpClient($device, $normalized);
+        }
+
+        $results = [];
+        foreach ($normalized as $deviceUserId => $update) {
+            try {
+                $results[$deviceUserId] = [
+                    'ok' => true,
+                    'result' => self::setDisplayNameWithWindowsHelper(
+                        $device,
+                        $deviceUserId,
+                        (string)$update['display_name']
+                    ),
+                ];
+            } catch (\Throwable $e) {
+                $results[$deviceUserId] = [
+                    'ok' => false,
+                    'error' => self::errorMessage($e),
+                ];
+            }
+        }
+
+        return $results;
+    }
+
+    private static function setDisplayNameWithWindowsHelper(
+        array $device,
+        string $deviceUserId,
+        string $displayName
+    ): array {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
         $helper = __DIR__ . '/zk_user_display_name.ps1';
-        if (!is_file($helper)) {
-            throw new \RuntimeException('ZKTeco SDK user display helper was not found: ' . $helper);
-        }
-
         $powershell = self::powershellPath();
-
-        if (!is_file($powershell)) {
-            throw new \RuntimeException('32-bit Windows PowerShell was not found: ' . $powershell);
-        }
 
         $result = self::runHelper($powershell, $helper, [
             $ip,
@@ -53,6 +108,161 @@ final class ZKSdkUserDisplayService
             'current_name' => (string)($result['fields']['current_name'] ?? ''),
             'output' => $result['output'],
         ];
+    }
+
+    private static function setDisplayNameWithPhpClient(
+        array $device,
+        string $deviceUserId,
+        string $displayName
+    ): array {
+        $results = self::setDisplayNamesWithPhpClient($device, [
+            $deviceUserId => [
+                'device_user_id' => $deviceUserId,
+                'display_name' => $displayName,
+            ],
+        ]);
+        $item = is_array($results[$deviceUserId] ?? null) ? $results[$deviceUserId] : [];
+        if (empty($item['ok']) || !is_array($item['result'] ?? null)) {
+            throw new \RuntimeException(
+                trim((string)($item['error'] ?? 'Unable to update the biometrics terminal display name.'))
+            );
+        }
+
+        return $item['result'];
+    }
+
+    private static function setDisplayNamesWithPhpClient(array $device, array $updates): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        $client = null;
+        $results = [];
+
+        try {
+            $client = ZKService::connectClient($ip, $port);
+            ZKService::disableClient($client);
+
+            if (!method_exists($client, 'setUser')) {
+                throw new \RuntimeException('The ZKTeco connection library cannot update device users.');
+            }
+
+            $profilesByUid = [];
+            $profilesByUserId = [];
+            foreach (ZKService::fetchUsersFromClient($client) as $user) {
+                $uid = (int)($user['uid'] ?? 0);
+                $userId = trim((string)($user['user_id'] ?? ''));
+                if ($uid <= 0) {
+                    continue;
+                }
+
+                $profilesByUid[$uid] = $user;
+                if ($userId !== '') {
+                    $profilesByUserId[strtolower($userId)][$uid] = $user;
+                }
+            }
+
+            if ($profilesByUid === []) {
+                throw new \RuntimeException(
+                    'The biometrics terminal returned no user profiles for the requested name updates.'
+                );
+            }
+
+            $refreshed = false;
+            foreach ($updates as $deviceUserId => $update) {
+                $displayName = self::formatDisplayName((string)($update['display_name'] ?? ''));
+                $matches = $profilesByUserId[strtolower($deviceUserId)] ?? [];
+                if ($matches === [] && preg_match('/^\d+$/', $deviceUserId) === 1) {
+                    $numericUid = (int)$deviceUserId;
+                    if (isset($profilesByUid[$numericUid])) {
+                        $matches[$numericUid] = $profilesByUid[$numericUid];
+                    }
+                }
+
+                if ($matches === []) {
+                    $results[$deviceUserId] = [
+                        'ok' => true,
+                        'skipped' => true,
+                        'message' => 'Device user ' . $deviceUserId . ' is not enrolled on this terminal.',
+                    ];
+                    continue;
+                }
+
+                if (count($matches) > 1) {
+                    $results[$deviceUserId] = [
+                        'ok' => false,
+                        'error' => 'Device user ' . $deviceUserId . ' matched more than one terminal profile.',
+                    ];
+                    continue;
+                }
+
+                $profile = reset($matches);
+                $uid = (int)($profile['uid'] ?? 0);
+                $storedUserId = trim((string)($profile['user_id'] ?? ''));
+                if ($storedUserId === '') {
+                    $storedUserId = $deviceUserId;
+                }
+
+                $originalName = self::formatDisplayName((string)($profile['name'] ?? ''));
+
+                try {
+                    $written = $client->setUser(
+                        $uid,
+                        $storedUserId,
+                        $displayName,
+                        trim((string)($profile['password'] ?? '')),
+                        (int)($profile['privilege'] ?? 0)
+                    );
+
+                    if (!$written) {
+                        throw new \RuntimeException('The biometrics terminal rejected the display-name update.');
+                    }
+
+                    $results[$deviceUserId] = [
+                        'ok' => true,
+                        'result' => [
+                            'device_user_id' => $deviceUserId,
+                            'display_name' => $displayName,
+                            'original_name' => $originalName,
+                            'current_name' => $displayName,
+                            'output' => 'Updated through the cross-platform PHP ZKTeco client.',
+                        ],
+                    ];
+                    $refreshed = true;
+                } catch (\Throwable $e) {
+                    $results[$deviceUserId] = [
+                        'ok' => false,
+                        'error' => self::errorMessage($e),
+                    ];
+                }
+            }
+
+            if ($refreshed && method_exists($client, 'refreshData')) {
+                $client->refreshData();
+            }
+        } catch (\Throwable $e) {
+            $error = self::errorMessage($e);
+            foreach ($updates as $deviceUserId => $update) {
+                if (!isset($results[$deviceUserId])) {
+                    $results[$deviceUserId] = [
+                        'ok' => false,
+                        'error' => $error,
+                    ];
+                }
+            }
+        } finally {
+            if ($client !== null) {
+                ZKService::enableClient($client);
+                ZKService::disconnectClient($client);
+            }
+        }
+
+        return $results;
+    }
+
+    private static function windowsHelperAvailable(): bool
+    {
+        return is_file(__DIR__ . '/zk_user_display_name.ps1')
+            && is_file(self::powershellPath());
     }
 
     private static function runHelper(string $powershell, string $helper, array $args): array
@@ -139,5 +349,10 @@ final class ZKSdkUserDisplayService
         $displayName = preg_replace('/\s+/', ' ', $displayName) ?? '';
 
         return substr($displayName, 0, 24);
+    }
+
+    private static function errorMessage(\Throwable $e): string
+    {
+        return $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
     }
 }

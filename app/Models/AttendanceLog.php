@@ -164,7 +164,8 @@ final class AttendanceLog extends BaseModel {
     string $from,
     string $to,
     ?int $agencyId = null,
-    array $buildingIds = []
+    array $buildingIds = [],
+    ?int $employeeId = null
   ): array {
     self::ensureValidationColumns();
     Agency::ensureBuildingPivotTable();
@@ -173,6 +174,10 @@ final class AttendanceLog extends BaseModel {
     $attendanceCfg = Config::get('payroll.attendance', []);
     $inWindowBeforeMinutes = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
     $outWindowAfterMinutes = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
+    $employeeFilterSql = $employeeId !== null && $employeeId > 0
+      ? ' AND COALESCE(e.id, em.id) = ? '
+      : '';
+    $employeeFilterParams = $employeeFilterSql !== '' ? [$employeeId] : [];
 
     if ($agencyId) {
       $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
@@ -292,6 +297,7 @@ final class AttendanceLog extends BaseModel {
             )
           )
           {$agencyBuildingFilterSql}
+          {$employeeFilterSql}
         ORDER BY al.log_time DESC
         LIMIT 500");
       $st->execute(array_merge([
@@ -299,7 +305,7 @@ final class AttendanceLog extends BaseModel {
         $to . ' 23:59:59',
         $agencyId,
         $agencyId,
-      ], $agencyBuildingFilterParams));
+      ], $agencyBuildingFilterParams, $employeeFilterParams));
       return $st->fetchAll();
     }
 
@@ -310,7 +316,8 @@ final class AttendanceLog extends BaseModel {
       $params = array_merge(
         $buildingIds,
         $buildingIds,
-        [$from . ' 00:00:00', $to . ' 23:59:59']
+        [$from . ' 00:00:00', $to . ' 23:59:59'],
+        $employeeFilterParams
       );
 
       $st = $pdo->prepare("SELECT
@@ -414,6 +421,7 @@ final class AttendanceLog extends BaseModel {
           )
         )
           AND al.log_time BETWEEN ? AND ?
+          {$employeeFilterSql}
         ORDER BY al.log_time DESC
         LIMIT 500");
       $st->execute($params);
@@ -513,9 +521,13 @@ final class AttendanceLog extends BaseModel {
           LIMIT 1
         )
       WHERE al.log_time BETWEEN ? AND ?
+        {$employeeFilterSql}
       ORDER BY al.log_time DESC
       LIMIT 500");
-    $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
+    $st->execute(array_merge(
+      [$from . ' 00:00:00', $to . ' 23:59:59'],
+      $employeeFilterParams
+    ));
     return $st->fetchAll();
   }
 

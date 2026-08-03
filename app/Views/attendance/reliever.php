@@ -820,41 +820,7 @@ document.addEventListener('keydown', function (event) {
   }
 
   function connectStream() {
-    if (!streamUrl || !('EventSource' in window)) {
-      startPolling(true);
-      return;
-    }
-
-    var source;
-    try {
-      source = new EventSource(streamUrl + buildQuery());
-    } catch (error) {
-      startPolling(true);
-      return;
-    }
-
-    streamSource = source;
-
-    fallbackTimerId = window.setTimeout(function () {
-      if (!hasFirstPayload) {
-        source.close();
-        startPolling(true);
-      }
-    }, 8000);
-
-    source.addEventListener('reliever', function (event) {
-      window.clearTimeout(fallbackTimerId);
-
-      try {
-        applyPayload(JSON.parse(event.data));
-      } catch (error) {}
-    });
-
-    source.onerror = function () {
-      if (!hasFirstPayload) {
-        return;
-      }
-    };
+    startPolling(true);
   }
 
   function restartLiveTransport() {

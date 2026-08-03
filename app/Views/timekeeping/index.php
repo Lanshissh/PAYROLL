@@ -4471,38 +4471,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     }
 
     function connectStream(){
-      if(!streamUrl || !('EventSource' in window)){
-        startPolling(true);
-        return;
-      }
-
-      var source;
-      try {
-        source = new EventSource(buildUrl(streamUrl));
-      } catch(error) {
-        startPolling(true);
-        return;
-      }
-
-      streamSource = source;
-      fallbackTimerId = window.setTimeout(function(){
-        if(!hasFirstStreamPayload){
-          source.close();
-          startPolling(true);
-        }
-      }, 8000);
-
-      source.addEventListener('scheduling', function(event){
-        try {
-          handleStreamPayload(JSON.parse(event.data || '{}'));
-        } catch(error) {}
-      });
-
-      source.onerror = function(){
-        if(hasFirstStreamPayload){
-          setSchedulingLiveStatus('Scheduling stream reconnecting...');
-        }
-      };
+      startPolling(true);
     }
 
     document.addEventListener('visibilitychange', function(){

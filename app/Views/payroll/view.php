@@ -82,6 +82,41 @@ $fmt = static function ($value): string {
   return number_format((float)$value, 2);
 };
 
+$fmtRate = static function ($value): string {
+  return number_format((float)$value, 4);
+};
+
+$fmtHours = static function ($minutes): string {
+  $hours = max(0, (int)$minutes) / 60.0;
+  return rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
+};
+
+$decodePayrollCalculation = static function (array $item): array {
+  $value = $item['calculation_data'] ?? null;
+  if (is_array($value)) {
+    return $value;
+  }
+
+  if (!is_string($value) || trim($value) === '') {
+    return [];
+  }
+
+  $decoded = json_decode($value, true);
+  return is_array($decoded) ? $decoded : [];
+};
+
+$payrollComponentLabels = [
+  'regular' => 'Regular',
+  'regular_ot' => 'Regular OT',
+  'holiday' => 'Regular Holiday',
+  'holiday_ot' => 'Holiday OT',
+  'special_holiday' => 'Special Holiday',
+  'special_holiday_ot' => 'Special Holiday OT',
+  'sunday' => 'Sunday / Rest Day',
+  'sunday_ot' => 'Sunday OT',
+  'night_diff' => 'Night Differential',
+];
+
 $employeeCount = (int)($summary['employees'] ?? count($items));
 $totalAmount = (float)($summary['total_amount'] ?? 0);
 $totalGross = (float)($summary['gross'] ?? 0);
@@ -314,9 +349,11 @@ $sourceAttendanceFromPunches = static function (array $scheduleRow, array $punch
   foreach ($punches as $punch) {
     $ts = strtotime((string)$punch);
     if ($ts !== false) {
-      $punchTs[] = $ts - (int)date('s', $ts);
+      $minuteTs = $ts - (int)date('s', $ts);
+      $punchTs[$minuteTs] = $minuteTs;
     }
   }
+  $punchTs = array_values($punchTs);
   sort($punchTs);
 
   $segments = $sourceScheduleSegments($scheduleRow);
@@ -412,9 +449,11 @@ $sourcePayableMinutesFromPunches = static function (array $scheduleRow, array $p
   foreach ($punches as $punch) {
     $ts = strtotime((string)$punch);
     if ($ts !== false) {
-      $punchTs[] = $ts - (int)date('s', $ts);
+      $minuteTs = $ts - (int)date('s', $ts);
+      $punchTs[$minuteTs] = $minuteTs;
     }
   }
+  $punchTs = array_values($punchTs);
   sort($punchTs);
   if ($workDate === '' || empty($punchTs)) {
     return null;
@@ -845,6 +884,52 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
   .payroll-payment-breakdown-row strong{
     color:#0f172a;
+  }
+
+  .payroll-computation{
+    margin-top:7px;
+    min-width:290px;
+  }
+
+  .payroll-computation summary{
+    cursor:pointer;
+    color:#0b45c6;
+    font-weight:700;
+    font-size:.78rem;
+  }
+
+  .payroll-computation-panel{
+    margin-top:7px;
+    padding:9px 10px;
+    border:1px solid #dbe4f0;
+    border-radius:9px;
+    background:#f8fafc;
+    display:grid;
+    gap:8px;
+    color:#334155;
+    font-size:.78rem;
+    line-height:1.4;
+  }
+
+  .payroll-computation-position{
+    padding-bottom:8px;
+    border-bottom:1px solid #e2e8f0;
+  }
+
+  .payroll-computation-position:last-child{
+    padding-bottom:0;
+    border-bottom:0;
+  }
+
+  .payroll-computation-formula{
+    display:flex;
+    justify-content:space-between;
+    gap:12px;
+  }
+
+  .payroll-computation-formula strong{
+    color:#0f172a;
+    white-space:nowrap;
   }
 </style>
 
@@ -1551,10 +1636,96 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
             $totWithholding = ($totWithholding ?? 0) + (float)($it['withholding_tax'] ?? 0);
             $totAmount += (float)($it['total_amount'] ?? 0);
             $totGross += (float)($it['gross_pay'] ?? 0);
+            $calculationData = $decodePayrollCalculation($it);
+            $positionCalculations = is_array($calculationData['positions'] ?? null)
+              ? $calculationData['positions']
+              : [];
+            $finalComponents = is_array($calculationData['final_components'] ?? null)
+              ? $calculationData['final_components']
+              : [];
+            $singlePositionCalculation = count($positionCalculations) === 1
+              ? $positionCalculations[0]
+              : null;
+            $displayPosition = trim((string)($it['position_name'] ?? ''));
+            if ($displayPosition === '') {
+              $displayPosition = trim((string)($it['position'] ?? ''));
+            }
             ?>
             <tr>
               <td data-label="Emp No"><?= e($it['employee_no'] ?? '') ?></td>
-              <td data-label="Name"><?= e(($it['last_name'] ?? '') . ', ' . ($it['first_name'] ?? '')) ?></td>
+              <td data-label="Name">
+                <div><?= e(($it['last_name'] ?? '') . ', ' . ($it['first_name'] ?? '')) ?></div>
+                <?php if ($displayPosition !== ''): ?>
+                  <div class="small" style="margin-top:3px; opacity:.8;"><?= e($displayPosition) ?></div>
+                <?php endif; ?>
+
+                <?php if ($positionCalculations !== []): ?>
+                  <details class="payroll-computation">
+                    <summary>View position computation</summary>
+                    <div class="payroll-computation-panel">
+                      <?php foreach ($positionCalculations as $positionCalculation): ?>
+                        <?php
+                          $positionLabel = trim((string)($positionCalculation['position_name'] ?? ''));
+                          $monthlySalary = (float)($positionCalculation['monthly_salary'] ?? 0);
+                          $annualWorkingDays = (int)($positionCalculation['annual_working_days'] ?? 0);
+                          $dailyRate = (float)($positionCalculation['daily_rate'] ?? 0);
+                          $hourlyRate = (float)($positionCalculation['hourly_rate'] ?? 0);
+                          $regularHoursPerDay = (float)($positionCalculation['regular_hours_per_day'] ?? 0);
+                        ?>
+                        <div class="payroll-computation-position">
+                          <strong><?= e($positionLabel !== '' ? $positionLabel : 'Position rate') ?></strong>
+                          <?php if ($monthlySalary > 0 && $annualWorkingDays > 0): ?>
+                            <div>Daily: <?= e($fmt($monthlySalary)) ?> &times; 12 &divide; <?= e((string)$annualWorkingDays) ?> = <strong><?= e($fmt($dailyRate)) ?></strong></div>
+                          <?php endif; ?>
+                          <?php if ($dailyRate > 0 && $regularHoursPerDay > 0): ?>
+                            <div>Hourly: <?= e($fmt($dailyRate)) ?> &divide; <?= e(rtrim(rtrim(number_format($regularHoursPerDay, 2, '.', ''), '0'), '.')) ?> = <strong><?= e($fmtRate($hourlyRate)) ?></strong></div>
+                          <?php endif; ?>
+                        </div>
+                      <?php endforeach; ?>
+
+                      <?php if ($finalComponents !== []): ?>
+                        <?php foreach ($payrollComponentLabels as $componentKey => $componentLabel): ?>
+                          <?php
+                            $component = is_array($finalComponents[$componentKey] ?? null)
+                              ? $finalComponents[$componentKey]
+                              : [];
+                            $componentMinutes = (int)($component['minutes'] ?? 0);
+                            $componentPay = (float)($component['pay'] ?? 0);
+                            if ($componentMinutes <= 0 && abs($componentPay) < 0.005) {
+                              continue;
+                            }
+                            $basisComponent = is_array($singlePositionCalculation['components'][$componentKey] ?? null)
+                              ? $singlePositionCalculation['components'][$componentKey]
+                              : [];
+                            $componentMultiplier = (float)($basisComponent['multiplier'] ?? 0);
+                          ?>
+                          <div class="payroll-computation-formula">
+                            <span>
+                              <?= e($componentLabel) ?>:
+                              <?php if ($componentKey === 'regular' && !empty($singlePositionCalculation['uses_monthly_salary_basis'])): ?>
+                                Monthly <?= e($fmt($singlePositionCalculation['monthly_salary'] ?? 0)) ?> less <?= e((string)($singlePositionCalculation['absent_days'] ?? 0)) ?> absence day(s)
+                              <?php elseif ($componentKey === 'regular' && !empty($singlePositionCalculation['uses_semimonthly_day_factor'])): ?>
+                                <?= e(rtrim(rtrim(number_format((float)($singlePositionCalculation['semimonthly_day_factor'] ?? 0), 2, '.', ''), '0'), '.')) ?> days &times; <?= e($fmt($singlePositionCalculation['daily_rate'] ?? 0)) ?> &times; <?= e($fmtRate($componentMultiplier)) ?>
+                              <?php elseif ($singlePositionCalculation !== null && $componentKey !== 'night_diff'): ?>
+                                <?= e($fmtHours($componentMinutes)) ?> hrs &times; <?= e($fmtRate($singlePositionCalculation['hourly_rate'] ?? 0)) ?> &times; <?= e($fmtRate($componentMultiplier)) ?>
+                              <?php else: ?>
+                                <?= e($fmtHours($componentMinutes)) ?> hrs
+                              <?php endif; ?>
+                            </span>
+                            <strong><?= e($fmt($componentPay)) ?></strong>
+                          </div>
+                        <?php endforeach; ?>
+                      <?php endif; ?>
+
+                      <div class="payroll-computation-formula"><span>Payroll subtotal</span><strong><?= e($fmt($it['subtotal_pay'] ?? 0)) ?></strong></div>
+                      <div class="payroll-computation-formula"><span>Agency fee</span><strong><?= e($fmt($it['admin_fee'] ?? 0)) ?></strong></div>
+                      <div class="payroll-computation-formula"><span>VAT less withholding</span><strong><?= e($fmt((float)($it['vat_amount'] ?? 0) - (float)($it['withholding_tax'] ?? 0))) ?></strong></div>
+                      <div class="payroll-computation-formula"><span>Adjustments</span><strong><?= e($fmt($it['adjustments'] ?? 0)) ?></strong></div>
+                      <div class="payroll-computation-formula"><span>Gross pay</span><strong><?= e($fmt($it['gross_pay'] ?? 0)) ?></strong></div>
+                    </div>
+                  </details>
+                <?php endif; ?>
+              </td>
               <td data-label="Attendance Days" class="small"><?= e((string)($it['attendance_times'] ?? '-')) ?></td>
               <td data-label="Days"><?= e((string)($it['days_present'] ?? '0')) ?></td>
               <td data-label="Hours"><?= e($fmt($it['hours_worked'] ?? 0)) ?></td>

@@ -15,8 +15,17 @@ if ($path !== '/' && str_ends_with($path, '/')) $path = rtrim($path, '/');
 $isAuthPage = in_array($path, ['/login', '/register', '/forgot-password', '/change-password'], true);
 $user = Auth::user();
 $role = strtolower(trim((string)($user['role'] ?? '')));
-$canRunBiometricsHeartbeat = !$isAuthPage && $role === 'admin';
+$biometricsRealtimeSyncEnabled = filter_var(
+  $_ENV['BIOMETRICS_REALTIME_SYNC_ENABLED'] ?? '1',
+  FILTER_VALIDATE_BOOLEAN
+);
+$attendanceRealtimeSyncEnabled = filter_var(
+  $_ENV['ATTENDANCE_REALTIME_SYNC_ENABLED'] ?? '1',
+  FILTER_VALIDATE_BOOLEAN
+);
+$canRunBiometricsHeartbeat = !$isAuthPage && $role === 'admin' && $biometricsRealtimeSyncEnabled;
 $canRunAttendanceHeartbeat = !$isAuthPage
+  && $attendanceRealtimeSyncEnabled
   && in_array($role, ['admin', 'operation', 'bu_head', 'security_head', 'agency'], true)
   && $path !== '/attendance';
 $globalRealtimeGroupsByPath = [
@@ -29,6 +38,7 @@ $globalRealtimeGroupsByPath = [
   '/manpower' => 'directory,manpower,timekeeping',
   '/calendar' => 'directory,timekeeping',
   '/holidays' => 'directory,timekeeping,payroll',
+  '/attendance/personnel-deployment' => 'directory,timekeeping',
   '/payroll' => 'directory,timekeeping,payroll',
   '/payroll/analytics' => 'directory,timekeeping,payroll',
   '/payroll/show' => 'directory,timekeeping,payroll',
@@ -301,7 +311,7 @@ html[data-theme="dark"] .ot-workflow-help-button{
   data-realtime-heartbeat="1"
   data-url="<?= e(Response::url('/biometrics/realtime-heartbeat')) ?>"
   data-csrf="<?= e(CSRF::token()) ?>"
-  data-interval="10000"
+  data-interval="60000"
   hidden
 ></div>
 <?php endif; ?>
@@ -311,7 +321,7 @@ html[data-theme="dark"] .ot-workflow-help-button{
   data-realtime-heartbeat="1"
   data-url="<?= e(Response::url('/attendance/realtime-heartbeat')) ?>"
   data-csrf="<?= e(CSRF::token()) ?>"
-  data-interval="10000"
+  data-interval="60000"
   hidden
 ></div>
 <?php endif; ?>
@@ -705,11 +715,14 @@ html[data-theme="dark"] .ot-workflow-help-button{
 
   function runPoll(){
     if (document.hidden) {
-      schedulePoll(5000);
+      schedulePoll(15000);
       return;
     }
 
-    fetch(stateUrl, {
+    var separator = stateUrl.indexOf('?') === -1 ? '?' : '&';
+    var scopedStateUrl = stateUrl + separator + 'groups=' + encodeURIComponent(groups.join(','));
+
+    fetch(scopedStateUrl, {
       cache: 'no-store',
       credentials: 'same-origin',
       headers: {
@@ -722,43 +735,12 @@ html[data-theme="dark"] .ot-workflow-help-button{
     }).then(applyPayload).catch(function(){
       return null;
     }).finally(function(){
-      schedulePoll(5000);
+      schedulePoll(15000);
     });
   }
 
   function connectStream(){
-    window.clearTimeout(reconnectTimer);
-
-    if (!streamUrl || !('EventSource' in window)) {
-      schedulePoll(1000);
-      return;
-    }
-
-    if (source) {
-      source.close();
-      source = null;
-    }
-
-    source = new EventSource(streamUrl);
-    source.addEventListener('state', function(event){
-      try {
-        applyPayload(JSON.parse(event.data || '{}'));
-      } catch (e) {}
-    });
-    source.addEventListener('done', function(){
-      if (source) {
-        source.close();
-        source = null;
-      }
-      reconnectTimer = window.setTimeout(connectStream, 1000);
-    });
-    source.onerror = function(){
-      if (source) {
-        source.close();
-        source = null;
-      }
-      reconnectTimer = window.setTimeout(connectStream, 3000);
-    };
+    schedulePoll(1000);
   }
 
   document.addEventListener('input', function(event){
@@ -805,6 +787,7 @@ html[data-theme="dark"] .ot-workflow-help-button{
     var interval = parseInt(heartbeat.getAttribute('data-interval') || '10000', 10);
     var timerId = 0;
     var isRunning = false;
+    var leaseKey = 'jdn:realtime-heartbeat:' + url;
 
     if (!url || !csrfToken) return;
     if (!Number.isFinite(interval) || interval < 5000) {
@@ -826,6 +809,16 @@ html[data-theme="dark"] .ot-workflow-help-button{
         schedule(interval);
         return;
       }
+
+      try {
+        var now = Date.now();
+        var lastRun = Number(window.localStorage.getItem(leaseKey) || '0');
+        if (lastRun > 0 && (now - lastRun) < Math.max(5000, interval - 1000)) {
+          schedule(interval);
+          return;
+        }
+        window.localStorage.setItem(leaseKey, String(now));
+      } catch (error) {}
 
       isRunning = true;
 

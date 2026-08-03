@@ -40,12 +40,15 @@ $reportFilters = array_merge([
   'agency_id' => null,
   'building_id' => null,
   'employee_id' => null,
+  'position' => '',
   'agency_name' => 'All visible agencies',
   'building_name' => 'All visible buildings',
   'employee_name' => 'All visible employees',
+  'position_name' => 'Select a position',
 ], $reportFilters);
 $reportBuildings = $reportBuildings ?? [];
 $reportEmployees = $reportEmployees ?? [];
+$reportPositionOptionsByLocation = is_array($reportPositionOptionsByLocation ?? null) ? $reportPositionOptionsByLocation : [];
 $finishedVoucherDates = $finishedVoucherDates ?? [];
 $activeReport = isset($activeReport) && is_array($activeReport) ? $activeReport : null;
 
@@ -333,7 +336,7 @@ if ($selectedReportTemplate === null) {
 }
 
 $selectedReportSupportItems = analytics_report_support_items((string)($selectedReportTemplate['supports'] ?? ''));
-$reportHasAdvancedFilters = !empty($reportFilters['building_id']) || !empty($reportFilters['employee_id']);
+$reportHasAdvancedFilters = !empty($reportFilters['building_id']) || !empty($reportFilters['employee_id']) || !empty($reportFilters['position']);
 $reportSubmitLabel = 'Generate ' . (string)($selectedReportTemplate['title'] ?? 'Report');
 $reportExportParams = $reportBaseParams;
 $reportExportParams['report_key'] = (string)($reportFilters['key'] ?? '');
@@ -348,6 +351,9 @@ if (!empty($reportFilters['building_id'])) {
 if (!empty($reportFilters['employee_id'])) {
   $reportExportParams['report_employee_id'] = (int)$reportFilters['employee_id'];
 }
+if (!empty($reportFilters['position'])) {
+  $reportExportParams['report_position'] = (string)$reportFilters['position'];
+}
 $reportExcelUrl = analytics_action_url('/payroll/analytics/export-excel', $reportExportParams);
 $reportPdfParams = $reportExportParams;
 $reportPdfParams['auto_print'] = 1;
@@ -361,6 +367,25 @@ $showEmployeeAttendanceSheet = $employeeAttendanceSheet !== []
 $showAttendanceDtrSummary = $attendanceDtrSummary !== []
   && (string)($activeReportData['key'] ?? '') === 'attendance_employee'
   && empty($reportFilters['employee_id']);
+$isPersonnelDeploymentReport = (string)($activeReportData['key'] ?? $reportFilters['key'] ?? '') === 'personnel_deployment';
+$personnelDeploymentRows = $isPersonnelDeploymentReport && is_array($activeReportData['rows'] ?? null)
+  ? $activeReportData['rows']
+  : [];
+$personnelDeploymentSingleMonth = !empty($activeReportData['single_month_range']);
+$personnelDeploymentDateLabel = static function (string $value) use ($personnelDeploymentSingleMonth): string {
+  $timestamp = strtotime($value);
+  if ($timestamp === false) {
+    return $value;
+  }
+
+  return date($personnelDeploymentSingleMonth ? 'j' : 'M j, Y', $timestamp);
+};
+$personnelDeploymentFromTs = strtotime((string)($reportFilters['from'] ?? ''));
+$personnelDeploymentToTs = strtotime((string)($reportFilters['to'] ?? ''));
+$personnelDeploymentDateRange = ($personnelDeploymentFromTs !== false ? date('m/d/Y', $personnelDeploymentFromTs) : (string)($reportFilters['from'] ?? ''))
+  . ' to '
+  . ($personnelDeploymentToTs !== false ? date('m/d/Y', $personnelDeploymentToTs) : (string)($reportFilters['to'] ?? ''));
+$personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label'] ?? '0 HOURS');
 ?>
 
 <style>
@@ -2065,6 +2090,98 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
     line-height:1.7;
   }
 
+  .deployment-report-shell{
+    overflow:auto;
+    border:1px solid #d8dee8;
+    border-radius:18px;
+    background:#e9eef5;
+    padding:18px;
+  }
+
+  .deployment-report{
+    width:min(100%, 1120px);
+    min-width:820px;
+    margin:0 auto;
+    padding:28px 28px 34px;
+    color:#111827;
+    background:#ffffff;
+    box-shadow:0 12px 32px rgba(15, 23, 42, .10);
+    font-family:Arial, Helvetica, sans-serif;
+  }
+
+  .deployment-report-heading{
+    margin-bottom:24px;
+    text-align:center;
+    text-transform:uppercase;
+  }
+
+  .deployment-report-heading h2{
+    margin:0 0 2px;
+    color:#050505;
+    font-size:30px;
+    font-weight:800;
+    line-height:1.05;
+  }
+
+  .deployment-report-meta{
+    margin:1px 0;
+    font-size:15px;
+    line-height:1.18;
+  }
+
+  .deployment-report table{
+    width:100%;
+    border-collapse:collapse;
+    table-layout:fixed;
+  }
+
+  .deployment-report th,
+  .deployment-report td{
+    border:2px solid #202020;
+    padding:10px 8px;
+    color:#111827;
+    background:#ffffff;
+    font-size:14px;
+    vertical-align:middle;
+  }
+
+  .deployment-report th{
+    height:38px;
+    text-align:center;
+    font-weight:800;
+  }
+
+  .deployment-report tbody td{
+    height:34px;
+  }
+
+  .deployment-report .col-date{width:8%;}
+  .deployment-report .col-time{width:9%;}
+  .deployment-report .col-schedule{width:17%;}
+  .deployment-report .col-position{width:17%;}
+  .deployment-report .col-reliever{width:18%;}
+  .deployment-report .col-name{width:22%;}
+  .deployment-report .center{text-align:center;}
+
+  .deployment-report .employee-name{
+    text-align:center;
+    text-transform:uppercase;
+  }
+
+  .deployment-report .vacant{
+    color:#b91c1c;
+    font-weight:700;
+  }
+
+  .deployment-report .total-row td{
+    font-weight:800;
+  }
+
+  .deployment-report .total-hours{
+    text-align:center;
+    font-weight:400 !important;
+  }
+
   .attendance-report-sheet{
     width:min(760px, 100%);
     margin:14px auto 0;
@@ -2126,6 +2243,11 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
   .attendance-report-table .date-col{
     width:64px;
     font-weight:900;
+  }
+
+  .attendance-report-table .attendance-day-off{
+    font-weight:900;
+    letter-spacing:.08em;
   }
 
   .attendance-report-table tfoot td{
@@ -2229,6 +2351,43 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
     text-transform:uppercase;
   }
 
+  .attendance-dtr-name-column{
+    width:250px;
+  }
+
+  .attendance-dtr-label-column{
+    width:42px;
+  }
+
+  .attendance-dtr-day-column{
+    width:52px;
+  }
+
+  .attendance-dtr-total-column{
+    width:72px;
+  }
+
+  .attendance-dtr-table tbody tr{
+    height:24px;
+  }
+
+  .attendance-dtr-person-name{
+    overflow:hidden;
+    padding:5px 7px !important;
+    font-size:12px !important;
+  }
+
+  .attendance-dtr-person-name-text{
+    display:block;
+    width:100%;
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:normal;
+    word-break:keep-all;
+    hyphens:none;
+    line-height:1.2;
+  }
+
   .attendance-dtr-label{
     width:42px;
     font-size:10px !important;
@@ -2261,6 +2420,9 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
   }
 
   html[data-theme="dark"] .attendance-report-sheet,
+  html[data-theme="dark"] .deployment-report,
+  html[data-theme="dark"] .deployment-report th,
+  html[data-theme="dark"] .deployment-report td,
   html[data-theme="dark"] .attendance-report-table,
   html[data-theme="dark"] .attendance-report-table th,
   html[data-theme="dark"] .attendance-report-table td,
@@ -2270,6 +2432,11 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
   html[data-theme="dark"] .attendance-dtr-table td{
     background:#ffffff !important;
     color:#111111 !important;
+  }
+
+  html[data-theme="dark"] .deployment-report-shell{
+    border-color:#334155;
+    background:#0f172a;
   }
 
   html[data-theme="dark"] .attendance-dtr-table .yellow{
@@ -2792,12 +2959,16 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
 
           <?php
             $activeReportKey = (string)($reportFilters['key'] ?? ($activeReport['key'] ?? ''));
+            $selectedPositionLocationKey = (int)($reportFilters['agency_id'] ?? 0)
+              . '|'
+              . (int)($reportFilters['building_id'] ?? 0);
+            $selectedPositionOptions = (array)($reportPositionOptionsByLocation[$selectedPositionLocationKey] ?? []);
           ?>
 
           <div class="analytics-report-section" id="analyticsFilterSection">
             <div class="analytics-report-section-head">
               <strong>Filter the preview</strong>
-              <span class="analytics-report-section-note">Leave building and employee blank unless you want a narrower result.</span>
+              <span class="analytics-report-section-note">Choose the scope required by the selected report.</span>
             </div>
 
             <div class="analytics-report-filter-grid">
@@ -2840,9 +3011,9 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
                 <span>Agency</span>
                 <?php if (is_role('agency')): ?>
                   <input class="input" value="<?= e((string)($reportFilters['agency_name'] ?? $selectedAgencyName)) ?>" disabled>
-                  <input type="hidden" name="report_agency_id" value="<?= e((string)($reportFilters['agency_id'] ?? $selectedAgencyId ?? '')) ?>">
+                  <input type="hidden" name="report_agency_id" value="<?= e((string)($reportFilters['agency_id'] ?? $selectedAgencyId ?? '')) ?>" data-report-agency-input>
                 <?php else: ?>
-                  <select class="input" name="report_agency_id">
+                  <select class="input" name="report_agency_id" data-report-agency-input>
                     <option value="">All visible agencies</option>
                     <?php foreach ($agencies as $agency): ?>
                       <option value="<?= e((string)($agency['id'] ?? '')) ?>" <?= (int)($reportFilters['agency_id'] ?? 0) === (int)($agency['id'] ?? 0) ? 'selected' : '' ?>>
@@ -2855,13 +3026,13 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
             </div>
 
             <details class="analytics-report-advanced" <?= $reportHasAdvancedFilters ? 'open' : '' ?>>
-              <summary>Optional filters: building and employee</summary>
-              <p class="analytics-report-advanced-note">Use these only when you want a focused preview for a specific post or person.</p>
+              <summary>Building, position, and employee filters</summary>
+              <p class="analytics-report-advanced-note">Personnel Deployment requires a building and position; other reports can use these fields to narrow the preview.</p>
 
               <div class="analytics-report-advanced-grid">
-                <label class="analytics-field">
+                <label class="analytics-field" data-report-building-field>
                   <span>Building</span>
-                  <select class="input" name="report_building_id">
+                  <select class="input" name="report_building_id" data-report-building-input>
                     <option value="">All visible buildings</option>
                     <?php foreach ($reportBuildings as $building): ?>
                       <option value="<?= e((string)($building['id'] ?? '')) ?>" <?= (int)($reportFilters['building_id'] ?? 0) === (int)($building['id'] ?? 0) ? 'selected' : '' ?>>
@@ -2871,12 +3042,24 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
                   </select>
                 </label>
 
-                <label class="analytics-field">
+                <label class="analytics-field" data-report-position-field style="<?= $activeReportKey === 'personnel_deployment' ? '' : 'display:none;' ?>">
+                  <span>Position</span>
+                  <select class="input" name="report_position" data-report-position-input <?= $activeReportKey === 'personnel_deployment' ? '' : 'disabled' ?>>
+                    <option value="">-- select position --</option>
+                    <?php foreach ($selectedPositionOptions as $positionOption): ?>
+                      <option value="<?= e((string)$positionOption) ?>" <?= strcasecmp((string)($reportFilters['position'] ?? ''), (string)$positionOption) === 0 ? 'selected' : '' ?>>
+                        <?= e((string)$positionOption) ?>
+                      </option>
+                    <?php endforeach; ?>
+                  </select>
+                </label>
+
+                <label class="analytics-field" data-report-employee-field>
                   <span>Employee</span>
-                  <select class="input" name="report_employee_id">
+                  <select class="input" name="report_employee_id" data-report-employee-input>
                     <option value="">All visible employees</option>
                     <?php foreach ($reportEmployees as $employee): ?>
-                      <option value="<?= e((string)($employee['id'] ?? '')) ?>" <?= (int)($reportFilters['employee_id'] ?? 0) === (int)($employee['id'] ?? 0) ? 'selected' : '' ?>>
+                      <option value="<?= e((string)($employee['id'] ?? '')) ?>" data-agency-id="<?= e((string)($employee['agency_id'] ?? '')) ?>" <?= (int)($reportFilters['employee_id'] ?? 0) === (int)($employee['id'] ?? 0) ? 'selected' : '' ?>>
                         <?= e(analytics_report_employee_option_label($employee)) ?>
                       </option>
                     <?php endforeach; ?>
@@ -2896,7 +3079,11 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
             <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
             <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
             <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
-            <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+            <?php if ($activeReportKey === 'personnel_deployment'): ?>
+              <span class="analytics-report-scope-pill"><strong>Position</strong> <?= e((string)($reportFilters['position_name'] ?? 'Select a position')) ?></span>
+            <?php else: ?>
+              <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+            <?php endif; ?>
           </div>
         </form>
       </div>
@@ -2927,7 +3114,7 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
           </div>
         </div>
 
-        <?php if (!empty($activeReport['summary']) && is_array($activeReport['summary'])): ?>
+        <?php if (!$isPersonnelDeploymentReport && !empty($activeReport['summary']) && is_array($activeReport['summary'])): ?>
           <div class="analytics-report-summary">
             <?php foreach ($activeReport['summary'] as $metric): ?>
               <div class="analytics-report-metric">
@@ -2938,18 +3125,84 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
           </div>
         <?php endif; ?>
 
-        <div class="analytics-report-snapshot">
-          <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
-          <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
-          <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
-          <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
-        </div>
+        <?php if (!$isPersonnelDeploymentReport): ?>
+          <div class="analytics-report-snapshot">
+            <span class="analytics-report-scope-pill"><strong>Date</strong> <?= e($reportFilters['from'] . ' to ' . $reportFilters['to']) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Agency</strong> <?= e((string)($reportFilters['agency_name'] ?? 'All visible agencies')) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Building</strong> <?= e((string)($reportFilters['building_name'] ?? 'All visible buildings')) ?></span>
+            <span class="analytics-report-scope-pill"><strong>Employee</strong> <?= e((string)($reportFilters['employee_name'] ?? 'All visible employees')) ?></span>
+          </div>
+        <?php endif; ?>
 
         <?php if (!empty($activeReport['preview_note'])): ?>
           <p class="analytics-report-note"><?= e((string)$activeReport['preview_note']) ?></p>
         <?php endif; ?>
 
-        <?php if ($showAttendanceDtrSummary): ?>
+        <?php if ($isPersonnelDeploymentReport): ?>
+          <?php if ($personnelDeploymentRows !== []): ?>
+            <div class="deployment-report-shell">
+              <section class="deployment-report" aria-label="Personnel Deployment Report">
+                <header class="deployment-report-heading">
+                  <h2>Personnel Deployment Report</h2>
+                  <div class="deployment-report-meta"><strong>Date Range:</strong> <?= e($personnelDeploymentDateRange) ?></div>
+                  <div class="deployment-report-meta">Building: <?= e((string)($reportFilters['building_name'] ?? '')) ?></div>
+                  <div class="deployment-report-meta">Position: <?= e((string)($reportFilters['position_name'] ?? $reportFilters['position'] ?? '')) ?></div>
+                  <div class="deployment-report-meta">Agency: <?= e((string)($reportFilters['agency_name'] ?? '')) ?></div>
+                </header>
+
+                <table>
+                  <colgroup>
+                    <col class="col-date">
+                    <col class="col-time">
+                    <col class="col-time">
+                    <col class="col-schedule">
+                    <col class="col-position">
+                    <col class="col-reliever">
+                    <col class="col-name">
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th rowspan="2">DATE</th>
+                      <th colspan="2">ACTUAL ATTENDANCE</th>
+                      <th rowspan="2">SCHEDULE</th>
+                      <th rowspan="2">POSITION</th>
+                      <th rowspan="2">RELIEVER</th>
+                      <th rowspan="2">NAME OF THE<br>EMPLOYEE ON DUTY</th>
+                    </tr>
+                    <tr>
+                      <th>IN</th>
+                      <th>OUT</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <?php foreach ($personnelDeploymentRows as $deploymentRow): ?>
+                      <?php $isVacant = !empty($deploymentRow['is_vacant']); ?>
+                      <tr>
+                        <td class="center"><strong><?= e($personnelDeploymentDateLabel((string)($deploymentRow['date'] ?? ''))) ?></strong></td>
+                        <td class="center"><?= e((string)($deploymentRow['actual_in'] ?? '')) ?></td>
+                        <td class="center"><?= e((string)($deploymentRow['actual_out'] ?? '')) ?></td>
+                        <td class="center"><?= e((string)($deploymentRow['schedule'] ?? '')) ?></td>
+                        <td><?= e((string)($deploymentRow['position'] ?? '')) ?></td>
+                        <td><?= e((string)($deploymentRow['reliever'] ?? '')) ?></td>
+                        <td class="employee-name<?= $isVacant ? ' vacant' : '' ?>"><?= e((string)($deploymentRow['employee_on_duty'] ?? '')) ?></td>
+                      </tr>
+                    <?php endforeach; ?>
+                    <tr class="total-row">
+                      <td class="center">TOTAL</td>
+                      <td class="total-hours" colspan="2"><?= e($personnelDeploymentTotalHours) ?></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </section>
+            </div>
+          <?php else: ?>
+            <div class="analytics-report-empty"><?= e((string)($activeReportData['empty_message'] ?? 'No personnel deployment rows matched the selected filters.')) ?></div>
+          <?php endif; ?>
+        <?php elseif ($showAttendanceDtrSummary): ?>
           <?php
             $dtrDays = is_array($attendanceDtrSummary['days'] ?? null) ? $attendanceDtrSummary['days'] : [];
             $dtrEmployees = is_array($attendanceDtrSummary['employees'] ?? null) ? $attendanceDtrSummary['employees'] : [];
@@ -2966,6 +3219,14 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
               <div class="attendance-dtr-title">Daily Time Record Summary</div>
 
               <table class="attendance-dtr-table">
+                <colgroup>
+                  <col class="attendance-dtr-name-column">
+                  <col class="attendance-dtr-label-column">
+                  <?php foreach ($dtrDays as $_day): ?>
+                    <col class="attendance-dtr-day-column">
+                  <?php endforeach; ?>
+                  <col class="attendance-dtr-total-column">
+                </colgroup>
                 <thead>
                   <tr>
                     <th class="yellow" colspan="2">Covered for the period month of:</th>
@@ -2991,18 +3252,18 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
                 <tbody>
                   <?php foreach ($dtrEmployees as $employee): ?>
                     <?php $employeeDays = is_array($employee['days'] ?? null) ? $employee['days'] : []; ?>
-                    <?php foreach (['in' => 'IN', 'out' => 'OUT', 'total' => 'TOTAL', 'sgd' => 'SGD'] as $rowKey => $rowLabel): ?>
+                    <?php foreach (['in' => 'IN', 'out' => 'OUT', 'total' => 'TOTAL'] as $rowKey => $rowLabel): ?>
                       <tr>
                         <?php if ($rowKey === 'in'): ?>
-                          <td class="attendance-dtr-name" rowspan="4"><?= e((string)($employee['employee_name'] ?? '')) ?></td>
+                          <td class="attendance-dtr-name attendance-dtr-person-name" rowspan="3"><span class="attendance-dtr-person-name-text"><?= e((string)($employee['employee_name'] ?? '')) ?></span></td>
                         <?php endif; ?>
                         <td class="attendance-dtr-label"><?= e($rowLabel) ?></td>
                         <?php foreach ($dtrDays as $day): ?>
                           <?php $dateKey = (string)($day['date'] ?? ''); ?>
-                          <td><?= e($rowKey === 'sgd' ? '' : (string)($employeeDays[$dateKey][$rowKey] ?? '')) ?></td>
+                          <td><?= e((string)($employeeDays[$dateKey][$rowKey] ?? '')) ?></td>
                         <?php endforeach; ?>
                         <?php if ($rowKey === 'in'): ?>
-                          <td class="attendance-dtr-total" rowspan="4"><?= e((string)($employee['total_hours'] ?? '')) ?></td>
+                          <td class="attendance-dtr-total" rowspan="3"><?= e((string)($employee['total_hours'] ?? '')) ?></td>
                         <?php endif; ?>
                       </tr>
                     <?php endforeach; ?>
@@ -3055,12 +3316,16 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
                   <?php foreach ($sheetRows as $sheetRow): ?>
                     <tr>
                       <td class="date-col"><?= e((string)($sheetRow['date_day'] ?? '-')) ?></td>
-                      <td><?= e((string)($sheetRow['first_in'] ?? '-')) ?></td>
-                      <td><?= e((string)($sheetRow['first_out'] ?? '-')) ?></td>
-                      <td><?= e((string)($sheetRow['second_in'] ?? '-')) ?></td>
-                      <td><?= e((string)($sheetRow['second_out'] ?? '-')) ?></td>
-                      <td><?= e((string)($sheetRow['third_in'] ?? '-')) ?></td>
-                      <td><?= e((string)($sheetRow['third_out'] ?? '-')) ?></td>
+                      <?php if (!empty($sheetRow['is_day_off'])): ?>
+                        <td colspan="6" class="attendance-day-off">DAY OFF</td>
+                      <?php else: ?>
+                        <td><?= e((string)($sheetRow['first_in'] ?? '-')) ?></td>
+                        <td><?= e((string)($sheetRow['first_out'] ?? '-')) ?></td>
+                        <td><?= e((string)($sheetRow['second_in'] ?? '-')) ?></td>
+                        <td><?= e((string)($sheetRow['second_out'] ?? '-')) ?></td>
+                        <td><?= e((string)($sheetRow['third_in'] ?? '-')) ?></td>
+                        <td><?= e((string)($sheetRow['third_out'] ?? '-')) ?></td>
+                      <?php endif; ?>
                     </tr>
                   <?php endforeach; ?>
                 </tbody>
@@ -3387,6 +3652,18 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
     var voucherDateField = reportBuilder.querySelector('[data-report-voucher-date-field]');
     var voucherDateInput = reportBuilder.querySelector('[data-report-voucher-date]');
     var voucherToInput = reportBuilder.querySelector('[data-report-voucher-to]');
+    var agencyInput = reportBuilder.querySelector('[data-report-agency-input]');
+    var buildingInput = reportBuilder.querySelector('[data-report-building-input]');
+    var positionField = reportBuilder.querySelector('[data-report-position-field]');
+    var positionInput = reportBuilder.querySelector('[data-report-position-input]');
+    var employeeField = reportBuilder.querySelector('[data-report-employee-field]');
+    var employeeInput = reportBuilder.querySelector('[data-report-employee-input]');
+    var advancedFilters = reportBuilder.querySelector('.analytics-report-advanced');
+    var positionOptionsByLocation = <?= json_encode($reportPositionOptionsByLocation, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
+    var initialPosition = <?= json_encode((string)($reportFilters['position'] ?? ''), JSON_UNESCAPED_UNICODE) ?>;
+    var employeeOptions = employeeInput ? Array.prototype.slice.call(employeeInput.options, 1).map(function (option) {
+      return option.cloneNode(true);
+    }) : [];
 
     function setFieldDisabled(field, disabled) {
       if (!field) {
@@ -3401,6 +3678,87 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
     function syncVoucherToDate() {
       if (voucherDateInput && voucherToInput) {
         voucherToInput.value = voucherDateInput.value || '';
+      }
+    }
+
+    function setRequired(input, required) {
+      if (!input || input.type === 'hidden') {
+        return;
+      }
+
+      input.required = required;
+    }
+
+    function populatePositionOptions(preferred) {
+      if (!positionInput) {
+        return;
+      }
+
+      var agencyId = agencyInput ? agencyInput.value : '';
+      var buildingId = buildingInput ? buildingInput.value : '';
+      var key = String(agencyId || '') + '|' + String(buildingId || '');
+      var options = positionOptionsByLocation[key] || [];
+      var selected = String(preferred || positionInput.value || '');
+      positionInput.innerHTML = '';
+      positionInput.appendChild(new Option('-- select position --', ''));
+      options.forEach(function (position) {
+        positionInput.appendChild(new Option(position, position));
+      });
+
+      var matchingOption = options.find(function (position) {
+        return String(position).toLowerCase() === selected.toLowerCase();
+      });
+      if (matchingOption) {
+        positionInput.value = matchingOption;
+      }
+    }
+
+    function populateEmployeeOptions(preferred) {
+      if (!employeeInput) {
+        return;
+      }
+
+      var agencyId = agencyInput ? String(agencyInput.value || '') : '';
+      var selected = String(preferred || employeeInput.value || '');
+      employeeInput.innerHTML = '';
+      employeeInput.appendChild(new Option('All visible employees', ''));
+
+      employeeOptions.forEach(function (sourceOption) {
+        var optionAgencyId = String(sourceOption.getAttribute('data-agency-id') || '');
+        if (!agencyId || optionAgencyId === agencyId) {
+          employeeInput.appendChild(sourceOption.cloneNode(true));
+        }
+      });
+
+      if (selected && Array.prototype.some.call(employeeInput.options, function (option) {
+        return option.value === selected;
+      })) {
+        employeeInput.value = selected;
+      }
+    }
+
+    function updateReportFilterMode(reportKey) {
+      var isPersonnelDeployment = reportKey === 'personnel_deployment';
+
+      if (positionField) {
+        positionField.style.display = isPersonnelDeployment ? '' : 'none';
+        setFieldDisabled(positionField, !isPersonnelDeployment);
+      }
+      if (employeeField) {
+        employeeField.style.display = isPersonnelDeployment ? 'none' : '';
+        setFieldDisabled(employeeField, isPersonnelDeployment);
+      }
+
+      setRequired(agencyInput, isPersonnelDeployment);
+      setRequired(buildingInput, isPersonnelDeployment);
+      setRequired(positionInput, isPersonnelDeployment);
+
+      if (isPersonnelDeployment) {
+        if (advancedFilters) {
+          advancedFilters.open = true;
+        }
+        populatePositionOptions(initialPosition);
+        initialPosition = '';
       }
     }
 
@@ -3442,6 +3800,7 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
       var description = card.getAttribute('data-report-description') || 'Choose a report template, adjust the scope, then generate the preview below.';
       var supports = parseSupports(card.getAttribute('data-report-supports') || '');
       updateDateMode(reportKey);
+      updateReportFilterMode(reportKey);
 
       if (selectedCategory) {
         selectedCategory.textContent = category + ' Report';
@@ -3483,7 +3842,19 @@ $showAttendanceDtrSummary = $attendanceDtrSummary !== []
     if (voucherDateInput) {
       voucherDateInput.addEventListener('change', syncVoucherToDate);
     }
+    if (agencyInput) {
+      agencyInput.addEventListener('change', function () {
+        populatePositionOptions('');
+        populateEmployeeOptions('');
+      });
+    }
+    if (buildingInput) {
+      buildingInput.addEventListener('change', function () {
+        populatePositionOptions('');
+      });
+    }
 
+    populateEmployeeOptions(employeeInput ? employeeInput.value : '');
     updateReportSummary(reportBuilder.querySelector('.analytics-report-option-input[name="report_key"]:checked') || reportRadios[0]);
   }());
 </script>

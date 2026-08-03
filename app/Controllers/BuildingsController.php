@@ -918,6 +918,13 @@ final class BuildingsController extends BaseController {
       'throttled' => 0,
     ];
     $notes = [];
+    if (!$this->biometricsRealtimeSyncEnabled()) {
+      return [
+        'summary' => $summary,
+        'notes' => ['Automatic biometric enrollment sync is disabled for this environment.'],
+        'live_status_text' => 'Automatic biometric enrollment sync is disabled locally.',
+      ];
+    }
     $interval = $this->biometricsRealtimeSyncIntervalSeconds();
     $gate = $this->beginBiometricsRealtimeTask($interval);
 
@@ -1023,6 +1030,13 @@ final class BuildingsController extends BaseController {
     }
 
     return $seconds;
+  }
+
+  private function biometricsRealtimeSyncEnabled(): bool {
+    return filter_var(
+      $_ENV['BIOMETRICS_REALTIME_SYNC_ENABLED'] ?? '1',
+      FILTER_VALIDATE_BOOLEAN
+    );
   }
 
   private function beginBiometricsRealtimeTask(int $interval): array {

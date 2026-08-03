@@ -50,6 +50,7 @@ final class TimesheetService
                 $schedule = $scheduleMap[self::scheduleMapKey($employeeId, $date)] ?? null;
                 $regularSegments = self::buildRegularSegments($date, $schedule);
                 $overtimeSegments = self::buildOvertimeSegments($date, $schedule, $regularSegments);
+                $regularSegments = self::subtractOvertimeFromRegularSegments($regularSegments, $overtimeSegments);
                 $scheduledBuildingId = !empty($schedule['building_id']) ? (int)$schedule['building_id'] : null;
                 $hasApprovedSchedule = !empty($regularSegments) || !empty($overtimeSegments);
                 $isRestDay = empty($regularSegments) ? 1 : 0;
@@ -328,11 +329,10 @@ final class TimesheetService
                 $rawMinutesOT = 0;
 
                 if (!empty($regularSegments)) {
-                    [, $minutesLate, $minutesUT] = self::computeRegularMetrics(
+                    [$rawRegularWorked, $minutesLate, $minutesUT] = self::computeRegularMetrics(
                         $presenceIntervals,
                         $regularSegments
                     );
-                    $rawRegularWorked = self::sumIntervalMinutesForKind($presenceIntervals, 'regular');
                     if ($hasOpenRegularShift) {
                         $minutesUT = 0;
                     }
@@ -693,6 +693,68 @@ final class TimesheetService
         return [$segment];
     }
 
+    /**
+     * A schedule may store the full duty span as regular (for example 19:00-07:00)
+     * and also identify its final portion as overtime (03:00-07:00). Keep those
+     * buckets mutually exclusive so the same punched minutes are never counted
+     * as both regular time and overtime.
+     */
+    private static function subtractOvertimeFromRegularSegments(array $regularSegments, array $overtimeSegments): array
+    {
+        if (empty($regularSegments) || empty($overtimeSegments)) {
+            return $regularSegments;
+        }
+
+        $result = [];
+        foreach ($regularSegments as $regular) {
+            $pieces = [$regular];
+
+            foreach ($overtimeSegments as $overtime) {
+                $overtimeStart = (int)($overtime['start'] ?? 0);
+                $overtimeEnd = (int)($overtime['end'] ?? 0);
+                if ($overtimeStart <= 0 || $overtimeEnd <= $overtimeStart) {
+                    continue;
+                }
+
+                $nextPieces = [];
+                foreach ($pieces as $piece) {
+                    $pieceStart = (int)($piece['start'] ?? 0);
+                    $pieceEnd = (int)($piece['end'] ?? 0);
+
+                    if ($overtimeEnd <= $pieceStart || $overtimeStart >= $pieceEnd) {
+                        $nextPieces[] = $piece;
+                        continue;
+                    }
+
+                    if ($overtimeStart > $pieceStart) {
+                        $nextPieces[] = [
+                            'start' => $pieceStart,
+                            'end' => min($overtimeStart, $pieceEnd),
+                            'duty_kind' => 'regular',
+                        ];
+                    }
+                    if ($overtimeEnd < $pieceEnd) {
+                        $nextPieces[] = [
+                            'start' => max($overtimeEnd, $pieceStart),
+                            'end' => $pieceEnd,
+                            'duty_kind' => 'regular',
+                        ];
+                    }
+                }
+                $pieces = $nextPieces;
+            }
+
+            foreach ($pieces as $piece) {
+                if ((int)($piece['end'] ?? 0) > (int)($piece['start'] ?? 0)) {
+                    $result[] = $piece;
+                }
+            }
+        }
+
+        usort($result, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+        return $result;
+    }
+
     private static function buildSegment(string $date, string $startTime, string $endTime): ?array
     {
         $startTime = trim($startTime);
@@ -828,7 +890,7 @@ final class TimesheetService
             return [];
         }
 
-        if (count($segments) > 1) {
+        if (count($segments) > 1 && !self::segmentsFormContinuousDuty($segments)) {
             return self::buildSegmentMatchedPresenceIntervals($candidates, $segments);
         }
 
@@ -846,6 +908,27 @@ final class TimesheetService
             'end' => $end,
             'duty_kind' => (string)($segments[0]['duty_kind'] ?? ''),
         ]];
+    }
+
+    private static function segmentsFormContinuousDuty(array $segments): bool
+    {
+        if (count($segments) < 2) {
+            return true;
+        }
+
+        usort($segments, static fn(array $a, array $b): int => (int)$a['start'] <=> (int)$b['start']);
+        $coveredUntil = (int)($segments[0]['end'] ?? 0);
+
+        foreach (array_slice($segments, 1) as $segment) {
+            $start = (int)($segment['start'] ?? 0);
+            $end = (int)($segment['end'] ?? 0);
+            if ($start > $coveredUntil) {
+                return false;
+            }
+            $coveredUntil = max($coveredUntil, $end);
+        }
+
+        return true;
     }
 
     private static function buildSegmentMatchedPresenceIntervals(array $timestamps, array $segments): array

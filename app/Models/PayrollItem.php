@@ -2,13 +2,19 @@
 namespace App\Models;
 
 final class PayrollItem extends BaseModel {
+  private static bool $calculationColumnsReady = false;
+
   public static function deleteByRun(int $runId): void {
+    self::ensureCalculationColumns();
+
     $st = self::pdo()->prepare("DELETE FROM payroll_items WHERE payroll_run_id=?");
     $st->execute([$runId]);
   }
 
   public static function insertMany(int $runId, array $rows): void {
     if (!$rows) return;
+
+    self::ensureCalculationColumns();
 
     $pdo = self::pdo();
     $pdo->beginTransaction();
@@ -17,6 +23,7 @@ final class PayrollItem extends BaseModel {
       (
         payroll_run_id,
         employee_id,
+        position_name,
         days_present,
         hours_worked,
         late_minutes,
@@ -41,15 +48,17 @@ final class PayrollItem extends BaseModel {
         nd_pay,
         adjustments,
         gross_pay,
+        calculation_data,
         created_at
       )
       VALUES
-      (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
+      (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())");
 
     foreach ($rows as $r) {
       $st->execute([
         $runId,
         $r['employee_id'],
+        self::nullIfBlank($r['position_name'] ?? null),
         $r['days_present'],
         $r['hours_worked'],
         $r['late_minutes'],
@@ -74,6 +83,7 @@ final class PayrollItem extends BaseModel {
         $r['nd_pay'],
         $r['adjustments'],
         $r['gross_pay'],
+        self::encodeCalculationData($r['calculation_data'] ?? null),
       ]);
     }
 
@@ -81,6 +91,8 @@ final class PayrollItem extends BaseModel {
   }
 
   public static function byRun(int $runId): array {
+    self::ensureCalculationColumns();
+
     $st = self::pdo()->prepare("SELECT
         pi.*,
         e.employee_no,
@@ -96,6 +108,8 @@ final class PayrollItem extends BaseModel {
   }
 
   public static function findByRunAndEmployee(int $runId, int $employeeId): ?array {
+    self::ensureCalculationColumns();
+
     $st = self::pdo()->prepare("SELECT
         pi.*,
         e.employee_no,
@@ -117,5 +131,40 @@ final class PayrollItem extends BaseModel {
     $st->execute([$runId, $employeeId]);
     $row = $st->fetch();
     return $row ?: null;
+  }
+
+  private static function ensureCalculationColumns(): void {
+    if (self::$calculationColumnsReady) {
+      return;
+    }
+
+    self::pdo()->exec("
+      ALTER TABLE payroll_items
+      ADD COLUMN IF NOT EXISTS position_name varchar(150) DEFAULT NULL AFTER employee_id
+    ");
+    self::pdo()->exec("
+      ALTER TABLE payroll_items
+      ADD COLUMN IF NOT EXISTS calculation_data longtext DEFAULT NULL AFTER gross_pay
+    ");
+
+    self::$calculationColumnsReady = true;
+  }
+
+  private static function encodeCalculationData($value): ?string {
+    if ($value === null || $value === '') {
+      return null;
+    }
+
+    if (is_string($value)) {
+      return $value;
+    }
+
+    $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    return is_string($encoded) ? $encoded : null;
+  }
+
+  private static function nullIfBlank($value): ?string {
+    $value = trim((string)$value);
+    return $value !== '' ? $value : null;
   }
 }

@@ -129,6 +129,7 @@ final class PayrollController extends BaseController {
       'reportFilters' => $reportContext['filters'],
       'reportBuildings' => $reportContext['buildings'],
       'reportEmployees' => $reportContext['employees'],
+      'reportPositionOptionsByLocation' => $reportContext['position_options_by_location'],
       'activeReport' => $reportContext['report'],
       'finishedVoucherDates' => $finishedVoucherDates ?? [],
     ]);
@@ -1655,6 +1656,30 @@ final class PayrollController extends BaseController {
         2
       );
       $it['gross_pay'] = round((float)$it['total_amount'] + $adjustments, 2);
+
+      $calculationData = $it['calculation_data'] ?? null;
+      if (is_array($calculationData)) {
+        $calculationData['final_components'] = [
+          'regular' => ['minutes' => (int)($it['regular_minutes'] ?? 0), 'pay' => round((float)($it['regular_pay'] ?? 0), 2)],
+          'regular_ot' => ['minutes' => (int)($it['regular_ot_minutes'] ?? 0), 'pay' => round((float)($it['regular_ot_pay'] ?? 0), 2)],
+          'holiday' => ['minutes' => (int)($it['regular_holiday_minutes'] ?? 0), 'pay' => round((float)($it['regular_holiday_pay'] ?? 0), 2)],
+          'holiday_ot' => ['minutes' => (int)($it['regular_holiday_ot_minutes'] ?? 0), 'pay' => round((float)($it['regular_holiday_ot_pay'] ?? 0), 2)],
+          'special_holiday' => ['minutes' => (int)($it['special_holiday_minutes'] ?? 0), 'pay' => round((float)($it['special_holiday_pay'] ?? 0), 2)],
+          'special_holiday_ot' => ['minutes' => (int)($it['special_holiday_ot_minutes'] ?? 0), 'pay' => round((float)($it['special_holiday_ot_pay'] ?? 0), 2)],
+          'sunday' => ['minutes' => (int)($it['sunday_minutes'] ?? 0), 'pay' => round((float)($it['sunday_pay'] ?? 0), 2)],
+          'sunday_ot' => ['minutes' => (int)($it['sunday_ot_minutes'] ?? 0), 'pay' => round((float)($it['sunday_ot_pay'] ?? 0), 2)],
+          'night_diff' => ['minutes' => (int)($it['night_diff_minutes'] ?? 0), 'pay' => round((float)($it['night_diff_pay'] ?? 0), 2)],
+        ];
+        $calculationData['final_totals'] = [
+          'subtotal' => round((float)($it['subtotal_pay'] ?? 0), 2),
+          'agency_fee' => round((float)($it['admin_fee'] ?? 0), 2),
+          'vat' => round((float)($it['vat_amount'] ?? 0), 2),
+          'withholding' => round((float)($it['withholding_tax'] ?? 0), 2),
+          'adjustments' => round((float)($it['adjustments'] ?? 0), 2),
+          'gross' => round((float)($it['gross_pay'] ?? 0), 2),
+        ];
+        $it['calculation_data'] = $calculationData;
+      }
     }
     unset($it);
 
@@ -1910,6 +1935,13 @@ final class PayrollController extends BaseController {
       $sourceDayOffRows = $this->voucherSourceDayOffRequests($agencyId, $sourceEmployeeIds, $cutoffStart, $cutoffEnd, $sourceBuildingId);
     }
 
+    $items = $this->attachPayrollItemCalculationDetails(
+      $items,
+      $sourceScheduleRows,
+      $agencyId,
+      $cutoffStart
+    );
+
     return [
       'run' => $run,
       'items' => $items,
@@ -1933,6 +1965,153 @@ final class PayrollController extends BaseController {
         'dayoff' => count($sourceDayOffRows),
       ],
     ];
+  }
+
+  private function attachPayrollItemCalculationDetails(
+    array $items,
+    array $scheduleRows,
+    int $agencyId,
+    string $effectiveDate
+  ): array {
+    $scheduleRatesByEmployee = [];
+    foreach ($scheduleRows as $scheduleRow) {
+      $employeeId = (int)($scheduleRow['employee_id'] ?? 0);
+      $positionName = trim((string)($scheduleRow['position_name'] ?? $scheduleRow['position'] ?? ''));
+      if ($employeeId <= 0 || $positionName === '') {
+        continue;
+      }
+
+      $dailyRate = max(0.0, (float)($scheduleRow['daily_rate'] ?? 0));
+      $hourlyRate = max(0.0, (float)($scheduleRow['hourly_rate'] ?? 0));
+      $rateKey = strtolower($positionName)
+        . '|' . number_format($dailyRate, 8, '.', '')
+        . '|' . number_format($hourlyRate, 8, '.', '');
+      if (!isset($scheduleRatesByEmployee[$employeeId][$rateKey])) {
+        $scheduleRatesByEmployee[$employeeId][$rateKey] = [
+          'position_name' => $positionName,
+          'daily_rate' => $dailyRate,
+          'hourly_rate' => $hourlyRate,
+          'work_date' => (string)($scheduleRow['work_date'] ?? $effectiveDate),
+        ];
+      }
+    }
+
+    foreach ($items as &$item) {
+      if (!is_array($item)) {
+        continue;
+      }
+
+      $existingCalculation = $item['calculation_data'] ?? null;
+      if (is_string($existingCalculation) && trim($existingCalculation) !== '') {
+        continue;
+      }
+      if (is_array($existingCalculation) && $existingCalculation !== []) {
+        continue;
+      }
+
+      $employeeId = (int)($item['employee_id'] ?? 0);
+      $rateRows = array_values($scheduleRatesByEmployee[$employeeId] ?? []);
+      if ($rateRows === []) {
+        continue;
+      }
+
+      $positionDetails = [];
+      foreach ($rateRows as $rateRow) {
+        $positionName = (string)$rateRow['position_name'];
+        $rates = PayrollCalculator::getRatesForPosition(
+          $positionName,
+          $agencyId,
+          (string)($rateRow['work_date'] ?? $effectiveDate)
+        ) ?? [];
+        $dailyRate = (float)($rateRow['daily_rate'] ?? 0);
+        $hourlyRate = (float)($rateRow['hourly_rate'] ?? 0);
+        if ($dailyRate <= 0) {
+          $dailyRate = max(0.0, (float)($rates['daily_rate'] ?? 0));
+        }
+        if ($hourlyRate <= 0) {
+          $hourlyRate = max(0.0, (float)($rates['hourly_rate'] ?? 0));
+        }
+
+        $positionDetails[] = [
+          'position_name' => $positionName,
+          'rate_year' => (int)($rates['rate_year'] ?? 0),
+          'annual_working_days' => (int)($rates['annual_working_days'] ?? 0),
+          'monthly_salary' => round((float)($rates['monthly_salary'] ?? 0), 4),
+          'monthly_no_of_days' => round((float)($rates['monthly_no_of_days'] ?? 0), 4),
+          'regular_hours_per_day' => round((float)($rates['regular_hours_per_day'] ?? 0), 4),
+          'daily_rate' => round($dailyRate, 6),
+          'hourly_rate' => round($hourlyRate, 6),
+          'uses_monthly_salary_basis' => false,
+          'uses_semimonthly_day_factor' => false,
+          'components' => [
+            'regular' => ['multiplier' => round((float)($rates['regular'] ?? 1), 6)],
+            'regular_ot' => ['multiplier' => round((float)($rates['regular_ot'] ?? 0), 6)],
+            'holiday' => ['multiplier' => round((float)($rates['holiday'] ?? 0), 6)],
+            'holiday_ot' => ['multiplier' => round((float)($rates['holiday_ot'] ?? 0), 6)],
+            'special_holiday' => ['multiplier' => round((float)($rates['special_holiday'] ?? 0), 6)],
+            'special_holiday_ot' => ['multiplier' => round((float)($rates['special_holiday_ot'] ?? 0), 6)],
+            'sunday' => ['multiplier' => round((float)($rates['sunday'] ?? 0), 6)],
+            'sunday_ot' => ['multiplier' => round((float)($rates['sunday_ot'] ?? 0), 6)],
+          ],
+        ];
+      }
+
+      $positionNames = array_values(array_unique(array_map(
+        static fn(array $detail): string => (string)($detail['position_name'] ?? ''),
+        $positionDetails
+      )));
+      if (trim((string)($item['position_name'] ?? '')) === '') {
+        $item['position_name'] = implode(' / ', array_filter($positionNames));
+      }
+      $singlePosition = count($positionDetails) === 1 ? $positionDetails[0] : null;
+      $legacyHourlyRate = max(0.0, (float)($singlePosition['hourly_rate'] ?? 0));
+      $legacyComponents = is_array($singlePosition['components'] ?? null)
+        ? $singlePosition['components']
+        : [];
+      $minutesFromStoredPay = static function (
+        float $pay,
+        float $hourlyRate,
+        float $multiplier,
+        int $fallbackMinutes = 0
+      ): int {
+        if ($pay > 0 && $hourlyRate > 0 && $multiplier > 0) {
+          return max(0, (int)round(($pay / ($hourlyRate * $multiplier)) * 60.0));
+        }
+
+        return max(0, $fallbackMinutes);
+      };
+      $legacyComponent = static function (
+        string $key,
+        string $payKey,
+        int $fallbackMinutes = 0
+      ) use ($item, $legacyHourlyRate, $legacyComponents, $minutesFromStoredPay): array {
+        $pay = round((float)($item[$payKey] ?? 0), 2);
+        $multiplier = max(0.0, (float)($legacyComponents[$key]['multiplier'] ?? 0));
+        return [
+          'minutes' => $minutesFromStoredPay($pay, $legacyHourlyRate, $multiplier, $fallbackMinutes),
+          'pay' => $pay,
+        ];
+      };
+      $item['calculation_data'] = [
+        'version' => 1,
+        'legacy_voucher_fallback' => true,
+        'positions' => $positionDetails,
+        'final_components' => [
+          'regular' => $legacyComponent('regular', 'regular_pay'),
+          'regular_ot' => $legacyComponent('regular_ot', 'regular_ot_pay'),
+          'holiday' => $legacyComponent('holiday', 'regular_holiday_pay'),
+          'holiday_ot' => $legacyComponent('holiday_ot', 'regular_holiday_ot_pay'),
+          'special_holiday' => $legacyComponent('special_holiday', 'special_holiday_pay'),
+          'special_holiday_ot' => $legacyComponent('special_holiday_ot', 'special_holiday_ot_pay'),
+          'sunday' => $legacyComponent('sunday', 'sunday_pay'),
+          'sunday_ot' => $legacyComponent('sunday_ot', 'sunday_ot_pay'),
+          'night_diff' => ['minutes' => (int)($item['nd_minutes'] ?? 0), 'pay' => round((float)($item['night_diff_pay'] ?? 0), 2)],
+        ],
+      ];
+    }
+    unset($item);
+
+    return $items;
   }
 
   private function payrollItemEmployeeIds(array $items): array {
@@ -3216,6 +3395,13 @@ final class PayrollController extends BaseController {
         'description' => 'Daily employee attendance by schedule with time in/out, worked hours, late, undertime, OT, night diff, and status.',
         'supports' => 'Date range, agency, building, employee',
       ],
+      'personnel_deployment' => [
+        'key' => 'personnel_deployment',
+        'title' => 'Personnel Deployment Report',
+        'category' => 'Attendance',
+        'description' => 'Daily personnel assigned to a selected post, with actual biometric attendance and approved reliever coverage.',
+        'supports' => 'Date range, agency, building, position',
+      ],
       'payroll_voucher' => [
         'key' => 'payroll_voucher',
         'title' => 'Payroll Voucher',
@@ -3357,6 +3543,36 @@ final class PayrollController extends BaseController {
     $requestedEmployeeId = (int)($_GET['report_employee_id'] ?? 0);
     $reportEmployeeId = in_array($requestedEmployeeId, $accessibleEmployeeIds, true) ? $requestedEmployeeId : 0;
 
+    $positionOptionsByLocation = [];
+    if ($accessibleAgencyIds !== []) {
+      foreach (EmployeeSchedule::personnelDeploymentPositionOptions($accessibleAgencyIds, $reportFrom, $reportTo) as $option) {
+        $optionAgencyId = (int)($option['agency_id'] ?? 0);
+        $optionBuildingId = (int)($option['building_id'] ?? 0);
+        $positionName = trim((string)($option['position_name'] ?? ''));
+        if ($optionAgencyId <= 0 || $optionBuildingId <= 0 || $positionName === '') {
+          continue;
+        }
+
+        $key = $optionAgencyId . '|' . $optionBuildingId;
+        $positionOptionsByLocation[$key][$positionName] = $positionName;
+      }
+    }
+    foreach ($positionOptionsByLocation as $key => $positions) {
+      natcasesort($positions);
+      $positionOptionsByLocation[$key] = array_values($positions);
+    }
+
+    $reportPosition = '';
+    if ($reportKey === 'personnel_deployment' && $reportAgencyId > 0 && $reportBuildingId > 0) {
+      $requestedPosition = trim((string)($_GET['report_position'] ?? ''));
+      foreach ((array)($positionOptionsByLocation[$reportAgencyId . '|' . $reportBuildingId] ?? []) as $positionOption) {
+        if (strcasecmp((string)$positionOption, $requestedPosition) === 0) {
+          $reportPosition = (string)$positionOption;
+          break;
+        }
+      }
+    }
+
     $reportAgencyName = 'All visible agencies';
     if ($reportAgencyId > 0) {
       foreach ($agencies as $agency) {
@@ -3394,9 +3610,11 @@ final class PayrollController extends BaseController {
       'agency_id' => $reportAgencyId > 0 ? $reportAgencyId : null,
       'building_id' => $reportBuildingId > 0 ? $reportBuildingId : null,
       'employee_id' => $reportEmployeeId > 0 ? $reportEmployeeId : null,
+      'position' => $reportPosition,
       'agency_name' => $reportAgencyName,
       'building_name' => $reportBuildingName,
       'employee_name' => $reportEmployeeName,
+      'position_name' => $reportPosition !== '' ? $reportPosition : 'Select a position',
       'accessible_agency_ids' => $accessibleAgencyIds,
       'limit' => $limit,
       'export_mode' => $exportMode,
@@ -3414,6 +3632,7 @@ final class PayrollController extends BaseController {
       'filters' => $filters,
       'buildings' => $buildings,
       'employees' => $employees,
+      'position_options_by_location' => $positionOptionsByLocation,
       'report' => $report,
     ];
   }
@@ -3479,6 +3698,7 @@ final class PayrollController extends BaseController {
     $sql = "
       SELECT
         e.id,
+        e.agency_id,
         e.employee_no,
         e.first_name,
         e.last_name,
@@ -3559,6 +3779,7 @@ final class PayrollController extends BaseController {
     $report = match ($template['key']) {
       'time_logs' => $this->analyticsReportTimeLogs($filters),
       'attendance_employee' => $this->analyticsReportAttendancePerEmployee($filters),
+      'personnel_deployment' => $this->analyticsReportPersonnelDeployment($filters),
       'payroll_voucher' => $this->analyticsReportPayrollVoucher($filters),
       'payroll_summary' => $this->analyticsReportPayrollSummary($filters),
       'employee_ledger' => $this->analyticsReportEmployeeLedger($filters),
@@ -3645,6 +3866,7 @@ final class PayrollController extends BaseController {
       . "\nAgency: " . (string)($filters['agency_name'] ?? 'All visible agencies')
       . "\nBuilding: " . (string)($filters['building_name'] ?? 'All visible buildings')
       . "\nEmployee: " . (string)($filters['employee_name'] ?? 'All visible employees')
+      . "\nPosition: " . (string)($filters['position_name'] ?? 'All positions')
       . "\nRows: " . count(is_array($report['rows'] ?? null) ? $report['rows'] : []);
   }
 
@@ -3660,6 +3882,11 @@ final class PayrollController extends BaseController {
   }
 
   private function streamAnalyticsReportExcel(array $report, array $filters): void {
+    if ((string)($report['key'] ?? '') === 'personnel_deployment') {
+      $this->streamAnalyticsPersonnelDeploymentExcel($report, $filters);
+      return;
+    }
+
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $sheet = $spreadsheet->getActiveSheet();
     $sheetTitleSource = (string)($report['title'] ?? 'Analytics Report');
@@ -3709,8 +3936,12 @@ final class PayrollController extends BaseController {
       [$dateScopeLabel, $dateScopeValue],
       ['Agency', (string)($filters['agency_name'] ?? 'All visible agencies')],
       ['Building', (string)($filters['building_name'] ?? 'All visible buildings')],
-      ['Employee', (string)($filters['employee_name'] ?? 'All visible employees')],
     ];
+    if (!empty($filters['position'])) {
+      $metaRows[] = ['Position', (string)($filters['position_name'] ?? $filters['position'])];
+    } else {
+      $metaRows[] = ['Employee', (string)($filters['employee_name'] ?? 'All visible employees')];
+    }
 
     if (!empty($report['preview_note'])) {
       $metaRows[] = ['Note', (string)$report['preview_note']];
@@ -3790,6 +4021,137 @@ final class PayrollController extends BaseController {
     exit;
   }
 
+  private function streamAnalyticsPersonnelDeploymentExcel(array $report, array $filters): void {
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Personnel Deployment');
+    $sheet->setShowGridlines(false);
+
+    $from = trim((string)($filters['from'] ?? ''));
+    $to = trim((string)($filters['to'] ?? ''));
+    $fromTs = strtotime($from);
+    $toTs = strtotime($to);
+    $dateRangeLabel = ($fromTs !== false ? date('m/d/Y', $fromTs) : $from)
+      . ' to '
+      . ($toTs !== false ? date('m/d/Y', $toTs) : $to);
+    $singleMonthRange = !empty($report['single_month_range']);
+
+    $sheet->mergeCells('A1:G1');
+    $sheet->setCellValue('A1', 'PERSONNEL DEPLOYMENT REPORT');
+    $sheet->mergeCells('A2:G2');
+    $sheet->setCellValue('A2', 'DATE RANGE: ' . $dateRangeLabel);
+    $sheet->mergeCells('A3:G3');
+    $sheet->setCellValue('A3', 'BUILDING: ' . strtoupper((string)($filters['building_name'] ?? '')));
+    $sheet->mergeCells('A4:G4');
+    $sheet->setCellValue('A4', 'POSITION: ' . strtoupper((string)($filters['position_name'] ?? $filters['position'] ?? '')));
+    $sheet->mergeCells('A5:G5');
+    $sheet->setCellValue('A5', 'AGENCY: ' . strtoupper((string)($filters['agency_name'] ?? '')));
+
+    $sheet->mergeCells('A7:A8');
+    $sheet->setCellValue('A7', 'DATE');
+    $sheet->mergeCells('B7:C7');
+    $sheet->setCellValue('B7', 'ACTUAL ATTENDANCE');
+    $sheet->mergeCells('D7:D8');
+    $sheet->setCellValue('D7', 'SCHEDULE');
+    $sheet->mergeCells('E7:E8');
+    $sheet->setCellValue('E7', 'POSITION');
+    $sheet->mergeCells('F7:F8');
+    $sheet->setCellValue('F7', 'RELIEVER');
+    $sheet->mergeCells('G7:G8');
+    $sheet->setCellValue('G7', 'NAME OF THE EMPLOYEE ON DUTY');
+    $sheet->setCellValue('B8', 'IN');
+    $sheet->setCellValue('C8', 'OUT');
+
+    $rowIndex = 9;
+    foreach ((array)($report['rows'] ?? []) as $row) {
+      $workDate = trim((string)($row['date'] ?? ''));
+      if ($workDate !== '') {
+        $sheet->setCellValue('A' . $rowIndex, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTimeImmutable($workDate)));
+      }
+      foreach (['B' => 'actual_in', 'C' => 'actual_out'] as $column => $field) {
+        $time = trim((string)($row[$field] ?? ''));
+        if ($time !== '') {
+          $sheet->setCellValue(
+            $column . $rowIndex,
+            \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTimeImmutable('1970-01-01 ' . $time))
+          );
+        }
+      }
+      $sheet->setCellValueExplicit('D' . $rowIndex, (string)($row['schedule'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('E' . $rowIndex, (string)($row['position'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('F' . $rowIndex, (string)($row['reliever'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('G' . $rowIndex, strtoupper((string)($row['employee_on_duty'] ?? '')), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValue('H' . $rowIndex, max(0, (int)($row['minutes'] ?? 0)));
+      $rowIndex++;
+    }
+
+    $lastDataRow = max(8, $rowIndex - 1);
+    $totalRow = $rowIndex;
+    $sheet->setCellValue('A' . $totalRow, 'TOTAL');
+    $sheet->mergeCells('B' . $totalRow . ':C' . $totalRow);
+    $sheet->setCellValueExplicit(
+      'B' . $totalRow,
+      (string)($report['total_hours_label'] ?? '0 HOURS'),
+      \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+    );
+
+    $sheet->getStyle('A1:G1')->getFont()->setBold(true)->setSize(22);
+    $sheet->getStyle('A2:G5')->getFont()->setSize(11);
+    $sheet->getStyle('A1:G8')->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+      ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+    $sheet->getStyle('A7:G8')->getFont()->setBold(true);
+    $sheet->getStyle('A7:G' . $totalRow)->getBorders()->getAllBorders()
+      ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN)
+      ->getColor()->setRGB('111111');
+    $sheet->getStyle('A9:G' . $totalRow)->getAlignment()
+      ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+    $sheet->getStyle('A9:D' . $totalRow)->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+    $sheet->getStyle('G9:G' . max(9, $lastDataRow))->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+    $sheet->getStyle('A' . $totalRow . ':G' . $totalRow)->getFont()->setBold(true);
+    $sheet->getStyle('A9:A' . max(9, $lastDataRow))->getNumberFormat()
+      ->setFormatCode($singleMonthRange ? 'd' : 'mmm d, yyyy');
+    $sheet->getStyle('B9:C' . max(9, $lastDataRow))->getNumberFormat()->setFormatCode('h:mm AM/PM');
+    $sheet->getStyle('D9:G' . max(9, $lastDataRow))->getAlignment()->setWrapText(true);
+
+    foreach (['A' => 11, 'B' => 12, 'C' => 12, 'D' => 22, 'E' => 23, 'F' => 23, 'G' => 32] as $column => $width) {
+      $sheet->getColumnDimension($column)->setWidth($width);
+    }
+    $sheet->getColumnDimension('H')->setVisible(false);
+    $sheet->getRowDimension(1)->setRowHeight(30);
+    $sheet->getRowDimension(6)->setRowHeight(8);
+    $sheet->getRowDimension(7)->setRowHeight(28);
+    $sheet->getRowDimension(8)->setRowHeight(24);
+    for ($i = 9; $i <= $totalRow; $i++) {
+      $sheet->getRowDimension($i)->setRowHeight(30);
+    }
+
+    $sheet->freezePane('A9');
+    $sheet->getPageSetup()
+      ->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
+      ->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4)
+      ->setFitToWidth(1)
+      ->setFitToHeight(0);
+    $sheet->getPageMargins()->setTop(0.35)->setRight(0.35)->setBottom(0.35)->setLeft(0.35);
+    $sheet->getPageSetup()->setPrintArea('A1:G' . $totalRow);
+    $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(7, 8);
+
+    $filename = $this->analyticsReportFilename($report, 'xlsx');
+    while (ob_get_level() > 0) {
+      ob_end_clean();
+    }
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Cache-Control: max-age=0, no-store, no-cache, must-revalidate');
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->setPreCalculateFormulas(true);
+    $writer->save('php://output');
+    $spreadsheet->disconnectWorksheets();
+    exit;
+  }
+
   private function analyticsReportLimitClause(array $filters): string {
     $limit = $filters['limit'] ?? self::REPORT_PREVIEW_LIMIT;
     if ($limit === null) {
@@ -3802,6 +4164,198 @@ final class PayrollController extends BaseController {
     }
 
     return ' LIMIT ' . $limit;
+  }
+
+  private function analyticsReportPersonnelDeployment(array $filters): array {
+    $columns = [
+      ['key' => 'date', 'label' => 'Date'],
+      ['key' => 'actual_in', 'label' => 'Actual IN'],
+      ['key' => 'actual_out', 'label' => 'Actual OUT'],
+      ['key' => 'schedule', 'label' => 'Schedule'],
+      ['key' => 'position', 'label' => 'Position'],
+      ['key' => 'reliever', 'label' => 'Reliever'],
+      ['key' => 'employee_on_duty', 'label' => 'Name of Employee on Duty'],
+    ];
+
+    $agencyId = (int)($filters['agency_id'] ?? 0);
+    $buildingId = (int)($filters['building_id'] ?? 0);
+    $positionName = trim((string)($filters['position'] ?? ''));
+    $from = trim((string)($filters['from'] ?? ''));
+    $to = trim((string)($filters['to'] ?? ''));
+
+    if ($agencyId <= 0 || $buildingId <= 0 || $positionName === '') {
+      return [
+        'columns' => $columns,
+        'rows' => [],
+        'summary' => [],
+        'empty_message' => 'Select an agency, building, and position to generate the Personnel Deployment Report.',
+        'preview_note' => 'This report requires one agency, one building, and one position.',
+      ];
+    }
+
+    $fromDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $from) ?: null;
+    $toDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $to) ?: null;
+    if (!$fromDate || !$toDate || $fromDate > $toDate || (int)$fromDate->diff($toDate)->days > 366) {
+      return [
+        'columns' => $columns,
+        'rows' => [],
+        'summary' => [],
+        'empty_message' => 'Choose a valid date range of no more than 366 days.',
+        'preview_note' => '',
+      ];
+    }
+
+    $timeLabel = static function ($value, bool $compact = false): string {
+      $value = trim((string)$value);
+      if ($value === '') {
+        return '';
+      }
+
+      $timestamp = strtotime($value);
+      return $timestamp === false ? $value : date($compact ? 'g:iA' : 'g:i A', $timestamp);
+    };
+    $scheduledMinutes = static function (
+      string $workDate,
+      $scheduleIn,
+      $scheduleOut,
+      $actualIn,
+      $actualOut
+    ): int {
+      $scheduleIn = trim((string)$scheduleIn);
+      $scheduleOut = trim((string)$scheduleOut);
+      $actualIn = trim((string)$actualIn);
+      $actualOut = trim((string)$actualOut);
+      if ($workDate === '' || $scheduleIn === '' || $scheduleOut === '' || $actualIn === '' || $actualOut === '') {
+        return 0;
+      }
+
+      $scheduleInTs = strtotime($workDate . ' ' . $scheduleIn);
+      $scheduleOutTs = strtotime($workDate . ' ' . $scheduleOut);
+      $actualInTs = strtotime($actualIn);
+      $actualOutTs = strtotime($actualOut);
+      if ($scheduleInTs === false || $scheduleOutTs === false || $actualInTs === false || $actualOutTs === false) {
+        return 0;
+      }
+      if ($scheduleOutTs <= $scheduleInTs) {
+        $scheduleOutTs += 86400;
+      }
+      if ($actualOutTs <= $actualInTs || $actualInTs > $scheduleInTs || $actualOutTs < $scheduleOutTs) {
+        return 0;
+      }
+
+      return max(0, intdiv($scheduleOutTs - $scheduleInTs, 60));
+    };
+
+    $rowsByDate = [];
+    foreach (EmployeeSchedule::personnelDeploymentRows($agencyId, $buildingId, $from, $to, $positionName) as $rawRow) {
+      $workDate = trim((string)($rawRow['work_date'] ?? ''));
+      if ($workDate !== '') {
+        $rowsByDate[$workDate][] = $rawRow;
+      }
+    }
+
+    $allRows = [];
+    for ($date = $fromDate; $date <= $toDate; $date = $date->modify('+1 day')) {
+      $workDate = $date->format('Y-m-d');
+      $dayRows = (array)($rowsByDate[$workDate] ?? []);
+      if ($dayRows === []) {
+        $allRows[] = [
+          'date' => $date->format('M d, Y'),
+          'actual_in' => '',
+          'actual_out' => '',
+          'schedule' => '',
+          'position' => $positionName,
+          'reliever' => '',
+          'employee_on_duty' => 'NO PERSONNEL SCHEDULED',
+          'minutes' => 0,
+          'is_vacant' => true,
+          '_minutes' => 0,
+          '_scheduled' => false,
+          '_attended' => false,
+        ];
+        continue;
+      }
+
+      foreach ($dayRows as $rawRow) {
+        $scheduleIn = trim((string)($rawRow['first_duty_in'] ?? ''));
+        $scheduleOut = trim((string)($rawRow['first_duty_out'] ?? ''));
+        $actualIn = trim((string)($rawRow['actual_duty_in'] ?? ''));
+        $actualOut = trim((string)($rawRow['actual_duty_out'] ?? ''));
+        $hasDistinctOut = $actualIn !== ''
+          && $actualOut !== ''
+          && strtotime($actualIn) !== strtotime($actualOut);
+        $validationStatus = strtolower(trim((string)($rawRow['actual_validation_status'] ?? '')));
+        $isValidAttendance = $hasDistinctOut
+          && in_array($validationStatus, ['valid', 'ot_pending_approval'], true);
+        $creditedMinutes = $isValidAttendance
+          ? $scheduledMinutes($workDate, $scheduleIn, $scheduleOut, $actualIn, $actualOut)
+          : 0;
+        $hasCreditableAttendance = $creditedMinutes > 0;
+        $isReliever = (int)($rawRow['is_reliever'] ?? 0) === 1;
+
+        $allRows[] = [
+          'date' => $date->format('M d, Y'),
+          'actual_in' => $timeLabel($actualIn),
+          'actual_out' => $hasDistinctOut ? $timeLabel($actualOut) : '',
+          'schedule' => $scheduleIn !== '' && $scheduleOut !== ''
+            ? $timeLabel($scheduleIn, true) . '-' . $timeLabel($scheduleOut, true)
+            : '',
+          'position' => $isReliever ? '' : trim((string)($rawRow['position_name'] ?? $positionName)),
+          'reliever' => $isReliever ? trim((string)($rawRow['reliever_position'] ?? 'Reliever')) : '',
+          'employee_on_duty' => strtoupper(trim((string)($rawRow['employee_on_duty'] ?? ''))),
+          'minutes' => $creditedMinutes,
+          'is_vacant' => false,
+          '_minutes' => $creditedMinutes,
+          '_scheduled' => true,
+          '_attended' => $hasCreditableAttendance,
+        ];
+      }
+    }
+
+    $totalRows = count($allRows);
+    $limit = $filters['limit'] ?? null;
+    $rows = $limit !== null && (int)$limit > 0
+      ? array_slice($allRows, 0, (int)$limit)
+      : $allRows;
+
+    $scheduledCount = 0;
+    $attendanceCount = 0;
+    $totalMinutes = 0;
+    foreach ($rows as $row) {
+      $scheduledCount += !empty($row['_scheduled']) ? 1 : 0;
+      $attendanceCount += !empty($row['_attended']) ? 1 : 0;
+      $totalMinutes += max(0, (int)($row['_minutes'] ?? 0));
+    }
+    foreach ($rows as &$row) {
+      unset($row['_minutes'], $row['_scheduled'], $row['_attended']);
+    }
+    unset($row);
+
+    $previewNote = '';
+    if (count($rows) < $totalRows) {
+      $previewNote = 'Preview showing the first ' . count($rows) . ' of ' . $totalRows . ' deployment rows. Export to include the full date range.';
+    }
+    $totalHours = intdiv($totalMinutes, 60);
+    $remainingMinutes = $totalMinutes % 60;
+    $totalHoursLabel = $totalHours . ' ' . ($totalHours === 1 ? 'HOUR' : 'HOURS');
+    if ($remainingMinutes > 0) {
+      $totalHoursLabel .= ' ' . $remainingMinutes . ' ' . ($remainingMinutes === 1 ? 'MINUTE' : 'MINUTES');
+    }
+
+    return [
+      'columns' => $columns,
+      'rows' => $rows,
+      'total_minutes' => $totalMinutes,
+      'total_hours_label' => $totalHoursLabel,
+      'single_month_range' => $fromDate->format('Y-m') === $toDate->format('Y-m'),
+      'summary' => [
+        ['label' => 'Scheduled Assignments', 'value' => number_format($scheduledCount)],
+        ['label' => 'Attendance Recorded', 'value' => number_format($attendanceCount)],
+        ['label' => 'Credited Schedule Time', 'value' => $totalHoursLabel],
+      ],
+      'empty_message' => 'No personnel deployment rows matched the selected filters.',
+      'preview_note' => $previewNote,
+    ];
   }
 
   private function analyticsReportTimeLogs(array $filters): array {
@@ -3928,7 +4482,13 @@ final class PayrollController extends BaseController {
   }
 
   private function analyticsReportAttendancePerEmployee(array $filters): array {
-    $limitClause = $this->analyticsReportLimitClause($filters);
+    // The agency-wide DTR grid needs every scheduled row in the selected
+    // cutoff. Limiting this query before the grid is assembled drops the
+    // earlier dates because rows are ordered newest-first. Keep the SQL limit
+    // only for a single-employee report; the agency-wide table preview is
+    // sliced after the complete DTR summary has been built.
+    $isAgencyWideDtr = empty($filters['employee_id']);
+    $limitClause = $isAgencyWideDtr ? '' : $this->analyticsReportLimitClause($filters);
     $attendanceCfg = Config::get('payroll.attendance', []);
     $inWindowBeforeMinutes = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
     $outWindowAfterMinutes = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
@@ -4038,7 +4598,12 @@ final class PayrollController extends BaseController {
         $exceptionCount++;
       }
 
-      $minutesWorked = (int)($row['minutes_worked'] ?? 0);
+      $actualDutyPunches = $this->reportPairedDutyPunches($row);
+      $creditedDutyMinutes = $this->reportCreditedDutyMinutes($row, $actualDutyPunches);
+      $hasValidAttendance = in_array($status, ['valid', 'ot_pending_approval'], true);
+      $minutesWorked = $hasValidAttendance
+        ? (int)$creditedDutyMinutes['first'] + (int)$creditedDutyMinutes['second']
+        : 0;
       $minutesOt = (int)($row['minutes_ot'] ?? 0);
       $workedMinutes += $minutesWorked;
       $otMinutes += $minutesOt;
@@ -4049,27 +4614,22 @@ final class PayrollController extends BaseController {
         $dayNumber = date('j', $workDateTs);
       }
 
-      $firstDutyMinutes = $this->reportDutyMinutes($row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null);
-      $secondDutyMinutes = $this->reportDutyMinutes($row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null);
-      $thirdDutyMinutes = $this->reportDutyMinutes($row['overtime_in'] ?? null, $row['overtime_out'] ?? null);
-      $actualDutyPunches = $this->reportPairedDutyPunches($row);
-
-      if (!empty($actualDutyPunches)) {
-        $firstDutyMinutes = (int)($actualDutyPunches['first_minutes'] ?? $firstDutyMinutes);
-        $secondDutyMinutes = (int)($actualDutyPunches['second_minutes'] ?? $secondDutyMinutes);
-        $thirdDutyMinutes = (int)($actualDutyPunches['third_minutes'] ?? $thirdDutyMinutes);
-      }
-
       if (!empty($filters['employee_id'])) {
-        $sheetFirstDutyMinutes = (int)($actualDutyPunches['first_minutes'] ?? 0);
-        $sheetSecondDutyMinutes = (int)($actualDutyPunches['second_minutes'] ?? 0);
-        $sheetThirdDutyMinutes = (int)($actualDutyPunches['third_minutes'] ?? 0);
+        $sheetFirstDutyMinutes = $hasValidAttendance ? (int)$creditedDutyMinutes['first'] : 0;
+        $sheetSecondDutyMinutes = $hasValidAttendance ? (int)$creditedDutyMinutes['second'] : 0;
+        $sheetThirdDutyMinutes = $hasValidAttendance ? (int)$creditedDutyMinutes['third'] : 0;
 
         $sheetTotals['first_duty_minutes'] += $sheetFirstDutyMinutes;
         $sheetTotals['second_duty_minutes'] += $sheetSecondDutyMinutes;
         $sheetTotals['third_duty_minutes'] += $sheetThirdDutyMinutes;
         $sheetRows[] = [
           'date_day' => $dayNumber,
+          'is_day_off' => trim((string)($row['first_duty_in'] ?? '')) === ''
+            && trim((string)($row['first_duty_out'] ?? '')) === ''
+            && trim((string)($row['second_duty_in'] ?? '')) === ''
+            && trim((string)($row['second_duty_out'] ?? '')) === ''
+            && trim((string)($row['overtime_in'] ?? '')) === ''
+            && trim((string)($row['overtime_out'] ?? '')) === '',
           'first_in' => (string)($actualDutyPunches['first_in'] ?? '-'),
           'first_out' => (string)($actualDutyPunches['first_out'] ?? '-'),
           'second_in' => (string)($actualDutyPunches['second_in'] ?? '-'),
@@ -4138,6 +4698,14 @@ final class PayrollController extends BaseController {
       ];
     }, $rows);
 
+    $totalMappedRows = count($mappedRows);
+    $previewLimit = $filters['limit'] ?? null;
+    $previewTruncated = false;
+    if ($isAgencyWideDtr && $previewLimit !== null && (int)$previewLimit > 0 && $totalMappedRows > (int)$previewLimit) {
+      $mappedRows = array_slice($mappedRows, 0, (int)$previewLimit);
+      $previewTruncated = true;
+    }
+
     $columns = [
       ['key' => 'work_date', 'label' => 'Work Date'],
     ];
@@ -4179,7 +4747,10 @@ final class PayrollController extends BaseController {
         ['label' => 'OT Hours', 'value' => number_format($otMinutes / 60, 2)],
       ],
       'empty_message' => 'No employee attendance rows matched the current report filters.',
-      'preview_note' => 'Showing scheduled employee attendance rows with captured timesheet values for the selected scope.',
+      'preview_note' => $previewTruncated
+        ? 'The DTR grid includes the complete selected cutoff. The detailed table preview shows the latest '
+          . count($mappedRows) . ' of ' . $totalMappedRows . ' scheduled rows.'
+        : 'Showing scheduled employee attendance rows with captured timesheet values for the selected scope.',
       'employee_attendance_sheet' => !empty($filters['employee_id']) ? [
         'rows' => array_reverse($sheetRows),
         'totals' => [
@@ -5404,8 +5975,43 @@ final class PayrollController extends BaseController {
     $segments = array_values(array_filter([
       $this->reportDutySegment($workDate, $row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'first'),
       $this->reportDutySegment($workDate, $row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'second'),
-      $this->reportDutySegment($workDate, $row['overtime_in'] ?? null, $row['overtime_out'] ?? null, 'third'),
     ]));
+
+    $overtimeSegment = $this->reportDutySegment(
+      $workDate,
+      $row['overtime_in'] ?? null,
+      $row['overtime_out'] ?? null,
+      'third'
+    );
+    if ($overtimeSegment !== null) {
+      $scheduleDayEnd = strtotime($workDate . ' 23:59:59');
+      foreach ($segments as $regularSegment) {
+        if (
+          $scheduleDayEnd !== false
+          && (int)$regularSegment['end'] > $scheduleDayEnd
+          && (int)$overtimeSegment['start'] < (int)$regularSegment['start']
+        ) {
+          $overtimeSegment['start'] += 86400;
+          $overtimeSegment['end'] += 86400;
+          break;
+        }
+      }
+
+      $overtimeIsContainedInRegularDuty = false;
+      foreach ($segments as $regularSegment) {
+        if (
+          (int)$overtimeSegment['start'] >= (int)$regularSegment['start']
+          && (int)$overtimeSegment['end'] <= (int)$regularSegment['end']
+        ) {
+          $overtimeIsContainedInRegularDuty = true;
+          break;
+        }
+      }
+
+      if (!$overtimeIsContainedInRegularDuty) {
+        $segments[] = $overtimeSegment;
+      }
+    }
 
     if ($segments === []) {
       return [];
@@ -5470,10 +6076,16 @@ final class PayrollController extends BaseController {
       $outTs = max($segmentPunches);
       $paired[$slotPrefix . '_in'] = date('g:i A', $inTs);
       $rawTimestamps[$slotPrefix . '_in'] = $inTs;
+      $paired[$slotPrefix . '_credited_minutes'] = 0;
 
       if ($outTs !== $inTs) {
         $paired[$slotPrefix . '_out'] = date('g:i A', $outTs);
         $rawTimestamps[$slotPrefix . '_out'] = $outTs;
+        $creditedStart = max($inTs, (int)($segment['start'] ?? 0));
+        $creditedEnd = min($outTs, (int)($segment['end'] ?? 0));
+        if ($creditedEnd > $creditedStart) {
+          $paired[$slotPrefix . '_credited_minutes'] = (int)(($creditedEnd - $creditedStart) / 60);
+        }
       }
     }
 
@@ -5484,6 +6096,58 @@ final class PayrollController extends BaseController {
     }
 
     return $paired;
+  }
+
+  private function reportCreditedDutyMinutes(array $row, array $pairedPunches): array {
+    $credited = [
+      'first' => 0,
+      'second' => 0,
+      'third' => 0,
+    ];
+    $workDate = trim((string)($row['work_date'] ?? ''));
+    if ($workDate === '') {
+      return $credited;
+    }
+
+    $segments = array_values(array_filter([
+      $this->reportDutySegment($workDate, $row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'first'),
+      $this->reportDutySegment($workDate, $row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'second'),
+      $this->reportDutySegment($workDate, $row['overtime_in'] ?? null, $row['overtime_out'] ?? null, 'third'),
+    ]));
+    if ($segments === []) {
+      return $credited;
+    }
+
+    if ($pairedPunches !== []) {
+      foreach ($credited as $slot => $_minutes) {
+        $credited[$slot] = max(0, (int)($pairedPunches[$slot . '_credited_minutes'] ?? 0));
+      }
+      return $credited;
+    }
+
+    // Older timesheets may not retain the individual source punches. Use the
+    // stored attendance interval as a safe fallback, while still crediting
+    // only the portion that overlaps each approved schedule segment.
+    $actualIn = strtotime(trim((string)($row['time_in'] ?? '')));
+    $actualOut = strtotime(trim((string)($row['time_out'] ?? '')));
+    if ($actualIn === false || $actualOut === false || $actualOut <= $actualIn) {
+      return $credited;
+    }
+
+    foreach ($segments as $segment) {
+      $slot = (string)($segment['slot'] ?? '');
+      if (!array_key_exists($slot, $credited)) {
+        continue;
+      }
+
+      $overlapStart = max($actualIn, (int)($segment['start'] ?? 0));
+      $overlapEnd = min($actualOut, (int)($segment['end'] ?? 0));
+      if ($overlapEnd > $overlapStart) {
+        $credited[$slot] = (int)(($overlapEnd - $overlapStart) / 60);
+      }
+    }
+
+    return $credited;
   }
 
   private function reportDutySegment(string $date, $start, $end, string $slot): ?array {

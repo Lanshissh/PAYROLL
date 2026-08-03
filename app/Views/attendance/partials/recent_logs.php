@@ -165,7 +165,39 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
 
   $otSegment = $buildSegment($logDate, $otIn, $otOut, 'duty3');
   if ($otSegment !== null) {
-    $segments[] = $otSegment;
+    // An OT clock range such as 05:00-09:00 belongs to the next morning when
+    // the regular duty starts the prior evening (for example 21:00-09:00).
+    $scheduleDayEnd = strtotime($logDate . ' 23:59:59');
+    foreach ($segments as $regularSegment) {
+      if (
+        $scheduleDayEnd !== false
+        && (int)$regularSegment['end'] > $scheduleDayEnd
+        && (int)$otSegment['start'] < (int)$regularSegment['start']
+      ) {
+        $otSegment['start'] += 86400;
+        $otSegment['end'] += 86400;
+        break;
+      }
+    }
+
+    // Imported security schedules may retain the complete duty span in Duty 1
+    // while also storing the portion after eight hours as OT. That OT range is
+    // a payroll classification, not a separate biometric punch shift. Keeping
+    // both here makes the final OUT punch appear as the third-duty IN punch.
+    $otIsContainedInRegularDuty = false;
+    foreach ($segments as $regularSegment) {
+      if (
+        (int)$otSegment['start'] >= (int)$regularSegment['start']
+        && (int)$otSegment['end'] <= (int)$regularSegment['end']
+      ) {
+        $otIsContainedInRegularDuty = true;
+        break;
+      }
+    }
+
+    if (!$otIsContainedInRegularDuty) {
+      $segments[] = $otSegment;
+    }
   }
 
   if ($segments === []) {
@@ -257,7 +289,7 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
       }
     }
 
-    if ($segmentLast <= 0) {
+    if ($segmentLast <= 0 || (!$isOpenSegment && $segmentLast === $segmentFirst)) {
       $lines[] = 'Missing out';
     } elseif (!$isOpenSegment && $segmentLast < $segment['end']) {
       $remainingMinutes = intdiv((int)($segment['end'] - $segmentLast), 60);
@@ -294,6 +326,9 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
         <?php endif; ?>
         <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
         <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
+        <?php if (!empty($selectedEmployeeId)): ?>
+          <input type="hidden" name="employee_id" value="<?= e((string)$selectedEmployeeId) ?>">
+        <?php endif; ?>
         <button class="btn" type="submit">Refresh</button>
       </form>
     </div>
@@ -326,14 +361,16 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
     $logGroupOrder,
     static function (string $groupKey) use ($logGroups): bool {
       foreach (($logGroups[$groupKey]['punches'] ?? []) as $punch) {
-        if (strtolower(trim((string)($punch['validation_status'] ?? ''))) !== 'no_schedule') {
+        // A schedule may be entered after biometric logs were imported. In
+        // that case the original punch can still carry a stale no_schedule
+        // status, but the range query has successfully matched it to the
+        // approved duty. Keep the date visible so it can be reviewed and the
+        // timesheet can be recalculated.
+        if (trim((string)($punch['schedule_work_date'] ?? '')) !== '') {
           return true;
         }
 
-        if (
-          strtolower(trim((string)($punch['timesheet_validation_status'] ?? ''))) === 'valid'
-          && trim((string)($punch['schedule_work_date'] ?? '')) !== ''
-        ) {
+        if (strtolower(trim((string)($punch['validation_status'] ?? ''))) !== 'no_schedule') {
           return true;
         }
       }

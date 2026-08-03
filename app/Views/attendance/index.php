@@ -5,6 +5,10 @@ use App\Core\View;
 
 $isAdminAttendanceReadOnly = is_role('admin');
 $canSyncAttendance = is_role('admin', 'operation', 'bu_head', 'security_head', 'agency');
+$attendanceRealtimeSyncEnabled = filter_var(
+  $_ENV['ATTENDANCE_REALTIME_SYNC_ENABLED'] ?? '1',
+  FILTER_VALIDATE_BOOLEAN
+);
 $canGenerateAttendance = !$isAdminAttendanceReadOnly && is_role('operation', 'agency');
 
 // Safe defaults for templates / static analysis
@@ -15,6 +19,8 @@ $to = $to ?? ($_GET['to'] ?? '');
 $attendanceBuildingOptions = $attendanceBuildingOptions ?? [];
 $attendanceSchedules = $attendanceSchedules ?? [];
 $biometricsDevices = $biometricsDevices ?? [];
+$employeeOptions = is_array($employeeOptions ?? null) ? $employeeOptions : [];
+$selectedEmployeeId = max(0, (int)($selectedEmployeeId ?? $_GET['employee_id'] ?? 0));
 $selectedBiometricDeviceId = max(0, (int)($_GET['biometric_device_id'] ?? 0));
 $logs = $logs ?? [];
 $timesheets = $timesheets ?? [];
@@ -231,6 +237,7 @@ $attendancePartialData = [
   'selectedAgencyName' => $selectedAgencyName,
   'selectedBuildingId' => $selectedBuildingId,
   'selectedBuildingName' => $selectedBuildingName,
+  'selectedEmployeeId' => $selectedEmployeeId,
   'stageOrder' => $stageOrder,
   'timesheets' => $timesheets ?? [],
   'to' => $to,
@@ -941,13 +948,14 @@ $attendancePartialData = [
   class="attendance-page"
   id="attendance-page"
   data-live-url="<?= e(Response::url('/attendance/live')) ?>"
-  data-live-interval="10000"
-  data-auto-sync-url="<?= e($canSyncAttendance ? Response::url('/attendance/auto-sync') : '') ?>"
+  data-live-interval="30000"
+  data-auto-sync-url="<?= e($canSyncAttendance && $attendanceRealtimeSyncEnabled ? Response::url('/attendance/auto-sync') : '') ?>"
   data-csrf="<?= e(CSRF::token()) ?>"
   data-from="<?= e((string)$from) ?>"
   data-to="<?= e((string)$to) ?>"
   data-agency-id="<?= e((string)$agencyId) ?>"
   data-building-id="<?= e((string)$selectedBuildingId) ?>"
+  data-employee-id="<?= e((string)$selectedEmployeeId) ?>"
 >
   <div class="modal-overlay attendance-filter-modal" id="attendanceFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="attendanceFilterTitle" data-modal-static="false">
     <div class="modal" tabindex="-1">
@@ -970,7 +978,7 @@ $attendancePartialData = [
           <?php else: ?>
             <div style="margin-bottom:12px;">
               <label>Agency</label>
-              <select class="input" name="agency_id">
+              <select class="input" name="agency_id" id="attendance_filter_agency_id">
                 <option value="">-- select --</option>
                 <?php foreach ($agencies as $a): ?>
                   <option value="<?= e((string)$a['id']) ?>" <?= (string)$agencyId === (string)$a['id'] ? 'selected' : '' ?>>
@@ -990,6 +998,34 @@ $attendancePartialData = [
               <label>To</label>
               <input class="input" type="date" name="to" value="<?= e($to) ?>">
             </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <label>Employee Name</label>
+            <select class="input" name="employee_id" id="attendance_employee_id">
+              <option value="">All employees</option>
+              <?php foreach ($employeeOptions as $employeeOption): ?>
+                <?php
+                  $employeeOption = is_array($employeeOption) ? $employeeOption : [];
+                  $employeeOptionId = (int)($employeeOption['id'] ?? 0);
+                  $employeeOptionAgencyId = (int)($employeeOption['agency_id'] ?? 0);
+                  $employeeOptionName = trim(
+                    (string)($employeeOption['last_name'] ?? '')
+                    . ', '
+                    . (string)($employeeOption['first_name'] ?? '')
+                  );
+                  $employeeOptionNumber = trim((string)($employeeOption['employee_no'] ?? ''));
+                  $employeeOptionLabel = ($employeeOptionNumber !== '' ? $employeeOptionNumber . ' - ' : '') . $employeeOptionName;
+                ?>
+                <option
+                  value="<?= e((string)$employeeOptionId) ?>"
+                  data-agency-id="<?= e((string)$employeeOptionAgencyId) ?>"
+                  <?= $selectedEmployeeId === $employeeOptionId ? 'selected' : '' ?>
+                >
+                  <?= e($employeeOptionLabel) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
           </div>
 
           <?php if ($canSyncAttendance): ?>
@@ -1306,6 +1342,40 @@ $attendancePartialData = [
 
 <script>
 (function(){
+  var agencySelect = document.getElementById('attendance_filter_agency_id');
+  var employeeSelect = document.getElementById('attendance_employee_id');
+  if (!agencySelect || !employeeSelect) return;
+
+  function syncEmployeeOptions(){
+    var agencyId = agencySelect.value || '';
+    var selectedOptionIsVisible = true;
+
+    Array.prototype.forEach.call(employeeSelect.options, function(option, index){
+      if (index === 0) {
+        option.hidden = false;
+        option.disabled = false;
+        return;
+      }
+
+      var optionAgencyId = option.getAttribute('data-agency-id') || '';
+      var isVisible = agencyId === '' || optionAgencyId === agencyId;
+      option.hidden = !isVisible;
+      option.disabled = !isVisible;
+      if (option.selected && !isVisible) {
+        selectedOptionIsVisible = false;
+      }
+    });
+
+    if (!selectedOptionIsVisible) {
+      employeeSelect.value = '';
+    }
+  }
+
+  agencySelect.addEventListener('change', syncEmployeeOptions);
+  syncEmployeeOptions();
+})();
+
+(function(){
   function setValue(id, value){
     var field = document.getElementById(id);
     if (field) {
@@ -1478,11 +1548,13 @@ $attendancePartialData = [
     var to = page.getAttribute('data-to') || '';
     var agencyId = page.getAttribute('data-agency-id') || '';
     var buildingId = page.getAttribute('data-building-id') || '';
+    var employeeId = page.getAttribute('data-employee-id') || '';
 
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     if (agencyId) params.set('agency_id', agencyId);
     if (buildingId) params.set('building_id', buildingId);
+    if (employeeId) params.set('employee_id', employeeId);
     params.set('_ts', String(Date.now()));
 
     return liveUrl + (liveUrl.indexOf('?') === -1 ? '?' : '&') + params.toString();
@@ -1494,6 +1566,7 @@ $attendancePartialData = [
     var to = page.getAttribute('data-to') || '';
     var agencyId = page.getAttribute('data-agency-id') || '';
     var buildingId = page.getAttribute('data-building-id') || '';
+    var employeeId = page.getAttribute('data-employee-id') || '';
     var deviceSelect = document.getElementById('attendance_biometric_device_id');
 
     params.set('_csrf', csrfToken);
@@ -1501,6 +1574,7 @@ $attendancePartialData = [
     if (to) params.set('to', to);
     if (agencyId) params.set('agency_id', agencyId);
     if (buildingId) params.set('building_id', buildingId);
+    if (employeeId) params.set('employee_id', employeeId);
     if (deviceSelect && deviceSelect.value) {
       params.set('biometric_device_id', deviceSelect.value);
     }

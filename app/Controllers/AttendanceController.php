@@ -51,7 +51,8 @@ final class AttendanceController extends BaseController {
       (!empty($data['selectedBuildingId']) ? 1 : 0) +
       (((string)($data['from'] ?? '') !== $currentCutoffRange['from']) ? 1 : 0) +
       (((string)($data['to'] ?? '') !== $currentCutoffRange['to']) ? 1 : 0) +
-      (((int)($_GET['biometric_device_id'] ?? 0) > 0) ? 1 : 0);
+      (((int)($_GET['biometric_device_id'] ?? 0) > 0) ? 1 : 0) +
+      (!empty($data['selectedEmployeeId']) ? 1 : 0);
     $data['title'] = 'Attendance';
     $data['headerFilter'] = [
       'modal' => 'attendanceFilterModal',
@@ -142,6 +143,460 @@ final class AttendanceController extends BaseController {
     ]);
   }
 
+  public function personnelDeployment(): void {
+    Auth::requireRole('admin', 'operation', 'agency', 'bu_head', 'security_head');
+
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $data = $this->buildPersonnelDeploymentData(Auth::user(), $_GET);
+    $filterCount =
+      (!empty($data['agencyId']) ? 1 : 0) +
+      (!empty($data['buildingId']) ? 1 : 0) +
+      (trim((string)($data['positionName'] ?? '')) !== '' ? 1 : 0) +
+      (((string)($data['from'] ?? '') !== (string)$currentCutoffRange['from']) ? 1 : 0) +
+      (((string)($data['to'] ?? '') !== (string)$currentCutoffRange['to']) ? 1 : 0);
+
+    $data['title'] = 'Personnel Deployment Report';
+    $data['hideHeaderAgencyPicker'] = true;
+    $data['headerFilter'] = [
+      'modal' => 'personnelDeploymentFilterModal',
+      'label' => 'Filter',
+      'active' => $filterCount > 0,
+      'count' => $filterCount,
+    ];
+
+    $this->view('attendance/personnel_deployment', $data);
+  }
+
+  public function exportPersonnelDeploymentExcel(): void {
+    Auth::requireRole('admin', 'operation', 'agency', 'bu_head', 'security_head');
+
+    $data = $this->buildPersonnelDeploymentData(Auth::user(), $_GET);
+    if (empty($data['reportReady'])) {
+      flash_set('error', (string)($data['selectionError'] ?? 'Select an agency, building, position, and valid date range before exporting.'));
+      $query = http_build_query([
+        'from' => (string)($data['from'] ?? ''),
+        'to' => (string)($data['to'] ?? ''),
+        'agency_id' => (int)($data['agencyId'] ?? 0),
+        'building_id' => (int)($data['buildingId'] ?? 0),
+        'position' => (string)($data['positionName'] ?? ''),
+      ]);
+      $this->redirect('/attendance/personnel-deployment' . ($query !== '' ? '?' . $query : ''));
+      return;
+    }
+
+    if (!class_exists('\\PhpOffice\\PhpSpreadsheet\\Spreadsheet')) {
+      http_response_code(500);
+      echo 'Excel export requires PhpSpreadsheet.';
+      return;
+    }
+
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Personnel Deployment');
+    $sheet->setShowGridlines(false);
+
+    $sheet->mergeCells('A1:G1');
+    $sheet->setCellValue('A1', 'PERSONNEL DEPLOYMENT REPORT');
+    $sheet->mergeCells('A2:G2');
+    $sheet->setCellValue('A2', 'DATE RANGE: ' . (string)$data['dateRangeLabel']);
+    $sheet->mergeCells('A3:G3');
+    $sheet->setCellValue('A3', 'BUILDING: ' . strtoupper((string)$data['buildingName']));
+    $sheet->mergeCells('A4:G4');
+    $sheet->setCellValue('A4', 'POSITION: ' . strtoupper((string)$data['positionName']));
+    $sheet->mergeCells('A5:G5');
+    $sheet->setCellValue('A5', 'AGENCY: ' . strtoupper((string)$data['agencyName']));
+
+    $sheet->mergeCells('A7:A8');
+    $sheet->setCellValue('A7', 'DATE');
+    $sheet->mergeCells('B7:C7');
+    $sheet->setCellValue('B7', 'ACTUAL ATTENDANCE');
+    $sheet->mergeCells('D7:D8');
+    $sheet->setCellValue('D7', 'SCHEDULE');
+    $sheet->mergeCells('E7:E8');
+    $sheet->setCellValue('E7', 'POSITION');
+    $sheet->mergeCells('F7:F8');
+    $sheet->setCellValue('F7', 'RELIEVER');
+    $sheet->mergeCells('G7:G8');
+    $sheet->setCellValue('G7', 'NAME OF THE EMPLOYEE ON DUTY');
+    $sheet->setCellValue('B8', 'IN');
+    $sheet->setCellValue('C8', 'OUT');
+
+    $rowIndex = 9;
+    foreach ((array)$data['rows'] as $row) {
+      $workDate = trim((string)($row['work_date'] ?? ''));
+      if ($workDate !== '') {
+        $sheet->setCellValue('A' . $rowIndex, \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTimeImmutable($workDate)));
+      }
+      foreach (['B' => 'duty_in', 'C' => 'duty_out'] as $column => $field) {
+        $time = trim((string)($row[$field] ?? ''));
+        if ($time !== '') {
+          $sheet->setCellValue(
+            $column . $rowIndex,
+            \PhpOffice\PhpSpreadsheet\Shared\Date::PHPToExcel(new \DateTimeImmutable('1970-01-01 ' . $time))
+          );
+        }
+      }
+      $sheet->setCellValueExplicit('D' . $rowIndex, (string)($row['schedule_label'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('E' . $rowIndex, (string)($row['position_display'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('F' . $rowIndex, (string)($row['reliever_display'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValueExplicit('G' . $rowIndex, strtoupper((string)($row['employee_on_duty'] ?? '')), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $sheet->setCellValue('H' . $rowIndex, max(0, (int)($row['minutes'] ?? 0)));
+      $rowIndex++;
+    }
+
+    $lastDataRow = max(8, $rowIndex - 1);
+    $totalRow = $rowIndex;
+    $sheet->setCellValue('A' . $totalRow, 'TOTAL');
+    $sheet->mergeCells('B' . $totalRow . ':C' . $totalRow);
+    $sheet->setCellValueExplicit(
+      'B' . $totalRow,
+      (string)($data['totalHoursLabel'] ?? '0 HOURS'),
+      \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+    );
+
+    $sheet->getStyle('A1:G1')->getFont()->setBold(true)->setSize(22);
+    $sheet->getStyle('A2:G5')->getFont()->setSize(11);
+    $sheet->getStyle('A1:G8')->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)
+      ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+    $sheet->getStyle('A7:G8')->getFont()->setBold(true);
+    $sheet->getStyle('A7:G' . $totalRow)->getBorders()->getAllBorders()
+      ->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN)
+      ->getColor()->setRGB('111111');
+    $sheet->getStyle('A9:G' . $totalRow)->getAlignment()
+      ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+    $sheet->getStyle('A9:D' . $totalRow)->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+    $sheet->getStyle('G9:G' . max(9, $lastDataRow))->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+    $sheet->getStyle('A' . $totalRow . ':G' . $totalRow)->getFont()->setBold(true);
+    $sheet->getStyle('A9:A' . max(9, $lastDataRow))->getNumberFormat()
+      ->setFormatCode(!empty($data['singleMonthRange']) ? 'd' : 'mmm d, yyyy');
+    $sheet->getStyle('B9:C' . max(9, $lastDataRow))->getNumberFormat()->setFormatCode('h:mm AM/PM');
+    $sheet->getStyle('D9:G' . max(9, $lastDataRow))->getAlignment()->setWrapText(true);
+
+    $sheet->getColumnDimension('A')->setWidth(11);
+    $sheet->getColumnDimension('B')->setWidth(12);
+    $sheet->getColumnDimension('C')->setWidth(12);
+    $sheet->getColumnDimension('D')->setWidth(22);
+    $sheet->getColumnDimension('E')->setWidth(23);
+    $sheet->getColumnDimension('F')->setWidth(23);
+    $sheet->getColumnDimension('G')->setWidth(32);
+    $sheet->getColumnDimension('H')->setVisible(false);
+    $sheet->getRowDimension(1)->setRowHeight(30);
+    $sheet->getRowDimension(6)->setRowHeight(8);
+    $sheet->getRowDimension(7)->setRowHeight(28);
+    $sheet->getRowDimension(8)->setRowHeight(24);
+    for ($i = 9; $i <= $totalRow; $i++) {
+      $sheet->getRowDimension($i)->setRowHeight(30);
+    }
+
+    $sheet->freezePane('A9');
+    $sheet->getPageSetup()
+      ->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
+      ->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4)
+      ->setFitToWidth(1)
+      ->setFitToHeight(0);
+    $sheet->getPageMargins()->setTop(0.35)->setRight(0.35)->setBottom(0.35)->setLeft(0.35);
+    $sheet->getPageSetup()->setPrintArea('A1:G' . $totalRow);
+    $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(7, 8);
+
+    $safeParts = array_filter([
+      (string)$data['agencyName'],
+      (string)$data['buildingName'],
+      (string)$data['positionName'],
+      (string)$data['from'],
+      (string)$data['to'],
+    ], static fn(string $value): bool => trim($value) !== '');
+    $filename = preg_replace('/[^A-Za-z0-9._-]+/', '_', implode('_', $safeParts)) ?: 'personnel_deployment';
+    $filename = 'personnel_deployment_' . trim($filename, '_') . '.xlsx';
+
+    while (ob_get_level() > 0) {
+      ob_end_clean();
+    }
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Cache-Control: max-age=0, no-store, no-cache, must-revalidate');
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->setPreCalculateFormulas(true);
+    $writer->save('php://output');
+    $spreadsheet->disconnectWorksheets();
+    exit;
+  }
+
+  private function buildPersonnelDeploymentData(array $user, array $input): array {
+    $currentCutoffRange = CutoffPeriod::currentRange();
+    $from = CutoffPeriod::normalizeDate($input['from'] ?? '') ?? $currentCutoffRange['from'];
+    $to = CutoffPeriod::normalizeCutoffEndDate($input['to'] ?? '') ?? $currentCutoffRange['to'];
+    $selectionError = '';
+
+    $fromDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $from) ?: null;
+    $toDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $to) ?: null;
+    if (!$fromDate || !$toDate || $fromDate > $toDate) {
+      $selectionError = 'Choose a valid date range.';
+    } elseif ((int)$fromDate->diff($toDate)->days > 366) {
+      $selectionError = 'The report date range cannot exceed 366 days.';
+    }
+
+    $agencies = $this->agenciesForUser($user);
+    $agencyId = strtolower(trim((string)($user['role'] ?? ''))) === 'agency'
+      ? (int)($user['agency_id'] ?? 0)
+      : (int)($input['agency_id'] ?? 0);
+    if ($agencyId <= 0 && count($agencies) === 1) {
+      $agencyId = (int)($agencies[0]['id'] ?? 0);
+    }
+    if ($agencyId > 0 && !$this->canAccessSchedulingAgency($user, $agencyId)) {
+      http_response_code(403);
+      echo 'Forbidden';
+      exit;
+    }
+
+    $buildingOptionsByAgency = $this->attendanceBuildingOptionsForAgencies($agencies);
+    foreach ($buildingOptionsByAgency as $optionAgencyId => $options) {
+      $buildingOptionsByAgency[$optionAgencyId] = array_values(array_filter(
+        (array)$options,
+        fn(array $option): bool => $this->canAccessAgencyBuilding($user, (int)$optionAgencyId, (int)($option['id'] ?? 0))
+      ));
+    }
+
+    $buildingId = (int)($input['building_id'] ?? 0);
+    $selectedBuildingOptions = $agencyId > 0 ? (array)($buildingOptionsByAgency[$agencyId] ?? []) : [];
+    if ($buildingId <= 0 && count($selectedBuildingOptions) === 1) {
+      $buildingId = (int)($selectedBuildingOptions[0]['id'] ?? 0);
+    }
+    if ($buildingId > 0 && ($agencyId <= 0 || !$this->canAccessAgencyBuilding($user, $agencyId, $buildingId))) {
+      http_response_code(403);
+      echo 'Forbidden';
+      exit;
+    }
+
+    $visibleAgencyIds = array_values(array_filter(
+      array_map(static fn(array $agency): int => (int)($agency['id'] ?? 0), $agencies),
+      static fn(int $id): bool => $id > 0
+    ));
+    $positionOptionsByLocation = [];
+    if ($selectionError === '' && $visibleAgencyIds !== []) {
+      foreach (EmployeeSchedule::personnelDeploymentPositionOptions($visibleAgencyIds, $from, $to) as $option) {
+        $optionAgencyId = (int)($option['agency_id'] ?? 0);
+        $optionBuildingId = (int)($option['building_id'] ?? 0);
+        $position = trim((string)($option['position_name'] ?? ''));
+        if (
+          $optionAgencyId <= 0
+          || $optionBuildingId <= 0
+          || $position === ''
+          || !$this->canAccessAgencyBuilding($user, $optionAgencyId, $optionBuildingId)
+        ) {
+          continue;
+        }
+        $key = $optionAgencyId . '|' . $optionBuildingId;
+        $positionOptionsByLocation[$key][$position] = $position;
+      }
+    }
+    foreach ($positionOptionsByLocation as $key => $positions) {
+      natcasesort($positions);
+      $positionOptionsByLocation[$key] = array_values($positions);
+    }
+
+    $positionName = trim((string)($input['position'] ?? ''));
+    $selectedPositionOptions = ($agencyId > 0 && $buildingId > 0)
+      ? (array)($positionOptionsByLocation[$agencyId . '|' . $buildingId] ?? [])
+      : [];
+    if ($positionName !== '') {
+      $canonicalPosition = '';
+      foreach ($selectedPositionOptions as $option) {
+        if (strcasecmp($option, $positionName) === 0) {
+          $canonicalPosition = $option;
+          break;
+        }
+      }
+      if ($canonicalPosition !== '') {
+        $positionName = $canonicalPosition;
+      } elseif ($selectionError === '') {
+        $selectionError = 'The selected position has no duty schedule for this agency, building, and date range.';
+      }
+    }
+
+    if ($agencyId <= 0 && $selectionError === '') {
+      $selectionError = 'Select an agency.';
+    } elseif ($buildingId <= 0 && $selectionError === '') {
+      $selectionError = 'Select a building.';
+    } elseif ($positionName === '' && $selectionError === '') {
+      $selectionError = 'Select a position.';
+    }
+
+    $agencyName = '';
+    foreach ($agencies as $agency) {
+      if ((int)($agency['id'] ?? 0) === $agencyId) {
+        $agencyName = trim((string)($agency['name'] ?? ''));
+        break;
+      }
+    }
+    $buildingName = $this->attendanceBuildingNameFromOptions($buildingOptionsByAgency, $agencyId, $buildingId);
+
+    $rows = [];
+    $totalMinutes = 0;
+    if ($selectionError === '' && $agencyId > 0 && $buildingId > 0 && $positionName !== '') {
+      $rawRows = EmployeeSchedule::personnelDeploymentRows($agencyId, $buildingId, $from, $to, $positionName);
+      $rowsByDate = [];
+      foreach ($rawRows as $rawRow) {
+        $workDate = trim((string)($rawRow['work_date'] ?? ''));
+        if ($workDate !== '') {
+          $rowsByDate[$workDate][] = $rawRow;
+        }
+      }
+
+      for ($date = $fromDate; $date && $toDate && $date <= $toDate; $date = $date->modify('+1 day')) {
+        $workDate = $date->format('Y-m-d');
+        $dayRows = (array)($rowsByDate[$workDate] ?? []);
+        if ($dayRows === []) {
+          $rows[] = [
+            'work_date' => $workDate,
+            'duty_in' => '',
+            'duty_out' => '',
+            'duty_in_label' => '',
+            'duty_out_label' => '',
+            'schedule_label' => '',
+            'position_display' => $positionName,
+            'reliever_display' => '',
+            'employee_on_duty' => 'NO PERSONNEL SCHEDULED',
+            'is_vacant' => true,
+            'minutes' => 0,
+          ];
+          continue;
+        }
+
+        foreach ($dayRows as $rawRow) {
+          $scheduleIn = $this->normalizeImportTimeValue($rawRow['first_duty_in'] ?? null) ?? '';
+          $scheduleOut = $this->normalizeImportTimeValue($rawRow['first_duty_out'] ?? null) ?? '';
+          $actualInValue = trim((string)($rawRow['actual_duty_in'] ?? ''));
+          $actualOutValue = trim((string)($rawRow['actual_duty_out'] ?? ''));
+          $dutyIn = $this->normalizeImportTimeValue($actualInValue) ?? '';
+          $dutyOut = $this->normalizeImportTimeValue($actualOutValue) ?? '';
+          if (
+            $actualInValue !== ''
+            && $actualOutValue !== ''
+            && strtotime($actualInValue) === strtotime($actualOutValue)
+          ) {
+            $dutyOut = '';
+          }
+          $isReliever = (int)($rawRow['is_reliever'] ?? 0) === 1;
+          $validationStatus = strtolower(trim((string)($rawRow['actual_validation_status'] ?? '')));
+          $isValidAttendance = $dutyOut !== ''
+            && in_array($validationStatus, ['valid', 'ot_pending_approval'], true);
+          $minutes = $isValidAttendance
+            ? $this->personnelDeploymentScheduledMinutes(
+              $workDate,
+              $scheduleIn,
+              $scheduleOut,
+              $actualInValue,
+              $actualOutValue
+            )
+            : 0;
+          $totalMinutes += $minutes;
+
+          $rows[] = [
+            'work_date' => $workDate,
+            'duty_in' => $dutyIn,
+            'duty_out' => $dutyOut,
+            'duty_in_label' => $this->personnelDeploymentTimeLabel($dutyIn),
+            'duty_out_label' => $this->personnelDeploymentTimeLabel($dutyOut),
+            'schedule_label' => $scheduleIn !== '' && $scheduleOut !== ''
+              ? $this->personnelDeploymentTimeLabel($scheduleIn, true) . '-' . $this->personnelDeploymentTimeLabel($scheduleOut, true)
+              : '',
+            'position_display' => $isReliever ? '' : trim((string)($rawRow['position_name'] ?? $positionName)),
+            'reliever_display' => $isReliever ? trim((string)($rawRow['reliever_position'] ?? 'Reliever')) : '',
+            'employee_on_duty' => trim((string)($rawRow['employee_on_duty'] ?? '')),
+            'is_vacant' => false,
+            'minutes' => $minutes,
+          ];
+        }
+      }
+    }
+
+    $singleMonthRange = $fromDate && $toDate && $fromDate->format('Y-m') === $toDate->format('Y-m');
+
+    return [
+      'agencies' => $agencies,
+      'agencyId' => $agencyId > 0 ? $agencyId : null,
+      'agencyName' => $agencyName,
+      'buildingOptionsByAgency' => $buildingOptionsByAgency,
+      'buildingId' => $buildingId,
+      'buildingName' => $buildingName,
+      'positionOptionsByLocation' => $positionOptionsByLocation,
+      'positionOptions' => $selectedPositionOptions,
+      'positionName' => $positionName,
+      'from' => $from,
+      'to' => $to,
+      'dateRangeLabel' => ($fromDate ? $fromDate->format('m/d/Y') : $from) . ' to ' . ($toDate ? $toDate->format('m/d/Y') : $to),
+      'singleMonthRange' => $singleMonthRange,
+      'rows' => $rows,
+      'totalMinutes' => $totalMinutes,
+      'totalHoursLabel' => $this->personnelDeploymentHoursLabel($totalMinutes),
+      'reportReady' => $selectionError === '',
+      'selectionError' => $selectionError,
+      'isAgencyView' => strtolower(trim((string)($user['role'] ?? ''))) === 'agency',
+    ];
+  }
+
+  private function personnelDeploymentScheduledMinutes(
+    string $workDate,
+    string $scheduleIn,
+    string $scheduleOut,
+    string $actualIn,
+    string $actualOut
+  ): int {
+    $workDate = trim($workDate);
+    $scheduleIn = trim($scheduleIn);
+    $scheduleOut = trim($scheduleOut);
+    $actualIn = trim($actualIn);
+    $actualOut = trim($actualOut);
+    if ($workDate === '' || $scheduleIn === '' || $scheduleOut === '' || $actualIn === '' || $actualOut === '') {
+      return 0;
+    }
+
+    $scheduleInTs = strtotime($workDate . ' ' . $scheduleIn);
+    $scheduleOutTs = strtotime($workDate . ' ' . $scheduleOut);
+    $actualInTs = strtotime($actualIn);
+    $actualOutTs = strtotime($actualOut);
+    if ($scheduleInTs === false || $scheduleOutTs === false || $actualInTs === false || $actualOutTs === false) {
+      return 0;
+    }
+    if ($scheduleOutTs <= $scheduleInTs) {
+      $scheduleOutTs += 86400;
+    }
+    if ($actualOutTs <= $actualInTs || $actualInTs > $scheduleInTs || $actualOutTs < $scheduleOutTs) {
+      return 0;
+    }
+
+    return max(0, intdiv($scheduleOutTs - $scheduleInTs, 60));
+  }
+
+  private function personnelDeploymentTimeLabel(string $time, bool $compact = false): string {
+    $time = trim($time);
+    if ($time === '') {
+      return '';
+    }
+
+    $ts = strtotime('1970-01-01 ' . $time);
+    if ($ts === false) {
+      return $time;
+    }
+
+    return date($compact ? 'g:iA' : 'g:i A', $ts);
+  }
+
+  private function personnelDeploymentHoursLabel(int $minutes): string {
+    $minutes = max(0, $minutes);
+    $hours = intdiv($minutes, 60);
+    $remainingMinutes = $minutes % 60;
+    $label = $hours . ' ' . ($hours === 1 ? 'HOUR' : 'HOURS');
+    if ($remainingMinutes > 0) {
+      $label .= ' ' . $remainingMinutes . ' ' . ($remainingMinutes === 1 ? 'MINUTE' : 'MINUTES');
+    }
+
+    return $label;
+  }
+
   public function live(): void {
     $this->ensureAttendanceApprovalColumns();
     Auth::requireRole('admin','operation','agency','bu_head','security_head');
@@ -169,6 +624,7 @@ final class AttendanceController extends BaseController {
     $to = CutoffPeriod::normalizeCutoffEndDate($_POST['to'] ?? '') ?? $currentCutoffRange['to'];
     $agencyId = (int)($_POST['agency_id'] ?? 0);
     $buildingId = (int)($_POST['building_id'] ?? 0);
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
     $preferredDeviceId = (int)($_POST['biometric_device_id'] ?? 0);
 
     if ($agencyId > 0 && !$this->canAccessAgency($u, $agencyId)) {
@@ -204,7 +660,8 @@ final class AttendanceController extends BaseController {
       $from,
       $to,
       $agencyId > 0 ? $agencyId : null,
-      $buildingId > 0 ? $buildingId : null
+      $buildingId > 0 ? $buildingId : null,
+      $employeeId > 0 ? $employeeId : null
     );
 
     Response::json([
@@ -243,17 +700,57 @@ final class AttendanceController extends BaseController {
     ]);
   }
 
+  public function syncAutomaticBiometricDutyNames(?int $userId = null): array {
+    $summary = [
+      'devices' => 0,
+      'overridden' => 0,
+      'restored' => 0,
+      'failed' => 0,
+      'skipped' => 0,
+      'users_skipped' => 0,
+    ];
+
+    foreach (BiometricsDevice::all() as $device) {
+      if ((int)($device['is_active'] ?? 0) !== 1) {
+        continue;
+      }
+
+      $deviceId = (int)($device['id'] ?? 0);
+      $buildingId = (int)($device['building_id'] ?? 0);
+      $ip = trim((string)($device['ip_address'] ?? ''));
+      $port = (int)($device['port'] ?? 4370);
+      if (
+        $deviceId <= 0
+        || $buildingId <= 0
+        || !filter_var($ip, FILTER_VALIDATE_IP)
+        || $port <= 0
+        || $port > 65535
+      ) {
+        $summary['skipped']++;
+        continue;
+      }
+
+      $summary['devices']++;
+      $result = $this->applyWrongBuildingDeviceNameWarningsForDevice($device, $userId);
+      $summary['overridden'] += (int)($result['overridden'] ?? 0);
+      $summary['restored'] += (int)($result['restored'] ?? 0);
+      $summary['failed'] += (int)($result['failed'] ?? 0);
+      $summary['users_skipped'] += (int)($result['skipped'] ?? 0);
+    }
+
+    return $summary;
+  }
+
   private function runAttendanceRealtimeSyncForUser(
     array $u,
     ?int $agencyId,
     int $preferredDeviceId,
     int $userId
   ): array {
-    $devices = $this->attendanceAutoSyncDevices(
-      $u,
-      $preferredDeviceId,
-      $agencyId
-    );
+    $syncEnabled = $this->attendanceRealtimeSyncEnabled();
+    $devices = $syncEnabled
+      ? $this->attendanceAutoSyncDevices($u, $preferredDeviceId, $agencyId)
+      : [];
 
     $stats = [
       'devices' => count($devices),
@@ -285,6 +782,16 @@ final class AttendanceController extends BaseController {
       'timesheets_generated' => 0,
     ];
     $results = [];
+    if (!$syncEnabled) {
+      $results[] = [
+        'status' => 'disabled',
+        'message' => 'Automatic biometric attendance sync is disabled for this environment.',
+      ];
+      return [
+        'stats' => $stats,
+        'results' => $results,
+      ];
+    }
     $interval = $this->attendanceRealtimeSyncIntervalSeconds();
     $enrollmentPushInterval = $this->attendanceRealtimeEnrollmentPushIntervalSeconds();
 
@@ -657,6 +1164,14 @@ final class AttendanceController extends BaseController {
     }
 
     $agencies = $this->agenciesForUser($u);
+    $attendanceEmployeeOptions = $this->attendanceLogEmployeeOptions($u, null);
+    $selectedEmployeeId = (int)($_GET['employee_id'] ?? 0);
+    if (
+      $selectedEmployeeId <= 0
+      || !$this->attendanceLogEmployeeIsVisible($attendanceEmployeeOptions, $selectedEmployeeId)
+    ) {
+      $selectedEmployeeId = 0;
+    }
     $pendingAttendanceApprovals = in_array((string)($u['role'] ?? ''), ['admin', 'operation', 'bu_head', 'security_head'], true)
       ? $this->pendingAttendanceApprovalsForUser($u)
       : [];
@@ -676,6 +1191,22 @@ final class AttendanceController extends BaseController {
             $selectedBuildingId = $pendingBuildingId;
           }
         }
+      }
+    }
+
+    if ($selectedEmployeeId > 0 && $agencyId !== null && $agencyId > 0) {
+      $selectedEmployeeMatchesAgency = false;
+      foreach ($attendanceEmployeeOptions as $employeeOption) {
+        if (
+          (int)($employeeOption['id'] ?? 0) === $selectedEmployeeId
+          && (int)($employeeOption['agency_id'] ?? 0) === $agencyId
+        ) {
+          $selectedEmployeeMatchesAgency = true;
+          break;
+        }
+      }
+      if (!$selectedEmployeeMatchesAgency) {
+        $selectedEmployeeId = 0;
       }
     }
 
@@ -714,7 +1245,8 @@ final class AttendanceController extends BaseController {
       $from,
       $to,
       $agencyId,
-      $agencyId ? $logBuildingIds : $buildingIds
+      $agencyId ? $logBuildingIds : $buildingIds,
+      $selectedEmployeeId > 0 ? $selectedEmployeeId : null
     );
 
     $biometricsDevices = $this->biometricsDevicesForUser($u);
@@ -755,6 +1287,8 @@ final class AttendanceController extends BaseController {
       'agencies' => $agencies,
       'attendanceBuildingOptions' => $attendanceBuildingOptions,
       'biometricsDevices' => $biometricsDevices,
+      'employeeOptions' => $attendanceEmployeeOptions,
+      'selectedEmployeeId' => $selectedEmployeeId,
       'agencyId' => $agencyId,
       'selectedBuildingId' => $selectedBuildingId,
       'selectedBuildingName' => $this->attendanceBuildingNameFromOptions($attendanceBuildingOptions, (int)($agencyId ?? 0), $selectedBuildingId),
@@ -3695,13 +4229,14 @@ final class AttendanceController extends BaseController {
     return $summary;
   }
 
-  private function applyWrongBuildingDeviceNameWarningsForDevice(array $device, int $userId = 0): array {
+  private function applyWrongBuildingDeviceNameWarningsForDevice(array $device, ?int $userId = null): array {
     $deviceId = (int)($device['id'] ?? 0);
     $deviceBuildingId = (int)($device['building_id'] ?? 0);
     $summary = [
       'overridden' => 0,
       'restored' => 0,
       'failed' => 0,
+      'skipped' => 0,
     ];
 
     if ($deviceId <= 0 || $deviceBuildingId <= 0) {
@@ -3715,47 +4250,241 @@ final class AttendanceController extends BaseController {
     }
 
     $statePath = $this->wrongBuildingNameWarningStatePath($deviceId);
-    $state = $this->readWrongBuildingNameWarningState($statePath);
-    $overrides = is_array($state['overrides'] ?? null) ? $state['overrides'] : [];
-    $desired = [];
-    $now = time();
+    $lockHandle = $statePath !== null ? @fopen($statePath . '.lock', 'c') : false;
+    if (is_resource($lockHandle) && !@flock($lockHandle, LOCK_EX | LOCK_NB)) {
+      @fclose($lockHandle);
+      return $summary;
+    }
 
-    if ($this->wrongBuildingWarningNamesEnabled()) {
-      foreach ($this->wrongBuildingNameWarningCandidatesForDevice($deviceId, $deviceBuildingId) as $candidate) {
-        $deviceUserId = trim((string)($candidate['biometrics_uid'] ?? ''));
-        $displayName = trim((string)($candidate['display_name'] ?? ''));
-        if ($deviceUserId === '' || $displayName === '') {
+    try {
+      $state = $this->readWrongBuildingNameWarningState($statePath);
+      $overrides = is_array($state['overrides'] ?? null) ? $state['overrides'] : [];
+      $normalNames = is_array($state['normal_names'] ?? null) ? $state['normal_names'] : [];
+      $missingNames = is_array($state['missing_names'] ?? null) ? $state['missing_names'] : [];
+      $desired = [];
+      $allowed = [];
+      $changes = [];
+      $now = time();
+      $lastFailedAt = (int)($state['last_failed_at'] ?? 0);
+      if (
+        $lastFailedAt > 0
+        && ($now - $lastFailedAt) < $this->wrongBuildingNameFailureRetrySeconds()
+      ) {
+        $summary['skipped']++;
+        return $summary;
+      }
+
+      if ($this->wrongBuildingWarningNamesEnabled()) {
+        foreach ($this->wrongBuildingNameWarningCandidatesForDevice(
+          $deviceId,
+          $deviceBuildingId,
+          null,
+          true
+        ) as $candidate) {
+          $deviceUserId = trim((string)($candidate['biometrics_uid'] ?? ''));
+          $displayName = trim((string)($candidate['display_name'] ?? ''));
+          if ($deviceUserId === '' || $displayName === '') {
+            continue;
+          }
+
+          if ((string)($candidate['reason'] ?? '') === 'allowed') {
+            $allowed[$deviceUserId] = $candidate;
+          } else {
+            $desired[$deviceUserId] = $candidate;
+            unset($normalNames[$deviceUserId]);
+          }
+        }
+      }
+
+      foreach ($desired as $deviceUserId => $candidate) {
+        $lastMissingAt = (int)($missingNames[$deviceUserId]['updated_at'] ?? 0);
+        if (
+          $lastMissingAt > 0
+          && ($now - $lastMissingAt) < $this->wrongBuildingNameMissingRetrySeconds()
+        ) {
+          $summary['skipped']++;
           continue;
         }
 
-        $desired[$deviceUserId] = $candidate;
-      }
-    }
+        $displayName = $this->formatK40DisplayName((string)($candidate['display_name'] ?? ''));
+        if ($displayName === '') {
+          continue;
+        }
 
-    foreach ($desired as $deviceUserId => $candidate) {
-      $displayName = $this->formatK40DisplayName((string)($candidate['display_name'] ?? ''));
-      if ($displayName === '') {
-        continue;
+        $existing = is_array($overrides[$deviceUserId] ?? null) ? $overrides[$deviceUserId] : [];
+        $lastUpdatedAt = (int)($existing['updated_at'] ?? 0);
+        $reapplyDue = $lastUpdatedAt <= 0
+          || ($now - $lastUpdatedAt) >= $this->wrongBuildingNameWarningReapplySeconds();
+        if (
+          trim((string)($existing['display_name'] ?? '')) === $displayName
+          && trim((string)($existing['original_name'] ?? '')) !== ''
+          && !$reapplyDue
+        ) {
+          continue;
+        }
+
+        $originalName = $this->formatK40DisplayName((string)($existing['original_name'] ?? ''));
+        if ($originalName === '') {
+          $originalName = $this->formatK40DisplayName((string)($candidate['original_name'] ?? ''));
+        }
+
+        $changes[$deviceUserId] = [
+          'operation' => 'override',
+          'display_name' => $displayName,
+          'original_name' => $originalName,
+          'candidate' => $candidate,
+        ];
       }
 
-      $existing = is_array($overrides[$deviceUserId] ?? null) ? $overrides[$deviceUserId] : [];
-      $lastUpdatedAt = (int)($existing['updated_at'] ?? 0);
-      $reapplyDue = $lastUpdatedAt <= 0 || ($now - $lastUpdatedAt) >= $this->wrongBuildingNameWarningReapplySeconds();
-      if (
-        trim((string)($existing['display_name'] ?? '')) === $displayName
-        && trim((string)($existing['original_name'] ?? '')) !== ''
-        && !$reapplyDue
-      ) {
-        continue;
+      foreach ($allowed as $deviceUserId => $candidate) {
+        $lastMissingAt = (int)($missingNames[$deviceUserId]['updated_at'] ?? 0);
+        if (
+          $lastMissingAt > 0
+          && ($now - $lastMissingAt) < $this->wrongBuildingNameMissingRetrySeconds()
+        ) {
+          $summary['skipped']++;
+          continue;
+        }
+
+        $displayName = $this->formatK40DisplayName((string)($candidate['display_name'] ?? ''));
+        if ($displayName === '') {
+          continue;
+        }
+
+        $existingNormal = is_array($normalNames[$deviceUserId] ?? null)
+          ? $normalNames[$deviceUserId]
+          : [];
+        $lastUpdatedAt = (int)($existingNormal['updated_at'] ?? 0);
+        $reapplyDue = $lastUpdatedAt <= 0
+          || ($now - $lastUpdatedAt) >= $this->wrongBuildingNameWarningReapplySeconds();
+        if (
+          !isset($overrides[$deviceUserId])
+          && trim((string)($existingNormal['display_name'] ?? '')) === $displayName
+          && !$reapplyDue
+        ) {
+          continue;
+        }
+
+        $changes[$deviceUserId] = [
+          'operation' => 'allow',
+          'display_name' => $displayName,
+          'candidate' => $candidate,
+          'override' => is_array($overrides[$deviceUserId] ?? null)
+            ? $overrides[$deviceUserId]
+            : [],
+        ];
       }
 
-      $originalName = $this->formatK40DisplayName((string)($existing['original_name'] ?? ''));
-      if ($originalName === '') {
-        $originalName = $this->formatK40DisplayName((string)($candidate['original_name'] ?? ''));
+      foreach ($overrides as $deviceUserId => $override) {
+        $deviceUserId = trim((string)$deviceUserId);
+        if ($deviceUserId === '' || isset($desired[$deviceUserId]) || isset($allowed[$deviceUserId])) {
+          continue;
+        }
+
+        $lastMissingAt = (int)($missingNames[$deviceUserId]['updated_at'] ?? 0);
+        if (
+          $lastMissingAt > 0
+          && ($now - $lastMissingAt) < $this->wrongBuildingNameMissingRetrySeconds()
+        ) {
+          $summary['skipped']++;
+          continue;
+        }
+
+        $originalName = $this->formatK40DisplayName((string)($override['original_name'] ?? ''));
+        if ($originalName === '') {
+          $originalName = $deviceUserId;
+        }
+
+        $changes[$deviceUserId] = [
+          'operation' => 'restore',
+          'display_name' => $originalName,
+          'override' => $override,
+        ];
+      }
+
+      $updates = [];
+      $loggedFailures = [];
+      $firstFailureError = '';
+      foreach ($changes as $deviceUserId => $change) {
+        $updates[] = [
+          'device_user_id' => $deviceUserId,
+          'display_name' => (string)($change['display_name'] ?? ''),
+        ];
       }
 
       try {
-        $result = ZKSdkUserDisplayService::setDisplayName($device, $deviceUserId, $displayName);
+        $results = ZKSdkUserDisplayService::setDisplayNames($device, $updates);
+      } catch (\Throwable $e) {
+        $results = [];
+        $error = $e->getMessage() !== '' ? $e->getMessage() : get_class($e);
+        foreach ($changes as $deviceUserId => $change) {
+          $results[$deviceUserId] = [
+            'ok' => false,
+            'error' => $error,
+          ];
+        }
+      }
+
+      foreach ($changes as $deviceUserId => $change) {
+        $item = is_array($results[$deviceUserId] ?? null) ? $results[$deviceUserId] : [];
+        $operation = (string)($change['operation'] ?? '');
+        $displayName = (string)($change['display_name'] ?? '');
+        if (empty($item['ok'])) {
+          $summary['failed']++;
+          $error = trim((string)($item['error'] ?? 'The terminal did not return an update result.'));
+          if ($firstFailureError === '') {
+            $firstFailureError = $error;
+          }
+          $failureKey = $operation . '|' . $error;
+          if (!isset($loggedFailures[$failureKey])) {
+            $loggedFailures[$failureKey] = true;
+            AuditLog::log(
+              $userId,
+              $operation === 'restore'
+                ? 'Attendance K40 Name Restore Failed'
+                : 'Attendance K40 Warning Name Failed',
+              "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nDisplay Name: {$displayName}\nError: {$error}"
+            );
+          }
+          continue;
+        }
+
+        if (!empty($item['skipped'])) {
+          $summary['skipped']++;
+          $missingNames[$deviceUserId] = [
+            'updated_at' => $now,
+            'message' => trim((string)($item['message'] ?? 'Device user is not enrolled on this terminal.')),
+          ];
+          continue;
+        }
+
+        unset($missingNames[$deviceUserId]);
+
+        if ($operation === 'restore' || $operation === 'allow') {
+          $override = is_array($change['override'] ?? null) ? $change['override'] : [];
+          unset($overrides[$deviceUserId]);
+          if ($operation === 'allow') {
+            $normalNames[$deviceUserId] = [
+              'employee_id' => (int)(($change['candidate']['employee_id'] ?? 0)),
+              'display_name' => $displayName,
+              'updated_at' => $now,
+            ];
+          } else {
+            unset($normalNames[$deviceUserId]);
+          }
+          $summary['restored']++;
+
+          AuditLog::log(
+            $userId,
+            'Attendance K40 Name Restored',
+            "Device ID: {$deviceId}\nEmployee ID: " . (int)($override['employee_id'] ?? ($change['candidate']['employee_id'] ?? 0)) . "\nDevice User ID: {$deviceUserId}\nRestored Name: {$displayName}\nPrevious Warning: " . (string)($override['display_name'] ?? '-')
+          );
+          continue;
+        }
+
+        $candidate = is_array($change['candidate'] ?? null) ? $change['candidate'] : [];
+        $result = is_array($item['result'] ?? null) ? $item['result'] : [];
+        $originalName = $this->formatK40DisplayName((string)($change['original_name'] ?? ''));
         if ($originalName === '') {
           $originalName = $this->formatK40DisplayName((string)($result['original_name'] ?? ''));
         }
@@ -3772,6 +4501,7 @@ final class AttendanceController extends BaseController {
           'scheduled_building_name' => (string)($candidate['scheduled_building_name'] ?? ''),
           'updated_at' => $now,
         ];
+        unset($normalNames[$deviceUserId]);
         $summary['overridden']++;
 
         AuditLog::log(
@@ -3779,57 +4509,33 @@ final class AttendanceController extends BaseController {
           'Attendance K40 Warning Name Applied',
           "Device ID: {$deviceId}\nEmployee ID: " . (int)($candidate['employee_id'] ?? 0) . "\nEmployee No: " . (string)($candidate['employee_no'] ?? '-') . "\nDevice User ID: {$deviceUserId}\nWarning Name: {$displayName}\nOriginal Name: " . ($originalName !== '' ? $originalName : '-') . "\nReason: " . (string)($candidate['reason'] ?? 'warning') . "\nScheduled Building: " . (string)($candidate['scheduled_building_name'] ?? '-')
         );
-      } catch (\Throwable $e) {
-        $summary['failed']++;
-        AuditLog::log(
-          $userId,
-          'Attendance K40 Warning Name Failed',
-          "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nWarning Name: {$displayName}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
-        );
+      }
+
+      $this->writeWrongBuildingNameWarningState($statePath, [
+        'device_id' => $deviceId,
+        'updated_at' => $now,
+        'overrides' => $overrides,
+        'normal_names' => $normalNames,
+        'missing_names' => $missingNames,
+        'last_failed_at' => $summary['failed'] > 0 ? $now : 0,
+        'last_failure' => $summary['failed'] > 0 ? $firstFailureError : '',
+      ]);
+
+      return $summary;
+    } finally {
+      if (is_resource($lockHandle)) {
+        @flock($lockHandle, LOCK_UN);
+        @fclose($lockHandle);
       }
     }
-
-    foreach ($overrides as $deviceUserId => $override) {
-      $deviceUserId = trim((string)$deviceUserId);
-      if ($deviceUserId === '' || isset($desired[$deviceUserId])) {
-        continue;
-      }
-
-      $originalName = $this->formatK40DisplayName((string)($override['original_name'] ?? ''));
-      if ($originalName === '') {
-        $originalName = $deviceUserId;
-      }
-
-      try {
-        ZKSdkUserDisplayService::setDisplayName($device, $deviceUserId, $originalName);
-        unset($overrides[$deviceUserId]);
-        $summary['restored']++;
-
-        AuditLog::log(
-          $userId,
-          'Attendance K40 Name Restored',
-          "Device ID: {$deviceId}\nEmployee ID: " . (int)($override['employee_id'] ?? 0) . "\nDevice User ID: {$deviceUserId}\nRestored Name: {$originalName}\nPrevious Warning: " . (string)($override['display_name'] ?? '-')
-        );
-      } catch (\Throwable $e) {
-        $summary['failed']++;
-        AuditLog::log(
-          $userId,
-          'Attendance K40 Name Restore Failed',
-          "Device ID: {$deviceId}\nDevice User ID: {$deviceUserId}\nRestored Name: {$originalName}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
-        );
-      }
-    }
-
-    $this->writeWrongBuildingNameWarningState($statePath, [
-      'device_id' => $deviceId,
-      'updated_at' => $now,
-      'overrides' => $overrides,
-    ]);
-
-    return $summary;
   }
 
-  private function wrongBuildingNameWarningCandidatesForDevice(int $deviceId, int $deviceBuildingId, ?bool $includeNoDuty = null): array {
+  private function wrongBuildingNameWarningCandidatesForDevice(
+    int $deviceId,
+    int $deviceBuildingId,
+    ?bool $includeNoDuty = null,
+    bool $includeAllowed = false
+  ): array {
     if ($deviceId <= 0 || $deviceBuildingId <= 0) {
       return [];
     }
@@ -3920,10 +4626,6 @@ final class AttendanceController extends BaseController {
       $originalName = $this->employeeDeviceDisplayName($employee);
 
       if ($matchingSchedules === []) {
-        if (!empty($employee['schedules'])) {
-          continue;
-        }
-
         if ($includeNoDuty) {
           $candidates[] = array_merge($employee, [
             'display_name' => $this->wrongBuildingBlockedDisplayName('no_duty'),
@@ -3950,6 +4652,14 @@ final class AttendanceController extends BaseController {
       }
 
       if ($allowedHere) {
+        if ($includeAllowed) {
+          $candidates[] = array_merge($employee, [
+            'display_name' => $originalName,
+            'original_name' => $originalName,
+            'reason' => 'allowed',
+            'scheduled_building_name' => '',
+          ]);
+        }
         continue;
       }
 
@@ -4007,16 +4717,26 @@ final class AttendanceController extends BaseController {
   }
 
   private function wrongBuildingNameWarningReapplySeconds(): int {
-    $seconds = (int)($_ENV['ZK_WARNING_NAME_REAPPLY_SECONDS'] ?? 120);
+    $seconds = (int)($_ENV['ZK_WARNING_NAME_REAPPLY_SECONDS'] ?? 1800);
     if ($seconds < 30) {
       return 30;
     }
 
-    if ($seconds > 1800) {
-      return 1800;
+    if ($seconds > 3600) {
+      return 3600;
     }
 
     return $seconds;
+  }
+
+  private function wrongBuildingNameMissingRetrySeconds(): int {
+    $seconds = (int)($_ENV['ZK_WARNING_NAME_MISSING_RETRY_SECONDS'] ?? 300);
+    return max(60, min($seconds, 3600));
+  }
+
+  private function wrongBuildingNameFailureRetrySeconds(): int {
+    $seconds = (int)($_ENV['ZK_WARNING_NAME_FAILURE_RETRY_SECONDS'] ?? 120);
+    return max(30, min($seconds, 1800));
   }
 
   private function wrongBuildingAccessBlocksEnabled(): bool {
@@ -4833,6 +5553,13 @@ final class AttendanceController extends BaseController {
     return $seconds;
   }
 
+  private function attendanceRealtimeSyncEnabled(): bool {
+    return filter_var(
+      $_ENV['ATTENDANCE_REALTIME_SYNC_ENABLED'] ?? '1',
+      FILTER_VALIDATE_BOOLEAN
+    );
+  }
+
   private function attendanceRealtimeEnrollmentPushEnabled(): bool {
     return filter_var(
       $_ENV['ATTENDANCE_REALTIME_ENROLLMENT_PUSH_ENABLED'] ?? '0',
@@ -5367,7 +6094,14 @@ final class AttendanceController extends BaseController {
     return implode(', ', $parts);
   }
 
-  private function buildAttendanceIndexDataWithFilters(array $u, string $from, string $to, ?int $agencyId, ?int $buildingId = null): array {
+  private function buildAttendanceIndexDataWithFilters(
+    array $u,
+    string $from,
+    string $to,
+    ?int $agencyId,
+    ?int $buildingId = null,
+    ?int $employeeId = null
+  ): array {
     $oldGet = $_GET;
 
     $_GET['from'] = $from;
@@ -5381,6 +6115,11 @@ final class AttendanceController extends BaseController {
       $_GET['building_id'] = (string)$buildingId;
     } else {
       unset($_GET['building_id']);
+    }
+    if ($employeeId !== null && $employeeId > 0) {
+      $_GET['employee_id'] = (string)$employeeId;
+    } else {
+      unset($_GET['employee_id']);
     }
 
     try {

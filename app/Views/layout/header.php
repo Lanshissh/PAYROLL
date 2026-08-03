@@ -2087,7 +2087,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     @media (max-width: 980px){
       .sb{
         top:0; left:0; bottom:0;
-        padding-top:var(--top-h);
+        padding-top:var(--mobile-sidebar-offset, var(--top-h));
         border-radius:0 20px 20px 0;
         transform: translateX(-100%);
         width: var(--sb-w-open);
@@ -3391,6 +3391,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  const topbar = document.querySelector('.topbar');
   const desktopMedia = window.matchMedia('(min-width: 981px)');
   const desktopHoverMedia = window.matchMedia('(min-width: 981px) and (hover: hover)');
   const sidebarScrollKey = 'jdn_sidebar_scroll_top';
@@ -3399,6 +3400,20 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
   function usesDesktopHoverSidebar(){
     return desktopHoverMedia.matches;
+  }
+
+  function syncMobileSidebarOffset(){
+    if (!sidebar) return;
+
+    if (desktopMedia.matches || !topbar) {
+      sidebar.style.removeProperty('--mobile-sidebar-offset');
+      return;
+    }
+
+    const topbarHeight = Math.max(0, Math.ceil(topbar.getBoundingClientRect().height));
+    if (topbarHeight > 0) {
+      sidebar.style.setProperty('--mobile-sidebar-offset', topbarHeight + 'px');
+    }
   }
 
   function applySidebarState(open){
@@ -3465,6 +3480,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   function restoreSidebarScroll(){
     if (!sidebarNav) return;
 
+    if (!desktopMedia.matches) {
+      sidebarNav.scrollTop = 0;
+      return;
+    }
+
     const savedScroll = getSavedSidebarScroll();
     if (savedScroll <= 0) return;
 
@@ -3476,6 +3496,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   function initSidebar(){
     desktopHovering = false;
     desktopFocusWithin = false;
+    syncMobileSidebarOffset();
 
     if (usesDesktopHoverSidebar()) {
       syncDesktopHoverSidebar();
@@ -3486,6 +3507,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     restoreSidebarScroll();
+    window.requestAnimationFrame(syncMobileSidebarOffset);
   }
 
   function toggleSidebar(forceOpen = null){
@@ -3503,6 +3525,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       : !sidebar.classList.contains('is-open');
 
     applySidebarState(open);
+
+    if (!desktopMedia.matches && open && sidebarNav) {
+      sidebarNav.scrollTop = 0;
+    }
 
     if (desktopMedia.matches) {
       saveDesktopState(open);
@@ -3604,6 +3630,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     desktopHoverMedia.addEventListener('change', initSidebar);
   } else if (desktopHoverMedia.addListener) {
     desktopHoverMedia.addListener(initSidebar);
+  }
+
+  window.addEventListener('resize', syncMobileSidebarOffset, { passive: true });
+  window.addEventListener('orientationchange', syncMobileSidebarOffset, { passive: true });
+
+  if (topbar && typeof ResizeObserver === 'function') {
+    const topbarResizeObserver = new ResizeObserver(syncMobileSidebarOffset);
+    topbarResizeObserver.observe(topbar);
   }
 
   initSidebar();
@@ -3845,7 +3879,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       if (!window.fetch) return;
 
       if (pollLoading || document.hidden) {
-        schedulePoll(5000);
+        schedulePoll(15000);
         return;
       }
 
@@ -3873,53 +3907,17 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         .catch(function(){})
         .finally(function(){
           pollLoading = false;
-          schedulePoll(5000);
+          schedulePoll(15000);
         });
     }
 
     function startPolling(immediate){
       window.clearTimeout(fallbackTimerId);
-      schedulePoll(immediate ? 0 : 5000);
+      schedulePoll(immediate ? 0 : 15000);
     }
 
     function connectStream(){
-      if (!('EventSource' in window)) {
-        startPolling(true);
-        return;
-      }
-
-      let source;
-      try {
-        source = new EventSource(streamUrl + buildQuery());
-      } catch (error) {
-        startPolling(true);
-        return;
-      }
-
-      fallbackTimerId = window.setTimeout(function(){
-        if (!hasFirstPayload) {
-          source.close();
-          startPolling(true);
-        }
-      }, 8000);
-
-      source.addEventListener('inbox', function(event){
-        window.clearTimeout(fallbackTimerId);
-
-        try {
-          applyPayload(JSON.parse(event.data));
-        } catch (error) {}
-      });
-
-      source.onerror = function(){
-        if (!hasFirstPayload) {
-          return;
-        }
-      };
-
-      window.addEventListener('beforeunload', function(){
-        source.close();
-      });
+      startPolling(true);
     }
 
     document.addEventListener('visibilitychange', function(){
