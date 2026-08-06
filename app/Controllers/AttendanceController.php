@@ -4623,6 +4623,19 @@ final class AttendanceController extends BaseController {
         }
       }
 
+      // Device display names communicate the employee's approved posting for
+      // the day, not whether the current minute is inside the punch window.
+      // Keep the real name for anyone with duty today; punch imports continue
+      // to enforce the exact schedule window separately.
+      if ($matchingSchedules === []) {
+        $today = date('Y-m-d');
+        foreach ($employee['schedules'] as $schedule) {
+          if ((string)($schedule['work_date'] ?? '') === $today) {
+            $matchingSchedules[] = $schedule;
+          }
+        }
+      }
+
       $originalName = $this->employeeDeviceDisplayName($employee);
 
       if ($matchingSchedules === []) {
@@ -4740,11 +4753,15 @@ final class AttendanceController extends BaseController {
   }
 
   private function wrongBuildingAccessBlocksEnabled(): bool {
-    return filter_var($_ENV['ZK_WRONG_BUILDING_BLOCK_ACCESS'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+    // Server-side punch validation is the source of truth. Destructive device
+    // template changes are opt-in because restoration requires device uptime.
+    return filter_var($_ENV['ZK_WRONG_BUILDING_BLOCK_ACCESS'] ?? '0', FILTER_VALIDATE_BOOLEAN);
   }
 
   private function wrongBuildingAccessBlocksIncludeNoDuty(): bool {
-    return filter_var($_ENV['ZK_NO_DUTY_BLOCK_ACCESS'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+    // No-duty template removal is opt-in. Removing a fingerprint while a
+    // terminal is reachable cannot be safely reversed if it later goes offline.
+    return filter_var($_ENV['ZK_NO_DUTY_BLOCK_ACCESS'] ?? '0', FILTER_VALIDATE_BOOLEAN);
   }
 
   private function wrongBuildingAccessBlockReapplySeconds(): int {
@@ -5798,6 +5815,7 @@ final class AttendanceController extends BaseController {
     }
 
     $lastSyncAt = 0;
+    $lastStatus = '';
     if (is_file($statePath)) {
       $raw = @file_get_contents($statePath);
       $state = is_string($raw) ? json_decode($raw, true) : null;
@@ -5806,6 +5824,10 @@ final class AttendanceController extends BaseController {
           (int)($state['last_started_at'] ?? 0),
           (int)($state['last_finished_at'] ?? 0)
         );
+        $lastStatus = strtolower(trim((string)($state['last_status'] ?? '')));
+        if ($lastStatus === 'running') {
+          $lastStatus = strtolower(trim((string)($state['previous_status'] ?? '')));
+        }
       }
     }
 
@@ -5825,6 +5847,7 @@ final class AttendanceController extends BaseController {
       'last_started_at' => $startedAt,
       'last_finished_at' => null,
       'last_status' => 'running',
+      'previous_status' => $lastStatus,
     ], JSON_UNESCAPED_SLASHES));
 
     return [

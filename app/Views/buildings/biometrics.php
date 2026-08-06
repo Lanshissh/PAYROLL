@@ -226,16 +226,16 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     font-weight:800;
   }
 
-  .biometrics-status-badge.is-active{
+  .biometrics-status-badge.is-online{
     color:#15803d;
     background:#f0fdf4;
     border-color:#bbf7d0;
   }
 
-  .biometrics-status-badge.is-inactive{
-    color:#475569;
-    background:#f8fafc;
-    border-color:#dbe4f0;
+  .biometrics-status-badge.is-offline{
+    color:#b91c1c;
+    background:#fef2f2;
+    border-color:#fecaca;
   }
 
   .biometrics-status-wrap{
@@ -351,16 +351,16 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     color:#e8edf5 !important;
   }
 
-  html[data-theme="dark"] .biometrics-status-badge.is-active{
+  html[data-theme="dark"] .biometrics-status-badge.is-online{
     border-color:rgba(74,222,128,.34) !important;
     background:rgba(74,222,128,.14) !important;
     color:#86efac !important;
   }
 
-  html[data-theme="dark"] .biometrics-status-badge.is-inactive{
-    border-color:#334155 !important;
-    background:#18212f !important;
-    color:#cbd5e1 !important;
+  html[data-theme="dark"] .biometrics-status-badge.is-offline{
+    border-color:rgba(248,113,113,.34) !important;
+    background:rgba(127,29,29,.22) !important;
+    color:#fca5a5 !important;
   }
 
   @media (max-width: 720px){
@@ -434,8 +434,8 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
             <label>Status</label>
             <select class="input" name="device_status">
               <option value="all" <?= $deviceStatus === 'all' ? 'selected' : '' ?>>All devices</option>
-              <option value="active" <?= $deviceStatus === 'active' ? 'selected' : '' ?>>Active only</option>
-              <option value="inactive" <?= $deviceStatus === 'inactive' ? 'selected' : '' ?>>Inactive only</option>
+              <option value="online" <?= $deviceStatus === 'online' ? 'selected' : '' ?>>Online only</option>
+              <option value="offline" <?= $deviceStatus === 'offline' ? 'selected' : '' ?>>Offline only</option>
             </select>
           </div>
         </div>

@@ -4,6 +4,10 @@
 /app/storage/realtime_sync/
 /app/storage/sessions/
 /sess_*
+/.sessions/
+
+# Local MySQL crash/recovery backups
+/.mysql-recovery-backup-*/
 
 # Database dumps, seeds, and local maintenance scripts
 /database/

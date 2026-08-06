@@ -10,7 +10,7 @@ $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds
   <div class="biometrics-panel-head">
     <div>
       <h2>Device Directory</h2>
-      <p>Track ZKTeco devices by assigned building, network address, port, active status, and which device acts as the enrollment source for importing and pushing employee templates.</p>
+      <p>Track ZKTeco devices by assigned building, network address, live reachability, and which device acts as the enrollment source for importing and pushing employee templates.</p>
     </div>
     <div class="biometrics-live-stack">
       <span class="biometrics-count-pill"><?= e((string)count($biometricsDevices)) ?> devices</span>
@@ -34,6 +34,7 @@ $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds
       <?php if ($biometricsDevices !== []): ?>
         <?php foreach ($biometricsDevices as $device): ?>
           <?php $isActive = (int)($device['is_active'] ?? 0) === 1; ?>
+          <?php $isOnline = !empty($device['is_online']); ?>
           <?php $isEnrollmentDevice = (int)($device['is_enrollment_device'] ?? 0) === 1; ?>
           <tr>
             <td data-label="ID">
@@ -65,8 +66,11 @@ $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds
             </td>
             <td data-label="Status">
               <div class="biometrics-status-wrap">
-                <span class="badge biometrics-status-badge <?= $isActive ? 'is-active' : 'is-inactive' ?>">
-                  <?= $isActive ? 'Active' : 'Inactive' ?>
+                <span
+                  class="badge biometrics-status-badge <?= $isOnline ? 'is-online' : 'is-offline' ?>"
+                  title="<?= e(!empty($device['reachability_checked_at']) ? 'Last checked ' . date('M d, Y h:i:s A', (int)$device['reachability_checked_at']) : 'No successful device check recorded') ?>"
+                >
+                  <?= $isOnline ? 'Online' : 'Offline' ?>
                 </span>
               </div>
             </td>

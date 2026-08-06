@@ -48,6 +48,7 @@ final class BuildingsController extends BaseController {
     [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
     $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
     $biometricsFilterCount = ($deviceSearch !== '' ? 1 : 0) + ($deviceStatus !== 'all' ? 1 : 0);
+    $devices = $this->withBiometricsReachability(BiometricsDevice::all());
 
     $this->view('buildings/biometrics', [
       'title' => 'Biometrics Devices',
@@ -58,7 +59,7 @@ final class BuildingsController extends BaseController {
         'count' => $biometricsFilterCount,
       ],
       'buildingOptions' => Building::all(),
-      'biometricsDevices' => $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus),
+      'biometricsDevices' => $this->filterBiometricsDevices($devices, $deviceSearch, $deviceStatus),
       'employeeOptions' => Employee::active(),
       'deviceSearch' => $deviceSearch,
       'deviceStatus' => $deviceStatus,
@@ -840,11 +841,11 @@ final class BuildingsController extends BaseController {
     $search = trim($search);
 
     return array_values(array_filter($devices, static function (array $device) use ($search, $status): bool {
-      if ($status === 'active' && (int)($device['is_active'] ?? 0) !== 1) {
+      if ($status === 'online' && empty($device['is_online'])) {
         return false;
       }
 
-      if ($status === 'inactive' && (int)($device['is_active'] ?? 0) === 1) {
+      if ($status === 'offline' && !empty($device['is_online'])) {
         return false;
       }
 
@@ -878,7 +879,14 @@ final class BuildingsController extends BaseController {
     }
 
     $deviceStatus = strtolower(trim((string)($_POST['device_status'] ?? $_GET['device_status'] ?? 'all')));
-    if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
+    // Preserve old bookmarked filters while moving the directory to actual
+    // connection status rather than the enabled/disabled configuration flag.
+    if ($deviceStatus === 'active') {
+      $deviceStatus = 'online';
+    } elseif ($deviceStatus === 'inactive') {
+      $deviceStatus = 'offline';
+    }
+    if (!in_array($deviceStatus, ['all', 'online', 'offline'], true)) {
       $deviceStatus = 'all';
     }
 
@@ -888,7 +896,11 @@ final class BuildingsController extends BaseController {
   private function buildBiometricsLivePayload(?string $liveStatusText = null): array {
     [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
     $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
-    $devices = $this->filterBiometricsDevices(BiometricsDevice::all(), $deviceSearch, $deviceStatus);
+    $devices = $this->filterBiometricsDevices(
+      $this->withBiometricsReachability(BiometricsDevice::all()),
+      $deviceSearch,
+      $deviceStatus
+    );
     $liveStatusText = $liveStatusText !== null && trim($liveStatusText) !== ''
       ? trim($liveStatusText)
       : $this->currentBiometricsLiveStatusText();
@@ -905,6 +917,46 @@ final class BuildingsController extends BaseController {
       'live_status_text' => $liveStatusText,
       'refreshed_at' => date(DATE_ATOM),
     ];
+  }
+
+  private function withBiometricsReachability(array $devices): array {
+    $now = time();
+    $freshForSeconds = 180;
+    $stateDir = dirname(__DIR__) . '/storage/realtime_sync';
+
+    foreach ($devices as &$device) {
+      $deviceId = (int)($device['id'] ?? 0);
+      $lastCheckedAt = 0;
+      $lastStatus = '';
+      $previousStatus = '';
+
+      if ($deviceId > 0) {
+        $statePath = $stateDir . '/device_' . $deviceId . '.json';
+        if (is_file($statePath)) {
+          $raw = @file_get_contents($statePath);
+          $state = is_string($raw) ? json_decode($raw, true) : null;
+          if (is_array($state)) {
+            $lastCheckedAt = max(
+              (int)($state['last_started_at'] ?? 0),
+              (int)($state['last_finished_at'] ?? 0)
+            );
+            $lastStatus = strtolower(trim((string)($state['last_status'] ?? '')));
+            $previousStatus = strtolower(trim((string)($state['previous_status'] ?? '')));
+          }
+        }
+      }
+
+      $isFresh = $lastCheckedAt > 0 && ($now - $lastCheckedAt) <= $freshForSeconds;
+      $completedStatus = $lastStatus === 'running' ? $previousStatus : $lastStatus;
+      $device['is_online'] = (int)($device['is_active'] ?? 0) === 1
+        && $completedStatus === 'ok'
+        && $isFresh;
+      $device['reachability_checked_at'] = $lastCheckedAt;
+      $device['reachability_status'] = $lastStatus;
+    }
+    unset($device);
+
+    return $devices;
   }
 
   private function runRealtimeBiometricsSync(?int $actorUserId = null): array {
