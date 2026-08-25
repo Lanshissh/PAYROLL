@@ -3,10 +3,12 @@ use App\Core\Response;
 
 $logs = isset($logs) && is_array($logs) ? $logs : [];
 $agencies = isset($agencies) && is_array($agencies) ? $agencies : [];
+$buildings = isset($buildings) && is_array($buildings) ? $buildings : [];
 $employeeOptions = isset($employeeOptions) && is_array($employeeOptions) ? $employeeOptions : [];
 $from = (string)($from ?? '');
 $to = (string)($to ?? '');
 $selectedAgencyId = isset($agencyId) && $agencyId !== null ? (int)$agencyId : null;
+$selectedBuildingId = isset($buildingId) && $buildingId !== null ? (int)$buildingId : null;
 $selectedEmployeeId = isset($employeeId) && $employeeId !== null ? (int)$employeeId : null;
 $selectedStatus = (string)($status ?? 'all');
 $search = (string)($search ?? '');
@@ -215,6 +217,19 @@ if (!function_exists('attendance_log_datetime')) {
           <?php endif; ?>
 
           <div>
+            <label>Building</label>
+            <select class="input" name="building_id">
+              <option value="">All visible buildings</option>
+              <?php foreach ($buildings as $building): ?>
+                <?php $building = is_array($building) ? $building : []; ?>
+                <option value="<?= e((string)($building['id'] ?? '')) ?>" <?= $selectedBuildingId !== null && $selectedBuildingId === (int)($building['id'] ?? 0) ? 'selected' : '' ?>>
+                  <?= e((string)($building['name'] ?? '')) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+
+          <div>
             <label>Status</label>
             <select class="input" name="status">
               <option value="all" <?= $selectedStatus === 'all' ? 'selected' : '' ?>>All statuses</option>
@@ -319,7 +334,7 @@ if (!function_exists('attendance_log_datetime')) {
                 <span class="small"><?= e($employeeNo !== '' ? $employeeNo : 'No employee match') ?></span>
               </div>
             </td>
-            <td data-label="UID"><?= e((string)($row['biometrics_uid'] ?? '')) ?></td>
+            <td data-label="UID"><?= e((string)($row['display_biometrics_uid'] ?? $row['biometrics_uid'] ?? '')) ?></td>
             <td data-label="Device"><?= e((string)($row['device_name'] ?? 'Unregistered device')) ?></td>
             <td data-label="Device IP"><?= e((string)($row['device_ip'] ?? '')) ?></td>
             <td data-label="Building"><?= e($buildingName !== '' ? $buildingName : '-') ?></td>

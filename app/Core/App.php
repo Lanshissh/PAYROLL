@@ -147,6 +147,7 @@ final class App {
     $this->router->get('/buildings', fn() => $buildings->index());
     $this->router->get('/biometrics', fn() => $buildings->biometrics());
     $this->router->get('/biometrics/live', fn() => $buildings->biometricsLive());
+    $this->router->get('/biometrics/users', fn() => $buildings->biometricsUsers());
     $this->router->post('/biometrics/realtime-heartbeat', fn() => $buildings->biometricsRealtimeHeartbeat());
     $this->router->post('/biometrics/auto-sync', fn() => $buildings->biometricsAutoSync());
     $this->router->post('/buildings/store', fn() => $buildings->store());
@@ -160,6 +161,7 @@ final class App {
     $this->router->post('/buildings/biometrics/sync-employees', fn() => $buildings->syncBiometricsEmployees());
     $this->router->post('/buildings/biometrics/push-enrollments', fn() => $buildings->pushBiometricsEnrollments());
     $this->router->post('/buildings/biometrics/start-enrollment', fn() => $buildings->startBiometricsEnrollment());
+    $this->router->post('/buildings/biometrics/update-name', fn() => $buildings->updateBiometricsEmployeeName());
     $this->router->post('/buildings/biometrics/unlock-admin', fn() => $buildings->unlockBiometricsAdmin());
     $this->router->post('/buildings/biometrics/lock-admin', fn() => $buildings->lockBiometricsAdmin());
 

@@ -101,6 +101,11 @@ final class AttendanceController extends BaseController {
 
     $search = trim((string)($_GET['q'] ?? ''));
     $agencies = $this->agenciesForUser($u);
+    $buildings = Building::all();
+    $buildingId = (int)($_GET['building_id'] ?? 0);
+    if ($buildingId <= 0 || !array_filter($buildings, static fn(array $building): bool => (int)($building['id'] ?? 0) === $buildingId)) {
+      $buildingId = null;
+    }
     $employeeOptions = $this->attendanceLogEmployeeOptions($u, $agencyId);
 
     if ($employeeId !== null && !$this->attendanceLogEmployeeIsVisible($employeeOptions, $employeeId)) {
@@ -108,13 +113,14 @@ final class AttendanceController extends BaseController {
     }
 
     $limit = 1000;
-    $logs = $this->attendanceLogRows($u, $from, $to, $agencyId, $employeeId, $status, $search, $limit);
+    $logs = $this->attendanceLogRows($u, $from, $to, $agencyId, $buildingId, $employeeId, $status, $search, $limit);
     $summary = $this->attendanceLogSummary($logs);
 
     $filterCount =
       (($from !== $currentCutoffRange['from']) ? 1 : 0) +
       (($to !== $currentCutoffRange['to']) ? 1 : 0) +
       (($role !== 'agency' && $agencyId !== null) ? 1 : 0) +
+      (($buildingId !== null) ? 1 : 0) +
       (($employeeId !== null) ? 1 : 0) +
       (($status !== 'all') ? 1 : 0) +
       (($search !== '') ? 1 : 0);
@@ -126,8 +132,10 @@ final class AttendanceController extends BaseController {
       'from' => $from,
       'to' => $to,
       'agencies' => $agencies,
+      'buildings' => $buildings,
       'employeeOptions' => $employeeOptions,
       'agencyId' => $agencyId,
+      'buildingId' => $buildingId,
       'employeeId' => $employeeId,
       'status' => $status,
       'search' => $search,
@@ -987,11 +995,91 @@ final class AttendanceController extends BaseController {
       $sql .= ' WHERE ' . implode(' AND ', $where);
     }
 
-    $sql .= " ORDER BY a.name ASC, e.last_name ASC, e.first_name ASC, e.employee_no ASC";
+    $sql .= " ORDER BY e.last_name ASC, e.first_name ASC, e.employee_no ASC";
 
     $st = DB::pdo()->prepare($sql);
     $st->execute($params);
     return $st->fetchAll();
+  }
+
+  /**
+   * Builds synthetic "absent" log rows for scheduled employee/work-date
+   * combinations that have no matching biometric punches at all. Without
+   * this, an employee who never punched in for a scheduled shift simply has
+   * no attendance_logs row and disappears from the Recent Logs list instead
+   * of showing up as absent.
+   */
+  private function attendanceAbsentLogRows(array $logs, array $attendanceSchedules): array {
+    if (empty($attendanceSchedules)) {
+      return [];
+    }
+
+    $coveredKeys = [];
+    foreach ($logs as $log) {
+      $employeeNo = trim((string)($log['employee_no'] ?? ''));
+      if ($employeeNo === '') {
+        continue;
+      }
+      $workDate = trim((string)($log['schedule_work_date'] ?? ''));
+      if ($workDate === '') {
+        $workDate = substr((string)($log['log_time'] ?? ''), 0, 10);
+      }
+      if ($workDate === '') {
+        continue;
+      }
+      $coveredKeys[$employeeNo . '|' . $workDate] = true;
+    }
+
+    $today = date('Y-m-d');
+    $absentRows = [];
+    foreach ($attendanceSchedules as $schedule) {
+      $employeeNo = trim((string)($schedule['employee_no'] ?? ''));
+      $workDate = trim((string)($schedule['work_date'] ?? ''));
+      if ($employeeNo === '' || $workDate === '' || $workDate > $today) {
+        continue;
+      }
+
+      $hasAnyDuty = trim((string)($schedule['first_duty_in'] ?? '')) !== ''
+        || trim((string)($schedule['second_duty_in'] ?? '')) !== ''
+        || trim((string)($schedule['overtime_in'] ?? '')) !== '';
+      if (!$hasAnyDuty) {
+        continue;
+      }
+
+      $key = $employeeNo . '|' . $workDate;
+      if (isset($coveredKeys[$key])) {
+        continue;
+      }
+      // Guard against duplicate schedule rows for the same employee/date.
+      $coveredKeys[$key] = true;
+
+      $absentRows[] = [
+        'id' => null,
+        'biometrics_uid' => null,
+        'log_time' => null,
+        'device_name' => null,
+        'device_ip' => null,
+        'device_building_name' => null,
+        'scheduled_building_name' => null,
+        'first_name' => $schedule['first_name'] ?? '',
+        'last_name' => $schedule['last_name'] ?? '',
+        'employee_no' => $employeeNo,
+        'employee_id' => $schedule['employee_id'] ?? null,
+        'agency_id' => $schedule['agency_id'] ?? null,
+        'validation_status' => 'absent',
+        'timesheet_validation_status' => 'absent',
+        'daily_log_times' => '',
+        'sched_first_duty_in' => $schedule['first_duty_in'] ?? null,
+        'sched_first_duty_out' => $schedule['first_duty_out'] ?? null,
+        'sched_second_duty_in' => $schedule['second_duty_in'] ?? null,
+        'sched_second_duty_out' => $schedule['second_duty_out'] ?? null,
+        'sched_overtime_in' => $schedule['overtime_in'] ?? null,
+        'sched_overtime_out' => $schedule['overtime_out'] ?? null,
+        'schedule_work_date' => $workDate,
+      ];
+    }
+
+    return $absentRows;
   }
 
   private function attendanceLogEmployeeIsVisible(array $employeeOptions, int $employeeId): bool {
@@ -1004,7 +1092,7 @@ final class AttendanceController extends BaseController {
     return false;
   }
 
-  private function attendanceLogRows(array $user, string $from, string $to, ?int $agencyId, ?int $employeeId, string $status, string $search, int $limit): array {
+  private function attendanceLogRows(array $user, string $from, string $to, ?int $agencyId, ?int $buildingId, ?int $employeeId, string $status, string $search, int $limit): array {
     $role = (string)($user['role'] ?? '');
     $where = [
       'al.log_time >= ?',
@@ -1042,6 +1130,11 @@ final class AttendanceController extends BaseController {
         $where[] = 'COALESCE(al.scheduled_building_id, al.device_building_id, bd.building_id) IN (' . implode(',', array_fill(0, count($buildingIds), '?')) . ')';
         array_push($params, ...$buildingIds);
       }
+    }
+
+    if ($buildingId !== null && $buildingId > 0) {
+      $where[] = 'COALESCE(al.scheduled_building_id, al.device_building_id, bd.building_id) = ?';
+      $params[] = $buildingId;
     }
 
     if ($employeeId !== null && $employeeId > 0) {
@@ -1269,11 +1362,17 @@ final class AttendanceController extends BaseController {
 
     if ($agencyId) {
       $attendanceApproval = $this->findAttendanceApproval($agencyId, $from, $to, $selectedBuildingId > 0 ? $selectedBuildingId : null);
-      $attendanceSchedules = EmployeeSchedule::all($agencyId, $from, $to, null, $selectedBuildingId > 0 ? $selectedBuildingId : null);
+      $attendanceSchedules = EmployeeSchedule::all(
+        $agencyId,
+        $from,
+        $to,
+        $selectedEmployeeId > 0 ? $selectedEmployeeId : null,
+        $selectedBuildingId > 0 ? $selectedBuildingId : null
+      );
       $scheduleSummary = EmployeeSchedule::scheduleSummaryByAgency($agencyId, $from, $to, $selectedBuildingId > 0 ? $selectedBuildingId : null);
       $attendanceSummary = Timesheet::summaryByAgencyRange($agencyId, $from, $to, $selectedBuildingId > 0 ? $selectedBuildingId : null);
       $timesheets = Timesheet::rangeForAgencyWithEmployee($agencyId, $from, $to, $selectedBuildingId > 0 ? $selectedBuildingId : null);
-
+      $logs = array_merge($logs, $this->attendanceAbsentLogRows($logs, $attendanceSchedules));
     }
 
     $useTwoStepWorkflow = false;
@@ -2509,9 +2608,28 @@ final class AttendanceController extends BaseController {
               continue;
           }
 
-          // Relaxed PC range validation: warn but do not skip
+          if (($pcFrom === null) !== ($pcTo === null)) {
+              $message = "PC From and PC To must both contain valid dates.";
+              $skippedReasons[] = "Row {$lineNo}: {$message}";
+              $errors[] = "Row {$lineNo}: {$message}";
+              $skipped++;
+              continue;
+          }
+
+          if ($pcFrom !== null && $pcTo !== null && $pcFrom > $pcTo) {
+              $message = "PC To {$pcTo} is before PC From {$pcFrom}. Correct the PC To date before importing.";
+              $skippedReasons[] = "Row {$lineNo}: {$message}";
+              $errors[] = "Row {$lineNo}: {$message}";
+              $skipped++;
+              continue;
+          }
+
           if ($pcFrom !== null && $pcTo !== null && ($workDate < $pcFrom || $workDate > $pcTo)) {
-              $warnings[] = "Row {$lineNo}: Date {$workDate} is outside PC From {$pcFrom} and PC To {$pcTo} (still imported).";
+              $message = "Duty Date {$workDate} must be within PC From {$pcFrom} and PC To {$pcTo}.";
+              $skippedReasons[] = "Row {$lineNo}: {$message}";
+              $errors[] = "Row {$lineNo}: {$message}";
+              $skipped++;
+              continue;
           }
 
           if ($agencyCell !== '' && strcasecmp(trim((string)($ctx['agency_name'] ?? '')), $agencyCell) !== 0) {
@@ -4381,25 +4499,14 @@ final class AttendanceController extends BaseController {
           continue;
         }
 
-        $lastMissingAt = (int)($missingNames[$deviceUserId]['updated_at'] ?? 0);
-        if (
-          $lastMissingAt > 0
-          && ($now - $lastMissingAt) < $this->wrongBuildingNameMissingRetrySeconds()
-        ) {
-          $summary['skipped']++;
-          continue;
-        }
-
-        $originalName = $this->formatK40DisplayName((string)($override['original_name'] ?? ''));
-        if ($originalName === '') {
-          $originalName = $deviceUserId;
-        }
-
-        $changes[$deviceUserId] = [
-          'operation' => 'restore',
-          'display_name' => $originalName,
-          'override' => $override,
-        ];
+        // The employee is no longer mapped to this terminal. Older versions
+        // mapped every employee to every active device, so their saved
+        // "original_name" may belong to another agency/building. Never write
+        // that stale name back to the device: doing so can relabel an existing
+        // fingerprint as the wrong employee. Forget only the local warning
+        // state and leave the terminal profile untouched.
+        unset($overrides[$deviceUserId], $normalNames[$deviceUserId], $missingNames[$deviceUserId]);
+        $summary['skipped']++;
       }
 
       $updates = [];
@@ -4545,6 +4652,8 @@ final class AttendanceController extends BaseController {
     $from = date('Y-m-d', strtotime('-1 day'));
     $to = date('Y-m-d', strtotime('+1 day'));
 
+    Agency::ensureBuildingPivotTable();
+
     $st = DB::pdo()->prepare("
       SELECT
         eb.employee_id,
@@ -4563,6 +4672,12 @@ final class AttendanceController extends BaseController {
         b.name AS scheduled_building_name
       FROM employee_biometrics eb
       JOIN employees e ON e.id = eb.employee_id
+      JOIN biometrics_devices bd
+        ON bd.id = eb.device_id
+       AND bd.building_id = ?
+      JOIN agency_buildings ab
+        ON ab.agency_id = e.agency_id
+       AND ab.building_id = bd.building_id
       LEFT JOIN employee_schedules es
         ON es.employee_id = eb.employee_id
        AND es.work_date BETWEEN ? AND ?
@@ -4579,7 +4694,7 @@ final class AttendanceController extends BaseController {
       ORDER BY e.last_name ASC, e.first_name ASC, es.work_date ASC
       LIMIT 1000
     ");
-    $st->execute([$from, $to, $deviceId]);
+    $st->execute([$deviceBuildingId, $from, $to, $deviceId]);
 
     $beforeMinutes = $this->biometricDutyAccessBeforeMinutes();
     $afterMinutes = $this->biometricDutyAccessAfterMinutes();
@@ -4722,11 +4837,11 @@ final class AttendanceController extends BaseController {
   }
 
   private function wrongBuildingWarningNamesIncludeNoDuty(): bool {
-    return filter_var($_ENV['ZK_WARNING_NAME_NO_DUTY'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+    return filter_var($_ENV['ZK_WARNING_NAME_NO_DUTY'] ?? '0', FILTER_VALIDATE_BOOLEAN);
   }
 
   private function wrongBuildingWarningNamesEnabled(): bool {
-    return filter_var($_ENV['ZK_WARNING_NAME_WARNINGS'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+    return filter_var($_ENV['ZK_WARNING_NAME_WARNINGS'] ?? '0', FILTER_VALIDATE_BOOLEAN);
   }
 
   private function wrongBuildingNameWarningReapplySeconds(): int {
@@ -6506,6 +6621,7 @@ final class AttendanceController extends BaseController {
     }
 
     $approvedImportedOt = 0;
+    $refreshedScheduleTimesheets = 0;
 
     // Attendance must be stamped approved after all payroll-affecting OT
     // synchronization. Otherwise the freshness check sees newer timesheets and
@@ -6532,11 +6648,17 @@ final class AttendanceController extends BaseController {
         'Approved with schedule period. ' . $remarks,
         $buildingId
       );
+
+      // Punches can arrive before a schedule completes final approval. Rebuild
+      // the period now so stale no_schedule results immediately inherit the
+      // newly approved duties instead of waiting for a manual refresh.
+      $timesheetResult = TimesheetService::generateForAgency($agencyId, $from, $to);
+      $refreshedScheduleTimesheets = (int)($timesheetResult['generated'] ?? 0);
     }
 
     $auditTitle = $role === 'bu_head' ? 'Schedule Approved by BU Head' : 'Attendance Approved by Security Head';
     AuditLog::log((int)Auth::id(), $auditTitle,
-      "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nRemarks: {$remarks}"
+      "Agency ID: {$agencyId}\nBuilding ID: {$buildingId}\nRange: {$from} to {$to}\nImported OT Auto-Approved: {$approvedImportedOt}\nTimesheets Refreshed: {$refreshedScheduleTimesheets}\nRemarks: {$remarks}"
     );
 
     if ($isSchedulePeriod) {
@@ -6548,6 +6670,9 @@ final class AttendanceController extends BaseController {
         '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
       );
       $message = 'Schedule period final approved by BU Head and ready for payroll preparation.';
+      if ($refreshedScheduleTimesheets > 0) {
+        $message .= " Attendance refreshed: {$refreshedScheduleTimesheets}.";
+      }
     } else {
       $this->pushWorkflowNotification(
         $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
@@ -6735,7 +6860,7 @@ final class AttendanceController extends BaseController {
     }
 
     $u = Auth::user();
-    if (!$this->canAccessAgency($u, $agencyId)) {
+    if (!$this->canAccessWorkforceRequestAgency($u, $agencyId)) {
       http_response_code(403);
       echo "Forbidden";
       exit;
@@ -6895,7 +7020,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reviewOvertime(): void {
-    Auth::requireRole('agency','bu_head','security_head');
+    Auth::requireRole('agency','bu_head');
 
     $u = Auth::user();
 
@@ -6943,7 +7068,7 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if (in_array($u['role'], ['bu_head', 'security_head'], true) && !$this->canAccessAgency($u, (int)$row['agency_id'])) {
+    if ($u['role'] === 'bu_head' && !$this->canAccessWorkforceRequestAgency($u, (int)$row['agency_id'])) {
       flash_set('error','Not allowed.');
       $this->redirect('/attendance/overtime');
       return;
@@ -6981,8 +7106,8 @@ final class AttendanceController extends BaseController {
       flash_set('success','OT submitted to BU Head.');
       $redir = $buildOvertimeRedirect('pending_bu_head');
     } elseif ($action === 'approve') {
-      if (!in_array($u['role'], ['bu_head','security_head'], true)) {
-        flash_set('error','Only BU Head or Security Head can approve OT.');
+      if ($u['role'] !== 'bu_head') {
+        flash_set('error','Only BU Head can approve OT.');
         $this->redirect('/attendance/overtime');
         return;
       }
@@ -7022,8 +7147,8 @@ final class AttendanceController extends BaseController {
       flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.' . $this->overtimeApprovalSyncFlashMessage($approvalSync));
       $redir = $buildOvertimeRedirect('approved');
     } else {
-      if (!in_array($u['role'], ['bu_head','security_head'], true)) {
-        flash_set('error','Only BU Head or Security Head can decline OT.');
+      if ($u['role'] !== 'bu_head') {
+        flash_set('error','Only BU Head can decline OT.');
         $this->redirect('/attendance/overtime');
         return;
       }
@@ -7507,7 +7632,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reviewReliever(): void {
-    Auth::requireRole('bu_head','security_head');
+    Auth::requireRole('bu_head');
 
     $u = Auth::user();
 
@@ -7548,7 +7673,7 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if (in_array($u['role'], ['bu_head', 'security_head'], true) && !$this->canAccessAgency($u, (int)$row['agency_id'])) {
+    if (!$this->canAccessWorkforceRequestAgency($u, (int)$row['agency_id'])) {
       flash_set('error', 'Not allowed.');
       $this->redirect('/attendance/reliever');
       return;
@@ -7779,7 +7904,7 @@ final class AttendanceController extends BaseController {
     if ($role === 'agency') {
       $agencyId = (int)($user['agency_id'] ?? 0);
     } elseif ($requestedAgencyId > 0) {
-      if (!$this->canAccessAgency($user, $requestedAgencyId)) {
+      if (!$this->canAccessWorkforceRequestAgency($user, $requestedAgencyId)) {
         http_response_code(403);
         echo "Forbidden";
         exit;
@@ -8099,7 +8224,7 @@ final class AttendanceController extends BaseController {
   }
 
   public function reviewDayoff(): void {
-    Auth::requireRole('bu_head','security_head');
+    Auth::requireRole('bu_head');
 
     $u = Auth::user();
 
@@ -8140,7 +8265,7 @@ final class AttendanceController extends BaseController {
       return;
     }
 
-    if (in_array($u['role'], ['bu_head', 'security_head'], true) && !$this->canAccessAgency($u, (int)$row['agency_id'])) {
+    if (!$this->canAccessWorkforceRequestAgency($u, (int)$row['agency_id'])) {
       flash_set('error', 'Not allowed.');
       $this->redirect('/attendance/dayoff');
       return;
@@ -8489,6 +8614,20 @@ final class AttendanceController extends BaseController {
   }
 
   private function canAccessSchedulingAgency(array $user, int $agencyId): bool {
+    $role = strtolower(trim((string)($user['role'] ?? '')));
+    if ($role !== 'bu_head') {
+      return $this->canAccessAgency($user, $agencyId);
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency || !in_array(strtolower(trim((string)($agency['category'] ?? ''))), ['housekeeping', 'security'], true)) {
+      return false;
+    }
+
+    return Agency::overlapsBuildings($agency, $this->userBuildingIds($user));
+  }
+
+  private function canAccessWorkforceRequestAgency(array $user, int $agencyId): bool {
     $role = strtolower(trim((string)($user['role'] ?? '')));
     if ($role !== 'bu_head') {
       return $this->canAccessAgency($user, $agencyId);
@@ -9544,7 +9683,13 @@ final class AttendanceController extends BaseController {
     }
 
     $label = $this->scheduleWorkflowLabel($approval, $approval);
-    return "This schedule period is already {$label}. Submitted or approved schedules cannot be edited unless the period is returned to draft.";
+    $lockedFrom = trim((string)($approval['period_start'] ?? ''));
+    $lockedTo = trim((string)($approval['period_end'] ?? ''));
+    $lockedPeriod = $lockedFrom !== '' && $lockedTo !== ''
+      ? " {$lockedFrom} to {$lockedTo}"
+      : '';
+
+    return "Uploaded PC period {$from} to {$to} overlaps the {$label} schedule period{$lockedPeriod}. Submitted or approved schedules cannot be edited unless the period is returned to draft.";
   }
 
   private function findOverlappingLockedScheduleApproval(int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
@@ -9840,19 +9985,30 @@ final class AttendanceController extends BaseController {
     ");
     $st->execute([$employeeId, $agencyId, $from, $to]);
 
-    $dates = [];
+    $dateHasDuty = [];
     foreach ($st->fetchAll() as $row) {
-      if (!$this->scheduleRowRepresentsRestDay($row)) {
-        continue;
-      }
-
       $workDate = trim((string)($row['work_date'] ?? ''));
       if ($workDate !== '') {
+        $dateHasDuty[$workDate] = ($dateHasDuty[$workDate] ?? false)
+          || !$this->scheduleRowRepresentsRestDay($row);
+      }
+    }
+
+    // Schedule imports normally omit a row entirely for a day off. Explicit
+    // blank-duty rows are also valid rest days after an approved swap. Walk
+    // the complete PC period so both representations appear in the request
+    // selector.
+    $start = new \DateTimeImmutable($from);
+    $end = new \DateTimeImmutable($to);
+    $dates = [];
+    for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+      $workDate = $date->format('Y-m-d');
+      if (!($dateHasDuty[$workDate] ?? false)) {
         $dates[] = $workDate;
       }
     }
 
-    return array_values(array_unique($dates));
+    return $dates;
   }
 
   private function scheduleRowRepresentsRestDay(array $row): bool {

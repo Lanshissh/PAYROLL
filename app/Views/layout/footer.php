@@ -16,7 +16,7 @@ $isAuthPage = in_array($path, ['/login', '/register', '/forgot-password', '/chan
 $user = Auth::user();
 $role = strtolower(trim((string)($user['role'] ?? '')));
 $biometricsRealtimeSyncEnabled = filter_var(
-  $_ENV['BIOMETRICS_REALTIME_SYNC_ENABLED'] ?? '1',
+  $_ENV['BIOMETRICS_REALTIME_SYNC_ENABLED'] ?? '0',
   FILTER_VALIDATE_BOOLEAN
 );
 $attendanceRealtimeSyncEnabled = filter_var(

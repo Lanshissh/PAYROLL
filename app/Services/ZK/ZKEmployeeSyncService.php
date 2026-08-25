@@ -20,9 +20,9 @@ final class ZKEmployeeSyncService
 
         $deviceData = ZKService::fetchUsersData($ip, $port);
         $deviceUsers = is_array($deviceData['users'] ?? null) ? $deviceData['users'] : [];
-        $employees = (int)($device['is_enrollment_device'] ?? 0) === 1
-            ? Employee::active()
-            : Employee::activeByBuilding($buildingId);
+        // Device identities are building-scoped. The same numeric user ID can
+        // legitimately belong to a different employee in another building.
+        $employees = Employee::activeByBuilding($buildingId);
         $indexes = self::buildIndexes($employees);
 
         $summary = [
@@ -127,16 +127,14 @@ final class ZKEmployeeSyncService
                     $resolvedEmployeeUid = $uid;
                 }
 
-                if ($currentUid === $resolvedEmployeeUid) {
+                if ($currentUid === $resolvedEmployeeUid || $currentUid !== '') {
                     $summary['already_synced']++;
                 } else {
                     Employee::updateBiometricsUid($employeeId, $resolvedEmployeeUid);
-                    if ($currentUid === '') {
-                        $summary['assigned']++;
-                    } else {
-                        $summary['updated']++;
-                    }
+                    $summary['assigned']++;
                 }
+
+                EmployeeBiometric::setDeviceMapping($employeeId, $deviceId, $resolvedEmployeeUid);
 
                 $summary['matched']++;
                 $lockedEmployeeAssignments[$employeeId] = $uid;
@@ -339,23 +337,9 @@ final class ZKEmployeeSyncService
 
     private static function matchEmployee(string $uid, string $userId, string $name, array $indexes): array
     {
-        $uidMatches = self::uniqueEmployees($indexes['by_uid'][self::normalizeKey($uid)] ?? []);
-        if (count($uidMatches) === 1) {
-            return [
-                'employee' => $uidMatches[0],
-                'bucket' => 'matched',
-                'reason' => 'Matched by existing biometrics UID.',
-            ];
-        }
-
-        if (count($uidMatches) > 1) {
-            return [
-                'employee' => null,
-                'bucket' => 'conflicts',
-                'reason' => 'Multiple employees already use this biometrics UID.',
-            ];
-        }
-
+        // user_id is the stable biometric ID assigned by the application.
+        // uid is only the internal slot on this particular terminal and may
+        // collide with another employee's biometric ID on another device.
         $userIdUidMatches = self::uniqueEmployees($indexes['by_uid'][self::normalizeKey($userId)] ?? []);
         if (count($userIdUidMatches) === 1) {
             return [
@@ -370,6 +354,25 @@ final class ZKEmployeeSyncService
                 'employee' => null,
                 'bucket' => 'conflicts',
                 'reason' => 'Multiple employees already use this device user ID as a biometrics UID.',
+            ];
+        }
+
+        $uidMatches = $userId === '' || $userId === '-'
+            ? self::uniqueEmployees($indexes['by_uid'][self::normalizeKey($uid)] ?? [])
+            : [];
+        if (count($uidMatches) === 1) {
+            return [
+                'employee' => $uidMatches[0],
+                'bucket' => 'matched',
+                'reason' => 'Matched by existing biometrics UID from the terminal internal UID fallback.',
+            ];
+        }
+
+        if (count($uidMatches) > 1) {
+            return [
+                'employee' => null,
+                'bucket' => 'conflicts',
+                'reason' => 'Multiple employees already use this biometrics UID.',
             ];
         }
 

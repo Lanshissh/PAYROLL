@@ -3,8 +3,50 @@ use App\Core\CSRF;
 use App\Core\Response;
 
 $biometricsDevices = $biometricsDevices ?? [];
+$biometricsHealthDevices = $biometricsHealthDevices ?? $biometricsDevices;
 $hasBiometricsFilter = !empty($hasBiometricsFilter);
 $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds.');
+$activeHealthDevices = array_values(array_filter($biometricsHealthDevices, static fn(array $device): bool => (int)($device['is_active'] ?? 0) === 1));
+$offlineHealthDevices = array_values(array_filter($activeHealthDevices, static fn(array $device): bool => empty($device['is_online'])));
+$auditIssueDevices = array_values(array_filter($activeHealthDevices, static fn(array $device): bool =>
+  !empty($device['is_online']) && !empty($device['enrollment_needs_attention'])
+));
+$auditPendingDevices = array_values(array_filter($activeHealthDevices, static fn(array $device): bool =>
+  !empty($device['is_online']) && empty($device['enrollment_audit_is_fresh'])
+));
+$activeHealthCount = count($activeHealthDevices);
+$offlineHealthCount = count($offlineHealthDevices);
+$onlineHealthCount = max(0, $activeHealthCount - $offlineHealthCount);
+$auditIssueCount = count($auditIssueDevices);
+$auditPendingCount = count($auditPendingDevices);
+$attentionCount = $offlineHealthCount + $auditIssueCount;
+$healthState = $activeHealthCount === 0
+  ? 'empty'
+  : ($attentionCount > 0 ? 'error' : ($auditPendingCount > 0 ? 'warning' : 'healthy'));
+$healthTitle = $healthState === 'healthy'
+  ? 'All active biometric devices are healthy'
+  : ($healthState === 'error'
+    ? ($attentionCount === 1
+      ? '1 biometric device needs attention'
+      : $attentionCount . ' biometric devices need attention')
+    : ($healthState === 'warning' ? 'Enrollment audit required' : 'No active biometric devices to monitor'));
+$healthMessage = $healthState === 'healthy'
+  ? $onlineHealthCount . ' of ' . $activeHealthCount . ' active devices are online and their cached enrollment rosters match.'
+  : ($healthState === 'error'
+    ? $onlineHealthCount . ' of ' . $activeHealthCount . ' active devices are online. Review the connection or enrollment issues below.'
+    : ($healthState === 'warning'
+      ? $auditPendingCount . ' online device(s) need a current user-list check. Open User List on each device to audit it.'
+      : 'Activate a device to begin health monitoring.'));
+$offlineIds = array_map(static fn(array $device): int => (int)($device['id'] ?? 0), $offlineHealthDevices);
+sort($offlineIds, SORT_NUMERIC);
+$auditSignatures = array_map(static function (array $device): string {
+  $summary = is_array($device['enrollment_audit']['summary'] ?? null) ? $device['enrollment_audit']['summary'] : [];
+  return (int)($device['id'] ?? 0) . '-' . (int)($summary['missing'] ?? 0) . '-' . (int)($summary['unexpected'] ?? 0) . '-' . (int)($summary['name_mismatches'] ?? 0);
+}, $auditIssueDevices);
+sort($auditSignatures, SORT_NATURAL);
+$pendingIds = array_map(static fn(array $device): int => (int)($device['id'] ?? 0), $auditPendingDevices);
+sort($pendingIds, SORT_NUMERIC);
+$healthSignature = $healthState . ':' . $activeHealthCount . ':off=' . implode(',', $offlineIds) . ':audit=' . implode(',', $auditSignatures) . ':pending=' . implode(',', $pendingIds);
 ?>
 <div class="card biometrics-panel">
   <div class="biometrics-panel-head">
@@ -16,6 +58,71 @@ $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds
       <span class="biometrics-count-pill"><?= e((string)count($biometricsDevices)) ?> devices</span>
       <span class="biometrics-live-status" id="biometrics-live-status-text"><?= e($liveStatusText) ?></span>
     </div>
+  </div>
+
+  <div
+    class="biometrics-health-notice is-<?= e($healthState) ?>"
+    data-biometrics-health
+    data-health-state="<?= e($healthState) ?>"
+    data-health-signature="<?= e($healthSignature) ?>"
+    data-health-title="<?= e($healthTitle) ?>"
+    data-health-message="<?= e($healthMessage) ?>"
+    role="<?= $healthState === 'error' ? 'alert' : 'status' ?>"
+    aria-live="polite"
+  >
+    <span class="biometrics-health-icon" aria-hidden="true"><?= $healthState === 'healthy' ? '&#10003;' : ($healthState === 'error' ? '!' : ($healthState === 'warning' ? '?' : '&minus;')) ?></span>
+    <div class="biometrics-health-body">
+      <div class="biometrics-health-title"><?= e($healthTitle) ?></div>
+      <div class="biometrics-health-summary"><?= e($healthMessage) ?></div>
+      <?php if ($offlineHealthDevices !== []): ?>
+        <div class="biometrics-health-errors" aria-label="Offline biometric devices">
+          <?php foreach ($offlineHealthDevices as $offlineDevice): ?>
+            <?php
+              $checkedAt = (int)($offlineDevice['reachability_checked_at'] ?? 0);
+              $isFresh = !empty($offlineDevice['reachability_is_fresh']);
+              $completedStatus = strtolower(trim((string)($offlineDevice['reachability_completed_status'] ?? '')));
+              $reason = $checkedAt <= 0
+                ? 'not checked yet'
+                : (!$isFresh ? 'health check is stale' : ($completedStatus === 'failed' ? 'connection failed' : 'offline'));
+            ?>
+            <span
+              class="biometrics-health-error-chip"
+              title="<?= e($checkedAt > 0 ? 'Last checked ' . date('M d, Y h:i:s A', $checkedAt) : 'No device health check recorded') ?>"
+            >
+              <?= e((string)($offlineDevice['device_name'] ?? 'Device')) ?>
+              &middot;
+              <?= e((string)($offlineDevice['building_name'] ?? 'Unassigned')) ?>
+              &middot;
+              <?= e($reason) ?>
+            </span>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($auditIssueDevices !== []): ?>
+        <div class="biometrics-health-errors" aria-label="Biometric enrollment issues">
+          <?php foreach ($auditIssueDevices as $auditDevice): ?>
+            <?php $auditSummary = is_array($auditDevice['enrollment_audit']['summary'] ?? null) ? $auditDevice['enrollment_audit']['summary'] : []; ?>
+            <span class="biometrics-health-error-chip">
+              <?= e((string)($auditDevice['device_name'] ?? 'Device')) ?>
+              &middot; <?= e((string)($auditSummary['missing'] ?? 0)) ?> missing
+              &middot; <?= e((string)($auditSummary['unexpected'] ?? 0)) ?> unexpected
+              &middot; <?= e((string)($auditSummary['name_mismatches'] ?? 0)) ?> wrong name
+            </span>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($healthState === 'warning' && $auditPendingDevices !== []): ?>
+        <div class="biometrics-health-errors" aria-label="Biometric devices awaiting enrollment audit">
+          <?php foreach ($auditPendingDevices as $pendingDevice): ?>
+            <span class="biometrics-health-error-chip">
+              <?= e((string)($pendingDevice['device_name'] ?? 'Device')) ?>
+              &middot; user list not checked recently
+            </span>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+    <span class="biometrics-health-refresh-note">Updates every 10 seconds</span>
   </div>
 
   <div class="table-wrap biometrics-scroll biometrics-table">
@@ -101,6 +208,17 @@ $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds
                   data-building_name="<?= e((string)($device['building_name'] ?? '')) ?>"
                   data-is_enrollment_device="<?= e((string)($device['is_enrollment_device'] ?? '0')) ?>"
                 >Control</button>
+
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="biometricUsersModal"
+                  data-biometrics-users
+                  data-id="<?= e((string)($device['id'] ?? '')) ?>"
+                  data-device_name="<?= e((string)($device['device_name'] ?? '')) ?>"
+                  data-building_name="<?= e((string)($device['building_name'] ?? '')) ?>"
+                  data-is-online="<?= $isOnline ? '1' : '0' ?>"
+                >User List</button>
 
                 <?php if ($isActive): ?>
                   <form method="post" action="<?= e(Response::url('/buildings/biometrics/inactive')) ?>" data-confirm="Mark this biometrics device inactive?">

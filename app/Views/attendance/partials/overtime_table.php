@@ -76,7 +76,7 @@ $statusLabel = static function (string $value): string {
           $reviewerName = trim((string)($r['reviewed_by_name'] ?? ''));
           $hasDutySchedule = (int)($r['has_duty_schedule'] ?? 1) === 1;
           $canSubmit = is_role('agency') && $st === 'pending';
-          $canReview = is_role('bu_head','security_head') && $st === 'pending_bu_head';
+          $canReview = is_role('bu_head') && $st === 'pending_bu_head';
           $canApprove = $canReview && $hasDutySchedule;
         ?>
         <tr>

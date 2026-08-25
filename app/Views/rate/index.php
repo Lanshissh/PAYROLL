@@ -264,10 +264,10 @@ if (!function_exists('rate_status_label')) {
   <div class="modal" tabindex="-1" style="max-width:560px;">
     <div class="modal-header">
       <div>
-        <h3 class="modal-title" id="rateFilterTitle">Filter Payroll Rates</h3>
+        <h3 class="modal-title" id="rateFilterTitle">Filter Multipliers</h3>
         <div class="small" style="margin-top:4px; opacity:.8;">Show active, pending, rejected, or inactive multiplier records.</div>
       </div>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close payroll rate filters">&times;</button>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close multiplier filters">&times;</button>
     </div>
 
     <form method="get" action="<?= e(Response::url('/rates')) ?>">
@@ -332,7 +332,7 @@ if (!function_exists('rate_status_label')) {
             <span class="small">Approve or reject pending request.</span>
           </div>
           <div class="approval-step">
-            <strong>3. Active Rate</strong>
+            <strong>3. Active Multiplier</strong>
             <span class="small">Approved multiplier is applied to payroll.</span>
           </div>
         </div>

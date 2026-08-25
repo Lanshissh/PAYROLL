@@ -787,6 +787,28 @@ if (!function_exists('position_shift_label')) {
   var computeCreateRates = bindRateComputation('create');
   var computeEditRates = bindRateComputation('edit');
 
+  function preventDuplicateSubmission(formId){
+    var form = document.getElementById(formId);
+    if(!form) return;
+
+    form.addEventListener('submit', function(e){
+      if(form.dataset.submitting === '1'){
+        e.preventDefault();
+        return;
+      }
+
+      form.dataset.submitting = '1';
+      var submitButton = form.querySelector('button[type="submit"]');
+      if(submitButton){
+        submitButton.disabled = true;
+        submitButton.textContent = 'Submitting...';
+      }
+    });
+  }
+
+  preventDuplicateSubmission('positionCreateForm');
+  preventDuplicateSubmission('positionEditForm');
+
   moveApprovalCardUp('Position Approval Requests');
   setupCardPagination();
 

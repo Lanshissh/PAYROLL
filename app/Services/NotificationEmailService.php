@@ -35,6 +35,46 @@ final class NotificationEmailService {
     return $sent;
   }
 
+  public static function sendNewUserCredentials(
+    string $email,
+    string $name,
+    string $username,
+    string $temporaryPassword,
+    string $role
+  ): bool {
+    $email = trim($email);
+    $name = trim($name);
+    $username = trim($username);
+    $roleLabel = self::humanizeType($role);
+
+    if (!MailService::isEnabled() || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+      return false;
+    }
+
+    $notification = [
+      'type' => 'user_credentials',
+      'title' => 'Your Timekeeping Account Is Ready',
+      'message' => 'Your account has been created. Use the temporary credentials below to sign in. You will be required to create a new password after your first login.',
+      'credentials' => [
+        'Username' => $username,
+        'Temporary password' => $temporaryPassword,
+        'Role' => $roleLabel,
+      ],
+      'link_url' => '/login',
+      'cta_label' => 'Open Timekeeping',
+      'footer_message' => 'For security, sign in and change your temporary password immediately. If you did not expect this account, contact your system administrator.',
+    ];
+    $recipient = ['name' => $name, 'email' => $email];
+
+    return MailService::send(
+      $email,
+      $name,
+      self::subject((string)$notification['title']),
+      self::textBody($recipient, $notification),
+      self::htmlBody($recipient, $notification)
+    );
+  }
+
   private static function shouldSendType(string $type): bool {
     $type = trim($type) !== '' ? trim($type) : 'general';
     $allowedTypes = Config::get('mail.notify_types', []);
@@ -97,13 +137,20 @@ final class NotificationEmailService {
       $lines[] = $message;
     }
 
+    foreach (self::credentialRows($notification) as $label => $value) {
+      $lines[] = $label . ': ' . $value;
+    }
+
     if ($linkUrl !== '') {
       $lines[] = '';
-      $lines[] = 'Open in the system: ' . self::absoluteUrl($linkUrl);
+      $lines[] = trim((string)($notification['cta_label'] ?? 'Open in the system')) . ': ' . self::absoluteUrl($linkUrl);
     }
 
     $lines[] = '';
-    $lines[] = 'This is an automated workflow email from ' . self::brandName() . '.';
+    $footerMessage = trim((string)($notification['footer_message'] ?? ''));
+    $lines[] = $footerMessage !== ''
+      ? $footerMessage
+      : 'This is an automated workflow email from ' . self::brandName() . '.';
 
     return implode("\n", $lines);
   }
@@ -119,6 +166,9 @@ final class NotificationEmailService {
     $type = trim((string)($notification['type'] ?? 'general'));
     $linkUrl = trim((string)($notification['link_url'] ?? ''));
     $absoluteUrl = $linkUrl !== '' ? self::absoluteUrl($linkUrl) : '';
+    $ctaLabel = trim((string)($notification['cta_label'] ?? 'Open Workflow'));
+    $ctaLabel = $ctaLabel !== '' ? $ctaLabel : 'Open Workflow';
+    $footerMessage = trim((string)($notification['footer_message'] ?? ''));
     $tone = self::workflowTone($type, $title, $message);
     $sentAt = date('M d, Y h:i A');
 
@@ -127,6 +177,22 @@ final class NotificationEmailService {
       ? nl2br(self::h($message), false)
       : 'A workflow update is ready for review in the timekeeping system.';
 
+    $credentialRows = self::credentialRows($notification);
+    $credentialsHtml = '';
+    if ($credentialRows !== []) {
+      $rows = '';
+      foreach ($credentialRows as $label => $value) {
+        $rows .= '
+                          <tr>
+                            <td style="padding:11px 13px;border-bottom:1px solid #dbeafe;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:18px;color:#64748b;width:38%;">' . self::h($label) . '</td>
+                            <td style="padding:11px 13px;border-bottom:1px solid #dbeafe;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:18px;color:#0f172a;font-weight:800;word-break:break-word;">' . self::h($value) . '</td>
+                          </tr>';
+      }
+      $credentialsHtml = '
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin-top:18px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dbeafe;border-radius:12px;overflow:hidden;">' . $rows . '
+                        </table>';
+    }
+
     $cta = '';
     if ($absoluteUrl !== '') {
       $safeUrl = self::h($absoluteUrl);
@@ -134,7 +200,7 @@ final class NotificationEmailService {
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:26px 0 6px;">
                       <tr>
                         <td bgcolor="' . self::h($tone['accent']) . '" style="border-radius:14px;">
-                          <a href="' . $safeUrl . '" style="display:inline-block;padding:14px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:800;line-height:20px;color:#ffffff;text-decoration:none;border-radius:14px;">Open Workflow</a>
+                          <a href="' . $safeUrl . '" style="display:inline-block;padding:14px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:800;line-height:20px;color:#ffffff;text-decoration:none;border-radius:14px;">' . self::h($ctaLabel) . '</a>
                         </td>
                       </tr>
                     </table>
@@ -187,6 +253,7 @@ final class NotificationEmailService {
                       <td style="padding:22px 22px 20px;">
                         <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:16px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase;color:' . self::h($tone['accentDark']) . ';">Update Summary</div>
                         <div style="font-family:Arial,Helvetica,sans-serif;font-size:17px;line-height:27px;color:#1e293b;margin-top:8px;">' . $safeMessage . '</div>
+                        ' . $credentialsHtml . '
                         ' . $cta . '
                       </td>
                     </tr>
@@ -223,7 +290,7 @@ final class NotificationEmailService {
 
         <tr>
           <td style="padding:18px 8px 0;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#64748b;">
-            This automated message was sent by ' . self::h($appName) . '. Please use the timekeeping system to approve, decline, or review the workflow item.
+            ' . self::h($footerMessage !== '' ? $footerMessage : 'This automated message was sent by ' . $appName . '. Please use the timekeeping system to approve, decline, or review the workflow item.') . '
           </td>
         </tr>
       </table>
@@ -242,6 +309,16 @@ final class NotificationEmailService {
         'accentDark' => '#7f1d1d',
         'soft' => '#fef2f2',
         'border' => '#fecaca',
+      ];
+    }
+
+    if (str_contains($text, 'user_credentials') || str_contains($text, 'account is ready')) {
+      return [
+        'label' => 'Account Ready',
+        'accent' => '#2563eb',
+        'accentDark' => '#1e3a8a',
+        'soft' => '#eff6ff',
+        'border' => '#bfdbfe',
       ];
     }
 
@@ -278,6 +355,25 @@ final class NotificationEmailService {
     $type = trim($type) !== '' ? trim($type) : 'general';
     $label = ucwords(str_replace('_', ' ', $type));
     return $label !== '' ? $label : 'General';
+  }
+
+  private static function credentialRows(array $notification): array {
+    $credentials = $notification['credentials'] ?? [];
+    if (!is_array($credentials)) {
+      return [];
+    }
+
+    $rows = [];
+    foreach ($credentials as $label => $value) {
+      $label = trim((string)$label);
+      $value = (string)$value;
+      if ($label === '' || $value === '') {
+        continue;
+      }
+      $rows[$label] = $value;
+    }
+
+    return $rows;
   }
 
   private static function h(string $value): string {

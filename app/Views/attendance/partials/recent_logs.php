@@ -20,6 +20,42 @@ $fmtDate = static function (?string $value): string {
   $ts = strtotime($value);
   return $ts ? date('M d, Y', $ts) : $value;
 };
+$fmtTime = static function (?string $value): string {
+  $value = trim((string)$value);
+  if ($value === '') {
+    return '';
+  }
+  $ts = strtotime($value);
+  return $ts ? date('h:i A', $ts) : $value;
+};
+$renderScheduleCell = static function (array $log) use ($fmtTime): string {
+  $pairs = [
+    '1st Duty' => [$log['sched_first_duty_in'] ?? null, $log['sched_first_duty_out'] ?? null],
+    '2nd Duty' => [$log['sched_second_duty_in'] ?? null, $log['sched_second_duty_out'] ?? null],
+    'OT' => [$log['sched_overtime_in'] ?? null, $log['sched_overtime_out'] ?? null],
+  ];
+
+  $lines = [];
+  foreach ($pairs as $label => [$in, $out]) {
+    $inLabel = $fmtTime($in);
+    $outLabel = $fmtTime($out);
+    if ($inLabel === '' && $outLabel === '') {
+      continue;
+    }
+    $lines[] = $label . ': ' . ($inLabel !== '' ? $inLabel : '-') . ' - ' . ($outLabel !== '' ? $outLabel : '-');
+  }
+
+  if ($lines === []) {
+    return '<span class="small">No schedule</span>';
+  }
+
+  $html = '';
+  foreach ($lines as $line) {
+    $html .= '<div style="white-space:nowrap;">' . e($line) . '</div>';
+  }
+
+  return $html;
+};
 $fmtDuration = static function (int $minutes): string {
   $minutes = max(0, $minutes);
   if ($minutes <= 0) {
@@ -65,6 +101,9 @@ $statusSeverity = static function (?string $value): int {
   }
   if (str_starts_with($value, 'invalid')) {
     return 50;
+  }
+  if ($value === 'absent') {
+    return 60;
   }
 
   return 40;
@@ -219,8 +258,17 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
   }
 
   if ($logTimestamps === []) {
-    $dailyDutyStatusCache[$cacheKey] = $empty;
-    return $empty;
+    $nowTs = time();
+    $statuses = $empty;
+    foreach ($segments as $segment) {
+      if ($nowTs < (int)$segment['end']) {
+        // The shift hasn't fully elapsed yet, so it's too early to call it absent.
+        continue;
+      }
+      $statuses[$segment['key']] = 'Absent';
+    }
+    $dailyDutyStatusCache[$cacheKey] = $statuses;
+    return $statuses;
   }
 
   sort($logTimestamps);
@@ -392,6 +440,7 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
           <th>1st Duty</th>
           <th>2nd Duty</th>
           <th>3rd Duty</th>
+          <th>Approved Schedule</th>
         </tr>
       </thead>
       <tbody>
@@ -508,6 +557,7 @@ $buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $
             <td data-label="1st Duty"><?= $renderDutyCell($dutyStatuses['duty1']) ?></td>
             <td data-label="2nd Duty"><?= $renderDutyCell($dutyStatuses['duty2']) ?></td>
             <td data-label="3rd Duty"><?= $renderDutyCell($dutyStatuses['duty3']) ?></td>
+            <td data-label="Approved Schedule"><?= $renderScheduleCell($repLog) ?></td>
           </tr>
         <?php endforeach; ?>
       </tbody>

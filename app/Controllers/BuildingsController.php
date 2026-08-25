@@ -12,6 +12,7 @@ use App\Models\EmployeeBiometric;
 use App\Models\Holiday;
 use App\Services\HolidayPayrollSyncService;
 use App\Services\ZK\ZKEnrollmentPushService;
+use App\Services\ZK\ZKEnrollmentAuditService;
 use App\Services\ZK\ZKEmployeeSyncService;
 use App\Services\ZK\ZKService;
 
@@ -48,7 +49,9 @@ final class BuildingsController extends BaseController {
     [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
     $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
     $biometricsFilterCount = ($deviceSearch !== '' ? 1 : 0) + ($deviceStatus !== 'all' ? 1 : 0);
-    $devices = $this->withBiometricsReachability(BiometricsDevice::all());
+    $devices = $this->withBiometricsEnrollmentAudits(
+      $this->withBiometricsReachability(BiometricsDevice::all())
+    );
 
     $this->view('buildings/biometrics', [
       'title' => 'Biometrics Devices',
@@ -60,6 +63,7 @@ final class BuildingsController extends BaseController {
       ],
       'buildingOptions' => Building::all(),
       'biometricsDevices' => $this->filterBiometricsDevices($devices, $deviceSearch, $deviceStatus),
+      'biometricsHealthDevices' => $devices,
       'employeeOptions' => Employee::active(),
       'deviceSearch' => $deviceSearch,
       'deviceStatus' => $deviceStatus,
@@ -73,6 +77,41 @@ final class BuildingsController extends BaseController {
     $this->releaseSessionLock();
 
     Response::json($this->buildBiometricsLivePayload());
+  }
+
+  public function biometricsUsers(): void {
+    Auth::requireRole('admin');
+
+    $deviceId = (int)($_GET['id'] ?? 0);
+    $device = $deviceId > 0 ? BiometricsDevice::find($deviceId) : null;
+    if (!$device || (int)($device['is_active'] ?? 0) !== 1) {
+      Response::json(['ok' => false, 'error' => 'The active biometric device was not found.'], 404);
+      return;
+    }
+
+    $this->releaseSessionLock();
+
+    try {
+      $audit = ZKEnrollmentAuditService::auditDevice($device);
+      Response::json([
+        'ok' => true,
+        'html' => View::capture('buildings/partials/biometrics_users', [
+          'audit' => $audit,
+          'standaloneLayout' => true,
+        ]),
+        'audit' => [
+          'device_id' => (int)$audit['device_id'],
+          'audited_at' => (int)$audit['audited_at'],
+          'summary' => $audit['summary'],
+          'has_issues' => !empty($audit['has_issues']),
+        ],
+      ]);
+    } catch (\Throwable $error) {
+      Response::json([
+        'ok' => false,
+        'error' => 'Unable to read the biometric user list. ' . $error->getMessage(),
+      ], 503);
+    }
   }
 
   public function biometricsAutoSync(): void {
@@ -390,6 +429,7 @@ final class BuildingsController extends BaseController {
 
   public function pushBiometricsEnrollments(): void {
     Auth::requireRole('admin');
+    @set_time_limit(300);
 
     $id = (int)($_POST['id'] ?? 0);
     if ($id <= 0) {
@@ -411,10 +451,31 @@ final class BuildingsController extends BaseController {
       return;
     }
 
+    $backgroundPush = filter_var(
+      $_ENV['BIOMETRICS_BACKGROUND_ENROLLMENT_PUSH'] ?? '1',
+      FILTER_VALIDATE_BOOLEAN
+    );
+    if ($backgroundPush) {
+      $actorUserId = (int)(Auth::id() ?? 0);
+      if (!$this->startBiometricsEnrollmentPushJob($id, $actorUserId)) {
+        flash_set('error', 'Unable to start the enrollment push worker. Please contact the system administrator.');
+        $this->redirect('/biometrics');
+        return;
+      }
+
+      AuditLog::log(
+        $actorUserId,
+        'Biometrics Enrollment Push Queued',
+        "Source Device ID: {$id}\nSource Device Name: " . (string)($device['device_name'] ?? '')
+      );
+      flash_set('success', 'Enrollment push started in the background. Fingerprint templates will be copied only to the other active devices assigned to the same building.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
     $pendingFinalization = $this->finalizePendingBiometricsEnrollments($device);
 
     try {
-      $importResult = ZKEmployeeSyncService::syncDeviceEmployees($device);
       $pushResult = ZKEnrollmentPushService::pushBuildingEnrollments($device);
     } catch (\Throwable $e) {
       $debug = filter_var($_ENV['APP_DEBUG'] ?? '0', FILTER_VALIDATE_BOOLEAN);
@@ -456,11 +517,8 @@ final class BuildingsController extends BaseController {
       'Source Device Name: ' . (string)($device['device_name'] ?? ''),
       'IP: ' . (string)($device['ip_address'] ?? '') . ':' . (string)($device['port'] ?? '4370'),
       'Source Device Time: ' . (string)($pushResult['device_time'] ?? 'unknown'),
-      'Push Scope: all active devices',
+      'Push Scope: all other active devices',
       'Push Date: ' . (string)($pushResult['work_date'] ?? date('Y-m-d')),
-      'Import Matched: ' . (int)($importResult['matched'] ?? 0),
-      'Import Assigned: ' . (int)($importResult['assigned'] ?? 0),
-      'Import Updated: ' . (int)($importResult['updated'] ?? 0),
       'Pending Enrollment Profiles Finalized: ' . (int)($pendingFinalization['completed'] ?? 0),
       'Pending Enrollment Profile Failures: ' . (int)($pendingFinalization['failed'] ?? 0),
       'Target Devices: ' . (int)($pushResult['target_devices'] ?? 0),
@@ -489,8 +547,7 @@ final class BuildingsController extends BaseController {
       implode("\n", $description)
     );
 
-    $pushMessage = 'Import refreshed ' . (int)($importResult['matched'] ?? 0) . ' employee UID matches. '
-      . (string)($pushResult['message'] ?? 'Enrollment push completed.');
+    $pushMessage = (string)($pushResult['message'] ?? 'Enrollment push completed.');
     if ((int)($pendingFinalization['completed'] ?? 0) > 0) {
       $pushMessage .= ' Finalized ' . (int)$pendingFinalization['completed'] . ' pending enrollment profile(s).';
     }
@@ -503,6 +560,42 @@ final class BuildingsController extends BaseController {
       $pushMessage
     );
     $this->redirect('/biometrics');
+  }
+
+  private function startBiometricsEnrollmentPushJob(int $deviceId, int $actorUserId): bool {
+    $script = dirname(__DIR__, 2) . '/bin/push-biometric-enrollments.php';
+    if ($deviceId <= 0 || !is_file($script)) {
+      return false;
+    }
+
+    $phpBinary = trim((string)($_ENV['PHP_CLI_BINARY'] ?? ''));
+    if ($phpBinary === '') {
+      $phpBinary = PHP_OS_FAMILY === 'Windows' ? PHP_BINARY : '/usr/bin/php';
+    }
+
+    if (PHP_OS_FAMILY === 'Windows') {
+      $command = 'start /B "" '
+        . escapeshellarg($phpBinary) . ' '
+        . escapeshellarg($script) . ' '
+        . $deviceId . ' ' . max(0, $actorUserId);
+      $handle = @popen($command, 'r');
+      if (!is_resource($handle)) {
+        return false;
+      }
+      @pclose($handle);
+      return true;
+    }
+
+    $command = 'nohup '
+      . escapeshellarg($phpBinary) . ' '
+      . escapeshellarg($script) . ' '
+      . $deviceId . ' ' . max(0, $actorUserId)
+      . ' > /dev/null 2>&1 & echo $!';
+    $output = [];
+    $exitCode = 1;
+    @exec($command, $output, $exitCode);
+
+    return $exitCode === 0 && preg_match('/^\d+$/', trim((string)($output[0] ?? ''))) === 1;
   }
 
   public function startBiometricsEnrollment(): void {
@@ -647,6 +740,65 @@ final class BuildingsController extends BaseController {
         . (string)($device['device_name'] ?? 'the device') . ' and finish all 3 scans. '
         . 'To register a second finger, repeat enrollment for the same employee and UID using a different finger slot.'
         . $profileNote
+    );
+    $this->redirect('/biometrics');
+  }
+
+  public function updateBiometricsEmployeeName(): void {
+    Auth::requireRole('admin');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    if ($id <= 0 || $employeeId <= 0) {
+      flash_set('error', 'Select a biometrics device and employee.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $device = BiometricsDevice::find($id);
+    if (!$device || (int)($device['is_active'] ?? 0) !== 1) {
+      flash_set('error', 'Active biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $employee = Employee::find($employeeId);
+    if (!$employee || (string)($employee['status'] ?? '') !== 'active') {
+      flash_set('error', 'Active employee not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    try {
+      $result = ZKService::updateEmployeeDisplayName($device, $employee);
+    } catch (\Throwable $e) {
+      AuditLog::log(
+        Auth::id(),
+        'Biometrics Employee Name Update Failed',
+        "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '') . "\nEmployee ID: {$employeeId}\nError: " . $e->getMessage()
+      );
+      flash_set('error', $e->getMessage());
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Employee Name Updated',
+      "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '')
+        . "\nEmployee ID: {$employeeId}\nInternal UID: " . (string)($result['uid'] ?? '')
+        . "\nUser ID: " . (string)($result['user_id'] ?? '')
+        . "\nPrevious Name: " . (string)($result['previous_name'] ?? '')
+        . "\nUpdated Name: " . (string)($result['display_name'] ?? '')
+        . "\nFingerprint Templates: unchanged"
+    );
+
+    flash_set(
+      'success',
+      'Name updated to "' . (string)($result['display_name'] ?? '')
+        . '". Internal UID ' . (string)($result['uid'] ?? '')
+        . ', User ID ' . (string)($result['user_id'] ?? '')
+        . ', and fingerprint templates were not changed.'
     );
     $this->redirect('/biometrics');
   }
@@ -896,11 +1048,10 @@ final class BuildingsController extends BaseController {
   private function buildBiometricsLivePayload(?string $liveStatusText = null): array {
     [$deviceSearch, $deviceStatus] = $this->biometricsFiltersFromRequest();
     $hasBiometricsFilter = $deviceSearch !== '' || $deviceStatus !== 'all';
-    $devices = $this->filterBiometricsDevices(
-      $this->withBiometricsReachability(BiometricsDevice::all()),
-      $deviceSearch,
-      $deviceStatus
+    $healthDevices = $this->withBiometricsEnrollmentAudits(
+      $this->withBiometricsReachability(BiometricsDevice::all())
     );
+    $devices = $this->filterBiometricsDevices($healthDevices, $deviceSearch, $deviceStatus);
     $liveStatusText = $liveStatusText !== null && trim($liveStatusText) !== ''
       ? trim($liveStatusText)
       : $this->currentBiometricsLiveStatusText();
@@ -909,6 +1060,7 @@ final class BuildingsController extends BaseController {
       'sections' => [
         'deviceDirectory' => View::capture('buildings/partials/biometrics_directory', [
           'biometricsDevices' => $devices,
+          'biometricsHealthDevices' => $healthDevices,
           'hasBiometricsFilter' => $hasBiometricsFilter,
           'liveStatusText' => $liveStatusText,
           'standaloneLayout' => true,
@@ -953,6 +1105,22 @@ final class BuildingsController extends BaseController {
         && $isFresh;
       $device['reachability_checked_at'] = $lastCheckedAt;
       $device['reachability_status'] = $lastStatus;
+      $device['reachability_completed_status'] = $completedStatus;
+      $device['reachability_is_fresh'] = $isFresh;
+    }
+    unset($device);
+
+    return $devices;
+  }
+
+  private function withBiometricsEnrollmentAudits(array $devices): array {
+    foreach ($devices as &$device) {
+      $audit = ZKEnrollmentAuditService::cachedAudit((int)($device['id'] ?? 0));
+      $device['enrollment_audit'] = $audit;
+      $device['enrollment_audit_is_fresh'] = is_array($audit) && !empty($audit['is_fresh']);
+      $device['enrollment_needs_attention'] = is_array($audit)
+        && !empty($audit['is_fresh'])
+        && !empty($audit['has_issues']);
     }
     unset($device);
 
@@ -965,6 +1133,7 @@ final class BuildingsController extends BaseController {
       'finalized_profiles' => 0,
       'import_matched' => 0,
       'push_replicated_writes' => 0,
+      'push_jobs_queued' => 0,
       'waiting' => 0,
       'failures' => 0,
       'throttled' => 0,
@@ -1017,17 +1186,24 @@ final class BuildingsController extends BaseController {
           $importResult = ZKEmployeeSyncService::syncDeviceEmployees($device);
           $summary['import_matched'] += (int)($importResult['matched'] ?? 0);
 
-          $pushResult = ZKEnrollmentPushService::pushBuildingEnrollments($device);
-          $summary['push_replicated_writes'] += (int)($pushResult['replicated_writes'] ?? 0);
+          $deviceId = (int)($device['id'] ?? 0);
+          if (!$this->startBiometricsEnrollmentPushJob($deviceId, (int)($actorUserId ?? 0))) {
+            throw new \RuntimeException('Unable to queue automatic fingerprint replication.');
+          }
+          $summary['push_jobs_queued']++;
+
+          AuditLog::log(
+            $actorUserId,
+            'Biometrics Automatic Enrollment Push Queued',
+            "Source Device ID: {$deviceId}\nSource Device Name: " . (string)($device['device_name'] ?? '') . "\nPush Scope: all other active devices"
+          );
 
           $notes[] = trim((string)($device['device_name'] ?? 'Enrollment device'))
             . ': finalized '
             . (int)($pendingFinalization['completed'] ?? 0)
             . ', matched '
             . (int)($importResult['matched'] ?? 0)
-            . ', pushed '
-            . (int)($pushResult['replicated_writes'] ?? 0)
-            . '.';
+            . ', automatic push queued only to the other active devices assigned to the same building.';
         } catch (\Throwable $e) {
           $summary['failures']++;
           $notes[] = trim((string)($device['device_name'] ?? 'Enrollment device')) . ': ' . $e->getMessage();
@@ -1086,7 +1262,7 @@ final class BuildingsController extends BaseController {
 
   private function biometricsRealtimeSyncEnabled(): bool {
     return filter_var(
-      $_ENV['BIOMETRICS_REALTIME_SYNC_ENABLED'] ?? '1',
+      $_ENV['BIOMETRICS_REALTIME_SYNC_ENABLED'] ?? '0',
       FILTER_VALIDATE_BOOLEAN
     );
   }
@@ -1193,6 +1369,7 @@ final class BuildingsController extends BaseController {
     $summary = is_array($state['summary'] ?? null) ? $state['summary'] : [];
     if ((int)($summary['finalized_profiles'] ?? 0) > 0
       || (int)($summary['import_matched'] ?? 0) > 0
+      || (int)($summary['push_jobs_queued'] ?? 0) > 0
       || (int)($summary['push_replicated_writes'] ?? 0) > 0) {
       return $base
         . ' | Realtime enrollment sync: finalized '
@@ -1201,6 +1378,8 @@ final class BuildingsController extends BaseController {
         . (int)($summary['import_matched'] ?? 0)
         . ', pushed '
         . (int)($summary['push_replicated_writes'] ?? 0)
+        . ', background pushes queued '
+        . (int)($summary['push_jobs_queued'] ?? 0)
         . '.';
     }
 

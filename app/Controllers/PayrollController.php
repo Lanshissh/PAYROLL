@@ -60,7 +60,7 @@ final class PayrollController extends BaseController {
     }
 
     $this->view('payroll/index', [
-      'title' => 'Payroll',
+      'title' => 'Billing',
       'runs' => $runs,
       'agencies' => $agencies,
       'payrollBuildingOptions' => $this->payrollBuildingOptionsForAgencies($agencies),
@@ -252,7 +252,7 @@ final class PayrollController extends BaseController {
     }
 
     $this->view('rate/index', [
-      'title' => 'Payroll Rates',
+      'title' => 'Multipliers',
       'headerFilter' => [
         'modal' => 'rateFilterModal',
         'label' => 'Filter',
@@ -343,7 +343,7 @@ final class PayrollController extends BaseController {
 
     $this->notifyMultiplierReviewers(
       'payroll_rate_submitted',
-      'Payroll Rate Waiting for Approval',
+      'Multiplier Waiting for Approval',
       "Finance submitted multiplier request #{$requestId}: {$name}.",
       '/rates'
     );
@@ -406,7 +406,7 @@ final class PayrollController extends BaseController {
 
     $this->notifyMultiplierReviewers(
       'payroll_rate_inactive_submitted',
-      'Payroll Rate Inactive Waiting for Approval',
+      'Multiplier Inactive Waiting for Approval',
       'Finance submitted multiplier inactive request #' . $requestId . ': ' . (string)($profile['name'] ?? 'Multiplier Profile') . '.',
       '/rates'
     );
@@ -444,7 +444,7 @@ final class PayrollController extends BaseController {
     $this->notifyMultiplierSubmitter(
       $request,
       'payroll_rate_approved',
-      'Payroll Rate Approved',
+      'Multiplier Approved',
       'Finance Supervisor approved multiplier request #' . $id . ': ' . (string)($request['name'] ?? 'Multiplier Profile') . '.'
     );
     $this->notifyMultiplierAgencyUsers(
@@ -498,7 +498,7 @@ final class PayrollController extends BaseController {
     $this->notifyMultiplierSubmitter(
       $request,
       'payroll_rate_rejected',
-      'Payroll Rate Rejected',
+      'Multiplier Rejected',
       $message
     );
 

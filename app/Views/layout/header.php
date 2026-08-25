@@ -764,6 +764,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       color:#fff;
     }
 
+    .navitem.active:hover .ico{
+      color: var(--sb-active-text);
+    }
+
     .navitem .lbl{
       font-weight:600;
       font-size:12.5px;
@@ -2133,11 +2137,9 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         right: auto;
         height:auto;
         min-height: var(--top-h);
-        padding:10px 12px;
         align-items:flex-start;
         flex-wrap:wrap;
         margin-bottom:12px;
-        border-radius:0 0 18px 18px;
       }
 
       .topbar::after{
@@ -2234,14 +2236,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         border:0;
         box-shadow:none;
         border-radius:0;
+        gap:8px;
       }
 
       .content{
         padding: 8px 12px 16px;
-      }
-
-      .topbar-right{
-        gap:8px;
       }
 
       .att-header-agency{
@@ -2377,6 +2376,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       color:#ffffff;
     }
 
+    .topbar-filter-btn.is-active svg{
+      color:inherit;
+    }
+
     .topbar-filter-btn:hover,
     .att-topdrop > summary:hover,
     .att-topdrop[open] > summary,
@@ -2476,11 +2479,6 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     @media (max-width:980px){
-      .topbar{
-        border-radius:0;
-        padding:10px 14px;
-      }
-
       .topbar-right{
         flex-wrap:wrap;
       }
@@ -3049,26 +3047,26 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                 <?php if ($role === 'treasury'): ?>
                   Payment Release
                 <?php elseif ($role === 'finance'): ?>
-                  Payroll Review
+                  Billing Review
                 <?php elseif ($role === 'operation'): ?>
-                  Payroll Monitoring
+                  Billing Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
-                  Final Payroll Approval
+                  Final Billing Approval
                 <?php else: ?>
-                  Payroll
+                  Billing
                 <?php endif; ?>
               </span>
               <span class="tip">
                 <?php if ($role === 'treasury'): ?>
                   Payment Release
                 <?php elseif ($role === 'finance'): ?>
-                  Payroll Review
+                  Billing Review
                 <?php elseif ($role === 'operation'): ?>
-                  Payroll Monitoring
+                  Billing Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
-                  Final Payroll Approval
+                  Final Billing Approval
                 <?php else: ?>
-                  Payroll
+                  Billing
                 <?php endif; ?>
               </span>
             </a>
@@ -3094,8 +3092,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($canSeeRates): ?>
             <a class="navitem <?= nav_active('/rates', $path) ?>" href="<?= e(Response::url('/rates')) ?>">
               <span class="ico"><?= icon_svg('money') ?></span>
-              <span class="lbl">Payroll Rates</span>
-              <span class="tip">Payroll Rates</span>
+              <span class="lbl">Multipliers</span>
+              <span class="tip">Multipliers</span>
             </a>
           <?php endif; ?>
 

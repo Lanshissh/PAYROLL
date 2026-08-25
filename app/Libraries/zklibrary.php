@@ -662,7 +662,7 @@ class ZKLibrary
                 }
                 $user_data = implode('', $this->user_data);
                 $template_size = strlen($user_data) + 6;
-                $prefix = chr($template_size % 256) . chr(round($template_size / 256)) . $byte1 . $byte2 . chr($finger) . chr(1);
+                $prefix = chr($template_size % 256) . chr(intdiv($template_size, 256)) . $byte1 . $byte2 . chr($finger) . chr(1);
                 $user_data = $prefix . $user_data;
                 if (strlen($user_data) > 6) {
                     $valid = 1;

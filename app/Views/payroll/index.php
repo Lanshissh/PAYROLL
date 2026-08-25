@@ -259,9 +259,9 @@ foreach ($runs as $runItem) {
 </style>
 
 <div class="actions page-top-actions payroll-top-actions">
-  <button class="btn" type="button" data-open-modal="payrollSummaryModal">Payroll summary</button>
+  <button class="btn" type="button" data-open-modal="payrollSummaryModal">Billing summary</button>
   <?php if (is_role('agency')): ?>
-    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Payroll Voucher</button>
+    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Billing Statement</button>
   <?php endif; ?>
 </div>
 
@@ -269,18 +269,18 @@ foreach ($runs as $runItem) {
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <div>
-        <h3 class="modal-title">Payroll summary</h3>
+        <h3 class="modal-title">Billing summary</h3>
         <div class="small" style="margin-top:4px; opacity:.8;">Voucher totals and workflow progress at a glance.</div>
       </div>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close payroll summary">&times;</button>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close billing summary">&times;</button>
     </div>
 
     <div class="modal-body">
       <div class="payroll-summary-grid">
         <div class="payroll-summary-card">
-          <div class="small" style="opacity:.8;">Total Payroll Vouchers</div>
+          <div class="small" style="opacity:.8;">Total Billing Statements</div>
           <div class="payroll-summary-value"><?= e((string)$totalRuns) ?></div>
-          <div class="small" style="margin-top:8px;">All payroll runs visible to your role.</div>
+          <div class="small" style="margin-top:8px;">All billing runs visible to your role.</div>
         </div>
 
         <div class="payroll-summary-card">
@@ -305,16 +305,16 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<button class="payroll-help-fab" type="button" data-open-modal="payrollHelpModal" aria-label="Show payroll guide" title="Payroll guide">?</button>
+<button class="payroll-help-fab" type="button" data-open-modal="payrollHelpModal" aria-label="Show billing guide" title="Billing guide">?</button>
 
 <div class="modal-overlay payroll-help-modal" id="payrollHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <div>
-        <h3 class="modal-title">Payroll guide</h3>
+        <h3 class="modal-title">Billing guide</h3>
         <div class="small" style="margin-top:4px; opacity:.8;">Workflow guide and voucher creation rules in one place.</div>
       </div>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close payroll guide">&times;</button>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close billing guide">&times;</button>
     </div>
 
     <div class="modal-body">
@@ -323,7 +323,7 @@ foreach ($runs as $runItem) {
           <div>
             <h2 style="margin-bottom:8px;">Workflow Guide</h2>
             <div class="small" style="opacity:.9;">
-              Payroll voucher creation depends on attendance that is already approved for payroll.
+              Billing statement creation depends on attendance that is already approved for billing.
             </div>
           </div>
 
@@ -335,12 +335,12 @@ foreach ($runs as $runItem) {
         <div class="payroll-workflow-grid">
           <div class="payroll-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">1. Attendance Approved</div>
-            <div class="small">Attendance must already be approved for payroll before voucher creation.</div>
+            <div class="small">Attendance must already be approved for billing before voucher creation.</div>
           </div>
 
           <div class="payroll-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">2. Draft Voucher</div>
-            <div class="small">Agency creates payroll from approved attendance and approved overtime.</div>
+            <div class="small">Agency creates billing from approved attendance and approved overtime.</div>
           </div>
 
           <div class="payroll-workflow-step">
@@ -350,7 +350,7 @@ foreach ($runs as $runItem) {
 
           <div class="payroll-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">4. BU Finance Review</div>
-            <div class="small">BU Finance checks figures and approves the submitted payroll voucher.</div>
+            <div class="small">BU Finance checks figures and approves the submitted billing statement.</div>
           </div>
 
           <div class="payroll-workflow-step">
@@ -368,12 +368,12 @@ foreach ($runs as $runItem) {
       <div class="payroll-help-section">
         <h2 style="margin-bottom:8px;">Creation Rules</h2>
         <div class="small payroll-rules-list">
-          &bull; One payroll voucher per agency, building, and cutoff only.<br>
-          &bull; Attendance for the selected cutoff must already be <b>approved for payroll</b>.<br>
-          &bull; The system uses <b>approved overtime only</b> when building payroll items.<br>
-          &bull; Payroll rates must already be saved in the <b>Payroll Rates</b> page before creating a voucher.<br>
-          &bull; Empty payroll vouchers are blocked automatically.<br>
-          &bull; Only <b>Agency</b> and <b>Admin</b> can create payroll vouchers.
+          &bull; One billing statement per agency, building, and cutoff only.<br>
+          &bull; Attendance for the selected cutoff must already be <b>approved for billing</b>.<br>
+          &bull; The system uses <b>approved overtime only</b> when building billing items.<br>
+          &bull; Multipliers must already be saved in the <b>Multipliers</b> page before creating a statement.<br>
+          &bull; Empty billing statements are blocked automatically.<br>
+          &bull; Only <b>Agency</b> and <b>Admin</b> can create billing statements.
         </div>
       </div>
     </div>
@@ -382,7 +382,7 @@ foreach ($runs as $runItem) {
 <div class="card">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
-      <h2 style="margin-bottom:6px;">Payroll Voucher List</h2>
+      <h2 style="margin-bottom:6px;">Billing Statement List</h2>
       <div class="small" style="opacity:.85;">
         View voucher progress, current workflow stage, and next action. Click any voucher row to open it.
       </div>
@@ -456,8 +456,8 @@ foreach ($runs as $runItem) {
       <?php else: ?>
         <tr>
           <td colspan="7" style="text-align:center; padding:24px;">
-            <div style="font-weight:700; margin-bottom:6px;">No payroll vouchers found.</div>
-            <div class="small" style="opacity:.8;">Create a payroll voucher after attendance has been approved for payroll.</div>
+            <div style="font-weight:700; margin-bottom:6px;">No billing statements found.</div>
+            <div class="small" style="opacity:.8;">Create a billing statement after attendance has been approved for billing.</div>
           </td>
         </tr>
       <?php endif; ?>
@@ -470,7 +470,7 @@ foreach ($runs as $runItem) {
 <div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
-      <h3 class="modal-title">Create Payroll Voucher</h3>
+      <h3 class="modal-title">Create Billing Statement</h3>
       <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
     </div>
 
@@ -481,7 +481,7 @@ foreach ($runs as $runItem) {
 
         <label>Ready Attendance</label>
         <select class="input" id="payroll_ready_attendance_period" <?= empty($readyPayrollAttendancePeriods) ? 'disabled' : '' ?>>
-          <option value="" selected><?= empty($readyPayrollAttendancePeriods) ? 'No ready attendance for payroll' : '-- Select ready attendance --' ?></option>
+          <option value="" selected><?= empty($readyPayrollAttendancePeriods) ? 'No ready attendance for billing' : '-- Select ready attendance --' ?></option>
           <?php foreach ($readyPayrollAttendancePeriods as $periodIndex => $period): ?>
             <?php
               $periodAgencyName = (string)($period['agency_name'] ?? 'Agency');

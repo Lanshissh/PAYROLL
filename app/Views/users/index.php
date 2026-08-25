@@ -614,8 +614,8 @@ $formatRoleLabel = static function (string $role): string {
 
             <div class="form-group">
               <label class="form-label" for="create_user_email">Email</label>
-              <input class="form-input" type="email" id="create_user_email" name="email" placeholder="name@example.com">
-              <p class="form-help">Optional. Used for contact and future notifications.</p>
+              <input class="form-input" type="email" id="create_user_email" name="email" placeholder="name@example.com" required>
+              <p class="form-help">Required. The new user's temporary login credentials will be emailed here.</p>
             </div>
 
             <div class="form-group">

@@ -340,6 +340,26 @@ final class ZKService
         $password = trim((string)($user['password'] ?? ''));
         $privilege = (int)($user['privilege'] ?? 0);
 
+        if (method_exists($client, 'setUserEnrollmentBuffered')) {
+            $bufferedUser = $user;
+            $bufferedUser['uid'] = $uid;
+            $bufferedUser['user_id'] = $userId;
+            $bufferedUser['name'] = $name;
+            $bufferedUser['password'] = $password;
+            $bufferedUser['privilege'] = $privilege;
+
+            if (!$client->setUserEnrollmentBuffered($bufferedUser, $templates)) {
+                $detail = method_exists($client, 'getLastErrorMessage')
+                    ? trim((string)$client->getLastErrorMessage())
+                    : '';
+                throw new \RuntimeException(
+                    'Unable to write the buffered fingerprint enrollment to the target device.'
+                    . ($detail !== '' ? ' ' . $detail : '')
+                );
+            }
+            return;
+        }
+
         if (!$client->setUser($uid, $userId, $name, $password, $privilege)) {
             throw new \RuntimeException('Unable to write the user profile to the target device.');
         }
@@ -348,6 +368,16 @@ final class ZKService
             $data = $template['data'] ?? null;
             if (!is_string($data) || $data === '') {
                 continue;
+            }
+
+            // Template packets contain the source terminal's internal UID in
+            // bytes 3-4. A collision-safe target may use a different internal
+            // UID, so rebind the packet without changing fingerprint payload.
+            if (strlen($data) >= 6) {
+                $data = substr($data, 0, 2)
+                    . chr($uid % 256)
+                    . chr(($uid >> 8) & 0xff)
+                    . substr($data, 4);
             }
 
             if (!$client->setUserTemplate($data)) {
@@ -423,6 +453,109 @@ final class ZKService
         }
 
         throw new \RuntimeException('No available numeric internal UID was found on the device.');
+    }
+
+    public static function updateEmployeeDisplayName(array $device, array $employee): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        $employeeUid = trim((string)($employee['biometrics_uid'] ?? ''));
+        $employeeNo = trim((string)($employee['employee_no'] ?? ''));
+        $firstName = trim((string)($employee['first_name'] ?? ''));
+        $lastName = trim((string)($employee['last_name'] ?? ''));
+        $displayName = substr(trim($firstName . ' ' . $lastName), 0, 28);
+        if ($displayName === '') {
+            throw new \RuntimeException('The employee record has no name to send to the biometrics device.');
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            self::disableClient($client);
+            $users = self::fetchUsersFromClient($client);
+            $matchesByUserId = [];
+            $matchesByInternalUid = [];
+            $matchesByEmployeeNo = [];
+
+            foreach ($users as $user) {
+                $deviceUid = (int)($user['uid'] ?? 0);
+                $deviceUserId = trim((string)($user['user_id'] ?? ''));
+                if ($deviceUid <= 0) {
+                    continue;
+                }
+
+                if ($employeeUid !== '' && $deviceUserId !== '' && strcasecmp($deviceUserId, $employeeUid) === 0) {
+                    $matchesByUserId[$deviceUid] = $user;
+                }
+
+                if (ctype_digit($employeeUid) && $deviceUid === (int)$employeeUid) {
+                    $matchesByInternalUid[$deviceUid] = $user;
+                }
+
+                if ($employeeNo !== '' && $deviceUserId !== '' && strcasecmp($deviceUserId, $employeeNo) === 0) {
+                    $matchesByEmployeeNo[$deviceUid] = $user;
+                }
+            }
+
+            $matches = $matchesByUserId !== []
+                ? $matchesByUserId
+                : ($matchesByInternalUid !== [] ? $matchesByInternalUid : $matchesByEmployeeNo);
+
+            if ($matches === []) {
+                throw new \RuntimeException('The employee is not enrolled on this device. Import users first so the biometrics ID can be matched.');
+            }
+
+            if (count($matches) !== 1) {
+                throw new \RuntimeException('More than one device profile matched this employee. The name was not changed.');
+            }
+
+            $existing = reset($matches);
+            $deviceUid = (int)($existing['uid'] ?? 0);
+            $deviceUserId = trim((string)($existing['user_id'] ?? ''));
+            if ($deviceUid <= 0 || $deviceUserId === '') {
+                throw new \RuntimeException('The matched device profile has an invalid UID or User ID. The name was not changed.');
+            }
+
+            if (!method_exists($client, 'setUser')) {
+                throw new \RuntimeException('This biometrics connection does not support name-only profile updates.');
+            }
+
+            $previousName = trim((string)($existing['name'] ?? ''));
+            $written = (bool)$client->setUser(
+                $deviceUid,
+                $deviceUserId,
+                $displayName,
+                trim((string)($existing['password'] ?? '')),
+                (int)($existing['privilege'] ?? 0)
+            );
+            if (!$written) {
+                throw new \RuntimeException('The biometrics device rejected the name-only update.');
+            }
+
+            if (method_exists($client, 'refreshData')) {
+                $client->refreshData();
+            }
+
+            $deviceTime = self::getDeviceTimeForClient($client);
+        } finally {
+            self::enableClient($client);
+            self::disconnectClient($client);
+        }
+
+        return [
+            'uid' => $deviceUid,
+            'user_id' => $deviceUserId,
+            'previous_name' => $previousName,
+            'display_name' => $displayName,
+            'device_time' => $deviceTime ?? null,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
     }
 
     public static function startFingerprintEnrollment(array $device, array $employee, int $uid, int $finger): array

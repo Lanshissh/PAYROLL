@@ -6,6 +6,7 @@ use App\Models\Agency;
 use App\Models\Building;
 use App\Models\User;
 use App\Models\AuditLog;
+use App\Services\NotificationEmailService;
 
 final class UsersController extends BaseController {
 
@@ -93,7 +94,7 @@ final class UsersController extends BaseController {
     $buildingId = ($_POST['building_id'] ?? '') !== '' ? (int)$_POST['building_id'] : null;
     $buildingIds = $this->extractBuildingIds($_POST);
 
-    if ($name === '' || $username === '' || $password === '') {
+    if ($name === '' || $username === '' || $email === '' || $password === '') {
       flash_set('error', 'Please fill in required fields.');
       $this->redirect('/users');
       return;
@@ -180,7 +181,19 @@ final class UsersController extends BaseController {
       "Building IDs: ".(!empty($buildingIds) ? implode(',', $buildingIds) : 'NULL')
     );
 
-    flash_set('success', 'User created.');
+    $credentialsSent = NotificationEmailService::sendNewUserCredentials(
+      $email,
+      $name,
+      $username,
+      $password,
+      $role
+    );
+
+    if ($credentialsSent) {
+      flash_set('success', 'User created and login credentials emailed to ' . $email . '.');
+    } else {
+      flash_set('error', 'User created, but the credentials email could not be sent. Check the mail configuration and provide the credentials securely.');
+    }
     $this->redirect('/users');
   }
 

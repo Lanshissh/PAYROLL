@@ -12,6 +12,8 @@ final class ZKTcpClient
     private const CMD_ACK_UNAUTH = 2005;
     private const CMD_PREPARE_DATA = 1500;
     private const CMD_DATA = 1501;
+    private const CMD_FREE_DATA = 1502;
+    private const CMD_SAVE_USERTEMPS = 110;
     private const CMD_USER_WRQ = 8;
     private const CMD_USERTEMP_RRQ = 9;
     private const CMD_USERTEMP_WRQ = 10;
@@ -270,7 +272,7 @@ final class ZKTcpClient
 
         $templateSize = strlen($payload) + 6;
         $prefix = chr($templateSize % 256)
-            . chr((int)round($templateSize / 256))
+            . chr(intdiv($templateSize, 256))
             . chr($uid % 256)
             . chr($uid >> 8)
             . chr($finger)
@@ -313,6 +315,73 @@ final class ZKTcpClient
     public function setUserTemplate($data)
     {
         return $this->execCommand(self::CMD_USERTEMP_WRQ, (string)$data) !== false;
+    }
+
+    /**
+     * Save a ZK8 user profile and its fingerprint templates using the buffered
+     * high-rate packet required by K40-class devices.
+     */
+    public function setUserEnrollmentBuffered(array $user, array $templates): bool
+    {
+        $uid = (int)($user['uid'] ?? 0);
+        if ($uid <= 0 || $uid > self::USHRT_MAX) {
+            return $this->fail('User UID is invalid for buffered enrollment push.');
+        }
+
+        $privilege = max(0, min(255, (int)($user['privilege'] ?? 0)));
+        $password = substr((string)($user['password'] ?? ''), 0, 8);
+        $name = substr((string)($user['name'] ?? ''), 0, 24);
+        $userId = substr((string)($user['user_id'] ?? $uid), 0, 24);
+
+        $userPacket = chr(2)
+            . pack('v', $uid)
+            . chr($privilege)
+            . str_pad($password, 8, chr(0))
+            . str_pad($name, 24, chr(0))
+            . pack('V', 0)
+            . chr(1)
+            . str_repeat(chr(0), 8)
+            . str_pad($userId, 24, chr(0));
+
+        $templateTable = '';
+        $templatePacket = '';
+        foreach ($templates as $template) {
+            $finger = (int)($template['finger'] ?? -1);
+            $data = $template['data'] ?? null;
+            if ($finger < 0 || $finger > 9 || !is_string($data) || strlen($data) <= 6) {
+                continue;
+            }
+
+            $rawTemplate = substr($data, 6);
+            if ($rawTemplate === '') {
+                continue;
+            }
+
+            $templateTable .= chr(2)
+                . pack('v', $uid)
+                . chr(0x10 + $finger)
+                . pack('V', strlen($templatePacket));
+            $templatePacket .= pack('v', strlen($rawTemplate)) . $rawTemplate;
+        }
+
+        if ($templateTable === '' || $templatePacket === '') {
+            return $this->fail('No valid fingerprint templates were supplied for buffered enrollment push.');
+        }
+
+        $packet = pack('VVV', strlen($userPacket), strlen($templateTable), strlen($templatePacket))
+            . $userPacket
+            . $templateTable
+            . $templatePacket;
+
+        if (!$this->sendBufferedData($packet)) {
+            return false;
+        }
+
+        if ($this->execCommand(self::CMD_SAVE_USERTEMPS, pack('Vvv', 12, 0, 8)) === false) {
+            return $this->fail('The target device rejected the buffered enrollment packet.');
+        }
+
+        return $this->refreshData();
     }
 
     public function clearData()
@@ -476,6 +545,29 @@ final class ZKTcpClient
         }
 
         return $this->readFrame();
+    }
+
+    private function sendBufferedData(string $data): bool
+    {
+        // Clear any previous device-side transfer buffer before allocating a
+        // new one. Some firmware returns an empty ACK payload on success.
+        $this->execCommand(self::CMD_FREE_DATA);
+
+        if ($this->execCommand(self::CMD_PREPARE_DATA, pack('V', strlen($data))) === false) {
+            return $this->fail('Unable to prepare the target device transfer buffer.');
+        }
+
+        $offset = 0;
+        $length = strlen($data);
+        while ($offset < $length) {
+            $chunk = substr($data, $offset, 1024);
+            if ($this->execCommand(self::CMD_DATA, $chunk) === false) {
+                return $this->fail('Unable to send a buffered enrollment chunk to the target device.');
+            }
+            $offset += strlen($chunk);
+        }
+
+        return true;
     }
 
     private function sendCommandOnly(int $command, string $commandString): bool

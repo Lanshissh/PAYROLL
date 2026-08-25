@@ -1,0 +1,12 @@
+# Microsoft 365 / Office 365 SMTP configuration
+MAIL_ENABLED=1
+MAIL_TRANSPORT=smtp
+MAIL_HOST=smtp.office365.com
+MAIL_PORT=587
+MAIL_USERNAME=jdnsupport@jdneporealty.com
+MAIL_PASSWORD=
+MAIL_ENCRYPTION=tls
+MAIL_FROM_ADDRESS=jdnsupport@jdneporealty.com
+MAIL_FROM_NAME="Timekeeping Management System"
+MAIL_REPLY_TO=jdnsupport@jdneporealty.com
+MAIL_TIMEOUT=20

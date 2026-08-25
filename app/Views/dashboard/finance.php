@@ -925,7 +925,7 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/rates')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="quick-title">Rates</h3>
+              <h3 class="quick-title">Multipliers</h3>
               <div class="quick-text">
                 Open compensation rate structures and payroll multiplier settings.
               </div>

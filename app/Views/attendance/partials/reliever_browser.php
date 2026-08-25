@@ -148,7 +148,7 @@ if ($totalRequests <= 0) {
   </div>
 
   <div class="approval-browser-dashboard">
-    <a class="approval-browser-dashboard-card is-pending<?= is_role('bu_head', 'admin', 'security_head') && $pendingCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildRelieverStatusUrl('pending')) ?>" onclick="return openRelieverViewerModal('pending', 'Waiting for BU Head')">
+    <a class="approval-browser-dashboard-card is-pending<?= is_role('bu_head', 'admin') && $pendingCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildRelieverStatusUrl('pending')) ?>" onclick="return openRelieverViewerModal('pending', 'Waiting for BU Head')">
       <div class="small">Waiting for BU Head</div>
       <div class="approval-browser-dashboard-value"><?= e((string)$pendingCount) ?></div>
       <div class="small">Requests already filed and waiting for BU Head review.</div>

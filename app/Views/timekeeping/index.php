@@ -1463,7 +1463,25 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   #scheduleAgencyDetailModal .timekeeping-actions{
     flex-direction:column;
     align-items:stretch;
+    justify-content:flex-start;
     gap:8px;
+    width:100%;
+  }
+
+  #scheduleAgencyDetailModal .schedule-detail-table-wrap .table td.timekeeping-action-cell{
+    vertical-align:middle;
+  }
+
+  #scheduleAgencyDetailModal .timekeeping-actions > .btn,
+  #scheduleAgencyDetailModal .timekeeping-actions > form,
+  #scheduleAgencyDetailModal .timekeeping-actions > form .btn,
+  #scheduleAgencyDetailModal .timekeeping-actions > .tk-badge{
+    width:100%;
+    box-sizing:border-box;
+  }
+
+  #scheduleAgencyDetailModal .timekeeping-actions > .tk-badge{
+    min-height:34px;
   }
 
   #scheduleAgencyFilterModal{
@@ -3050,9 +3068,15 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
               <option value="">All employees</option>
             </select>
           </div>
+          <div>
+            <label for="scheduleAgencyFilterBuilding">Building</label>
+            <select class="input" id="scheduleAgencyFilterBuilding">
+              <option value="">All buildings</option>
+            </select>
+          </div>
         </div>
 
-        <div class="field-hint">Choose a specific employee to narrow the schedule list shown in the agency detail modal.</div>
+        <div class="field-hint">Choose an employee, a building, or both to narrow the schedule list shown in the agency detail modal.</div>
       </div>
 
       <div class="modal-actions">
@@ -3287,6 +3311,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         data-filter-row="<?= e($rowFilterText) ?>"
                         data-schedule-date="<?= e((string)($row['work_date'] ?? '')) ?>"
                         data-schedule-building-id="<?= e((string)((int)($row['building_id'] ?? 0))) ?>"
+                        data-schedule-building-name="<?= e((string)($row['building_name'] ?? '')) ?>"
                         data-schedule-pc-from="<?= e((string)($row['pc_from'] ?? '')) ?>"
                         data-schedule-pc-to="<?= e((string)($row['pc_to'] ?? '')) ?>"
                       >
@@ -3313,7 +3338,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         <td data-label="Remarks"><?= $remarks !== '' ? e($remarks) : '-' ?></td>
 
                         <?php if ($canManageSchedules): ?>
-                          <td data-label="Actions" class="actions row-actions timekeeping-actions">
+                          <td data-label="Actions" class="timekeeping-action-cell">
+                            <div class="actions row-actions timekeeping-actions">
                             <?php if ($canManageScheduleRow): ?>
                               <button
                                 class="btn"
@@ -3344,6 +3370,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                             <?php else: ?>
                               <span class="tk-badge muted">Locked</span>
                             <?php endif; ?>
+                            </div>
                           </td>
                         <?php endif; ?>
                       </tr>
@@ -3973,6 +4000,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   function activeScheduleFilterCount(){
     var count = 0;
     if((scheduleDetailFilters.employee || '').trim() !== '') count++;
+    if((scheduleDetailFilters.buildingId || '').trim() !== '' && (scheduleDetailFilters.buildingId || '').trim() !== '0') count++;
     return count;
   }
 
@@ -4032,18 +4060,65 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     select.value = currentValue;
   }
 
+  function populateScheduleFilterBuildingOptions(){
+    var select = document.getElementById('scheduleAgencyFilterBuilding');
+    var body = document.getElementById('scheduleAgencyDetailBody');
+    if(!select || !body) return;
+
+    var currentValue = (scheduleDetailFilters.buildingId || '').trim();
+    var currentName = (scheduleDetailFilters.buildingName || '').trim();
+    var seen = Object.create(null);
+    var buildings = [];
+
+    body.querySelectorAll('tr[data-schedule-building-id]').forEach(function(row){
+      var buildingId = (row.getAttribute('data-schedule-building-id') || '').trim();
+      var buildingName = (row.getAttribute('data-schedule-building-name') || '').trim();
+      if(buildingId === '' || buildingId === '0' || seen[buildingId]) return;
+      seen[buildingId] = true;
+      buildings.push({
+        id: buildingId,
+        name: buildingName !== '' ? buildingName : ('Building #' + buildingId)
+      });
+    });
+
+    if(currentValue !== '' && currentValue !== '0' && !seen[currentValue]){
+      buildings.push({
+        id: currentValue,
+        name: currentName !== '' ? currentName : ('Building #' + currentValue)
+      });
+    }
+
+    buildings.sort(function(left, right){
+      return left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+    });
+
+    select.innerHTML = '';
+    select.appendChild(new Option('All buildings', ''));
+    buildings.forEach(function(building){
+      select.appendChild(new Option(building.name, building.id));
+    });
+    select.value = currentValue;
+  }
+
   function syncScheduleFilterModalFields(){
     var employeeSelect = document.getElementById('scheduleAgencyFilterEmployee');
+    var buildingSelect = document.getElementById('scheduleAgencyFilterBuilding');
 
     populateScheduleFilterEmployeeOptions();
+    populateScheduleFilterBuildingOptions();
 
     if(employeeSelect){
       employeeSelect.value = scheduleDetailFilters.employee || '';
+    }
+    if(buildingSelect){
+      buildingSelect.value = scheduleDetailFilters.buildingId || '';
     }
   }
 
   function clearScheduleDetailFilters(){
     scheduleDetailFilters.employee = '';
+    scheduleDetailFilters.buildingId = '';
+    scheduleDetailFilters.buildingName = '';
     refreshScheduleFilterState();
     applyScheduleDetailFilter();
   }
@@ -4261,8 +4336,13 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     scheduleFilterForm.addEventListener('submit', function(e){
       e.preventDefault();
       var employeeSelect = document.getElementById('scheduleAgencyFilterEmployee');
+      var buildingSelect = document.getElementById('scheduleAgencyFilterBuilding');
 
       scheduleDetailFilters.employee = employeeSelect ? (employeeSelect.value || '').trim() : '';
+      scheduleDetailFilters.buildingId = buildingSelect ? (buildingSelect.value || '').trim() : '';
+      scheduleDetailFilters.buildingName = buildingSelect && buildingSelect.selectedIndex >= 0
+        ? (buildingSelect.options[buildingSelect.selectedIndex].text || '').trim()
+        : '';
 
       refreshScheduleFilterState();
       applyScheduleDetailFilter();
@@ -4274,7 +4354,9 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
   if(scheduleFilterClear){
     scheduleFilterClear.addEventListener('click', function(){
       var employeeSelect = document.getElementById('scheduleAgencyFilterEmployee');
+      var buildingSelect = document.getElementById('scheduleAgencyFilterBuilding');
       if(employeeSelect) employeeSelect.value = '';
+      if(buildingSelect) buildingSelect.value = '';
       clearScheduleDetailFilters();
     });
   }
