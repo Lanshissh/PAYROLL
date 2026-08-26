@@ -46,6 +46,7 @@ final class Timesheet extends BaseModel {
     $pdo = self::pdo();
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS building_id int(11) DEFAULT NULL AFTER employee_id");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_worked int(11) NOT NULL DEFAULT 0 AFTER minutes_worked");
+    $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS break_minutes_deducted int(11) NOT NULL DEFAULT 0 AFTER minutes_ut");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_ot int(11) NOT NULL DEFAULT 0 AFTER minutes_ot");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS minutes_regular_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_nd");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS minutes_ot_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_regular_nd");
@@ -77,6 +78,7 @@ final class Timesheet extends BaseModel {
       $d['raw_minutes_worked'] ?? $d['minutes_worked'] ?? 0,
       $d['minutes_late'],
       $d['minutes_ut'],
+      max(0, (int)($d['break_minutes_deducted'] ?? 0)),
       $d['minutes_ot'],
       $d['raw_minutes_ot'] ?? $d['minutes_ot'] ?? 0,
       $d['minutes_nd'],
@@ -106,6 +108,7 @@ final class Timesheet extends BaseModel {
               raw_minutes_worked=?,
               minutes_late=?,
               minutes_ut=?,
+              break_minutes_deducted=?,
               minutes_ot=?,
               raw_minutes_ot=?,
               minutes_nd=?,
@@ -125,8 +128,8 @@ final class Timesheet extends BaseModel {
     }
 
     $st = self::pdo()->prepare("INSERT INTO timesheets
-      (employee_id, building_id, work_date, time_in, time_out, minutes_worked, raw_minutes_worked, minutes_late, minutes_ut, minutes_ot, raw_minutes_ot, minutes_nd, minutes_regular_nd, minutes_ot_nd, raw_minutes_regular_nd, raw_minutes_ot_nd, is_rest_day, holiday_type, validation_status, validation_reason, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,NOW(),NOW())
+      (employee_id, building_id, work_date, time_in, time_out, minutes_worked, raw_minutes_worked, minutes_late, minutes_ut, break_minutes_deducted, minutes_ot, raw_minutes_ot, minutes_nd, minutes_regular_nd, minutes_ot_nd, raw_minutes_regular_nd, raw_minutes_ot_nd, is_rest_day, holiday_type, validation_status, validation_reason, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())
       ON DUPLICATE KEY UPDATE
         building_id=VALUES(building_id),
         time_in=VALUES(time_in),
@@ -135,6 +138,7 @@ final class Timesheet extends BaseModel {
         raw_minutes_worked=VALUES(raw_minutes_worked),
         minutes_late=VALUES(minutes_late),
         minutes_ut=VALUES(minutes_ut),
+        break_minutes_deducted=VALUES(break_minutes_deducted),
         minutes_ot=VALUES(minutes_ot),
         raw_minutes_ot=VALUES(raw_minutes_ot),
         minutes_nd=VALUES(minutes_nd),

@@ -20,6 +20,7 @@ use App\Models\Timesheet;
 use App\Models\AuditLog;
 use App\Models\OvertimeRequest;
 use App\Services\CutoffPeriod;
+use App\Services\AttendancePunchSlotService;
 use App\Services\ExportService;
 use App\Services\PayrollCalculator;
 use RuntimeException;
@@ -5972,127 +5973,25 @@ final class PayrollController extends BaseController {
       return [];
     }
 
-    $segments = array_values(array_filter([
-      $this->reportDutySegment($workDate, $row['first_duty_in'] ?? null, $row['first_duty_out'] ?? null, 'first'),
-      $this->reportDutySegment($workDate, $row['second_duty_in'] ?? null, $row['second_duty_out'] ?? null, 'second'),
-    ]));
-
-    $overtimeSegment = $this->reportDutySegment(
+    $matched = AttendancePunchSlotService::match(
       $workDate,
-      $row['overtime_in'] ?? null,
-      $row['overtime_out'] ?? null,
-      'third'
+      $row,
+      array_values(array_filter(array_map('trim', explode('|', $dailyLogTimes))))
     );
-    if ($overtimeSegment !== null) {
-      $scheduleDayEnd = strtotime($workDate . ' 23:59:59');
-      foreach ($segments as $regularSegment) {
-        if (
-          $scheduleDayEnd !== false
-          && (int)$regularSegment['end'] > $scheduleDayEnd
-          && (int)$overtimeSegment['start'] < (int)$regularSegment['start']
-        ) {
-          $overtimeSegment['start'] += 86400;
-          $overtimeSegment['end'] += 86400;
-          break;
-        }
-      }
-
-      $overtimeIsContainedInRegularDuty = false;
-      foreach ($segments as $regularSegment) {
-        if (
-          (int)$overtimeSegment['start'] >= (int)$regularSegment['start']
-          && (int)$overtimeSegment['end'] <= (int)$regularSegment['end']
-        ) {
-          $overtimeIsContainedInRegularDuty = true;
-          break;
-        }
-      }
-
-      if (!$overtimeIsContainedInRegularDuty) {
-        $segments[] = $overtimeSegment;
-      }
-    }
-
-    if ($segments === []) {
-      return [];
-    }
-
-    usort($segments, static fn(array $left, array $right): int => (int)$left['start'] <=> (int)$right['start']);
-
-    $logTimestamps = [];
-    foreach (array_filter(array_map('trim', explode('|', $dailyLogTimes))) as $logTime) {
-      $ts = strtotime($logTime);
-      if ($ts !== false) {
-        $logTimestamps[$ts] = $ts;
-      }
-    }
-
-    if ($logTimestamps === []) {
-      return [];
-    }
-
-    sort($logTimestamps);
     $paired = [];
-    $rawTimestamps = [];
-    $attendanceCfg = Config::get('payroll.attendance', []);
-    $beforeSeconds = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240)) * 60;
-    $afterSeconds = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240)) * 60;
-
-    foreach ($segments as $index => $segment) {
-      $slotPrefix = (string)($segment['slot'] ?? '');
-      if ($slotPrefix === '') {
-        continue;
-      }
-
-      $windowStart = (int)($segment['start'] ?? 0) - $beforeSeconds;
-      $windowEnd = (int)($segment['end'] ?? 0) + $afterSeconds;
-      $previousEnd = $index > 0 ? (int)($segments[$index - 1]['end'] ?? 0) : 0;
-      $nextStart = isset($segments[$index + 1]) ? (int)($segments[$index + 1]['start'] ?? 0) : 0;
-
-      if ($previousEnd > 0) {
-        $gapMidpoint = intdiv($previousEnd + (int)($segment['start'] ?? 0), 2);
-        if ($windowStart <= $gapMidpoint) {
-          $windowStart = $gapMidpoint + 1;
-        }
-      }
-
-      if ($nextStart > 0) {
-        $gapMidpoint = intdiv((int)($segment['end'] ?? 0) + $nextStart, 2);
-        if ($windowEnd >= $gapMidpoint) {
-          $windowEnd = $gapMidpoint;
-        }
-      }
-
-      $segmentPunches = array_values(array_filter(
-        $logTimestamps,
-        static fn(int $ts): bool => $ts >= $windowStart && $ts <= $windowEnd
-      ));
-
-      if ($segmentPunches === []) {
-        continue;
-      }
-
-      $inTs = min($segmentPunches);
-      $outTs = max($segmentPunches);
-      $paired[$slotPrefix . '_in'] = date('g:i A', $inTs);
-      $rawTimestamps[$slotPrefix . '_in'] = $inTs;
-      $paired[$slotPrefix . '_credited_minutes'] = 0;
-
-      if ($outTs !== $inTs) {
-        $paired[$slotPrefix . '_out'] = date('g:i A', $outTs);
-        $rawTimestamps[$slotPrefix . '_out'] = $outTs;
-        $creditedStart = max($inTs, (int)($segment['start'] ?? 0));
-        $creditedEnd = min($outTs, (int)($segment['end'] ?? 0));
-        if ($creditedEnd > $creditedStart) {
-          $paired[$slotPrefix . '_credited_minutes'] = (int)(($creditedEnd - $creditedStart) / 60);
-        }
-      }
-    }
-
     foreach (['first', 'second', 'third'] as $prefix) {
-      $inTs = (int)($rawTimestamps[$prefix . '_in'] ?? 0);
-      $outTs = (int)($rawTimestamps[$prefix . '_out'] ?? 0);
-      $paired[$prefix . '_minutes'] = $inTs > 0 && $outTs > $inTs ? (int)(($outTs - $inTs) / 60) : 0;
+      $inTs = (int)($matched[$prefix . '_in'] ?? 0);
+      $outTs = (int)($matched[$prefix . '_out'] ?? 0);
+      if ($inTs > 0) {
+        $paired[$prefix . '_in'] = date('g:i A', $inTs);
+      }
+      if ($outTs > 0) {
+        $paired[$prefix . '_out'] = date('g:i A', $outTs);
+      }
+      $paired[$prefix . '_credited_minutes'] = max(0, (int)($matched[$prefix . '_credited_minutes'] ?? 0));
+      $paired[$prefix . '_minutes'] = $inTs > 0 && $outTs > $inTs
+        ? (int)(($outTs - $inTs) / 60)
+        : 0;
     }
 
     return $paired;

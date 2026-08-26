@@ -278,6 +278,9 @@ foreach ($agencies as $agencyRow) {
     'summary' => [
       'total_rows' => 0,
       'total_employees' => 0,
+      'total_positions' => 0,
+      'position_names' => [],
+      'position_breakdown' => [],
     ],
     'workflow_stage' => (string)($viewerWorkflowStages[$groupAgencyId] ?? 'draft'),
     'workflow_label' => (string)($viewerWorkflowLabels[$groupAgencyId] ?? 'Draft'),
@@ -315,6 +318,9 @@ foreach ($viewerSchedules as $scheduleRow) {
       'summary' => [
         'total_rows' => 0,
         'total_employees' => 0,
+        'total_positions' => 0,
+        'position_names' => [],
+        'position_breakdown' => [],
       ],
       'workflow_stage' => (string)($viewerWorkflowStages[$groupAgencyId] ?? 'draft'),
       'workflow_label' => (string)($viewerWorkflowLabels[$groupAgencyId] ?? 'Draft'),
@@ -382,6 +388,8 @@ foreach ($viewerSchedules as $scheduleRow) {
 
 foreach ($scheduleAgencyGroups as &$agencyGroup) {
   $employeeIds = [];
+  $positionNames = [];
+  $positionEmployees = [];
   $pcFromValues = [];
   $pcToValues = [];
 
@@ -390,6 +398,20 @@ foreach ($scheduleAgencyGroups as &$agencyGroup) {
     $pcToValue = trim((string)($agencyRow['pc_to'] ?? ''));
     $pcFromValues[$pcFromValue] = true;
     $pcToValues[$pcToValue] = true;
+    $positionName = trim((string)($agencyRow['position_name'] ?? $agencyRow['position'] ?? ''));
+    if ($positionName !== '') {
+      $positionKey = strtolower($positionName);
+      $positionNames[$positionKey] = $positionName;
+      $positionEmployeeKey = trim((string)($agencyRow['employee_id'] ?? ''));
+      if ($positionEmployeeKey === '') {
+        $positionEmployeeKey = strtolower(trim(
+          (string)($agencyRow['last_name'] ?? '') . ', ' . (string)($agencyRow['first_name'] ?? '')
+        ));
+      }
+      if ($positionEmployeeKey !== '') {
+        $positionEmployees[$positionKey][$positionEmployeeKey] = true;
+      }
+    }
   }
 
   foreach ($agencyGroup['employee_groups'] as $employeeGroup) {
@@ -427,9 +449,20 @@ foreach ($scheduleAgencyGroups as &$agencyGroup) {
   }
   unset($employeeGroup);
 
+  $positionLabels = array_values($positionNames);
+  natcasesort($positionLabels);
+  $positionLabels = array_values($positionLabels);
+  $positionBreakdown = [];
+  foreach ($positionLabels as $positionLabel) {
+    $positionKey = strtolower($positionLabel);
+    $positionBreakdown[] = $positionLabel . ': ' . count((array)($positionEmployees[$positionKey] ?? []));
+  }
   $agencyGroup['summary'] = [
     'total_rows' => count($agencyGroup['rows']),
     'total_employees' => count($employeeIds),
+    'total_positions' => count($positionNames),
+    'position_names' => $positionLabels,
+    'position_breakdown' => $positionBreakdown,
   ];
   $pcFromKeys = array_keys($pcFromValues);
   $pcToKeys = array_keys($pcToValues);
@@ -1199,7 +1232,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
   .schedule-detail-summary{
     display:grid;
-    grid-template-columns:repeat(5, minmax(0, 1fr));
+    grid-template-columns:repeat(6, minmax(0, 1fr));
     gap:10px;
   }
 
@@ -3110,6 +3143,12 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             </div>
 
             <div class="timekeeping-mini-stat">
+              <div class="small">Positions</div>
+              <div class="timekeeping-mini-stat-value" data-schedule-summary="positions" style="font-size:16px;"><?= e((string)(($agencyGroup['summary']['total_positions'] ?? 0))) ?></div>
+              <div class="small" data-schedule-summary="position-names" style="margin-top:4px; line-height:1.35;"><?= e(implode(' · ', (array)($agencyGroup['summary']['position_breakdown'] ?? []))) ?></div>
+            </div>
+
+            <div class="timekeeping-mini-stat">
               <div class="small">Schedule Rows</div>
               <div class="timekeeping-mini-stat-value" data-schedule-summary="rows" style="font-size:16px;"><?= e((string)(($agencyGroup['summary']['total_rows'] ?? 0))) ?></div>
             </div>
@@ -3222,6 +3261,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             <div
               class="import-box schedule-detail-group"
               data-filter-block="<?= e($groupFilterText) ?>"
+              data-employee-id="<?= e((string)($group['employee_id'] ?? '')) ?>"
               data-employee-name="<?= e((string)($group['employee_name'] ?? '')) ?>"
             >
               <div class="employee-detail-head">
@@ -3312,6 +3352,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                         data-schedule-date="<?= e((string)($row['work_date'] ?? '')) ?>"
                         data-schedule-building-id="<?= e((string)((int)($row['building_id'] ?? 0))) ?>"
                         data-schedule-building-name="<?= e((string)($row['building_name'] ?? '')) ?>"
+                        data-schedule-position="<?= e($rowPosition) ?>"
                         data-schedule-pc-from="<?= e((string)($row['pc_from'] ?? '')) ?>"
                         data-schedule-pc-to="<?= e((string)($row['pc_to'] ?? '')) ?>"
                       >
@@ -4228,13 +4269,27 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
     var availableEmployeeCount = 0;
     var availableScheduleRows = 0;
     var availableEmployees = Object.create(null);
+    var availablePositions = Object.create(null);
     var availablePcFromValues = Object.create(null);
     var availablePcToValues = Object.create(null);
+    var visiblePositions = Object.create(null);
     var visiblePcFromValues = Object.create(null);
     var visiblePcToValues = Object.create(null);
+    var rememberPositionEmployee = function(target, positionKey, positionLabel, employeeKey){
+      if(positionKey === '' || employeeKey === '') return;
+      if(!target[positionKey]){
+        target[positionKey] = {
+          label: positionLabel,
+          employees: Object.create(null)
+        };
+      }
+      target[positionKey].employees[employeeKey] = true;
+    };
 
     blocks.forEach(function(block){
       var blockEmployee = (block.getAttribute('data-employee-name') || '').trim().toLowerCase();
+      var blockEmployeeId = (block.getAttribute('data-employee-id') || '').trim();
+      var blockEmployeeKey = blockEmployeeId !== '' ? blockEmployeeId : blockEmployee;
       var rows = block.querySelectorAll('tbody tr[data-filter-row]');
       var emptyState = block.querySelector('.schedule-detail-no-match');
       var employeeMatches = employeeQuery === '' || blockEmployee === employeeQuery;
@@ -4244,6 +4299,8 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
       rows.forEach(function(row){
         var rowDate = (row.getAttribute('data-schedule-date') || '').trim();
         var rowBuildingId = (row.getAttribute('data-schedule-building-id') || '').trim();
+        var rowPositionLabel = (row.getAttribute('data-schedule-position') || '').trim();
+        var rowPosition = rowPositionLabel.toLowerCase();
         var dateMatches = (periodFrom === '' || rowDate >= periodFrom) && (periodTo === '' || rowDate <= periodTo);
         var buildingMatches = buildingId === '' || buildingId === '0' || rowBuildingId === buildingId;
         var availableMatch = dateMatches && buildingMatches;
@@ -4251,6 +4308,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         if(availableMatch){
           availableRows++;
           availableScheduleRows++;
+          rememberPositionEmployee(availablePositions, rowPosition, rowPositionLabel, blockEmployeeKey);
           var availablePcFrom = (row.getAttribute('data-schedule-pc-from') || '').trim();
           var availablePcTo = (row.getAttribute('data-schedule-pc-to') || '').trim();
           if(availablePcFrom !== '') availablePcFromValues[availablePcFrom] = true;
@@ -4260,6 +4318,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
         if(rowMatches){
           visibleRows++;
           visibleScheduleRows++;
+          rememberPositionEmployee(visiblePositions, rowPosition, rowPositionLabel, blockEmployeeKey);
           var visiblePcFrom = (row.getAttribute('data-schedule-pc-from') || '').trim();
           var visiblePcTo = (row.getAttribute('data-schedule-pc-to') || '').trim();
           if(visiblePcFrom !== '') visiblePcFromValues[visiblePcFrom] = true;
@@ -4296,10 +4355,29 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
 
     var rowsSummary = body.querySelector('[data-schedule-summary="rows"]');
     var employeesSummary = body.querySelector('[data-schedule-summary="employees"]');
+    var positionsSummary = body.querySelector('[data-schedule-summary="positions"]');
+    var positionNamesSummary = body.querySelector('[data-schedule-summary="position-names"]');
     var pcFromSummary = body.querySelector('[data-schedule-summary="pc-from"]');
     var pcToSummary = body.querySelector('[data-schedule-summary="pc-to"]');
+    var displayedPositions = employeeQuery !== '' ? visiblePositions : availablePositions;
+    var displayedPositionBreakdown = Object.keys(displayedPositions).map(function(key){
+      return {
+        label: displayedPositions[key].label,
+        count: Object.keys(displayedPositions[key].employees).length
+      };
+    }).sort(function(left, right){
+      return left.label.localeCompare(right.label, undefined, { sensitivity: 'base' });
+    });
     if(rowsSummary) rowsSummary.textContent = String(employeeQuery !== '' ? visibleScheduleRows : availableScheduleRows);
     if(employeesSummary) employeesSummary.textContent = String(employeeQuery !== '' ? visibleEmployeeCount : availableEmployeeCount);
+    if(positionsSummary) positionsSummary.textContent = String(displayedPositionBreakdown.length);
+    if(positionNamesSummary){
+      var breakdownText = displayedPositionBreakdown.map(function(position){
+        return position.label + ': ' + String(position.count);
+      }).join(' · ');
+      positionNamesSummary.textContent = breakdownText !== '' ? breakdownText : 'No positions';
+      positionNamesSummary.title = breakdownText;
+    }
     if(pcFromSummary) pcFromSummary.textContent = scheduleUniqueDateLabel(employeeQuery !== '' ? visiblePcFromValues : availablePcFromValues);
     if(pcToSummary) pcToSummary.textContent = scheduleUniqueDateLabel(employeeQuery !== '' ? visiblePcToValues : availablePcToValues);
   }

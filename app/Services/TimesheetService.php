@@ -6,6 +6,7 @@ use App\Core\DB;
 use App\Models\AttendanceLog;
 use App\Models\Holiday;
 use App\Models\OvertimeRequest;
+use App\Models\PositionApprovalRequest;
 use App\Models\Timesheet;
 
 final class TimesheetService
@@ -22,6 +23,7 @@ final class TimesheetService
     public static function generateForAgency(int $agencyId, string $from, string $to): array
     {
         $pdo = DB::pdo();
+        PositionApprovalRequest::ensureTable();
         $scheduleMap = self::loadScheduleMap(
             $agencyId,
             self::dateOffset($from, -1),
@@ -326,6 +328,7 @@ final class TimesheetService
                 $rawRegularWorked = 0;
                 $minutesLate = 0;
                 $minutesUT = 0;
+                $breakMinutesDeducted = 0;
                 $rawMinutesOT = 0;
 
                 if (!empty($regularSegments)) {
@@ -341,6 +344,12 @@ final class TimesheetService
                         $regularSegments,
                         $overtimeSegments
                     );
+                    $breakMinutesDeducted = self::automaticUnpaidBreakMinutes(
+                        $schedule,
+                        $regularSegments,
+                        $rawRegularWorked
+                    );
+                    $rawRegularWorked = max(0, $rawRegularWorked - $breakMinutesDeducted);
                 } elseif (!empty($overtimeSegments)) {
                     $rawMinutesOT = self::sumOverlapMinutes($presenceIntervals, $overtimeSegments);
                 }
@@ -408,6 +417,7 @@ final class TimesheetService
                     'raw_minutes_worked' => $rawMinutesWorked,
                     'minutes_late' => $minutesLate,
                     'minutes_ut' => $minutesUT,
+                    'break_minutes_deducted' => $breakMinutesDeducted,
                     'minutes_ot' => 0,
                     'raw_minutes_ot' => $rawMinutesOT,
                     'minutes_nd' => $minutesND,
@@ -438,11 +448,31 @@ final class TimesheetService
     {
         $pdo = DB::pdo();
         $st = $pdo->prepare("
-            SELECT *
-            FROM employee_schedules
-            WHERE agency_id = ?
-              AND work_date BETWEEN ? AND ?
-            ORDER BY employee_id ASC, work_date ASC, id ASC
+            SELECT
+              es.*,
+              COALESCE((
+                SELECT p.auto_deduct_unpaid_break
+                FROM payroll_positions p
+                WHERE p.is_active = 1
+                  AND LOWER(TRIM(p.position_name)) = LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), e.position)))
+                  AND (p.agency_id = es.agency_id OR p.agency_id IS NULL)
+                ORDER BY CASE WHEN p.agency_id = es.agency_id THEN 0 ELSE 1 END, p.id DESC
+                LIMIT 1
+              ), 0) AS position_auto_deduct_unpaid_break,
+              COALESCE((
+                SELECT p.compressed_workweek
+                FROM payroll_positions p
+                WHERE p.is_active = 1
+                  AND LOWER(TRIM(p.position_name)) = LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), e.position)))
+                  AND (p.agency_id = es.agency_id OR p.agency_id IS NULL)
+                ORDER BY CASE WHEN p.agency_id = es.agency_id THEN 0 ELSE 1 END, p.id DESC
+                LIMIT 1
+              ), 0) AS position_compressed_workweek
+            FROM employee_schedules es
+            JOIN employees e ON e.id = es.employee_id
+            WHERE es.agency_id = ?
+              AND es.work_date BETWEEN ? AND ?
+            ORDER BY es.employee_id ASC, es.work_date ASC, es.id ASC
         ");
         $st->execute([$agencyId, $from, $to]);
 
@@ -1047,6 +1077,28 @@ final class TimesheetService
         }
 
         return [$workedMinutes, $minutesLate, $minutesUT];
+    }
+
+    private static function automaticUnpaidBreakMinutes(
+        ?array $schedule,
+        array $regularSegments,
+        int $rawRegularWorked
+    ): int {
+        if (
+            $schedule === null
+            || (int)($schedule['position_auto_deduct_unpaid_break'] ?? 0) !== 1
+            || count($regularSegments) !== 1
+            || $rawRegularWorked <= 360
+        ) {
+            return 0;
+        }
+
+        $segment = $regularSegments[0] ?? [];
+        $scheduledMinutes = max(0, (int)round(
+            ((int)($segment['end'] ?? 0) - (int)($segment['start'] ?? 0)) / 60
+        ));
+
+        return $scheduledMinutes > 360 ? min(60, $rawRegularWorked) : 0;
     }
 
     private static function computeOvertimeMinutes(

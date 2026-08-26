@@ -87,6 +87,8 @@ final class PositionController extends BaseController {
     $ratesDescription = trim((string)($_POST['rates_description'] ?? ''));
     $monthlySalary = (float)($_POST['monthly_salary'] ?? 0);
     $regularHoursPerDay = (float)($_POST['regular_hours_per_day'] ?? 0);
+    $autoDeductUnpaidBreak = (int)($_POST['auto_deduct_unpaid_break'] ?? 0) === 1;
+    $compressedWorkweek = (int)($_POST['compressed_workweek'] ?? 0) === 1;
     $multiplierProfileId = (int)($_POST['multiplier_profile_id'] ?? 0);
     $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
     $agencyId = (int)($_POST['agency_id'] ?? 0);
@@ -148,6 +150,8 @@ final class PositionController extends BaseController {
         'monthly_salary' => $monthlySalary,
         'monthly_no_of_days' => $monthlyNoOfDays,
         'regular_hours_per_day' => $regularHoursPerDay,
+        'auto_deduct_unpaid_break' => $autoDeductUnpaidBreak ? 1 : 0,
+        'compressed_workweek' => $compressedWorkweek ? 1 : 0,
         'daily_rate' => $dailyRate,
         'hourly_rate' => $hourlyRate,
         'multiplier_profile_id' => $multiplierProfileId,
@@ -165,7 +169,7 @@ final class PositionController extends BaseController {
     AuditLog::log(
       (int)Auth::id(),
       'Position Submitted',
-      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nShift: " . ucfirst($shiftType) . " Shift\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nRate Year: {$rateYear}\nAnnual Working Days: {$annualWorkingDays}\nRegular Hours per Day: {$regularHoursPerDay}\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
+      "Action: {$action}\nAgency ID: {$agencyId}\nPosition: {$positionName}\nShift: " . ucfirst($shiftType) . " Shift\nRates Description: {$ratesDescription}\nMonthly Salary: {$monthlySalary}\nRate Year: {$rateYear}\nAnnual Working Days: {$annualWorkingDays}\nRegular Hours per Day: {$regularHoursPerDay}\nAutomatic Unpaid Break: " . ($autoDeductUnpaidBreak ? 'Yes' : 'No') . "\nCompressed Workweek: " . ($compressedWorkweek ? 'Yes' : 'No') . "\nDaily Rate: " . round($dailyRate, 2) . "\nHourly Rate: " . round($hourlyRate, 2) . "\nMultiplier Profile ID: {$multiplierProfileId}"
     );
 
     $this->notifyPositionReviewers(

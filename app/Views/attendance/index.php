@@ -474,8 +474,13 @@ $attendancePartialData = [
   }
 
   .attendance-sheet-modal .modal{
-    max-width:min(1200px, calc(100vw - 36px));
+    width:100%;
+    max-width:none;
     border-radius:20px;
+  }
+
+  .attendance-sheet-modal{
+    padding:10px;
   }
 
   .attendance-sheet-modal .modal-body{
@@ -576,6 +581,74 @@ $attendancePartialData = [
     gap:18px;
   }
 
+  .attendance-sheet-legend{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+    margin:0 0 14px;
+    padding:10px 12px;
+    border:1px solid var(--line);
+    border-radius:12px;
+    background:#f8fafc;
+  }
+
+  .attendance-sheet-legend-title{
+    margin-right:2px;
+    color:#334155;
+    font-size:12px;
+    font-weight:900;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+  }
+
+  .attendance-sheet-legend-item,
+  .attendance-row-indicator{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:4px 8px;
+    border:1px solid;
+    border-radius:999px;
+    font-size:11px;
+    line-height:1.2;
+    font-weight:800;
+  }
+
+  .attendance-sheet-legend-item i{
+    width:8px;
+    height:8px;
+    border-radius:999px;
+    background:currentColor;
+  }
+
+  .attendance-sheet-legend-item.danger,
+  .attendance-row-indicator.danger{
+    border-color:#fecaca;
+    background:#fef2f2;
+    color:#b91c1c;
+  }
+
+  .attendance-sheet-legend-item.success,
+  .attendance-row-indicator.success{
+    border-color:#bbf7d0;
+    background:#ecfdf5;
+    color:#166534;
+  }
+
+  .attendance-sheet-legend-item.pending,
+  .attendance-row-indicator.pending{
+    border-color:#fed7aa;
+    background:#fff7ed;
+    color:#c2410c;
+  }
+
+  .attendance-row-indicator.info{
+    border-color:#bfdbfe;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+
   .attendance-employee-block{
     border:1px solid var(--line);
     border-radius:8px;
@@ -601,7 +674,7 @@ $attendancePartialData = [
   .attendance-employee-sheet-table{
     width:100%;
     border-collapse:collapse;
-    min-width:940px;
+    min-width:1280px;
     table-layout:fixed;
   }
 
@@ -623,6 +696,10 @@ $attendancePartialData = [
     border-right:0;
   }
 
+  .attendance-employee-sheet-table thead tr:nth-child(2) th:last-child{
+    border-right:1px solid #d9dee7;
+  }
+
   .attendance-employee-sheet-table tbody tr:last-child td{
     border-bottom:0;
   }
@@ -642,6 +719,21 @@ $attendancePartialData = [
   .attendance-employee-sheet-table th{
     text-align:left;
     height:44px;
+    font-size:13px;
+    line-height:1.2;
+    font-weight:800;
+    letter-spacing:.03em;
+    color:#334155;
+    background:#f8fafc;
+  }
+
+  .attendance-employee-sheet-table .attendance-schedule-cell{
+    width:290px;
+    min-width:290px;
+    text-align:left;
+    white-space:normal;
+    font-size:13px;
+    line-height:1.5;
   }
 
   .attendance-employee-sheet-table tr.is-rest-day td{
@@ -652,8 +744,50 @@ $attendancePartialData = [
     white-space:nowrap;
   }
 
+  .attendance-row-indicators{
+    display:flex;
+    gap:4px;
+    flex-wrap:wrap;
+    margin-top:5px;
+  }
+
+  .attendance-row-indicator{
+    padding:3px 7px;
+    font-size:10px;
+  }
+
   .attendance-employee-time{
     white-space:nowrap;
+  }
+
+  .attendance-employee-sheet-table td.attendance-employee-time.is-attendance-alert{
+    border-color:#fecaca;
+    background:#fef2f2;
+    color:#b91c1c;
+    font-weight:800;
+  }
+
+  .attendance-employee-sheet-table td.attendance-employee-time.is-missing-out{
+    border-color:#fecaca;
+    background:#fef2f2;
+    color:#b91c1c;
+    font-size:11px;
+    font-weight:900;
+    letter-spacing:.02em;
+  }
+
+  .attendance-employee-sheet-table td.attendance-employee-time.is-overtime-approved{
+    border-color:#bbf7d0;
+    background:#ecfdf5;
+    color:#166534;
+    font-weight:800;
+  }
+
+  .attendance-employee-sheet-table td.attendance-employee-time.is-overtime-pending{
+    border-color:#fed7aa;
+    background:#fff7ed;
+    color:#c2410c;
+    font-weight:800;
   }
 
   .attendance-day-cell{
@@ -844,6 +978,7 @@ $attendancePartialData = [
   }
 
   html[data-theme="dark"] .attendance-employee-title,
+  html[data-theme="dark"] .attendance-sheet-legend,
   html[data-theme="dark"] .attendance-day-cell.is-outside{
     border-color:#2b3546 !important;
     background:#121824 !important;
@@ -864,6 +999,30 @@ $attendancePartialData = [
 
   html[data-theme="dark"] .attendance-employee-sheet-table tr.is-rest-day td{
     background:#121824 !important;
+  }
+
+  html[data-theme="dark"] .attendance-employee-sheet-table td.attendance-employee-time.is-attendance-alert{
+    border-color:rgba(248,113,113,.34) !important;
+    background:rgba(248,113,113,.12) !important;
+    color:#fca5a5 !important;
+  }
+
+  html[data-theme="dark"] .attendance-employee-sheet-table td.attendance-employee-time.is-missing-out{
+    border-color:rgba(248,113,113,.34) !important;
+    background:rgba(248,113,113,.12) !important;
+    color:#fca5a5 !important;
+  }
+
+  html[data-theme="dark"] .attendance-employee-sheet-table td.attendance-employee-time.is-overtime-approved{
+    border-color:rgba(74,222,128,.34) !important;
+    background:rgba(74,222,128,.14) !important;
+    color:#86efac !important;
+  }
+
+  html[data-theme="dark"] .attendance-employee-sheet-table td.attendance-employee-time.is-overtime-pending{
+    border-color:rgba(251,146,60,.34) !important;
+    background:rgba(251,146,60,.14) !important;
+    color:#fdba74 !important;
   }
 
   html[data-theme="dark"] .attendance-kicker,
@@ -1131,7 +1290,7 @@ $attendancePartialData = [
         </div>
 
         <div class="modal-actions attendance-filter-actions">
-          <button class="btn" type="button" id="attendanceSubmitViewBtn">View Attendance</button>
+          <button class="btn" type="button" id="attendanceSubmitViewBtn">View Attendance &amp; Schedule</button>
           <button class="btn primary" type="submit">Submit Attendance</button>
         </div>
       </form>
@@ -1182,7 +1341,7 @@ $attendancePartialData = [
     <div class="modal" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="attendanceSheetModalTitle">Attendance by Employee</h3>
+          <h3 class="modal-title" id="attendanceSheetModalTitle">Attendance &amp; Schedule by Employee</h3>
           <div class="small" style="margin-top:4px; opacity:.8;">Daily attendance rows with punch times across the sheet.</div>
         </div>
         <button class="modal-close" type="button" data-close-modal aria-label="Close attendance sheet">&times;</button>

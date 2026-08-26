@@ -1,4 +1,6 @@
 <?php
+use App\Services\AttendancePunchSlotService;
+
 $timesheets = $timesheets ?? [];
 $attendanceSchedules = $attendanceSchedules ?? [];
 $logs = $logs ?? [];
@@ -21,7 +23,7 @@ if ($fromDate && $toDate && $toDate < $fromDate) {
 }
 
 $fmtDate = static function (DateTimeImmutable $date): string {
-  return $date->format('F j, Y');
+  return $date->format('F j, Y (l)');
 };
 
 $fmtTime = static function (?string $value): string {
@@ -32,7 +34,7 @@ $fmtTime = static function (?string $value): string {
 
   $ts = strtotime($value);
   if ($ts !== false) {
-    return date('g:i', $ts);
+    return date('g:i A', $ts);
   }
 
   if (preg_match('/^(\d{1,2}):(\d{2})/', $value, $m) === 1) {
@@ -173,50 +175,249 @@ if ($fromDate && $toDate) {
   }
 }
 
-$timeFields = [
-  'first_duty_in',
-  'first_duty_out',
-  'second_duty_in',
-  'second_duty_out',
-  'overtime_in',
-  'overtime_out',
+$punchSlotFields = [
+  'first_in',
+  'first_out',
+  'second_in',
+  'second_out',
+  'third_in',
+  'third_out',
 ];
 
-$timeColumnCount = count($timeFields);
+$timeColumnCount = count($punchSlotFields);
 $rowTimes = static function (
   int $employeeId,
   string $workDate,
   ?array $schedule,
   ?array $timesheet
-) use ($fmtTime, $timeFields, $timeColumnCount, $logPunchesByEmployeeDate): array {
-  $times = [];
+) use ($fmtTime, $punchSlotFields, $timeColumnCount, $logPunchesByEmployeeDate): array {
   $punches = $logPunchesByEmployeeDate[$employeeId . '|' . $workDate] ?? [];
 
-  if (!empty($punches)) {
-    foreach ($punches as $punch) {
-      $times[] = $fmtTime($punch);
-      if (count($times) >= $timeColumnCount) {
-        break;
+  if (empty($punches) && $timesheet !== null) {
+    foreach (['time_in', 'time_out'] as $field) {
+      $value = trim((string)($timesheet[$field] ?? ''));
+      if ($value !== '') {
+        $punches[] = $value;
       }
     }
-  } elseif ($schedule !== null) {
-    foreach ($timeFields as $field) {
-      $times[] = $fmtTime($schedule[$field] ?? null);
-    }
-  } elseif ($timesheet !== null) {
-    $times[] = $fmtTime($timesheet['time_in'] ?? null);
-    $times[] = $fmtTime($timesheet['time_out'] ?? null);
   }
 
-  return array_pad(array_slice($times, 0, $timeColumnCount), $timeColumnCount, '');
+  if ($schedule !== null && !empty($punches)) {
+    $matched = AttendancePunchSlotService::match($workDate, $schedule, $punches);
+    return array_map(
+      static fn(string $field): string => $fmtTime(
+        isset($matched[$field]) && is_int($matched[$field])
+          ? date('Y-m-d H:i:s', $matched[$field])
+          : null
+      ),
+      $punchSlotFields
+    );
+  }
+
+  $times = array_map($fmtTime, array_slice($punches, 0, $timeColumnCount));
+  return array_pad($times, $timeColumnCount, '');
+};
+
+$renderSchedule = static function (?array $schedule) use ($fmtTime): array {
+  if ($schedule === null) {
+    return [];
+  }
+
+  $lines = [];
+  foreach ([
+    '1st Duty' => ['first_duty_in', 'first_duty_out'],
+    '2nd Duty' => ['second_duty_in', 'second_duty_out'],
+    'Overtime' => ['overtime_in', 'overtime_out'],
+  ] as $label => [$inField, $outField]) {
+    $in = $fmtTime($schedule[$inField] ?? null);
+    $out = $fmtTime($schedule[$outField] ?? null);
+    if ($in === '' && $out === '') {
+      continue;
+    }
+    $lines[] = $label . ': ' . ($in !== '' ? $in : '—') . ' – ' . ($out !== '' ? $out : '—');
+  }
+
+  return $lines;
+};
+
+$rowIndicators = static function (string $workDate, ?array $timesheet, ?array $schedule, array $times): array {
+  $classes = array_fill(0, count($times), '');
+  $displayTimes = $times;
+  $labels = [];
+
+  $lateIndexes = [];
+  $undertimeIndexes = [];
+  $overtimeMinimumMinutes = max(60, (int)\App\Core\Config::get('payroll.rounding.ot_minimum_minutes', 60));
+  $recordedApprovedOvertime = max(0, (int)($timesheet['minutes_ot'] ?? 0));
+  $recordedRawOvertime = max($recordedApprovedOvertime, (int)($timesheet['raw_minutes_ot'] ?? 0));
+  $approvedOvertime = $recordedApprovedOvertime >= $overtimeMinimumMinutes
+    ? $recordedApprovedOvertime
+    : 0;
+  $rawOvertime = $recordedRawOvertime >= $overtimeMinimumMinutes
+    ? $recordedRawOvertime
+    : 0;
+  $validationStatus = strtolower(trim((string)($timesheet['validation_status'] ?? '')));
+  $isUnapprovedOvertime = $rawOvertime >= $overtimeMinimumMinutes
+    && (
+      $rawOvertime > $approvedOvertime
+      || in_array($validationStatus, ['ot_pending_approval', 'invalid_no_overtime_approved'], true)
+    );
+
+  $firstFilled = static function (array $indexes) use ($times): ?int {
+    foreach ($indexes as $index) {
+      if (trim((string)($times[$index] ?? '')) !== '') {
+        return $index;
+      }
+    }
+    return null;
+  };
+
+  if ($schedule !== null) {
+    $firstIn = trim((string)($schedule['first_duty_in'] ?? ''));
+    $firstOut = trim((string)($schedule['first_duty_out'] ?? ''));
+    $secondIn = trim((string)($schedule['second_duty_in'] ?? ''));
+    $secondOut = trim((string)($schedule['second_duty_out'] ?? ''));
+    $combinedDuty = $firstIn !== '' && $firstOut === '' && $secondIn === '' && $secondOut !== '';
+    $regularSegments = $combinedDuty
+      ? [[0, 1, $firstIn, $secondOut]]
+      : [
+          [0, 1, $firstIn, $firstOut],
+          [2, 3, $secondIn, $secondOut],
+        ];
+
+    $expectedSegments = $regularSegments;
+    $expectedSegments[] = [
+      4,
+      5,
+      trim((string)($schedule['overtime_in'] ?? '')),
+      trim((string)($schedule['overtime_out'] ?? '')),
+    ];
+
+    foreach ($expectedSegments as [$inIndex, $outIndex, $scheduledInValue, $scheduledOutValue]) {
+      if (
+        $scheduledInValue !== ''
+        && $scheduledOutValue !== ''
+        && trim((string)($times[$inIndex] ?? '')) !== ''
+        && trim((string)($times[$outIndex] ?? '')) === ''
+      ) {
+        $displayTimes[$outIndex] = 'MISSING OUT';
+        $classes[$outIndex] = 'is-missing-out';
+      }
+    }
+
+    $lateGraceSeconds = max(0, (int)\App\Core\Config::get('payroll.rounding.late_grace_minutes', 0)) * 60;
+    foreach ($regularSegments as [$inIndex, $outIndex, $scheduledInValue, $scheduledOutValue]) {
+      if ($scheduledInValue === '' || $scheduledOutValue === '') {
+        continue;
+      }
+
+      $scheduledIn = strtotime($workDate . ' ' . $scheduledInValue);
+      $scheduledOut = strtotime($workDate . ' ' . $scheduledOutValue);
+      if ($scheduledIn === false || $scheduledOut === false) {
+        continue;
+      }
+      if ($scheduledOut <= $scheduledIn) {
+        $scheduledOut += 86400;
+      }
+
+      $actualInValue = trim((string)($times[$inIndex] ?? ''));
+      if ($actualInValue !== '') {
+        $actualIn = strtotime($workDate . ' ' . $actualInValue);
+        if ($actualIn !== false && $actualIn < $scheduledIn - 43200) {
+          $actualIn += 86400;
+        }
+        if ($actualIn !== false && $actualIn > $scheduledIn + $lateGraceSeconds) {
+          $lateIndexes[] = $inIndex;
+        }
+      }
+
+      $actualOutValue = trim((string)($times[$outIndex] ?? ''));
+      if ($actualOutValue !== '') {
+        $actualOut = strtotime($workDate . ' ' . $actualOutValue);
+        if ($actualOut !== false && $actualOut < $scheduledIn) {
+          $actualOut += 86400;
+        }
+        if ($actualOut !== false && $actualOut < $scheduledOut) {
+          $undertimeIndexes[] = $outIndex;
+        }
+      }
+    }
+  } else {
+    if ((int)($timesheet['minutes_late'] ?? 0) > 0) {
+      $index = $firstFilled([0, 2]);
+      if ($index !== null) {
+        $lateIndexes[] = $index;
+      }
+    }
+    if ((int)($timesheet['minutes_ut'] ?? 0) > 0) {
+      $index = $firstFilled([3, 1]);
+      if ($index !== null) {
+        $undertimeIndexes[] = $index;
+      }
+    }
+  }
+
+  if ($lateIndexes !== []) {
+    foreach (array_unique($lateIndexes) as $index) {
+      $classes[$index] = 'is-attendance-alert';
+    }
+    $labels[] = ['class' => 'danger', 'text' => 'Late'];
+  }
+
+  if ($undertimeIndexes !== []) {
+    foreach (array_unique($undertimeIndexes) as $index) {
+      $classes[$index] = 'is-attendance-alert';
+    }
+    $labels[] = ['class' => 'danger', 'text' => 'Undertime'];
+  }
+
+  $breakMinutesDeducted = max(0, (int)($timesheet['break_minutes_deducted'] ?? 0));
+  if ($breakMinutesDeducted > 0) {
+    $labels[] = [
+      'class' => 'info',
+      'text' => $breakMinutesDeducted . 'm Unpaid Break Deducted',
+    ];
+  }
+
+  if ($isUnapprovedOvertime) {
+    $index = $firstFilled([5, 4, 3, 1]);
+    if ($index !== null) {
+      $classes[$index] = 'is-overtime-pending';
+    }
+    $labels[] = ['class' => 'pending', 'text' => 'OT Pending / Not Approved'];
+  } elseif ($approvedOvertime > 0) {
+    $highlighted = false;
+    foreach ([4, 5] as $index) {
+      if (trim((string)($times[$index] ?? '')) !== '') {
+        $classes[$index] = 'is-overtime-approved';
+        $highlighted = true;
+      }
+    }
+    if (!$highlighted) {
+      $index = $firstFilled([3, 1]);
+      if ($index !== null) {
+        $classes[$index] = 'is-overtime-approved';
+      }
+    }
+    $labels[] = ['class' => 'success', 'text' => 'Approved OT'];
+  }
+
+  return ['classes' => $classes, 'labels' => $labels, 'display_times' => $displayTimes];
 };
 ?>
 <div class="attendance-section-title">
   <div>
-    <h2 style="margin:0 0 6px;">Attendance Sheet</h2>
-    <div class="small">Employee view in ascending date order.</div>
+    <h2 style="margin:0 0 6px;">Attendance &amp; Schedule Sheet</h2>
+    <div class="small">Actual punches are aligned to the approved duty schedule in ascending date order.</div>
   </div>
   <span class="attendance-step-chip gray"><?= e($periodLabel ?? 'No period selected') ?></span>
+</div>
+
+<div class="attendance-sheet-legend" aria-label="Attendance color legend">
+  <span class="attendance-sheet-legend-title">Legend</span>
+  <span class="attendance-sheet-legend-item danger"><i aria-hidden="true"></i>Late / Undertime / Missing Out</span>
+  <span class="attendance-sheet-legend-item success"><i aria-hidden="true"></i>Approved Overtime</span>
+  <span class="attendance-sheet-legend-item pending"><i aria-hidden="true"></i>Overtime Pending / No Request</span>
 </div>
 
 <?php if (!$fromDate || !$toDate || empty($employeeRows) || empty($dateRows)): ?>
@@ -242,10 +443,19 @@ $rowTimes = static function (
           <table class="attendance-employee-sheet-table">
             <thead>
               <tr>
-                <th>DATE</th>
-                <?php for ($i = 1; $i <= $timeColumnCount; $i++): ?>
-                  <th aria-label="<?= e('Time ' . $i) ?>"></th>
-                <?php endfor; ?>
+                <th rowspan="2">DATE</th>
+                <th colspan="2">1ST DUTY</th>
+                <th colspan="2">2ND DUTY</th>
+                <th colspan="2">OVERTIME</th>
+                <th rowspan="2" class="attendance-schedule-cell">APPROVED SCHEDULE</th>
+              </tr>
+              <tr>
+                <th>IN</th>
+                <th>OUT</th>
+                <th>IN</th>
+                <th>OUT</th>
+                <th>IN</th>
+                <th>OUT</th>
               </tr>
             </thead>
             <tbody>
@@ -268,12 +478,37 @@ $rowTimes = static function (
                     is_array($schedule) ? $schedule : null,
                     is_array($timesheet) ? $timesheet : null
                   );
+                  $scheduleLines = $renderSchedule(is_array($schedule) ? $schedule : null);
+                  $indicators = $rowIndicators(
+                    $dateKey,
+                    is_array($timesheet) ? $timesheet : null,
+                    is_array($schedule) ? $schedule : null,
+                    $times
+                  );
                 ?>
                 <tr<?= $isRestDay ? ' class="is-rest-day"' : '' ?>>
-                  <td class="attendance-employee-date"><?= e($fmtDate($date)) ?></td>
-                  <?php foreach ($times as $time): ?>
-                    <td class="attendance-employee-time"><?= e($time) ?></td>
+                  <td class="attendance-employee-date">
+                    <div><?= e($fmtDate($date)) ?></div>
+                    <?php if ($indicators['labels'] !== []): ?>
+                      <div class="attendance-row-indicators">
+                        <?php foreach ($indicators['labels'] as $label): ?>
+                          <span class="attendance-row-indicator <?= e($label['class']) ?>"><?= e($label['text']) ?></span>
+                        <?php endforeach; ?>
+                      </div>
+                    <?php endif; ?>
+                  </td>
+                  <?php foreach ($indicators['display_times'] as $timeIndex => $time): ?>
+                    <td class="attendance-employee-time<?= $indicators['classes'][$timeIndex] !== '' ? ' ' . e($indicators['classes'][$timeIndex]) : '' ?>"><?= e($time !== '' ? $time : '-') ?></td>
                   <?php endforeach; ?>
+                  <td class="attendance-schedule-cell">
+                    <?php if ($scheduleLines !== []): ?>
+                      <?php foreach ($scheduleLines as $scheduleLine): ?>
+                        <div><?= e($scheduleLine) ?></div>
+                      <?php endforeach; ?>
+                    <?php else: ?>
+                      <span class="small"><?= $isRestDay ? 'DAY OFF' : 'No approved schedule' ?></span>
+                    <?php endif; ?>
+                  </td>
                 </tr>
               <?php endforeach; ?>
             </tbody>

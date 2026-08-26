@@ -30,6 +30,16 @@ final class PositionApprovalRequest extends BaseModel {
 
     $pdo->exec("
       ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS auto_deduct_unpaid_break TINYINT(1) NOT NULL DEFAULT 0 AFTER regular_hours_per_day
+    ");
+
+    $pdo->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS compressed_workweek TINYINT(1) NOT NULL DEFAULT 0 AFTER auto_deduct_unpaid_break
+    ");
+
+    $pdo->exec("
+      ALTER TABLE payroll_positions
       ADD COLUMN IF NOT EXISTS shift_type VARCHAR(10) NOT NULL DEFAULT 'day' AFTER position_name
     ");
 
@@ -77,6 +87,8 @@ final class PositionApprovalRequest extends BaseModel {
         monthly_salary decimal(12,2) NOT NULL DEFAULT 0.00,
         monthly_no_of_days decimal(10,2) NOT NULL DEFAULT 0.00,
         regular_hours_per_day decimal(5,2) NOT NULL DEFAULT 8.00,
+        auto_deduct_unpaid_break tinyint(1) NOT NULL DEFAULT 0,
+        compressed_workweek tinyint(1) NOT NULL DEFAULT 0,
         daily_rate decimal(12,4) NOT NULL DEFAULT 0.0000,
         hourly_rate decimal(12,4) NOT NULL DEFAULT 0.0000,
         multiplier_profile_id int(11) NOT NULL,
@@ -106,6 +118,16 @@ final class PositionApprovalRequest extends BaseModel {
     self::pdo()->exec("
       ALTER TABLE payroll_position_requests
       ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
+    ");
+
+    self::pdo()->exec("
+      ALTER TABLE payroll_position_requests
+      ADD COLUMN IF NOT EXISTS auto_deduct_unpaid_break TINYINT(1) NOT NULL DEFAULT 0 AFTER regular_hours_per_day
+    ");
+
+    self::pdo()->exec("
+      ALTER TABLE payroll_position_requests
+      ADD COLUMN IF NOT EXISTS compressed_workweek TINYINT(1) NOT NULL DEFAULT 0 AFTER auto_deduct_unpaid_break
     ");
 
     self::pdo()->exec("
@@ -414,6 +436,8 @@ final class PositionApprovalRequest extends BaseModel {
         monthly_salary,
         monthly_no_of_days,
         regular_hours_per_day,
+        auto_deduct_unpaid_break,
+        compressed_workweek,
         daily_rate,
         hourly_rate,
         multiplier_profile_id,
@@ -422,7 +446,7 @@ final class PositionApprovalRequest extends BaseModel {
         submitted_at,
         created_at,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
     ");
     $st->execute([
       $targetId > 0 ? $targetId : null,
@@ -434,6 +458,8 @@ final class PositionApprovalRequest extends BaseModel {
       (float)($data['monthly_salary'] ?? 0),
       (float)($data['monthly_no_of_days'] ?? 0),
       (float)($data['regular_hours_per_day'] ?? 8),
+      !empty($data['auto_deduct_unpaid_break']) ? 1 : 0,
+      !empty($data['compressed_workweek']) ? 1 : 0,
       (float)($data['daily_rate'] ?? 0),
       (float)($data['hourly_rate'] ?? 0),
       (int)($data['multiplier_profile_id'] ?? 0),
@@ -481,6 +507,8 @@ final class PositionApprovalRequest extends BaseModel {
         monthly_salary,
         monthly_no_of_days,
         regular_hours_per_day,
+        auto_deduct_unpaid_break,
+        compressed_workweek,
         daily_rate,
         hourly_rate,
         multiplier_profile_id,
@@ -489,7 +517,7 @@ final class PositionApprovalRequest extends BaseModel {
         submitted_at,
         created_at,
         updated_at
-      ) VALUES (?, ?, 'inactive', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
+      ) VALUES (?, ?, 'inactive', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NOW(), NOW(), NOW())
     ");
     $st->execute([
       $id,
@@ -500,6 +528,8 @@ final class PositionApprovalRequest extends BaseModel {
       (float)($position['monthly_salary'] ?? 0),
       (float)($position['monthly_no_of_days'] ?? 0),
       (float)($position['regular_hours_per_day'] ?? 8),
+      !empty($position['auto_deduct_unpaid_break']) ? 1 : 0,
+      !empty($position['compressed_workweek']) ? 1 : 0,
       (float)($position['daily_rate'] ?? 0),
       (float)($position['hourly_rate'] ?? 0),
       (int)($position['multiplier_profile_id'] ?? 0),
@@ -559,6 +589,8 @@ final class PositionApprovalRequest extends BaseModel {
             monthly_salary,
             monthly_no_of_days,
             regular_hours_per_day,
+            auto_deduct_unpaid_break,
+            compressed_workweek,
             daily_rate,
             hourly_rate,
             multiplier_profile_id,
@@ -566,7 +598,7 @@ final class PositionApprovalRequest extends BaseModel {
             updated_by,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $agencyId,
@@ -576,6 +608,8 @@ final class PositionApprovalRequest extends BaseModel {
           $request['monthly_salary'],
           $request['monthly_no_of_days'],
           $request['regular_hours_per_day'],
+          $request['auto_deduct_unpaid_break'],
+          $request['compressed_workweek'],
           $request['daily_rate'],
           $request['hourly_rate'],
           $request['multiplier_profile_id'],
@@ -614,6 +648,8 @@ final class PositionApprovalRequest extends BaseModel {
             monthly_salary,
             monthly_no_of_days,
             regular_hours_per_day,
+            auto_deduct_unpaid_break,
+            compressed_workweek,
             daily_rate,
             hourly_rate,
             multiplier_profile_id,
@@ -622,7 +658,7 @@ final class PositionApprovalRequest extends BaseModel {
             updated_by,
             created_at,
             updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NOW(), NOW())
         ");
         $apply->execute([
           $agencyId,
@@ -632,6 +668,8 @@ final class PositionApprovalRequest extends BaseModel {
           $request['monthly_salary'],
           $request['monthly_no_of_days'],
           $request['regular_hours_per_day'],
+          $request['auto_deduct_unpaid_break'],
+          $request['compressed_workweek'],
           $request['daily_rate'],
           $request['hourly_rate'],
           $request['multiplier_profile_id'],

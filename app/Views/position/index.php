@@ -56,6 +56,19 @@ if (!function_exists('position_shift_label')) {
     return strtolower(trim((string)$shiftType)) === 'night' ? 'Night Shift' : 'Day Shift';
   }
 }
+
+if (!function_exists('position_work_rules')) {
+  function position_work_rules(array $row): string {
+    $rules = [];
+    if (!empty($row['auto_deduct_unpaid_break'])) {
+      $rules[] = '1-hour unpaid break';
+    }
+    if (!empty($row['compressed_workweek'])) {
+      $rules[] = 'Compressed workweek';
+    }
+    return $rules !== [] ? implode(' / ', $rules) : 'Standard';
+  }
+}
 ?>
 
 <style>
@@ -102,6 +115,36 @@ if (!function_exists('position_shift_label')) {
     border:1px solid #dbeafe;
     background:#eff6ff;
     color:#1d4ed8;
+  }
+
+  .position-work-rule-options{
+    display:grid;
+    gap:8px;
+    margin-top:14px;
+  }
+
+  .position-work-rule-option{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    margin:0;
+    padding:10px 12px;
+    border:1px solid var(--line);
+    border-radius:12px;
+    background:#f8fafc;
+    cursor:pointer;
+  }
+
+  .position-work-rule-option input{
+    width:18px;
+    height:18px;
+    margin:1px 0 0;
+    flex:0 0 auto;
+  }
+
+  .position-work-rule-option strong{
+    display:block;
+    margin-bottom:3px;
   }
 
   .status-approved{
@@ -227,6 +270,7 @@ if (!function_exists('position_shift_label')) {
           <th style="min-width:140px;">Monthly Salary</th>
           <th style="min-width:150px;">Annual Working Days</th>
           <th style="min-width:130px;">Regular Hours</th>
+          <th style="min-width:190px;">Work Rules</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:120px;">Hourly Rate</th>
           <th class="position-actions-col" style="text-align:center;">Actions</th>
@@ -246,6 +290,7 @@ if (!function_exists('position_shift_label')) {
             <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
             <td data-label="Annual Working Days"><?= e((string)$annualWorkingDays) ?> (<?= e((string)$rateYear) ?>)</td>
             <td data-label="Regular Hours"><?= e(number_format((float)($profile['regular_hours_per_day'] ?? 8), 2)) ?></td>
+            <td data-label="Work Rules"><?= e(position_work_rules($profile)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
             <td data-label="Actions" class="position-actions-cell">
@@ -264,6 +309,8 @@ if (!function_exists('position_shift_label')) {
                     data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '')) ?>"
                     data-monthly-no-of-days="<?= e((string)($profile['monthly_no_of_days'] ?? '')) ?>"
                     data-regular-hours-per-day="<?= e((string)($profile['regular_hours_per_day'] ?? '8')) ?>"
+                    data-auto-deduct-unpaid-break="<?= !empty($profile['auto_deduct_unpaid_break']) ? '1' : '0' ?>"
+                    data-compressed-workweek="<?= !empty($profile['compressed_workweek']) ? '1' : '0' ?>"
                     data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '')) ?>"
                     data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '')) ?>"
                   >Edit</button>
@@ -282,7 +329,7 @@ if (!function_exists('position_shift_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="11" style="text-align:center; padding:24px;">
+          <td colspan="12" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No positions yet.</div>
             <div class="small" style="opacity:.8;">Select an agency, then create your first position / designation.</div>
           </td>
@@ -308,6 +355,7 @@ if (!function_exists('position_shift_label')) {
           <th style="min-width:140px;">Monthly Salary</th>
           <th style="min-width:150px;">Annual Working Days</th>
           <th style="min-width:130px;">Regular Hours</th>
+          <th style="min-width:190px;">Work Rules</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:120px;">Hourly Rate</th>
           <th style="min-width:150px;">Updated</th>
@@ -327,6 +375,7 @@ if (!function_exists('position_shift_label')) {
             <td data-label="Monthly Salary"><?= e(number_format((float)($profile['monthly_salary'] ?? 0), 2)) ?></td>
             <td data-label="Annual Working Days"><?= e((string)$annualWorkingDays) ?> (<?= e((string)$rateYear) ?>)</td>
             <td data-label="Regular Hours"><?= e(number_format((float)($profile['regular_hours_per_day'] ?? 8), 2)) ?></td>
+            <td data-label="Work Rules"><?= e(position_work_rules($profile)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($profile['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Hourly Rate"><?= e(number_format((float)($profile['hourly_rate'] ?? 0), 2)) ?></td>
             <td data-label="Updated"><?= e((string)($profile['updated_at'] ?? $profile['created_at'] ?? '')) ?></td>
@@ -335,7 +384,7 @@ if (!function_exists('position_shift_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="12" style="text-align:center; padding:24px;">
+          <td colspan="13" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No inactive position history yet.</div>
             <div class="small" style="opacity:.8;">Past position/designation versions will appear here after approved updates or inactive requests.</div>
           </td>
@@ -362,6 +411,7 @@ if (!function_exists('position_shift_label')) {
           <th style="min-width:140px;">Monthly Salary</th>
           <th style="min-width:120px;">Daily Rate</th>
           <th style="min-width:130px;">Regular Hours</th>
+          <th style="min-width:190px;">Work Rules</th>
           <th style="min-width:160px;">Submitted</th>
           <th style="min-width:110px;">Status</th>
           <th class="position-actions-col" style="text-align:center;">Review</th>
@@ -383,6 +433,7 @@ if (!function_exists('position_shift_label')) {
             <td data-label="Monthly Salary"><?= e(number_format((float)($request['monthly_salary'] ?? 0), 2)) ?></td>
             <td data-label="Daily Rate"><?= e(number_format((float)($request['daily_rate'] ?? 0), 2)) ?></td>
             <td data-label="Regular Hours"><?= e(number_format((float)($request['regular_hours_per_day'] ?? 8), 2)) ?></td>
+            <td data-label="Work Rules"><?= e(position_work_rules($request)) ?></td>
             <td data-label="Submitted">
               <?= e((string)($request['submitted_by_name'] ?? 'Finance')) ?><br>
               <span class="small"><?= e((string)($request['submitted_at'] ?? '')) ?></span>
@@ -432,6 +483,8 @@ if (!function_exists('position_shift_label')) {
                   data-monthly-salary="<?= e((string)($request['monthly_salary'] ?? '')) ?>"
                   data-monthly-no-of-days="<?= e((string)($request['monthly_no_of_days'] ?? '')) ?>"
                   data-regular-hours-per-day="<?= e((string)($request['regular_hours_per_day'] ?? '8')) ?>"
+                  data-auto-deduct-unpaid-break="<?= !empty($request['auto_deduct_unpaid_break']) ? '1' : '0' ?>"
+                  data-compressed-workweek="<?= !empty($request['compressed_workweek']) ? '1' : '0' ?>"
                   data-daily-rate="<?= e((string)($request['daily_rate'] ?? '')) ?>"
                   data-hourly-rate="<?= e((string)($request['hourly_rate'] ?? '')) ?>"
                 >Edit &amp; Resubmit</button>
@@ -446,7 +499,7 @@ if (!function_exists('position_shift_label')) {
         <?php endforeach; ?>
       <?php else: ?>
         <tr>
-          <td colspan="11" style="text-align:center; padding:24px;">
+          <td colspan="12" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;">No approval requests.</div>
             <div class="small" style="opacity:.8;">Finance submissions will appear here for Finance Supervisor review.</div>
           </td>
@@ -536,6 +589,20 @@ if (!function_exists('position_shift_label')) {
             <input class="input" type="number" step="0.01" min="0" name="hourly_rate" id="create_hourly_rate" readonly>
           </div>
           <div class="small" style="align-self:end; padding-bottom:12px;">Daily Rate = Monthly Salary &times; 12 &divide; <?= e((string)$annualWorkingDays) ?>. The divisor is 313 for a normal year and 314 for a leap year.</div>
+        </div>
+
+        <div class="position-work-rule-options">
+          <input type="hidden" name="auto_deduct_unpaid_break" value="0">
+          <label class="position-work-rule-option">
+            <input type="checkbox" name="auto_deduct_unpaid_break" id="create_auto_deduct_unpaid_break" value="1">
+            <span><strong>Automatically deduct 1-hour unpaid break</strong><span class="small">Applies only to a continuous scheduled shift longer than six hours. Short and split-duty schedules are not deducted again.</span></span>
+          </label>
+
+          <input type="hidden" name="compressed_workweek" value="0">
+          <label class="position-work-rule-option">
+            <input type="checkbox" name="compressed_workweek" id="create_compressed_workweek" value="1">
+            <span><strong>Compressed workweek</strong><span class="small">Scheduled hours may exceed eight in a day while remaining regular within the approved 48-hour workweek. Time outside the schedule remains overtime.</span></span>
+          </label>
         </div>
       </div>
 
@@ -629,6 +696,20 @@ if (!function_exists('position_shift_label')) {
             <input class="input" type="number" step="0.01" min="0" name="hourly_rate" id="edit_hourly_rate" value="<?= e(position_value($positionRecord, 'hourly_rate')) ?>" readonly>
           </div>
           <div class="small" style="align-self:end; padding-bottom:12px;">Daily Rate = Monthly Salary &times; 12 &divide; <?= e((string)$annualWorkingDays) ?>. The divisor is 313 for a normal year and 314 for a leap year.</div>
+        </div>
+
+        <div class="position-work-rule-options">
+          <input type="hidden" name="auto_deduct_unpaid_break" value="0">
+          <label class="position-work-rule-option">
+            <input type="checkbox" name="auto_deduct_unpaid_break" id="edit_auto_deduct_unpaid_break" value="1" <?= position_value($positionRecord, 'auto_deduct_unpaid_break') === '1' ? 'checked' : '' ?>>
+            <span><strong>Automatically deduct 1-hour unpaid break</strong><span class="small">Applies only to a continuous scheduled shift longer than six hours. Short and split-duty schedules are not deducted again.</span></span>
+          </label>
+
+          <input type="hidden" name="compressed_workweek" value="0">
+          <label class="position-work-rule-option">
+            <input type="checkbox" name="compressed_workweek" id="edit_compressed_workweek" value="1" <?= position_value($positionRecord, 'compressed_workweek') === '1' ? 'checked' : '' ?>>
+            <span><strong>Compressed workweek</strong><span class="small">Scheduled hours may exceed eight in a day while remaining regular within the approved 48-hour workweek. Time outside the schedule remains overtime.</span></span>
+          </label>
         </div>
       </div>
 
@@ -828,6 +909,8 @@ if (!function_exists('position_shift_label')) {
         var monthlySalaryEl = document.getElementById('edit_monthly_salary');
         var monthlyDaysEl = document.getElementById('edit_monthly_no_of_days');
         var regularHoursEl = document.getElementById('edit_regular_hours_per_day');
+        var autoBreakEl = document.getElementById('edit_auto_deduct_unpaid_break');
+        var compressedWorkweekEl = document.getElementById('edit_compressed_workweek');
         var dailyRateEl = document.getElementById('edit_daily_rate');
         var hourlyRateEl = document.getElementById('edit_hourly_rate');
 
@@ -841,6 +924,8 @@ if (!function_exists('position_shift_label')) {
         if(monthlySalaryEl) monthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
         if(monthlyDaysEl) monthlyDaysEl.value = <?= json_encode((string)$monthlyEquivalentDays) ?>;
         if(regularHoursEl) regularHoursEl.value = openBtn.getAttribute('data-regular-hours-per-day') || '8';
+        if(autoBreakEl) autoBreakEl.checked = openBtn.getAttribute('data-auto-deduct-unpaid-break') === '1';
+        if(compressedWorkweekEl) compressedWorkweekEl.checked = openBtn.getAttribute('data-compressed-workweek') === '1';
         if(dailyRateEl) dailyRateEl.value = openBtn.getAttribute('data-daily-rate') || '0.00';
         if(hourlyRateEl) hourlyRateEl.value = openBtn.getAttribute('data-hourly-rate') || '0.00';
 
@@ -859,6 +944,8 @@ if (!function_exists('position_shift_label')) {
         var createMonthlySalaryEl = document.getElementById('create_monthly_salary');
         var createMonthlyDaysEl = document.getElementById('create_monthly_no_of_days');
         var createRegularHoursEl = document.getElementById('create_regular_hours_per_day');
+        var createAutoBreakEl = document.getElementById('create_auto_deduct_unpaid_break');
+        var createCompressedWorkweekEl = document.getElementById('create_compressed_workweek');
         var createDailyRateEl = document.getElementById('create_daily_rate');
         var createHourlyRateEl = document.getElementById('create_hourly_rate');
 
@@ -875,6 +962,8 @@ if (!function_exists('position_shift_label')) {
           if(createMonthlySalaryEl) createMonthlySalaryEl.value = openBtn.getAttribute('data-monthly-salary') || '';
           if(createMonthlyDaysEl) createMonthlyDaysEl.value = <?= json_encode((string)$monthlyEquivalentDays) ?>;
           if(createRegularHoursEl) createRegularHoursEl.value = openBtn.getAttribute('data-regular-hours-per-day') || '8';
+          if(createAutoBreakEl) createAutoBreakEl.checked = openBtn.getAttribute('data-auto-deduct-unpaid-break') === '1';
+          if(createCompressedWorkweekEl) createCompressedWorkweekEl.checked = openBtn.getAttribute('data-compressed-workweek') === '1';
           if(createDailyRateEl) createDailyRateEl.value = openBtn.getAttribute('data-daily-rate') || '0.00';
           if(createHourlyRateEl) createHourlyRateEl.value = openBtn.getAttribute('data-hourly-rate') || '0.00';
         }

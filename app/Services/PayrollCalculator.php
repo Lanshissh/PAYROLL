@@ -72,6 +72,16 @@ final class PayrollCalculator {
       ADD COLUMN IF NOT EXISTS regular_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER monthly_no_of_days
     ");
 
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS auto_deduct_unpaid_break TINYINT(1) NOT NULL DEFAULT 0 AFTER regular_hours_per_day
+    ");
+
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS compressed_workweek TINYINT(1) NOT NULL DEFAULT 0 AFTER auto_deduct_unpaid_break
+    ");
+
     $st = DB::pdo()->prepare("
       SELECT
         p.id,
@@ -81,6 +91,8 @@ final class PayrollCalculator {
         p.monthly_salary,
         p.monthly_no_of_days,
         p.regular_hours_per_day,
+        p.auto_deduct_unpaid_break,
+        p.compressed_workweek,
         p.daily_rate,
         p.hourly_rate,
         p.multiplier_profile_id,
@@ -148,6 +160,8 @@ final class PayrollCalculator {
       'rate_year' => $rateYear,
       'annual_working_days' => (int)$baseRates['annual_working_days'],
       'regular_hours_per_day' => $regularHoursPerDay,
+      'auto_deduct_unpaid_break' => !empty($profile['auto_deduct_unpaid_break']),
+      'compressed_workweek' => !empty($profile['compressed_workweek']),
       'daily_rate' => $dailyRate,
       'hourly_rate' => $hourlyRate,
       'multiplier_profile_id' => (int)($profile['multiplier_profile_id'] ?? 0),
@@ -363,9 +377,11 @@ final class PayrollCalculator {
         $dailyRegularMinutes = $regularHoursPerDay > 0
           ? (int)round($regularHoursPerDay * 60)
           : 0;
-        $positionExcessMinutes = $dailyRegularMinutes > 0
+        $positionExcessMinutes = !empty($rates['compressed_workweek'])
+          ? $otMinutes
+          : ($dailyRegularMinutes > 0
           ? max(0, $worked - $dailyRegularMinutes)
-          : $otMinutes;
+          : $otMinutes);
         $classifiedOtMinutes = min($worked, $otMinutes, $positionExcessMinutes);
         $ot += $classifiedOtMinutes;
         $baseMinutes = max(0, $worked - $classifiedOtMinutes);
@@ -443,11 +459,31 @@ final class PayrollCalculator {
           && $monthlySalary > 0
           && $monthlyNoOfDays > 0
           && $periodDays >= (int)ceil($monthlyNoOfDays);
+        $compressedShortfallMinutes = 0;
+        if ($usesMonthlySalaryBasis && !empty($bucketRates['compressed_workweek'])) {
+          $scheduledRegularMinutes = self::scheduledRegularMinutesForEmployeePosition(
+            $employeeId,
+            $from,
+            $to,
+            $buildingId,
+            (string)($bucket['position'] ?? ''),
+            !empty($bucketRates['auto_deduct_unpaid_break'])
+          );
+          $actualBaseMinutes = (int)$bucket['regular_minutes']
+            + (int)$bucket['holiday_minutes']
+            + (int)$bucket['special_holiday_minutes']
+            + (int)$bucket['sunday_minutes'];
+          $compressedShortfallMinutes = max(0, $scheduledRegularMinutes - $actualBaseMinutes);
+        }
 
         if ($usesMonthlySalaryBasis) {
-          $absentDays = max(0, $scheduledDays - (int)$bucket['days_present']);
-          $absenceDeduction = $bucketDailyRate * $absentDays * $regularMultiplier;
-          $regularPay += max(0.0, ($monthlySalary * $regularMultiplier) - $absenceDeduction);
+          if (!empty($bucketRates['compressed_workweek'])) {
+            $regularPay += max(0.0, $monthlySalary * $regularMultiplier);
+          } else {
+            $absentDays = max(0, $scheduledDays - (int)$bucket['days_present']);
+            $absenceDeduction = $bucketDailyRate * $absentDays * $regularMultiplier;
+            $regularPay += max(0.0, ($monthlySalary * $regularMultiplier) - $absenceDeduction);
+          }
         } else {
           $regularPay += self::computeRegularBasePay(
             (int)$bucket['regular_minutes'],
@@ -477,7 +513,13 @@ final class PayrollCalculator {
         // Minute-based pay already excludes late and undertime from the
         // credited regular minutes. Deduct them separately only when regular
         // pay came from the full monthly-salary basis.
-        if ($usesMonthlySalaryBasis) {
+        if ($usesMonthlySalaryBasis && !empty($bucketRates['compressed_workweek'])) {
+          $deductions += self::computeByMinutes(
+            $bucketHourlyRate,
+            $compressedShortfallMinutes,
+            $regularMultiplier
+          );
+        } elseif ($usesMonthlySalaryBasis) {
           $bucketDeductMinutes = max(0, (int)$bucket['late_minutes'] + (int)$bucket['ut_minutes']);
           $bucketBaseMinutes = max(
             0,
@@ -491,7 +533,9 @@ final class PayrollCalculator {
         }
 
         $bucketAbsentDays = $usesMonthlySalaryBasis
-          ? max(0, $scheduledDays - (int)$bucket['days_present'])
+          ? (!empty($bucketRates['compressed_workweek']) && $regularHoursPerDay > 0
+            ? $compressedShortfallMinutes / ($regularHoursPerDay * 60)
+            : max(0, $scheduledDays - (int)$bucket['days_present']))
           : 0;
         $bucketRegularPay = $usesMonthlySalaryBasis
           ? max(0.0, ($monthlySalary * $regularMultiplier) - ($bucketDailyRate * $bucketAbsentDays * $regularMultiplier))
@@ -508,7 +552,14 @@ final class PayrollCalculator {
           && $bucketDailyRate > 0;
         $bucketDeductionMinutes = 0;
         $bucketDeductionPay = 0.0;
-        if ($usesMonthlySalaryBasis) {
+        if ($usesMonthlySalaryBasis && !empty($bucketRates['compressed_workweek'])) {
+          $bucketDeductionMinutes = $compressedShortfallMinutes;
+          $bucketDeductionPay = self::computeByMinutes(
+            $bucketHourlyRate,
+            $bucketDeductionMinutes,
+            $regularMultiplier
+          );
+        } elseif ($usesMonthlySalaryBasis) {
           $bucketDeductionMinutes = max(0, (int)$bucket['late_minutes'] + (int)$bucket['ut_minutes']);
           $bucketBaseMinutes = max(
             0,
@@ -532,6 +583,8 @@ final class PayrollCalculator {
           'monthly_salary' => round($monthlySalary, 4),
           'monthly_no_of_days' => round($monthlyNoOfDays, 4),
           'regular_hours_per_day' => round((float)($bucketRates['regular_hours_per_day'] ?? 0), 4),
+          'auto_deduct_unpaid_break' => !empty($bucketRates['auto_deduct_unpaid_break']),
+          'compressed_workweek' => !empty($bucketRates['compressed_workweek']),
           'daily_rate' => round($bucketDailyRate, 6),
           'hourly_rate' => round($bucketHourlyRate, 6),
           'uses_monthly_salary_basis' => $usesMonthlySalaryBasis,
@@ -539,7 +592,7 @@ final class PayrollCalculator {
           'semimonthly_day_factor' => round($semiMonthlyDayFactor, 4),
           'scheduled_days' => $scheduledDays,
           'days_present' => (int)$bucket['days_present'],
-          'absent_days' => $bucketAbsentDays,
+          'absent_days' => round((float)$bucketAbsentDays, 4),
           'late_minutes' => (int)$bucket['late_minutes'],
           'ut_minutes' => (int)$bucket['ut_minutes'],
           'deduction_minutes' => $bucketDeductionMinutes,
@@ -744,6 +797,79 @@ final class PayrollCalculator {
     }
 
     return max(0.0, self::computeByMinutes($hourlyRate, $minutes, $regularMultiplier));
+  }
+
+  private static function scheduledRegularMinutesForEmployeePosition(
+    int $employeeId,
+    string $from,
+    string $to,
+    ?int $buildingId,
+    string $position,
+    bool $autoDeductUnpaidBreak
+  ): int {
+    $position = trim($position);
+    if ($employeeId <= 0 || $from === '' || $to === '' || $position === '') {
+      return 0;
+    }
+
+    $sql = "SELECT es.work_date, es.first_duty_in, es.first_duty_out, es.second_duty_in, es.second_duty_out
+      FROM employee_schedules es
+      JOIN employees e ON e.id = es.employee_id
+      WHERE es.employee_id = ?
+        AND es.work_date BETWEEN ? AND ?
+        AND LOWER(TRIM(COALESCE(NULLIF(es.position_name, ''), e.position))) = LOWER(?)";
+    $params = [$employeeId, $from, $to, $position];
+    if ($buildingId !== null && $buildingId > 0) {
+      $sql .= " AND es.building_id = ?";
+      $params[] = $buildingId;
+    }
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+    return self::scheduledRegularMinutesForRows($st->fetchAll(), $autoDeductUnpaidBreak);
+  }
+
+  private static function scheduledRegularMinutesForRows(array $rows, bool $autoDeductUnpaidBreak): int {
+    $minutes = 0;
+
+    foreach ($rows as $row) {
+      if (!is_array($row)) {
+        continue;
+      }
+      $date = (string)($row['work_date'] ?? '');
+      $firstIn = trim((string)($row['first_duty_in'] ?? ''));
+      $firstOut = trim((string)($row['first_duty_out'] ?? ''));
+      $secondIn = trim((string)($row['second_duty_in'] ?? ''));
+      $secondOut = trim((string)($row['second_duty_out'] ?? ''));
+      $pairs = $firstIn !== '' && $firstOut === '' && $secondIn === '' && $secondOut !== ''
+        ? [[$firstIn, $secondOut]]
+        : [[$firstIn, $firstOut], [$secondIn, $secondOut]];
+      $rowMinutes = 0;
+      $segmentCount = 0;
+
+      foreach ($pairs as [$startValue, $endValue]) {
+        if ($startValue === '' || $endValue === '') {
+          continue;
+        }
+        $start = strtotime($date . ' ' . $startValue);
+        $end = strtotime($date . ' ' . $endValue);
+        if ($start === false || $end === false) {
+          continue;
+        }
+        if ($end <= $start) {
+          $end += 86400;
+        }
+        $rowMinutes += max(0, (int)round(($end - $start) / 60));
+        $segmentCount++;
+      }
+
+      if ($autoDeductUnpaidBreak && $segmentCount === 1 && $rowMinutes > 360) {
+        $rowMinutes = max(0, $rowMinutes - 60);
+      }
+      $minutes += $rowMinutes;
+    }
+
+    return $minutes;
   }
 
   private static function scheduledDaysForEmployee(int $employeeId, string $from, string $to, ?int $buildingId): int {

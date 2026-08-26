@@ -488,9 +488,6 @@ $formatRoleLabel = static function (string $role): string {
     <button class="btn primary" id="tourAddUserBtn" type="button" data-open-modal="userCreateModal">
       + Add System User
     </button>
-    <button class="btn btn-secondary" type="button" data-open-modal="usersFilterModal">
-      Filter
-    </button>
   </div>
 
   <div class="card">
