@@ -360,7 +360,7 @@ final class EmployeesController extends BaseController {
 
       $positionRate = $positionRates[$agencyId][$this->normalizePositionLookupKey($position)] ?? null;
       if ($positionRate === null) {
-        $errors[] = "Row {$lineNo}: Position/designation must match an active payroll position.";
+        $errors[] = "Row {$lineNo}: Position/designation must match an active billing position.";
         $skipped++;
         continue;
       }

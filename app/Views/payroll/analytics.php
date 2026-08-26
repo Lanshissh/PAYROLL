@@ -2740,11 +2740,11 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
     <article class="analytics-panel analytics-intro-panel">
       <div class="analytics-panel-body analytics-intro-body">
         <div style="display:grid; gap:14px;">
-          <span class="analytics-brand-chip">Payroll Intelligence</span>
+          <span class="analytics-brand-chip">Billing Intelligence</span>
           <h1 class="analytics-title">ANALYTICS <span class="accent">&amp; REPORTS</span></h1>
           <div class="analytics-subtitle">
-            A cleaner payroll dashboard built from your real voucher data, with a brighter bento layout for monthly trends,
-            payroll mix, agencies, and top contributors.
+            A cleaner billing dashboard built from your real voucher data, with a brighter bento layout for monthly trends,
+            billing mix, agencies, and top contributors.
           </div>
         </div>
 
@@ -2775,11 +2775,11 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
             <div class="analytics-scope-value"><?= e((string)$selectedYear) ?></div>
           </div>
           <div class="analytics-scope-card">
-            <div class="analytics-scope-label">Payroll Runs</div>
+            <div class="analytics-scope-label">Billing Runs</div>
             <div class="analytics-scope-value"><?= e((string)($summary['payroll_runs'] ?? 0)) ?></div>
           </div>
           <div class="analytics-scope-card">
-            <div class="analytics-scope-label">Payroll Total</div>
+            <div class="analytics-scope-label">Billing Total</div>
             <div class="analytics-scope-value"><?= e(analytics_compact_money((float)($summary['total_payroll'] ?? 0))) ?></div>
           </div>
         </div>
@@ -2854,12 +2854,12 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
   <section class="analytics-kpi-grid">
     <?php
       $kpis = [
-        ['label' => 'Headcount', 'value' => number_format((float)($summary['headcount'] ?? 0), 0), 'note' => 'Distinct employees with payroll rows in scope.', 'color' => 'linear-gradient(90deg, #06b6d4 0%, #22d3ee 100%)', 'class' => ''],
-        ['label' => 'Total Payroll', 'value' => analytics_compact_money((float)($summary['total_payroll'] ?? 0)), 'note' => 'Combined subtotal pay across payroll voucher items.', 'color' => 'linear-gradient(90deg, #c084fc 0%, #a855f7 100%)', 'class' => 'analytics-kpi-wide'],
-        ['label' => 'Total Salary', 'value' => analytics_compact_money((float)($summary['total_salaries'] ?? 0)), 'note' => 'Base salary contribution inside the current payroll scope.', 'color' => 'linear-gradient(90deg, #22c55e 0%, #10b981 100%)', 'class' => 'analytics-kpi-wide'],
+        ['label' => 'Headcount', 'value' => number_format((float)($summary['headcount'] ?? 0), 0), 'note' => 'Distinct employees with billing rows in scope.', 'color' => 'linear-gradient(90deg, #06b6d4 0%, #22d3ee 100%)', 'class' => ''],
+        ['label' => 'Total Billing', 'value' => analytics_compact_money((float)($summary['total_payroll'] ?? 0)), 'note' => 'Combined subtotal pay across billing voucher items.', 'color' => 'linear-gradient(90deg, #c084fc 0%, #a855f7 100%)', 'class' => 'analytics-kpi-wide'],
+        ['label' => 'Total Salary', 'value' => analytics_compact_money((float)($summary['total_salaries'] ?? 0)), 'note' => 'Base salary contribution inside the current billing scope.', 'color' => 'linear-gradient(90deg, #22c55e 0%, #10b981 100%)', 'class' => 'analytics-kpi-wide'],
         ['label' => 'Total Benefits', 'value' => analytics_compact_money((float)($summary['total_benefits'] ?? 0)), 'note' => 'Holiday, overtime, night diff, and adjustments combined.', 'color' => 'linear-gradient(90deg, #fb7185 0%, #f43f5e 100%)', 'class' => ''],
-        ['label' => 'Average Salary', 'value' => analytics_compact_money((float)($summary['average_salary'] ?? 0)), 'note' => 'Average base salary per payroll item in scope.', 'color' => 'linear-gradient(90deg, #10b981 0%, #14b8a6 100%)', 'class' => ''],
-        ['label' => 'Average Benefit', 'value' => analytics_compact_money((float)($summary['average_benefit'] ?? 0)), 'note' => 'Average variable pay per payroll item in scope.', 'color' => 'linear-gradient(90deg, #f59e0b 0%, #fb923c 100%)', 'class' => ''],
+        ['label' => 'Average Salary', 'value' => analytics_compact_money((float)($summary['average_salary'] ?? 0)), 'note' => 'Average base salary per billing item in scope.', 'color' => 'linear-gradient(90deg, #10b981 0%, #14b8a6 100%)', 'class' => ''],
+        ['label' => 'Average Benefit', 'value' => analytics_compact_money((float)($summary['average_benefit'] ?? 0)), 'note' => 'Average variable pay per billing item in scope.', 'color' => 'linear-gradient(90deg, #f59e0b 0%, #fb923c 100%)', 'class' => ''],
       ];
     ?>
     <?php foreach ($kpis as $kpi): ?>
@@ -2986,7 +2986,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
                 <span>Finished voucher date</span>
                 <select class="input" name="report_from" data-report-voucher-date disabled>
                   <?php if (empty($finishedVoucherDates)): ?>
-                    <option value="">No finished payroll vouchers found</option>
+                    <option value="">No finished billing vouchers found</option>
                   <?php else: ?>
                     <?php foreach ($finishedVoucherDates as $dateLabel): ?>
                       <?php
@@ -3375,7 +3375,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <?php endif; ?>
       <?php else: ?>
         <div class="analytics-report-empty">
-          Open <strong>Generate Standard Reports</strong>, choose a template, then generate a clean table for payroll, workforce, scheduling, overtime, day-off, or reliever approvals.
+          Open <strong>Generate Standard Reports</strong>, choose a template, then generate a clean table for billing, workforce, scheduling, overtime, day-off, or reliever approvals.
         </div>
       <?php endif; ?>
     </div>
@@ -3387,8 +3387,8 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <div class="analytics-panel-body">
           <div class="analytics-panel-head">
             <div>
-              <h2>Total Payroll by Month</h2>
-              <p>Monthly subtotal pay based on payroll vouchers ending inside <?= e((string)$selectedYear) ?>.</p>
+              <h2>Total Billing by Month</h2>
+              <p>Monthly subtotal pay based on billing vouchers ending inside <?= e((string)$selectedYear) ?>.</p>
             </div>
             <span class="analytics-pill"><?= e((string)($summary['payroll_runs'] ?? 0)) ?> vouchers</span>
           </div>
@@ -3410,7 +3410,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
               <?php endforeach; ?>
             </div>
           <?php else: ?>
-            <div class="analytics-empty">No monthly payroll data is available for the selected scope yet. Once vouchers are recorded for <?= e((string)$selectedYear) ?>, the month-by-month chart will appear here.</div>
+            <div class="analytics-empty">No monthly billing data is available for the selected scope yet. Once vouchers are recorded for <?= e((string)$selectedYear) ?>, the month-by-month chart will appear here.</div>
           <?php endif; ?>
         </div>
       </div>
@@ -3419,7 +3419,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <div class="analytics-panel-body">
           <div class="analytics-panel-head">
             <div>
-              <h2>Top Payroll Contributors</h2>
+              <h2>Top Billing Contributors</h2>
               <p>Employee-level totals for the current filter in a clean report view.</p>
             </div>
             <span class="analytics-pill"><?= e((string)count($topEmployees)) ?> employees</span>
@@ -3432,7 +3432,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
                   <tr>
                     <th>Employee Name</th>
                     <th>Position</th>
-                    <th>Total Payroll</th>
+                    <th>Total Billing</th>
                     <th>Total Salary</th>
                     <th>Overtime</th>
                     <th>Holiday</th>
@@ -3449,7 +3449,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
                         <div class="analytics-subtext"><?= e((string)($employee['employee_no'] ?? '')) ?></div>
                       </td>
                       <td data-label="Position"><?= e((string)($employee['position'] ?? '')) ?></td>
-                      <td data-label="Total Payroll"><?= e(analytics_money((float)($employee['total_payroll'] ?? 0))) ?></td>
+                      <td data-label="Total Billing"><?= e(analytics_money((float)($employee['total_payroll'] ?? 0))) ?></td>
                       <td data-label="Total Salary"><?= e(analytics_money((float)($employee['total_salary'] ?? 0))) ?></td>
                       <td data-label="Overtime"><?= e(analytics_money((float)($employee['overtime_pay'] ?? 0))) ?></td>
                       <td data-label="Holiday"><?= e(analytics_money((float)($employee['holiday_pay'] ?? 0))) ?></td>
@@ -3461,7 +3461,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
               </table>
             </div>
             <?php if ($contributorsPageCount > 1): ?>
-              <div class="analytics-card-pagination" aria-label="Top payroll contributors pagination">
+              <div class="analytics-card-pagination" aria-label="Top billing contributors pagination">
                 <div class="analytics-page-count">
                   Showing <strong><?= e((string)$contributorsFrom) ?>-<?= e((string)$contributorsTo) ?></strong>
                   of <strong><?= e((string)$contributorsTotal) ?></strong> employees
@@ -3490,7 +3490,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
               </div>
             <?php endif; ?>
           <?php else: ?>
-            <div class="analytics-empty">No payroll employee rows are available for the selected filters.</div>
+            <div class="analytics-empty">No billing employee rows are available for the selected filters.</div>
           <?php endif; ?>
         </div>
       </div>
@@ -3499,8 +3499,8 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <div class="analytics-panel-body">
           <div class="analytics-panel-head">
             <div>
-              <h2>Payroll by Job Title</h2>
-              <p>Highest-paying positions in the selected payroll scope.</p>
+              <h2>Billing by Job Title</h2>
+              <p>Highest-paying positions in the selected billing scope.</p>
             </div>
           </div>
 
@@ -3520,7 +3520,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
               <?php endforeach; ?>
             </div>
           <?php else: ?>
-            <div class="analytics-empty">Job-title totals will appear here once payroll items are available.</div>
+            <div class="analytics-empty">Job-title totals will appear here once billing items are available.</div>
           <?php endif; ?>
         </div>
       </div>
@@ -3531,7 +3531,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <div class="analytics-panel-body">
           <div class="analytics-panel-head">
             <div>
-              <h2>Payroll Breakdown</h2>
+              <h2>Billing Breakdown</h2>
               <p>Distribution of salary and variable pay components.</p>
             </div>
           </div>
@@ -3541,7 +3541,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
               <div class="analytics-donut-hole">
                 <div>
                   <div class="analytics-donut-total"><?= e(analytics_compact_money($breakdownTotal)) ?></div>
-                  <div class="analytics-donut-caption">Payroll Total</div>
+                  <div class="analytics-donut-caption">Billing Total</div>
                 </div>
               </div>
             </div>
@@ -3566,8 +3566,8 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <div class="analytics-panel-body">
           <div class="analytics-panel-head">
             <div>
-              <h2>Payroll by Workflow Stage</h2>
-              <p>How current payroll value is distributed across voucher status.</p>
+              <h2>Billing by Workflow Stage</h2>
+              <p>How current billing value is distributed across voucher status.</p>
             </div>
           </div>
 
@@ -3601,7 +3601,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
         <div class="analytics-panel-body">
           <div class="analytics-panel-head">
             <div>
-              <h2>Payroll by Agency</h2>
+              <h2>Billing by Agency</h2>
               <p>Agency totals inside the current analytics scope.</p>
             </div>
           </div>
@@ -3622,7 +3622,7 @@ $personnelDeploymentTotalHours = (string)($activeReportData['total_hours_label']
               <?php endforeach; ?>
             </div>
           <?php else: ?>
-            <div class="analytics-empty">Agency totals will appear here once payroll vouchers exist in scope.</div>
+            <div class="analytics-empty">Agency totals will appear here once billing vouchers exist in scope.</div>
           <?php endif; ?>
         </div>
       </div>

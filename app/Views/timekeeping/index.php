@@ -749,7 +749,7 @@ if (!$hasScheduleDateRange && !$needsAgencySelection && !empty($agencyId) && (in
     $scheduleViewerReminder = [
       'tone' => 'approved',
       'title' => 'Schedule period is already approved',
-      'body' => 'This selected schedule period is fully approved and ready to move forward for payroll preparation.',
+      'body' => 'This selected schedule period is fully approved and ready to move forward for billing preparation.',
     ];
   }
 } elseif ($scheduleViewerStatusCounts['draft'] > 0) {
@@ -2323,7 +2323,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             <div class="timekeeping-kicker">Scheduling Module</div>
             <h2 style="margin-bottom:8px;">Employee Scheduling</h2>
             <div class="small" style="margin-bottom:12px;">
-              This page is for <strong>agency scheduling</strong>. Imported schedule periods follow BU Operation review, then BU Head final approval before payroll preparation.
+              This page is for <strong>agency scheduling</strong>. Imported schedule periods follow BU Operation review, then BU Head final approval before billing preparation.
             </div>
           </div>
 
@@ -2349,7 +2349,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
             <div class="timekeeping-process-step">
               <div class="timekeeping-process-step-num">4</div>
               <div style="font-weight:800; margin-bottom:6px;">Approved Schedule Period</div>
-              <div class="small">The schedule period is fully approved and ready to move forward for payroll preparation.</div>
+              <div class="small">The schedule period is fully approved and ready to move forward for billing preparation.</div>
             </div>
           </div>
         </div>
@@ -2502,7 +2502,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
           >
             <div class="small">Approved Periods</div>
             <div class="schedule-browser-dashboard-value"><?= e((string)($scheduleViewerStatusCounts['approved'] ?? 0)) ?></div>
-            <div class="small">Agency schedule periods already cleared and ready for payroll preparation.</div>
+            <div class="small">Agency schedule periods already cleared and ready for billing preparation.</div>
           </button>
         </div>
 
@@ -2786,7 +2786,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                       data-review-from="<?= e($periodFrom) ?>"
                       data-review-to="<?= e($periodTo) ?>"
                       data-review-title="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve Security Schedule Period' : 'Final Approve Schedule Period') ?>"
-                      data-review-subtitle="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Add Security Head remarks before sending this period to BU Head.' : 'Add final approval remarks before clearing this period for payroll.') ?>"
+                      data-review-subtitle="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Add Security Head remarks before sending this period to BU Head.' : 'Add final approval remarks before clearing this period for billing.') ?>"
                       data-review-placeholder="Add approval remarks, minimum 5 words."
                       data-review-submit-label="<?= e($periodFinalApprovalLabel === 'Security Head' ? 'Approve and Send to BU Head' : 'Final Approve as BU Head') ?>"
                       data-review-tone="primary"
@@ -2943,7 +2943,7 @@ $scheduleFilterPath = in_array($scheduleFilterPath, ['/timekeeping', '/schedulin
                     data-review-from="<?= e((string)$from) ?>"
                     data-review-to="<?= e((string)$to) ?>"
                     data-review-title="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve Security Schedule Period' : 'Final Approve Schedule Period') ?>"
-                    data-review-subtitle="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Add Security Head remarks before sending this period to BU Head.' : 'Add final approval remarks before clearing this period for payroll.') ?>"
+                    data-review-subtitle="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Add Security Head remarks before sending this period to BU Head.' : 'Add final approval remarks before clearing this period for billing.') ?>"
                     data-review-placeholder="Add approval remarks, minimum 5 words."
                     data-review-submit-label="<?= e($scheduleFinalApprovalLabel === 'Security Head' ? 'Approve and Send to BU Head' : 'Final Approve as BU Head') ?>"
                     data-review-tone="primary"

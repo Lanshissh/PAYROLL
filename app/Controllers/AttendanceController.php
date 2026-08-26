@@ -1472,7 +1472,7 @@ final class AttendanceController extends BaseController {
       ],
       [
         'key' => 'bu_head_approved',
-        'label' => 'Approved / Ready for Payroll',
+        'label' => 'Approved / Ready for Billing',
         'time' => $attendanceApproval['bu_head_approved_at'] ?? ($attendanceApproval['operation_approved_at'] ?? null),
       ],
     ];
@@ -6499,11 +6499,11 @@ final class AttendanceController extends BaseController {
         $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
         'attendance_operation_approved',
         'Attendance Approved by BU Operation',
-        "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was approved by BU Operation and is ready for payroll preparation.",
+        "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} was approved by BU Operation and is ready for billing preparation.",
         '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
       );
 
-      flash_set('success', 'Attendance approved by BU Operation and ready for payroll preparation.');
+      flash_set('success', 'Attendance approved by BU Operation and ready for billing preparation.');
     }
     $this->redirect($redirect);
   }
@@ -6666,10 +6666,10 @@ final class AttendanceController extends BaseController {
         $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
         'schedule_approved',
         'Schedule Period Approved',
-        "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is final approved and ready for payroll preparation.",
+        "Schedule period for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is final approved and ready for billing preparation.",
         '/timekeeping?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
       );
-      $message = 'Schedule period final approved by BU Head and ready for payroll preparation.';
+      $message = 'Schedule period final approved by BU Head and ready for billing preparation.';
       if ($refreshedScheduleTimesheets > 0) {
         $message .= " Attendance refreshed: {$refreshedScheduleTimesheets}.";
       }
@@ -6678,10 +6678,10 @@ final class AttendanceController extends BaseController {
         $this->notificationRecipients($agencyId, ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
         'attendance_approved',
         'Attendance Approved',
-        "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is approved by Security Head and ready for payroll preparation.",
+        "Attendance for agency #{$agencyId}, building #{$buildingId}, from {$from} to {$to} is approved by Security Head and ready for billing preparation.",
         '/attendance?agency_id=' . urlencode((string)$agencyId) . '&building_id=' . urlencode((string)$buildingId) . '&from=' . urlencode($from) . '&to=' . urlencode($to)
       );
-      $message = 'Attendance approved by Security Head and ready for payroll preparation.';
+      $message = 'Attendance approved by Security Head and ready for billing preparation.';
     }
 
     if ($approvedImportedOt > 0) {
@@ -7133,18 +7133,18 @@ final class AttendanceController extends BaseController {
       $approvalSync = $this->syncApprovedOvertimeToAttendanceAndPayroll($row, (int)Auth::id());
 
       AuditLog::log((int)Auth::id(), 'Overtime Approved',
-        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nAttendance Regenerated: " . (int)($approvalSync['timesheets_generated'] ?? 0) . "\nPayroll Runs Adjusted: " . (int)($approvalSync['payroll_runs_adjusted'] ?? 0) . "\nRemarks: {$remarks}"
+        "OT ID: {$id}\nTimesheet ID: {$row['timesheet_id']}\nEmployee ID: {$row['employee_id']}\nDate: {$row['work_date']}\nMinutes OT: {$row['minutes_ot']}\nAttendance Regenerated: " . (int)($approvalSync['timesheets_generated'] ?? 0) . "\nBilling Runs Adjusted: " . (int)($approvalSync['payroll_runs_adjusted'] ?? 0) . "\nRemarks: {$remarks}"
       );
 
       $this->pushWorkflowNotification(
         $this->notificationRecipients((int)($row['agency_id'] ?? 0), ['agency', 'bu_head'], ['admin', 'finance'], [(int)Auth::id()]),
         'overtime_approved',
         'Overtime Approved',
-        "Overtime request #{$id} for {$row['work_date']} was approved and can move into payroll.",
+        "Overtime request #{$id} for {$row['work_date']} was approved and can move into billing.",
         '/attendance/overtime?status=approved&agency_id=' . urlencode((string)($row['agency_id'] ?? 0))
       );
 
-      flash_set('success','OT approved by BU Head for payroll and moved to the Approved list.' . $this->overtimeApprovalSyncFlashMessage($approvalSync));
+      flash_set('success','OT approved by BU Head for billing and moved to the Approved list.' . $this->overtimeApprovalSyncFlashMessage($approvalSync));
       $redir = $buildOvertimeRedirect('approved');
     } else {
       if ($u['role'] !== 'bu_head') {
@@ -7220,7 +7220,7 @@ final class AttendanceController extends BaseController {
       $summary['errors']++;
       AuditLog::log(
         $actorId,
-        'Approved Overtime Payroll Refresh Failed',
+        'Approved Overtime Billing Refresh Failed',
         "OT ID: " . (int)($overtimeRow['id'] ?? 0) . "\nAgency ID: {$agencyId}\nDate: {$workDate}\nError: " . ($e->getMessage() !== '' ? $e->getMessage() : get_class($e))
       );
     }
@@ -7301,11 +7301,11 @@ final class AttendanceController extends BaseController {
     }
 
     if ((int)($summary['payroll_runs_adjusted'] ?? 0) > 0) {
-      $parts[] = (int)$summary['payroll_runs_adjusted'] . ' payroll voucher(s) adjusted';
+      $parts[] = (int)$summary['payroll_runs_adjusted'] . ' billing voucher(s) adjusted';
     }
 
     if ((int)($summary['payroll_runs_released'] ?? 0) > 0) {
-      $parts[] = (int)$summary['payroll_runs_released'] . ' released payroll voucher(s) left unchanged';
+      $parts[] = (int)$summary['payroll_runs_released'] . ' released billing voucher(s) left unchanged';
     }
 
     if ((int)($summary['errors'] ?? 0) > 0) {
@@ -10370,8 +10370,8 @@ final class AttendanceController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval, bool $useTwoStepWorkflow = false): string {
     return match ($this->attendanceWorkflowStage($approval, $useTwoStepWorkflow)) {
       'agency_submitted' => 'Submitted by Agency',
-      'operation_approved' => 'Approved / Ready for Payroll',
-      'bu_head_approved' => 'Approved / Ready for Payroll',
+      'operation_approved' => 'Approved / Ready for Billing',
+      'bu_head_approved' => 'Approved / Ready for Billing',
       default => 'Draft',
     };
   }
@@ -10411,7 +10411,7 @@ final class AttendanceController extends BaseController {
       'operation_approved' => $category === 'security'
         ? 'Approved by Security Head / Waiting for BU Head'
         : 'Approved by BU Operation / Waiting for BU Head',
-      'bu_head_approved' => 'Approved / Ready for Payroll',
+      'bu_head_approved' => 'Approved / Ready for Billing',
       default => 'Draft',
     };
   }
@@ -10421,8 +10421,8 @@ final class AttendanceController extends BaseController {
 
     return match ($stage) {
       'agency_submitted' => $message . ' This attendance is already submitted and waiting for BU Operation review.',
-      'operation_approved' => $message . ' This attendance is already approved and ready for payroll, so it cannot be submitted again.',
-      'bu_head_approved' => $message . ' This attendance is already approved and ready for payroll, so it cannot be submitted again.',
+      'operation_approved' => $message . ' This attendance is already approved and ready for billing, so it cannot be submitted again.',
+      'bu_head_approved' => $message . ' This attendance is already approved and ready for billing, so it cannot be submitted again.',
       default => $message . ' Agency may now submit attendance to BU Operation for approval. Use the Overtime Request page when OT needs to be routed for review.',
     };
   }
@@ -10430,8 +10430,8 @@ final class AttendanceController extends BaseController {
   private function attendanceSubmitBlockedMessage(string $stage): string {
     return match ($stage) {
       'agency_submitted' => 'This attendance was already submitted and is waiting for BU Operation review.',
-      'operation_approved' => 'This attendance period is already approved and ready for payroll. Only draft attendance can be submitted.',
-      'bu_head_approved' => 'This attendance period is already approved and ready for payroll. Only draft attendance can be submitted.',
+      'operation_approved' => 'This attendance period is already approved and ready for billing. Only draft attendance can be submitted.',
+      'bu_head_approved' => 'This attendance period is already approved and ready for billing. Only draft attendance can be submitted.',
       default => 'Only draft attendance can be submitted.',
     };
   }

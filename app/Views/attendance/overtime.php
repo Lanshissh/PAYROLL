@@ -113,13 +113,13 @@ if ($totalRequests <= 0) {
   $otViewerReminder = [
     'tone' => 'declined',
     'title' => 'Some overtime requests were declined',
-    'body' => $declinedCount . ' request(s) were declined and will stay out of payroll.',
+    'body' => $declinedCount . ' request(s) were declined and will stay out of billing.',
   ];
 } else {
   $otViewerReminder = [
     'tone' => 'approved',
     'title' => 'Overtime requests are already approved',
-    'body' => $approvedCount . ' request(s) are approved and ready for payroll processing.',
+    'body' => $approvedCount . ' request(s) are approved and ready for billing processing.',
   ];
 }
 ?>
@@ -1022,7 +1022,7 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
     <div class="modal-body">
       <p class="ot-hero-lead">
         Review, approve, and track overtime requests with the same control-room flow used in Timekeeping.
-        Approved OT is the only overtime that moves into payroll.
+        Approved OT is the only overtime that moves into billing.
       </p>
 
       <div class="ot-process-grid" aria-label="Overtime approval flow">
@@ -1038,8 +1038,8 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
         </div>
         <div class="ot-process-step">
           <span class="ot-process-step-num">3</span>
-          <strong>Payroll reads approved</strong>
-          <span>Pending or declined requests stay out of payroll computation.</span>
+          <strong>Billing reads approved</strong>
+          <span>Pending or declined requests stay out of billing computation.</span>
         </div>
       </div>
     </div>

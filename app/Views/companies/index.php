@@ -232,7 +232,7 @@ if (!empty($companies) && is_array($companies)) {
     <div class="companies-panel-head">
       <div>
         <h2>Company Directory</h2>
-        <p>Manage company records and the building assignments used across payroll workflows.</p>
+        <p>Manage company records and the building assignments used across billing workflows.</p>
       </div>
       <span class="companies-count-pill"><?= e((string)count($companies)) ?> shown</span>
     </div>

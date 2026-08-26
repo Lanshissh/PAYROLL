@@ -129,7 +129,7 @@ $workflowSteps = $workflowSteps ?? ($useTwoStepWorkflow
       ],
       [
         'key' => 'bu_head_approved',
-        'label' => 'Approved Schedule Period / Ready for Payroll',
+        'label' => 'Approved Schedule Period / Ready for Billing',
         'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
       ],
     ]
@@ -146,7 +146,7 @@ $workflowSteps = $workflowSteps ?? ($useTwoStepWorkflow
       ],
       [
         'key' => 'bu_head_approved',
-        'label' => 'Approved / Ready for Payroll',
+        'label' => 'Approved / Ready for Billing',
         'time' => $attendanceApproval['bu_head_approved_at'] ?? null,
       ],
     ]);
@@ -1381,7 +1381,7 @@ $attendancePartialData = [
             <div class="attendance-kicker">Attendance Workflow</div>
             <h2 style="margin-bottom:8px;">Attendance Sheet Workflow</h2>
             <div class="small" style="margin-bottom:12px;">
-              Attendance sheet approval follows this flow before the cutoff becomes ready for payroll preparation.
+              Attendance sheet approval follows this flow before the cutoff becomes ready for billing preparation.
             </div>
           </div>
 
@@ -1401,7 +1401,7 @@ $attendancePartialData = [
             <div class="attendance-process-step is-final">
               <div class="attendance-process-step-num">3</div>
               <div style="font-weight:800; margin-bottom:6px;">Approved Attendance Sheet</div>
-              <div class="small">The approved attendance sheet is finalized and ready for payroll preparation.</div>
+              <div class="small">The approved attendance sheet is finalized and ready for billing preparation.</div>
             </div>
           </div>
         </div>

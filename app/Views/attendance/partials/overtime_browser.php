@@ -110,13 +110,13 @@ if ($totalRequests <= 0) {
   $otViewerReminder = [
     'tone' => 'declined',
     'title' => 'Some overtime requests were declined',
-    'body' => $declinedCount . ' request(s) were declined and will stay out of payroll.',
+    'body' => $declinedCount . ' request(s) were declined and will stay out of billing.',
   ];
 } else {
   $otViewerReminder = [
     'tone' => 'approved',
     'title' => 'Overtime requests are already approved',
-    'body' => $approvedCount . ' request(s) are approved and ready for payroll processing.',
+    'body' => $approvedCount . ' request(s) are approved and ready for billing processing.',
   ];
 }
 ?>
@@ -164,13 +164,13 @@ if ($totalRequests <= 0) {
     <a class="ot-browser-dashboard-card is-approved" href="<?= e($buildOvertimeStatusUrl('approved')) ?>" onclick="return openOtViewerModal('approved', 'Approved Requests')">
       <div class="small">Approved Requests</div>
       <div class="ot-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
-      <div class="small">Approved overtime that can move forward into payroll processing.</div>
+      <div class="small">Approved overtime that can move forward into billing processing.</div>
     </a>
 
     <a class="ot-browser-dashboard-card is-declined" href="<?= e($buildOvertimeStatusUrl('declined')) ?>" onclick="return openOtViewerModal('declined', 'Declined Requests')">
       <div class="small">Declined Requests</div>
       <div class="ot-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
-      <div class="small">Requests that were reviewed and declined, so they stay out of payroll.</div>
+      <div class="small">Requests that were reviewed and declined, so they stay out of billing.</div>
     </a>
 
     <a class="ot-browser-dashboard-card is-total" href="<?= e($buildOvertimeStatusUrl('')) ?>" onclick="return openOtViewerModal('', 'All Overtime Requests')">

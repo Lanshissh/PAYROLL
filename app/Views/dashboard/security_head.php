@@ -709,7 +709,7 @@ function dash_icon(string $name): string {
 
         <p class="sec-sub">
           Oversee workforce attendance, review timekeeping records, and process approval requests for
-          overtime, day-off changes, and reliever postings. Monitor payroll and analytics for full visibility
+          overtime, day-off changes, and reliever postings. Monitor billing and analytics for full visibility
           across the workforce pipeline.
         </p>
 
@@ -860,9 +860,9 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="quick-title">Payroll overview</h3>
+              <h3 class="quick-title">Billing overview</h3>
               <div class="quick-text">
-                Monitor payroll runs and track workforce compensation pipeline progress.
+                Monitor billing runs and track workforce compensation pipeline progress.
               </div>
             </div>
           </a>
@@ -892,9 +892,9 @@ function dash_icon(string $name): string {
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Payroll Runs</div>
+            <div class="mini-label">Billing Runs</div>
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
-            <div class="mini-text">Total payroll runs visible for workforce oversight.</div>
+            <div class="mini-text">Total billing runs visible for workforce oversight.</div>
           </div>
         </div>
       </div>
@@ -1009,9 +1009,9 @@ function dash_icon(string $name): string {
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">4. Monitor payroll and attendance alignment</h3>
+            <h3 class="workflow-title">4. Monitor billing and attendance alignment</h3>
             <div class="workflow-text">
-              Cross-check attendance records and payroll runs to ensure workforce data accuracy.
+              Cross-check attendance records and billing runs to ensure workforce data accuracy.
             </div>
           </div>
         </div>
@@ -1056,8 +1056,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Monitor workforce and payroll alignment</strong>
-              <span>Review payroll and analytics to ensure workforce data matches attendance records.</span>
+              <strong>Monitor workforce and billing alignment</strong>
+              <span>Review billing and analytics to ensure workforce data matches attendance records.</span>
             </div>
           </div>
         </div>

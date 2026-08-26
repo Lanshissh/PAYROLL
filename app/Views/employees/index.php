@@ -1080,8 +1080,8 @@ function employee_status_badge_class(string $status): string {
     </div>
     <div class="small" style="opacity:.8;">
       <?= ($isBuHead || $isOperation)
-        ? 'Schedule approvals affect attendance generation and payroll interpretation.'
-        : 'This data affects attendance review and payroll results.' ?>
+        ? 'Schedule approvals affect attendance generation and billing interpretation.'
+        : 'This data affects attendance review and billing results.' ?>
     </div>
   </div>
 

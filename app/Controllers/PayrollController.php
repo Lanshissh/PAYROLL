@@ -995,7 +995,7 @@ final class PayrollController extends BaseController {
 
     $attendanceApprovalId = (int)($_POST['attendance_approval_id'] ?? 0);
     if ($attendanceApprovalId <= 0) {
-      flash_set('error','Please select ready attendance before creating a payroll voucher.');
+      flash_set('error','Please select ready attendance before creating a billing voucher.');
       $this->redirect('/payroll');
       return;
     }
@@ -1044,7 +1044,7 @@ final class PayrollController extends BaseController {
 
     $existingRun = PayrollRun::findByAgencyAndCutoff($agencyId, $buildingId, $from, $to);
     if ($existingRun) {
-      flash_set('error','A payroll voucher for this agency, building, and cutoff already exists.');
+      flash_set('error','A billing voucher for this agency, building, and cutoff already exists.');
       $this->redirect('/payroll/show?id=' . (int)$existingRun['id']);
       return;
     }
@@ -1055,7 +1055,7 @@ final class PayrollController extends BaseController {
       $label = $this->attendanceWorkflowLabel($attendanceApproval);
       flash_set(
         'error',
-        'Payroll cannot be created yet. Attendance for this agency, building, and cutoff must be approved first. Current attendance stage: ' . $label . '.'
+        'Billing cannot be created yet. Attendance for this agency, building, and cutoff must be approved first. Current attendance stage: ' . $label . '.'
       );
       $this->redirect($attendanceRedirect);
       return;
@@ -1064,7 +1064,7 @@ final class PayrollController extends BaseController {
     if (!$this->attendanceApprovalIsFreshForPayroll($attendanceApproval, $agencyId, $buildingId, $from, $to)) {
       flash_set(
         'error',
-        'Payroll cannot be created yet. Attendance was changed or refreshed after the last approval, so it must be submitted and approved again.'
+        'Billing cannot be created yet. Attendance was changed or refreshed after the last approval, so it must be submitted and approved again.'
       );
       $this->redirect($attendanceRedirect);
       return;
@@ -1091,7 +1091,7 @@ final class PayrollController extends BaseController {
     if ($rowsCount <= 0 || $employeesCount <= 0) {
       flash_set(
         'error',
-        'Payroll cannot be created because the approved attendance for this building and cutoff has no generated timesheet rows yet.'
+        'Billing cannot be created because the approved attendance for this building and cutoff has no generated timesheet rows yet.'
       );
       $this->redirect($attendanceRedirect);
       return;
@@ -1101,7 +1101,7 @@ final class PayrollController extends BaseController {
       $items = PayrollCalculator::computeForAgency($agencyId, $from, $to, $buildingId);
       $items = $this->applyApprovedOvertime($items, $from, $to, $agencyId, $buildingId);
     } catch (RuntimeException $e) {
-      flash_set('error', $e->getMessage() . ' Please ask BU Finance to update the Position / Designation setup before creating payroll.');
+      flash_set('error', $e->getMessage() . ' Please ask BU Finance to update the Position / Designation setup before creating billing.');
       $this->redirect('/payroll');
       return;
     }
@@ -1109,7 +1109,7 @@ final class PayrollController extends BaseController {
     if (empty($items)) {
       flash_set(
         'error',
-        'Payroll voucher was not created because no payroll items were generated for the selected building and cutoff.'
+        'Billing voucher was not created because no billing items were generated for the selected building and cutoff.'
       );
       $this->redirect('/payroll');
       return;
@@ -1136,13 +1136,13 @@ final class PayrollController extends BaseController {
 
     $itemSummary = $this->summarizePayrollItems($items);
 
-    AuditLog::log((int)Auth::id(), 'Payroll Run Created',
-      "Run ID: {$runId}\nAgency ID: {$agencyId}\nBuilding ID: {$buildingId}\nCutoff: {$from} to {$to}\nAttendance Status: approved_by_bu_operation\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nTimesheets Refreshed: " . (int)($timesheetRefresh['generated'] ?? 0) . "\nOvertime Synced: " . (int)($timesheetRefresh['overtime_synced'] ?? 0) . "\nPayroll Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
+    AuditLog::log((int)Auth::id(), 'Billing Run Created',
+      "Run ID: {$runId}\nAgency ID: {$agencyId}\nBuilding ID: {$buildingId}\nCutoff: {$from} to {$to}\nAttendance Status: approved_by_bu_operation\nAttendance Rows: {$rowsCount}\nAttendance Employees: {$employeesCount}\nTimesheets Refreshed: " . (int)($timesheetRefresh['generated'] ?? 0) . "\nOvertime Synced: " . (int)($timesheetRefresh['overtime_synced'] ?? 0) . "\nBilling Employees: {$itemSummary['employees']}\nSubtotal: {$itemSummary['subtotal_pay']}\nAdmin Fee: {$itemSummary['admin_fee']}\nTotal Amount: {$itemSummary['total_amount']}\nGross Pay: {$itemSummary['gross_pay']}"
     );
 
     flash_set(
       'success',
-      'Payroll voucher created in draft status from approved attendance. Employees: '
+      'Billing voucher created in draft status from approved attendance. Employees: '
       . $itemSummary['employees']
       . ', total amount: '
       . number_format((float)$itemSummary['total_amount'], 2)
@@ -1169,7 +1169,7 @@ final class PayrollController extends BaseController {
       return;
     }
 
-    AuditLog::log((int)Auth::id(), 'Payroll Export PDF',
+    AuditLog::log((int)Auth::id(), 'Billing Export PDF',
       "Run ID: " . (int)($viewData['run']['id'] ?? 0) . "\nAgency ID: " . (int)($viewData['run']['agency_id'] ?? 0)
     );
 
@@ -1198,7 +1198,7 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     if (($run['status'] ?? '') !== 'draft' || !PayrollApproval::canSubmit($approval)) {
-      flash_set('error','Only draft payroll vouchers can be submitted.');
+      flash_set('error','Only draft billing vouchers can be submitted.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -1206,19 +1206,19 @@ final class PayrollController extends BaseController {
     PayrollRun::setStatus($id, 'agency_submitted');
     PayrollApproval::markSubmitted($id, (int)Auth::id(), date('Y-m-d H:i:s'));
 
-    AuditLog::log((int)Auth::id(), 'Payroll Submitted by Agency',
+    AuditLog::log((int)Auth::id(), 'Billing Submitted by Agency',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance'], ['admin'], [(int)Auth::id()]),
       'payroll_submitted',
-      'Payroll Submitted',
-      "Payroll run #{$id} was submitted for BU Finance review.",
+      'Billing Submitted',
+      "Billing run #{$id} was submitted for BU Finance review.",
       '/payroll/show?id=' . $id
     );
 
-    flash_set('success','Payroll voucher submitted by Agency to BU Finance for approval.');
+    flash_set('success','Billing voucher submitted by Agency to BU Finance for approval.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1226,7 +1226,7 @@ final class PayrollController extends BaseController {
     Auth::requireRole('operation');
 
     $id = (int)($_POST['id'] ?? 0);
-    flash_set('error','Payroll Operation approval is no longer part of the workflow. Submitted vouchers now go directly to BU Finance.');
+    flash_set('error','Billing Operation approval is no longer part of the workflow. Submitted vouchers now go directly to BU Finance.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1259,13 +1259,13 @@ final class PayrollController extends BaseController {
     }
 
     if ($stage !== 'agency_submitted' || !$approval || empty($approval['submitted_at'])) {
-      flash_set('error','BU Finance cannot approve yet. Agency must submit the payroll first.');
+      flash_set('error','BU Finance cannot approve yet. Agency must submit the billing first.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     if (!empty($approval['finance_ack_at'])) {
-      flash_set('error','This payroll run was already approved by BU Finance.');
+      flash_set('error','This billing run was already approved by BU Finance.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -1273,19 +1273,19 @@ final class PayrollController extends BaseController {
     PayrollApproval::markFinanceAck($id, (int)Auth::id(), date('Y-m-d H:i:s'));
     PayrollRun::setStatus($id, 'finance_approved');
 
-    AuditLog::log((int)Auth::id(), 'Payroll Approved by BU Finance',
+    AuditLog::log((int)Auth::id(), 'Billing Approved by BU Finance',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head'], ['admin'], [(int)Auth::id()]),
       'payroll_finance_approved',
-      'Payroll Approved by BU Finance',
-      "Payroll run #{$id} was approved by BU Finance and forwarded to BU Head.",
+      'Billing Approved by BU Finance',
+      "Billing run #{$id} was approved by BU Finance and forwarded to BU Head.",
       '/payroll/show?id=' . $id
     );
 
-    flash_set('success','BU Finance approved the payroll voucher and forwarded it to BU Head.');
+    flash_set('success','BU Finance approved the billing voucher and forwarded it to BU Head.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1316,13 +1316,13 @@ final class PayrollController extends BaseController {
     }
 
     if (!$approval || empty($approval['finance_ack_at'])) {
-      flash_set('error','BU Head cannot approve yet. BU Finance must approve the payroll first.');
+      flash_set('error','BU Head cannot approve yet. BU Finance must approve the billing first.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     if (!empty($approval['bu_head_received_at'])) {
-      flash_set('error','This payroll run was already approved by BU Head.');
+      flash_set('error','This billing run was already approved by BU Head.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -1330,19 +1330,19 @@ final class PayrollController extends BaseController {
     PayrollApproval::markBuHeadReceived($id, (int)Auth::id(), date('Y-m-d H:i:s'));
     PayrollRun::setStatus($id, 'bu_head_approved');
 
-    AuditLog::log((int)Auth::id(), 'Payroll Approved by BU Head',
+    AuditLog::log((int)Auth::id(), 'Billing Approved by BU Head',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head', 'treasury'], ['admin'], [(int)Auth::id()]),
       'payroll_bu_head_approved',
-      'Payroll Approved by BU Head',
-      "Payroll run #{$id} was approved by BU Head. Agency may now upload the invoice in the payroll voucher.",
+      'Billing Approved by BU Head',
+      "Billing run #{$id} was approved by BU Head. Agency may now upload the invoice in the billing voucher.",
       '/payroll/show?id=' . $id
     );
 
-    flash_set('success','BU Head approved the payroll voucher. Agency may now upload the invoice.');
+    flash_set('success','BU Head approved the billing voucher. Agency may now upload the invoice.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1381,15 +1381,15 @@ final class PayrollController extends BaseController {
 
     PayrollRun::updateInvoice($id, $upload['path'], $upload['original_name'], (int)Auth::id(), date('Y-m-d H:i:s'));
 
-    AuditLog::log((int)Auth::id(), 'Payroll Invoice Uploaded',
+    AuditLog::log((int)Auth::id(), 'Billing Invoice Uploaded',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nInvoice: ".$upload['original_name']
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['treasury'], ['admin'], [(int)Auth::id()]),
       'payroll_submitted',
-      'Payroll Invoice Submitted',
-      "Agency uploaded the invoice for payroll run #{$id}. BU Treasury may now review it and release payment.",
+      'Billing Invoice Submitted',
+      "Agency uploaded the invoice for billing run #{$id}. BU Treasury may now review it and release payment.",
       '/payroll/show?id=' . $id
     );
 
@@ -1418,7 +1418,7 @@ final class PayrollController extends BaseController {
     $approval = PayrollApproval::findByRun($id);
 
     if (($run['status'] ?? '') === 'treasury_released') {
-      flash_set('error','This payroll run was already released by BU Treasury.');
+      flash_set('error','This billing run was already released by BU Treasury.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -1430,13 +1430,13 @@ final class PayrollController extends BaseController {
     }
 
     if (!$approval || empty($approval['bu_head_received_at'])) {
-      flash_set('error','Cannot release yet. BU Head must approve the payroll first.');
+      flash_set('error','Cannot release yet. BU Head must approve the billing first.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
 
     if (!empty($approval['finalized_at'])) {
-      flash_set('error','This payroll run was already released by BU Treasury.');
+      flash_set('error','This billing run was already released by BU Treasury.');
       $this->redirect('/payroll/show?id='.$id);
       return;
     }
@@ -1459,19 +1459,19 @@ final class PayrollController extends BaseController {
     PayrollRun::setStatus($id, 'treasury_released');
     PayrollApproval::markFinalized($id, (int)Auth::id(), date('Y-m-d H:i:s'));
 
-    AuditLog::log((int)Auth::id(), 'Payroll Released by BU Treasury',
+    AuditLog::log((int)Auth::id(), 'Billing Released by BU Treasury',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])."\nCutoff: ".$run['cutoff_start']." to ".$run['cutoff_end']."\nPayment Proof: ".$upload['original_name']
     );
 
     $this->pushWorkflowNotification(
       $this->notificationRecipients((int)($run['agency_id'] ?? 0), ['agency', 'finance', 'bu_head', 'treasury'], ['admin'], [(int)Auth::id()]),
       'payroll_released',
-      'Payroll Released by Treasury',
-      "Payment for payroll run #{$id} was released by BU Treasury. The uploaded payment proof is available in the payroll voucher.",
+      'Billing Released by Treasury',
+      "Payment for billing run #{$id} was released by BU Treasury. The uploaded payment proof is available in the billing voucher.",
       '/payroll/show?id=' . $id
     );
 
-    flash_set('success','Payment proof uploaded and payroll released by BU Treasury.');
+    flash_set('success','Payment proof uploaded and billing released by BU Treasury.');
     $this->redirect('/payroll/show?id='.$id);
   }
 
@@ -1715,7 +1715,7 @@ final class PayrollController extends BaseController {
     $items = $this->hydratePayrollItemsWithTaxes(PayrollItem::byRun($id), (int)($run['agency_id'] ?? 0));
     $items = $this->attachPayrollItemAttendanceTimes($items, $run);
 
-    AuditLog::log((int)Auth::id(), 'Payroll Export CSV',
+    AuditLog::log((int)Auth::id(), 'Billing Export CSV',
       "Run ID: {$id}\nAgency ID: ".((int)$run['agency_id'])
     );
 
@@ -1778,7 +1778,7 @@ final class PayrollController extends BaseController {
     $csv = ExportService::csv($header, $rows);
 
     header('Content-Type: text/csv');
-    header('Content-Disposition: attachment; filename="payroll_voucher_run_'.$id.'.csv"');
+    header('Content-Disposition: attachment; filename="billing_voucher_run_'.$id.'.csv"');
     echo $csv;
     exit;
   }
@@ -1944,6 +1944,7 @@ final class PayrollController extends BaseController {
     );
 
     return [
+      'title' => 'Billing Voucher',
       'run' => $run,
       'items' => $items,
       'approval' => $approval,
@@ -2233,7 +2234,7 @@ final class PayrollController extends BaseController {
     $pendingBuHeadOvertime = $this->countPendingPayrollOvertimeRequests($agencyId, $buildingId, $from, $to, ['pending_bu_head']);
     if ($pendingBuHeadOvertime > 0) {
       return [
-        'message' => "Payroll cannot be created yet. {$pendingBuHeadOvertime} overtime request(s) in this cutoff still need approval.",
+        'message' => "Billing cannot be created yet. {$pendingBuHeadOvertime} overtime request(s) in this cutoff still need approval.",
         'url' => $this->approvalQueueUrl('/attendance/overtime', 'pending_bu_head', $agencyId, $from, $to),
       ];
     }
@@ -2241,7 +2242,7 @@ final class PayrollController extends BaseController {
     $pendingDraftOvertime = $this->countPendingPayrollOvertimeRequests($agencyId, $buildingId, $from, $to, ['pending']);
     if ($pendingDraftOvertime > 0) {
       return [
-        'message' => "Payroll cannot be created yet. {$pendingDraftOvertime} overtime request(s) in this cutoff still need agency submission.",
+        'message' => "Billing cannot be created yet. {$pendingDraftOvertime} overtime request(s) in this cutoff still need agency submission.",
         'url' => $this->approvalQueueUrl('/attendance/overtime', 'pending', $agencyId, $from, $to),
       ];
     }
@@ -2249,7 +2250,7 @@ final class PayrollController extends BaseController {
     $pendingReliever = $this->countPendingPayrollRelieverRequests($agencyId, $buildingId, $from, $to);
     if ($pendingReliever > 0) {
       return [
-        'message' => "Payroll cannot be created yet. {$pendingReliever} reliever posting request(s) in this cutoff still need approval.",
+        'message' => "Billing cannot be created yet. {$pendingReliever} reliever posting request(s) in this cutoff still need approval.",
         'url' => $this->approvalQueueUrl('/attendance/reliever', 'pending', $agencyId, $from, $to),
       ];
     }
@@ -2257,7 +2258,7 @@ final class PayrollController extends BaseController {
     $pendingDayOff = $this->countPendingPayrollDayOffRequests($agencyId, $buildingId, $from, $to);
     if ($pendingDayOff > 0) {
       return [
-        'message' => "Payroll cannot be created yet. {$pendingDayOff} change day-off request(s) in this cutoff still need approval.",
+        'message' => "Billing cannot be created yet. {$pendingDayOff} change day-off request(s) in this cutoff still need approval.",
         'url' => $this->approvalQueueUrl('/attendance/dayoff', 'pending', $agencyId, $from, $to),
       ];
     }
@@ -2920,8 +2921,8 @@ final class PayrollController extends BaseController {
   private function attendanceWorkflowLabel(?array $approval): string {
     return match ($this->attendanceWorkflowStage($approval)) {
       'agency_submitted' => 'Submitted by Agency',
-      'operation_approved' => 'Approved by BU Operation / Ready for Payroll',
-      'bu_head_approved' => 'Approved / Ready for Payroll',
+      'operation_approved' => 'Approved by BU Operation / Ready for Billing',
+      'bu_head_approved' => 'Approved / Ready for Billing',
       default => 'Draft',
     };
   }
@@ -3405,37 +3406,37 @@ final class PayrollController extends BaseController {
       ],
       'payroll_voucher' => [
         'key' => 'payroll_voucher',
-        'title' => 'Payroll Voucher',
-        'category' => 'Payroll',
-        'description' => 'Attendance-style payroll voucher report with duty details and payroll amounts per employee work date.',
+        'title' => 'Billing Voucher',
+        'category' => 'Billing',
+        'description' => 'Attendance-style billing voucher report with duty details and billing amounts per employee work date.',
         'supports' => 'Date range, agency, building, employee',
       ],
       'payroll_summary' => [
         'key' => 'payroll_summary',
-        'title' => 'Payroll Summary',
-        'category' => 'Payroll',
-        'description' => 'Employee-level payroll breakdown by voucher, including base pay, OT, holiday, ND, and gross.',
+        'title' => 'Billing Summary',
+        'category' => 'Billing',
+        'description' => 'Employee-level billing breakdown by voucher, including base pay, OT, holiday, ND, and gross.',
         'supports' => 'Date range, agency, building, employee',
       ],
       'employee_ledger' => [
         'key' => 'employee_ledger',
         'title' => 'Employee Ledger',
-        'category' => 'Payroll',
-        'description' => 'Payroll history ledger per employee across released and in-progress payroll vouchers.',
+        'category' => 'Billing',
+        'description' => 'Billing history ledger per employee across released and in-progress billing vouchers.',
         'supports' => 'Date range, agency, building, employee',
       ],
       'payroll_summary_building' => [
         'key' => 'payroll_summary_building',
-        'title' => 'Payroll Summary per Building',
-        'category' => 'Payroll',
-        'description' => 'Building roll-up of vouchers, employees, salary totals, and total payroll value.',
+        'title' => 'Billing Summary per Building',
+        'category' => 'Billing',
+        'description' => 'Building roll-up of vouchers, employees, salary totals, and total billing value.',
         'supports' => 'Date range, agency, building',
       ],
       'payroll_summary_agency' => [
         'key' => 'payroll_summary_agency',
-        'title' => 'Payroll Summary per Agency',
-        'category' => 'Payroll',
-        'description' => 'Agency roll-up with voucher counts, headcount, gross payroll, and total amount.',
+        'title' => 'Billing Summary per Agency',
+        'category' => 'Billing',
+        'description' => 'Agency roll-up with voucher counts, headcount, gross billing, and total amount.',
         'supports' => 'Date range, agency, building',
       ],
       'manpower_designation' => [
@@ -5004,8 +5005,8 @@ final class PayrollController extends BaseController {
         ['label' => 'Total Amount', 'value' => $this->reportMoney($totalAmount)],
         ['label' => 'Gross Pay', 'value' => $this->reportMoney($totalGross)],
       ],
-      'empty_message' => 'No released payroll voucher attendance rows matched the current report filters.',
-      'preview_note' => 'Showing released payroll voucher rows with attendance details and payroll amounts for the selected scope.',
+      'empty_message' => 'No released billing voucher attendance rows matched the current report filters.',
+      'preview_note' => 'Showing released billing voucher rows with attendance details and billing amounts for the selected scope.',
     ];
   }
 
@@ -5097,8 +5098,8 @@ final class PayrollController extends BaseController {
         ['label' => 'Employees', 'value' => $this->reportNumber(count($employeeSet))],
         ['label' => 'Gross Total', 'value' => $this->reportMoney($grossTotal)],
       ],
-      'empty_message' => 'No payroll summary rows matched the current report filters.',
-      'preview_note' => 'Showing payroll item preview rows inside the selected payroll scope.',
+      'empty_message' => 'No billing summary rows matched the current report filters.',
+      'preview_note' => 'Showing billing item preview rows inside the selected billing scope.',
     ];
   }
 
@@ -5181,7 +5182,7 @@ final class PayrollController extends BaseController {
         ['label' => 'Ledger Gross', 'value' => $this->reportMoney($ledgerTotal)],
       ],
       'empty_message' => 'No employee ledger rows matched the current report filters.',
-      'preview_note' => 'Showing the latest ledger entries per employee inside the selected payroll range.',
+      'preview_note' => 'Showing the latest ledger entries per employee inside the selected billing range.',
     ];
   }
 
@@ -5240,8 +5241,8 @@ final class PayrollController extends BaseController {
         ['label' => 'Buildings', 'value' => $this->reportNumber(count($mappedRows))],
         ['label' => 'Gross Total', 'value' => $this->reportMoney($grossTotal)],
       ],
-      'empty_message' => 'No building payroll summary matched the current report filters.',
-      'preview_note' => 'Showing grouped payroll totals by building for the current cutoff scope.',
+      'empty_message' => 'No building billing summary matched the current report filters.',
+      'preview_note' => 'Showing grouped billing totals by building for the current cutoff scope.',
     ];
   }
 
@@ -5300,8 +5301,8 @@ final class PayrollController extends BaseController {
         ['label' => 'Agencies', 'value' => $this->reportNumber(count($mappedRows))],
         ['label' => 'Gross Total', 'value' => $this->reportMoney($grossTotal)],
       ],
-      'empty_message' => 'No agency payroll summary matched the current report filters.',
-      'preview_note' => 'Showing grouped payroll totals by agency for the current cutoff scope.',
+      'empty_message' => 'No agency billing summary matched the current report filters.',
+      'preview_note' => 'Showing grouped billing totals by agency for the current cutoff scope.',
     ];
   }
 
@@ -5447,7 +5448,7 @@ final class PayrollController extends BaseController {
         ['label' => 'Monthly Total', 'value' => $this->reportMoney($monthlyTotal)],
       ],
       'empty_message' => 'No monthly salary rows matched the current report filters.',
-      'preview_note' => 'Showing the current salary mapping preview based on employee position and stored payroll-position rates.',
+      'preview_note' => 'Showing the current salary mapping preview based on employee position and stored billing-position rates.',
     ];
   }
 
@@ -6161,7 +6162,7 @@ final class PayrollController extends BaseController {
     $runId = (int)$runId;
     $kind = $kind === 'payment' ? 'payment' : 'invoice';
     if ($runId <= 0) {
-      throw new RuntimeException('Payroll voucher is invalid.');
+      throw new RuntimeException('Billing voucher is invalid.');
     }
 
     if (!is_array($file) || (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -6218,7 +6219,7 @@ final class PayrollController extends BaseController {
       . DIRECTORY_SEPARATOR . ($kind === 'payment' ? 'payments' : 'invoices');
 
     if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-      throw new RuntimeException('Payroll upload directory could not be created.');
+      throw new RuntimeException('Billing upload directory could not be created.');
     }
 
     $filename = $kind . '_run_' . $runId . '_' . str_replace('.', '', uniqid('', true)) . '.' . $extension;

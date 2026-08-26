@@ -73,29 +73,29 @@ foreach ($runs as $runItem) {
 ?>
 
 <style>
-  .payroll-run-row{
+  .billing-run-row{
     cursor:pointer;
   }
 
-  .payroll-run-row:focus-visible{
+  .billing-run-row:focus-visible{
     outline:2px solid #2563eb;
     outline-offset:-2px;
   }
 
-  .payroll-run-id-col{
+  .billing-run-id-col{
     width:118px !important;
   }
 
-  .payroll-run-id-cell{
+  .billing-run-id-cell{
     white-space:nowrap;
     word-break:normal !important;
   }
 
-  .payroll-run-id-cell strong{
+  .billing-run-id-cell strong{
     white-space:nowrap;
   }
 
-  .payroll-top-actions{
+  .billing-top-actions{
     display:flex;
     justify-content:flex-end;
     gap:10px;
@@ -103,18 +103,18 @@ foreach ($runs as $runItem) {
     margin-bottom:14px;
   }
 
-  .payroll-summary-modal .modal{
+  .billing-summary-modal .modal{
     max-width:920px;
     border-radius:20px;
   }
 
-  .payroll-summary-grid{
+  .billing-summary-grid{
     display:grid;
     grid-template-columns:repeat(4, minmax(0, 1fr));
     gap:14px;
   }
 
-  .payroll-summary-card{
+  .billing-summary-card{
     padding:18px;
     border:1px solid #e5e7eb;
     border-radius:16px;
@@ -123,14 +123,14 @@ foreach ($runs as $runItem) {
     min-width:0;
   }
 
-  .payroll-summary-value{
+  .billing-summary-value{
     font-size:30px;
     font-weight:900;
     line-height:1.1;
     margin-top:8px;
   }
 
-  .payroll-help-fab{
+  .billing-help-fab{
     position:fixed;
     right:24px;
     bottom:24px;
@@ -151,121 +151,121 @@ foreach ($runs as $runItem) {
     transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
   }
 
-  .payroll-help-fab:hover,
-  .payroll-help-fab:focus-visible{
+  .billing-help-fab:hover,
+  .billing-help-fab:focus-visible{
     transform:translateY(-2px);
     box-shadow:0 22px 42px rgba(37,99,235,.34);
     background:#1d4ed8;
     outline:none;
   }
 
-  .payroll-help-modal .modal{
+  .billing-help-modal .modal{
     max-width:980px;
     border-radius:20px;
   }
 
-  .payroll-help-modal .modal-header{
+  .billing-help-modal .modal-header{
     align-items:flex-start;
   }
 
-  .payroll-help-modal .modal-title{
+  .billing-help-modal .modal-title{
     font-size:22px;
     font-weight:900;
   }
 
-  .payroll-help-section{
+  .billing-help-section{
     display:grid;
     gap:12px;
   }
 
-  .payroll-help-section + .payroll-help-section{
+  .billing-help-section + .billing-help-section{
     margin-top:24px;
     padding-top:22px;
     border-top:1px solid rgba(15,23,42,.10);
   }
 
-  .payroll-workflow-chip{
+  .billing-workflow-chip{
     padding:8px 12px;
     border-radius:999px;
     background:#eff6ff;
     border:1px solid #bfdbfe;
   }
 
-  .payroll-workflow-grid{
+  .billing-workflow-grid{
     display:grid;
     grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
     gap:10px;
   }
 
-  .payroll-workflow-step{
+  .billing-workflow-step{
     padding:12px;
     border:1px solid #e5e7eb;
     border-radius:12px;
     background:#f9fafb;
   }
 
-  .payroll-workflow-step.is-final{
+  .billing-workflow-step.is-final{
     border-color:#86efac;
     background:#ecfdf5;
   }
 
-  .payroll-rules-list{
+  .billing-rules-list{
     opacity:.9;
     line-height:1.7;
   }
 
-  html[data-theme="dark"] .payroll-workflow-chip,
-  html[data-theme="dark"] .payroll-workflow-step,
-  html[data-theme="dark"] .payroll-summary-card{
+  html[data-theme="dark"] .billing-workflow-chip,
+  html[data-theme="dark"] .billing-workflow-step,
+  html[data-theme="dark"] .billing-summary-card{
     background:#141b26 !important;
     border-color:#2b3546 !important;
     color:#e8edf5 !important;
   }
 
-  html[data-theme="dark"] .payroll-workflow-step.is-final{
+  html[data-theme="dark"] .billing-workflow-step.is-final{
     background:rgba(74,222,128,.14) !important;
     border-color:rgba(74,222,128,.32) !important;
   }
 
-  html[data-theme="dark"] .payroll-help-section + .payroll-help-section{
+  html[data-theme="dark"] .billing-help-section + .billing-help-section{
     border-color:#2b3546 !important;
   }
 
   @media (min-width: 701px){
-    .payroll-run-row:hover td{
+    .billing-run-row:hover td{
       background:var(--table-row-hover);
     }
   }
 
   @media (max-width: 700px){
-    .payroll-top-actions{
+    .billing-top-actions{
       justify-content:stretch;
     }
 
-    .payroll-top-actions .btn{
+    .billing-top-actions .btn{
       width:100%;
       justify-content:center;
     }
 
-    .payroll-summary-grid{
+    .billing-summary-grid{
       grid-template-columns:1fr;
     }
 
-    .payroll-help-fab{
+    .billing-help-fab{
       right:18px;
       bottom:18px;
     }
   }
 </style>
 
-<div class="actions page-top-actions payroll-top-actions">
-  <button class="btn" type="button" data-open-modal="payrollSummaryModal">Billing summary</button>
+<div class="actions page-top-actions billing-top-actions">
+  <button class="btn" type="button" data-open-modal="billingSummaryModal">Billing summary</button>
   <?php if (is_role('agency')): ?>
-    <button class="btn primary" type="button" data-open-modal="payrollCreateModal">+ Create Billing Statement</button>
+    <button class="btn primary" type="button" data-open-modal="billingCreateModal">+ Create Billing Statement</button>
   <?php endif; ?>
 </div>
 
-<div class="modal-overlay payroll-summary-modal" id="payrollSummaryModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+<div class="modal-overlay billing-summary-modal" id="billingSummaryModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <div>
@@ -276,28 +276,28 @@ foreach ($runs as $runItem) {
     </div>
 
     <div class="modal-body">
-      <div class="payroll-summary-grid">
-        <div class="payroll-summary-card">
+      <div class="billing-summary-grid">
+        <div class="billing-summary-card">
           <div class="small" style="opacity:.8;">Total Billing Statements</div>
-          <div class="payroll-summary-value"><?= e((string)$totalRuns) ?></div>
+          <div class="billing-summary-value"><?= e((string)$totalRuns) ?></div>
           <div class="small" style="margin-top:8px;">All billing runs visible to your role.</div>
         </div>
 
-        <div class="payroll-summary-card">
+        <div class="billing-summary-card">
           <div class="small" style="opacity:.8;">Draft</div>
-          <div class="payroll-summary-value"><?= e((string)$draftRuns) ?></div>
+          <div class="billing-summary-value"><?= e((string)$draftRuns) ?></div>
           <div class="small" style="margin-top:8px;">Waiting for agency submission.</div>
         </div>
 
-        <div class="payroll-summary-card">
+        <div class="billing-summary-card">
           <div class="small" style="opacity:.8;">In Progress</div>
-          <div class="payroll-summary-value"><?= e((string)$inProgressRuns) ?></div>
+          <div class="billing-summary-value"><?= e((string)$inProgressRuns) ?></div>
           <div class="small" style="margin-top:8px;">Inside approval workflow.</div>
         </div>
 
-        <div class="payroll-summary-card">
+        <div class="billing-summary-card">
           <div class="small" style="opacity:.8;">Released</div>
-          <div class="payroll-summary-value"><?= e((string)$releasedRuns) ?></div>
+          <div class="billing-summary-value"><?= e((string)$releasedRuns) ?></div>
           <div class="small" style="margin-top:8px;">Ready for payment processing.</div>
         </div>
       </div>
@@ -305,9 +305,9 @@ foreach ($runs as $runItem) {
   </div>
 </div>
 
-<button class="payroll-help-fab" type="button" data-open-modal="payrollHelpModal" aria-label="Show billing guide" title="Billing guide">?</button>
+<button class="billing-help-fab" type="button" data-open-modal="billingHelpModal" aria-label="Show billing guide" title="Billing guide">?</button>
 
-<div class="modal-overlay payroll-help-modal" id="payrollHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+<div class="modal-overlay billing-help-modal" id="billingHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <div>
@@ -318,7 +318,7 @@ foreach ($runs as $runItem) {
     </div>
 
     <div class="modal-body">
-      <div class="payroll-help-section">
+      <div class="billing-help-section">
         <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
           <div>
             <h2 style="margin-bottom:8px;">Workflow Guide</h2>
@@ -327,47 +327,47 @@ foreach ($runs as $runItem) {
             </div>
           </div>
 
-          <div class="small payroll-workflow-chip">
+          <div class="small billing-workflow-chip">
             Attendance Approved &rarr; Draft &rarr; Agency &rarr; BU Finance &rarr; BU Head &rarr; BU Treasury
           </div>
         </div>
 
-        <div class="payroll-workflow-grid">
-          <div class="payroll-workflow-step">
+        <div class="billing-workflow-grid">
+          <div class="billing-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">1. Attendance Approved</div>
             <div class="small">Attendance must already be approved for billing before voucher creation.</div>
           </div>
 
-          <div class="payroll-workflow-step">
+          <div class="billing-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">2. Draft Voucher</div>
             <div class="small">Agency creates billing from approved attendance and approved overtime.</div>
           </div>
 
-          <div class="payroll-workflow-step">
+          <div class="billing-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">3. Agency Submission</div>
             <div class="small">Agency submits the draft voucher into the approval workflow.</div>
           </div>
 
-          <div class="payroll-workflow-step">
+          <div class="billing-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">4. BU Finance Review</div>
             <div class="small">BU Finance checks figures and approves the submitted billing statement.</div>
           </div>
 
-          <div class="payroll-workflow-step">
+          <div class="billing-workflow-step">
             <div style="font-weight:700; margin-bottom:4px;">5. BU Head Approval</div>
             <div class="small">BU Head gives final approval after BU Finance checking.</div>
           </div>
 
-          <div class="payroll-workflow-step is-final">
+          <div class="billing-workflow-step is-final">
             <div style="font-weight:700; margin-bottom:4px;">6. BU Treasury Release</div>
             <div class="small">BU Treasury receives the approved voucher, prepares payment, and releases it.</div>
           </div>
         </div>
       </div>
 
-      <div class="payroll-help-section">
+      <div class="billing-help-section">
         <h2 style="margin-bottom:8px;">Creation Rules</h2>
-        <div class="small payroll-rules-list">
+        <div class="small billing-rules-list">
           &bull; One billing statement per agency, building, and cutoff only.<br>
           &bull; Attendance for the selected cutoff must already be <b>approved for billing</b>.<br>
           &bull; The system uses <b>approved overtime only</b> when building billing items.<br>
@@ -397,7 +397,7 @@ foreach ($runs as $runItem) {
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th class="payroll-run-id-col">ID</th>
+          <th class="billing-run-id-col">ID</th>
           <th style="min-width:180px;">Agency</th>
           <th style="min-width:170px;">Building</th>
           <th style="min-width:220px;">Cutoff</th>
@@ -431,8 +431,8 @@ foreach ($runs as $runItem) {
             $progressPercent = payroll_stage_percent($workflowStage);
             $voucherUrl = Response::url('/payroll/show') . '?id=' . urlencode((string)($r['id'] ?? 0));
           ?>
-          <tr class="payroll-run-row" tabindex="0" role="link" data-href="<?= e($voucherUrl) ?>" aria-label="Open voucher <?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?>">
-            <td data-label="ID" class="payroll-run-id-cell"><strong><?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?></strong></td>
+          <tr class="billing-run-row" tabindex="0" role="link" data-href="<?= e($voucherUrl) ?>" aria-label="Open voucher <?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?>">
+            <td data-label="ID" class="billing-run-id-cell"><strong><?= e($payrollVoucherDisplayId($r['id'] ?? 0)) ?></strong></td>
             <td data-label="Agency"><?= e($r['agency_name'] ?? '') ?></td>
             <td data-label="Building"><?= e($r['building_name'] ?? '') ?></td>
             <td data-label="Cutoff"><?= e(($r['cutoff_start'] ?? '') . ' → ' . ($r['cutoff_end'] ?? '')) ?></td>
@@ -467,7 +467,7 @@ foreach ($runs as $runItem) {
 </div>
 
 <?php if (is_role('agency')): ?>
-<div class="modal-overlay" id="payrollCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
+<div class="modal-overlay" id="billingCreateModal" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal" tabindex="-1">
     <div class="modal-header">
       <h3 class="modal-title">Create Billing Statement</h3>
@@ -477,10 +477,10 @@ foreach ($runs as $runItem) {
     <form method="post" action="<?= e(Response::url('/payroll/store')) ?>">
       <div class="modal-body">
         <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="attendance_approval_id" id="payroll_create_attendance_approval_id" value="">
+        <input type="hidden" name="attendance_approval_id" id="billing_create_attendance_approval_id" value="">
 
         <label>Ready Attendance</label>
-        <select class="input" id="payroll_ready_attendance_period" <?= empty($readyPayrollAttendancePeriods) ? 'disabled' : '' ?>>
+        <select class="input" id="billing_ready_attendance_period" <?= empty($readyPayrollAttendancePeriods) ? 'disabled' : '' ?>>
           <option value="" selected><?= empty($readyPayrollAttendancePeriods) ? 'No ready attendance for billing' : '-- Select ready attendance --' ?></option>
           <?php foreach ($readyPayrollAttendancePeriods as $periodIndex => $period): ?>
             <?php
@@ -497,12 +497,12 @@ foreach ($runs as $runItem) {
           <?php endforeach; ?>
         </select>
         <div class="small" style="opacity:.8; margin-top:6px;">
-          Approved attendance periods without an existing payroll voucher appear here.
+          Approved attendance periods without an existing billing voucher appear here.
         </div>
 
         <label>Agency</label>
-        <input type="hidden" name="agency_id" id="payroll_create_agency_id_hidden" value="<?= e($currentAgencyId > 0 ? (string)$currentAgencyId : '') ?>">
-        <select class="input" id="payroll_create_agency_id" disabled required>
+        <input type="hidden" name="agency_id" id="billing_create_agency_id_hidden" value="<?= e($currentAgencyId > 0 ? (string)$currentAgencyId : '') ?>">
+        <select class="input" id="billing_create_agency_id" disabled required>
           <option value="" <?= !is_role('agency') ? 'selected' : '' ?> disabled>-- Select Agency --</option>
           <?php foreach ($agencies as $a): ?>
             <?php
@@ -520,8 +520,8 @@ foreach ($runs as $runItem) {
         </div>
 
         <label>Building</label>
-        <input type="hidden" name="building_id" id="payroll_create_building_id_hidden" value="">
-        <select class="input" id="payroll_create_building_id" disabled required>
+        <input type="hidden" name="building_id" id="billing_create_building_id_hidden" value="">
+        <select class="input" id="billing_create_building_id" disabled required>
           <option value="" selected disabled>-- Select Building --</option>
           <?php foreach ((array)($payrollBuildingOptions[$currentAgencyId] ?? []) as $buildingOption): ?>
             <option value="<?= e((string)($buildingOption['id'] ?? '')) ?>">
@@ -533,22 +533,22 @@ foreach ($runs as $runItem) {
         <div class="grid grid-2">
           <div>
             <label>Cutoff Start</label>
-            <input type="hidden" name="cutoff_start" id="payroll_create_cutoff_start_hidden" value="">
-            <input class="input" type="date" id="payroll_create_cutoff_start" value="<?= e($defaultCutoffStart) ?>" disabled required>
+            <input type="hidden" name="cutoff_start" id="billing_create_cutoff_start_hidden" value="">
+            <input class="input" type="date" id="billing_create_cutoff_start" value="<?= e($defaultCutoffStart) ?>" disabled required>
           </div>
           <div>
             <label>Cutoff End</label>
-            <input type="hidden" name="cutoff_end" id="payroll_create_cutoff_end_hidden" value="">
-            <input class="input" type="date" id="payroll_create_cutoff_end" value="<?= e($defaultCutoffEnd) ?>" disabled required>
+            <input type="hidden" name="cutoff_end" id="billing_create_cutoff_end_hidden" value="">
+            <input class="input" type="date" id="billing_create_cutoff_end" value="<?= e($defaultCutoffEnd) ?>" disabled required>
           </div>
         </div>
 
         <div style="margin-top:12px; padding:12px; border:1px solid #fde68a; background:#fffbeb; border-radius:10px;">
           <div style="font-weight:700; margin-bottom:4px;">Validation before creation</div>
           <div class="small" style="opacity:.9;">
-            The system will only create a payroll voucher if attendance for the selected agency, building, and cutoff is already
-            <b>approved for payroll</b>. Duplicate payroll runs for the same agency, building, and cutoff are blocked, empty payroll results are blocked,
-            pending overtime, reliever, and change day-off requests must be cleared, and payroll rates must already be saved for the selected agency.
+            The system will only create a billing voucher if attendance for the selected agency, building, and cutoff is already
+            <b>approved for billing</b>. Duplicate billing runs for the same agency, building, and cutoff are blocked, empty billing results are blocked,
+            pending overtime, reliever, and change day-off requests must be cleared, and billing rates must already be saved for the selected agency.
           </div>
         </div>
 
@@ -560,7 +560,7 @@ foreach ($runs as $runItem) {
         </div>
 
         <div class="small" style="opacity:.8; margin-top:10px">
-          This will generate payroll items based on approved attendance, approved overtime, approved reliever/day-off schedule changes, and the saved payroll rates for the selected agency and building.
+          This will generate billing items based on approved attendance, approved overtime, approved reliever/day-off schedule changes, and the saved billing rates for the selected agency and building.
         </div>
       </div>
 
@@ -601,42 +601,42 @@ foreach ($runs as $runItem) {
       return;
     }
 
-    var payrollRow = e.target.closest('.payroll-run-row[data-href]');
-    if(payrollRow){
-      window.location.href = payrollRow.getAttribute('data-href');
+    var billingRow = e.target.closest('.billing-run-row[data-href]');
+    if(billingRow){
+      window.location.href = billingRow.getAttribute('data-href');
       return;
     }
   });
 
   document.addEventListener('keydown', function(e){
-    var payrollRow = e.target.closest('.payroll-run-row[data-href]');
-    if(!payrollRow) return;
+    var billingRow = e.target.closest('.billing-run-row[data-href]');
+    if(!billingRow) return;
 
     if(e.key === 'Enter' || e.key === ' '){
       e.preventDefault();
-      window.location.href = payrollRow.getAttribute('data-href');
+      window.location.href = billingRow.getAttribute('data-href');
     }
   });
 
-  var payrollBuildingOptions = <?= json_encode($payrollBuildingOptions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}' ?>;
-  var readyPayrollAttendancePeriods = <?= json_encode($readyPayrollAttendancePeriods, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]' ?>;
-  var readyAttendanceSelect = document.getElementById('payroll_ready_attendance_period');
-  var attendanceApprovalHiddenInput = document.getElementById('payroll_create_attendance_approval_id');
-  var agencySelect = document.getElementById('payroll_create_agency_id');
-  var agencyHiddenInput = document.getElementById('payroll_create_agency_id_hidden');
-  var buildingSelect = document.getElementById('payroll_create_building_id');
-  var buildingHiddenInput = document.getElementById('payroll_create_building_id_hidden');
-  var cutoffStartInput = document.getElementById('payroll_create_cutoff_start');
-  var cutoffStartHiddenInput = document.getElementById('payroll_create_cutoff_start_hidden');
-  var cutoffEndInput = document.getElementById('payroll_create_cutoff_end');
-  var cutoffEndHiddenInput = document.getElementById('payroll_create_cutoff_end_hidden');
-  var createVoucherButton = document.querySelector('#payrollCreateModal .modal-actions button[type="submit"]');
+  var billingBuildingOptions = <?= json_encode($payrollBuildingOptions, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}' ?>;
+  var readyBillingAttendancePeriods = <?= json_encode($readyPayrollAttendancePeriods, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]' ?>;
+  var readyAttendanceSelect = document.getElementById('billing_ready_attendance_period');
+  var attendanceApprovalHiddenInput = document.getElementById('billing_create_attendance_approval_id');
+  var agencySelect = document.getElementById('billing_create_agency_id');
+  var agencyHiddenInput = document.getElementById('billing_create_agency_id_hidden');
+  var buildingSelect = document.getElementById('billing_create_building_id');
+  var buildingHiddenInput = document.getElementById('billing_create_building_id_hidden');
+  var cutoffStartInput = document.getElementById('billing_create_cutoff_start');
+  var cutoffStartHiddenInput = document.getElementById('billing_create_cutoff_start_hidden');
+  var cutoffEndInput = document.getElementById('billing_create_cutoff_end');
+  var cutoffEndHiddenInput = document.getElementById('billing_create_cutoff_end_hidden');
+  var createVoucherButton = document.querySelector('#billingCreateModal .modal-actions button[type="submit"]');
 
-  function syncPayrollBuildingOptions(){
+  function syncBillingBuildingOptions(){
     if(!agencySelect || !buildingSelect) return;
 
     var agencyId = agencySelect.value || '';
-    var options = payrollBuildingOptions[agencyId] || [];
+    var options = billingBuildingOptions[agencyId] || [];
 
     buildingSelect.innerHTML = '';
 
@@ -661,7 +661,7 @@ foreach ($runs as $runItem) {
   }
 
   if(agencySelect && buildingSelect){
-    syncPayrollBuildingOptions();
+    syncBillingBuildingOptions();
   }
 
   function setCreateVoucherEnabled(enabled){
@@ -670,7 +670,7 @@ foreach ($runs as $runItem) {
     }
   }
 
-  function clearReadyPayrollAttendancePeriod(){
+  function clearReadyBillingAttendancePeriod(){
     if(attendanceApprovalHiddenInput) attendanceApprovalHiddenInput.value = '';
     if(agencyHiddenInput) agencyHiddenInput.value = '';
     if(buildingHiddenInput) buildingHiddenInput.value = '';
@@ -679,18 +679,18 @@ foreach ($runs as $runItem) {
     setCreateVoucherEnabled(false);
   }
 
-  function applyReadyPayrollAttendancePeriod(){
+  function applyReadyBillingAttendancePeriod(){
     if(!readyAttendanceSelect) return;
 
     var index = readyAttendanceSelect.value;
     if(index === ''){
-      clearReadyPayrollAttendancePeriod();
+      clearReadyBillingAttendancePeriod();
       return;
     }
 
-    var period = readyPayrollAttendancePeriods[Number(index)];
+    var period = readyBillingAttendancePeriods[Number(index)];
     if(!period){
-      clearReadyPayrollAttendancePeriod();
+      clearReadyBillingAttendancePeriod();
       return;
     }
 
@@ -700,7 +700,7 @@ foreach ($runs as $runItem) {
 
     if(agencySelect){
       agencySelect.value = String(period.agency_id || '');
-      syncPayrollBuildingOptions();
+      syncBillingBuildingOptions();
     }
     if(agencyHiddenInput){
       agencyHiddenInput.value = String(period.agency_id || '');
@@ -736,12 +736,12 @@ foreach ($runs as $runItem) {
     ));
   }
 
-  clearReadyPayrollAttendancePeriod();
+  clearReadyBillingAttendancePeriod();
   if(readyAttendanceSelect){
-    readyAttendanceSelect.addEventListener('change', applyReadyPayrollAttendancePeriod);
-    if(readyPayrollAttendancePeriods.length === 1){
+    readyAttendanceSelect.addEventListener('change', applyReadyBillingAttendancePeriod);
+    if(readyBillingAttendancePeriods.length === 1){
       readyAttendanceSelect.value = '0';
-      applyReadyPayrollAttendancePeriod();
+      applyReadyBillingAttendancePeriod();
     }
   }
 

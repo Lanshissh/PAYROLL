@@ -82,7 +82,7 @@ $weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 <h1>Schedule calendar</h1>
 
 <p class="small" style="margin-top:-6px; margin-bottom:14px; color:#64748b; max-width:720px;">
-  Work and rest days follow each employee’s <strong>Rest days</strong> setting (0 = Sunday through 6 = Saturday, same as payroll timesheets).
+  Work and rest days follow each employee’s <strong>Rest days</strong> setting (0 = Sunday through 6 = Saturday, same as billing timesheets).
   Team view shows how many <strong>active</strong> employees are scheduled to work each day.
 </p>
 

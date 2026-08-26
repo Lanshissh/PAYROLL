@@ -121,7 +121,7 @@ foreach ($items as $item) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title><?= e('Payroll Voucher #' . (string)$runId . ' PDF') ?></title>
+  <title><?= e('Billing Voucher #' . (string)$runId . ' PDF') ?></title>
   <style>
     @page{
       size: A4 landscape;
@@ -474,19 +474,19 @@ foreach ($items as $item) {
         letter-spacing:0;
       }
 
-      .payroll-items-table th:nth-child(1){ width:7%; }
-      .payroll-items-table th:nth-child(2){ width:12%; }
-      .payroll-items-table th:nth-child(3),
-      .payroll-items-table th:nth-child(4),
-      .payroll-items-table th:nth-child(5),
-      .payroll-items-table th:nth-child(6){ width:5%; }
-      .payroll-items-table th:nth-child(7),
-      .payroll-items-table th:nth-child(8),
-      .payroll-items-table th:nth-child(9),
-      .payroll-items-table th:nth-child(10),
-      .payroll-items-table th:nth-child(11),
-      .payroll-items-table th:nth-child(12),
-      .payroll-items-table th:nth-child(13){ width:8.7%; }
+      .billing-items-table th:nth-child(1){ width:7%; }
+      .billing-items-table th:nth-child(2){ width:12%; }
+      .billing-items-table th:nth-child(3),
+      .billing-items-table th:nth-child(4),
+      .billing-items-table th:nth-child(5),
+      .billing-items-table th:nth-child(6){ width:5%; }
+      .billing-items-table th:nth-child(7),
+      .billing-items-table th:nth-child(8),
+      .billing-items-table th:nth-child(9),
+      .billing-items-table th:nth-child(10),
+      .billing-items-table th:nth-child(11),
+      .billing-items-table th:nth-child(12),
+      .billing-items-table th:nth-child(13){ width:8.7%; }
 
       .attendance-section,
       .summary-section{
@@ -556,7 +556,7 @@ foreach ($items as $item) {
   <div class="page">
     <div class="toolbar no-print">
       <div>
-        <div style="font-weight:700; margin-bottom:2px;">Payroll Voucher PDF Export</div>
+        <div style="font-weight:700; margin-bottom:2px;">Billing Voucher PDF Export</div>
         <div style="font-size:12px; color:#475569;">This opens the browser print dialog. Choose "Save as PDF".</div>
       </div>
       <div class="toolbar-actions">
@@ -568,8 +568,8 @@ foreach ($items as $item) {
     <div class="sheet">
       <div class="hero">
         <div>
-          <div style="font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:#64748b; font-weight:700;">Payroll Document</div>
-          <h1>Payroll Voucher #<?= e((string)$runId) ?></h1>
+          <div style="font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:#64748b; font-weight:700;">Billing Document</div>
+          <h1>Billing Voucher #<?= e((string)$runId) ?></h1>
           <div class="meta">
             <div>Agency: <strong><?= e((string)($run['agency_name'] ?? '-')) ?></strong></div>
             <div>Building: <strong><?= e((string)($run['building_name'] ?? '-')) ?></strong></div>
@@ -588,8 +588,8 @@ foreach ($items as $item) {
       </div>
 
       <div class="section">
-        <h2>Payroll Items</h2>
-        <table class="payroll-items-table">
+        <h2>Billing Items</h2>
+        <table class="billing-items-table">
           <thead>
             <tr>
               <th>Emp No</th>
@@ -610,7 +610,7 @@ foreach ($items as $item) {
           <tbody>
             <?php if (empty($items)): ?>
               <tr>
-                <td colspan="13">No payroll items found for this voucher.</td>
+                <td colspan="13">No billing items found for this voucher.</td>
               </tr>
             <?php else: ?>
               <?php foreach ($items as $item): ?>
@@ -726,7 +726,7 @@ foreach ($items as $item) {
             <table class="voucher-attendance">
               <thead>
                 <tr>
-                  <th class="yellow" colspan="2">Covered Payroll Period</th>
+                  <th class="yellow" colspan="2">Covered Billing Period</th>
                   <th class="yellow" colspan="<?= e((string)count($attendanceDateColumns)) ?>">
                     <?= e((string)($run['cutoff_start'] ?? '-')) ?> to <?= e((string)($run['cutoff_end'] ?? '-')) ?>
                   </th>
@@ -780,7 +780,7 @@ foreach ($items as $item) {
       </div>
 
       <div class="section summary-section">
-        <h2>Payroll Breakdown Summary</h2>
+        <h2>Billing Breakdown Summary</h2>
         <table class="summary-table">
           <thead>
             <tr>
@@ -820,7 +820,7 @@ foreach ($items as $item) {
       </div>
 
       <div class="footer-note">
-        System-generated payroll voucher export. Use the browser print dialog to save this document as PDF.
+        System-generated billing voucher export. Use the browser print dialog to save this document as PDF.
       </div>
     </div>
   </div>

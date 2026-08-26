@@ -29,7 +29,7 @@ $canRunAttendanceHeartbeat = !$isAuthPage
   && in_array($role, ['admin', 'operation', 'bu_head', 'security_head', 'agency'], true)
   && $path !== '/attendance';
 $globalRealtimeGroupsByPath = [
-  '/' => 'directory,timekeeping,manpower,payroll',
+  '/' => 'directory,timekeeping,manpower,billing',
   '/users' => 'directory',
   '/buildings' => 'directory',
   '/companies' => 'directory',
@@ -37,15 +37,15 @@ $globalRealtimeGroupsByPath = [
   '/employees' => 'directory,manpower,timekeeping',
   '/manpower' => 'directory,manpower,timekeeping',
   '/calendar' => 'directory,timekeeping',
-  '/holidays' => 'directory,timekeeping,payroll',
+  '/holidays' => 'directory,timekeeping,billing',
   '/attendance/personnel-deployment' => 'directory,timekeeping',
-  '/payroll' => 'directory,timekeeping,payroll',
-  '/payroll/analytics' => 'directory,timekeeping,payroll',
-  '/payroll/show' => 'directory,timekeeping,payroll',
-  '/payroll/voucher' => 'directory,timekeeping,payroll',
-  '/position' => 'directory,payroll',
-  '/rates' => 'directory,payroll',
-  '/taxes' => 'directory,payroll',
+  '/payroll' => 'directory,timekeeping,billing',
+  '/payroll/analytics' => 'directory,timekeeping,billing',
+  '/payroll/show' => 'directory,timekeeping,billing',
+  '/payroll/voucher' => 'directory,timekeeping,billing',
+  '/position' => 'directory,billing',
+  '/rates' => 'directory,billing',
+  '/taxes' => 'directory,billing',
   '/audit-logs' => 'audit',
 ];
 $globalRealtimeGroups = (string)($globalRealtimeGroupsByPath[$path] ?? '');
@@ -291,7 +291,7 @@ html[data-theme="dark"] .ot-workflow-help-button{
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l3 3"/></svg>
       <span>
         Timekeeping Management System
-        <small>Workforce, attendance, and payroll operations</small>
+        <small>Workforce, attendance, and billing operations</small>
       </span>
     </span>
     <div class="app-footer-meta">

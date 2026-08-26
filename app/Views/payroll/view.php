@@ -785,27 +785,27 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 ?>
 
 <style>
-  .payroll-source-modal .modal{
+  .billing-source-modal .modal{
     max-width:min(1420px, calc(100vw - 36px));
   }
 
-  .payroll-source-modal .modal-body{
+  .billing-source-modal .modal-body{
     padding:16px;
     overflow:auto;
   }
 
-  .payroll-source-meta{
+  .billing-source-meta{
     display:flex;
     gap:8px;
     flex-wrap:wrap;
     margin:0 0 12px;
   }
 
-  .payroll-source-meta .badge{
+  .billing-source-meta .badge{
     background:#f8fafc;
   }
 
-  .payroll-source-empty{
+  .billing-source-empty{
     padding:18px;
     text-align:center;
     border:1px dashed #cbd5e1;
@@ -813,57 +813,57 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
     background:#f8fafc;
   }
 
-  .payroll-source-summary{
+  .billing-source-summary{
     display:grid;
     grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));
     gap:10px;
     margin:0 0 14px;
   }
 
-  .payroll-source-summary-item{
+  .billing-source-summary-item{
     border:1px solid #dbe4f0;
     border-radius:8px;
     background:#f8fafc;
     padding:10px 12px;
   }
 
-  .payroll-source-summary-item strong{
+  .billing-source-summary-item strong{
     display:block;
     font-size:1.3rem;
     line-height:1.1;
     margin-bottom:4px;
   }
 
-  .payroll-source-section{
+  .billing-source-section{
     margin-top:18px;
   }
 
-  .payroll-source-section h4{
+  .billing-source-section h4{
     margin:0 0 8px;
   }
 
-  .payroll-source-section .payroll-source-empty{
+  .billing-source-section .billing-source-empty{
     padding:12px;
     text-align:left;
     border-radius:8px;
   }
 
-  .payroll-compare-employee{
+  .billing-compare-employee{
     display:flex;
     flex-direction:column;
     gap:2px;
   }
 
-  .payroll-compare-employee .small{
+  .billing-compare-employee .small{
     font-size:.78rem;
   }
 
-  .payroll-compare-attendance{
+  .billing-compare-attendance{
     white-space:pre-line;
     line-height:1.55;
   }
 
-  .payroll-payment-breakdown{
+  .billing-payment-breakdown{
     min-width:190px;
     display:grid;
     gap:4px;
@@ -871,34 +871,34 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
     color:#334155;
   }
 
-  .payroll-payment-breakdown-row{
+  .billing-payment-breakdown-row{
     display:flex;
     justify-content:space-between;
     gap:12px;
     white-space:nowrap;
   }
 
-  .payroll-payment-breakdown-row span:first-child{
+  .billing-payment-breakdown-row span:first-child{
     color:#64748b;
   }
 
-  .payroll-payment-breakdown-row strong{
+  .billing-payment-breakdown-row strong{
     color:#0f172a;
   }
 
-  .payroll-computation{
+  .billing-computation{
     margin-top:7px;
     min-width:290px;
   }
 
-  .payroll-computation summary{
+  .billing-computation summary{
     cursor:pointer;
     color:#0b45c6;
     font-weight:700;
     font-size:.78rem;
   }
 
-  .payroll-computation-panel{
+  .billing-computation-panel{
     margin-top:7px;
     padding:9px 10px;
     border:1px solid #dbe4f0;
@@ -911,29 +911,29 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
     line-height:1.4;
   }
 
-  .payroll-computation-position{
+  .billing-computation-position{
     padding-bottom:8px;
     border-bottom:1px solid #e2e8f0;
   }
 
-  .payroll-computation-position:last-child{
+  .billing-computation-position:last-child{
     padding-bottom:0;
     border-bottom:0;
   }
 
-  .payroll-computation-formula{
+  .billing-computation-formula{
     display:flex;
     justify-content:space-between;
     gap:12px;
   }
 
-  .payroll-computation-formula strong{
+  .billing-computation-formula strong{
     color:#0f172a;
     white-space:nowrap;
   }
 </style>
 
-<h1>Payroll Voucher #<?= e((string)$run['id']) ?></h1>
+<h1>Billing Voucher #<?= e((string)$run['id']) ?></h1>
 
 <div class="card" style="margin-bottom:14px;">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap;">
@@ -964,12 +964,12 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
     <?php if ($isReleased): ?>
     <div style="padding:12px; border:1px solid #86efac; background:#ecfdf5; border-radius:10px;">
       <div style="font-weight:700; margin-bottom:4px;">BU Treasury Released</div>
-      <div class="small">This payroll voucher has already been released by BU Treasury and is ready for payment processing.</div>
+      <div class="small">This billing voucher has already been released by BU Treasury and is ready for payment processing.</div>
     </div>
   <?php else: ?>
     <div style="padding:12px; border:1px solid #bfdbfe; background:#eff6ff; border-radius:10px;">
       <div style="font-weight:700; margin-bottom:4px;">Voucher In Workflow</div>
-      <div class="small">This payroll voucher is still moving through the approval chain.</div>
+      <div class="small">This billing voucher is still moving through the approval chain.</div>
     </div>
   <?php endif; ?>
 
@@ -977,8 +977,8 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
   <div class="actions">
     <?php if ($canViewSourceAttendance): ?>
-      <button class="btn" type="button" data-open-modal="payrollAttendanceSourceModal">View Attendance &amp; Schedule</button>
-      <button class="btn" type="button" data-open-modal="payrollRelatedSourceModal">View Connections</button>
+      <button class="btn" type="button" data-open-modal="billingAttendanceSourceModal">View Attendance &amp; Schedule</button>
+      <button class="btn" type="button" data-open-modal="billingRelatedSourceModal">View Connections</button>
     <?php endif; ?>
     <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/export-pdf')) ?>?id=<?= e((string)$run['id']) ?>">Export PDF</a>
     <a class="btn" href="<?= e(Response::url('/payroll/export')) ?>?id=<?= e((string)$run['id']) ?>">Export CSV</a>
@@ -1035,18 +1035,18 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 </div>
 
 <?php if ($canViewSourceAttendance): ?>
-  <div class="modal-overlay payroll-source-modal" id="payrollAttendanceSourceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="payrollAttendanceSourceTitle" data-modal-static="false">
+  <div class="modal-overlay billing-source-modal" id="billingAttendanceSourceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="billingAttendanceSourceTitle" data-modal-static="false">
     <div class="modal" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="payrollAttendanceSourceTitle">Attendance vs Schedule</h3>
+          <h3 class="modal-title" id="billingAttendanceSourceTitle">Attendance vs Schedule</h3>
           <div class="small" style="margin-top:4px; opacity:.8;">Quick date and time comparison for this voucher.</div>
         </div>
         <button class="modal-close" type="button" data-close-modal aria-label="Close attendance and schedule comparison">&times;</button>
       </div>
 
       <div class="modal-body">
-        <div class="payroll-source-meta">
+        <div class="billing-source-meta">
           <span class="badge"><?= e($run['agency_name'] ?? '-') ?></span>
           <span class="badge"><?= e($run['building_name'] ?? '-') ?></span>
           <span class="badge"><?= e($fmtSourceDate((string)($run['cutoff_start'] ?? ''))) ?> to <?= e($fmtSourceDate((string)($run['cutoff_end'] ?? ''))) ?></span>
@@ -1054,7 +1054,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         </div>
 
         <?php if (empty($sourceComparisonRows)): ?>
-          <div class="payroll-source-empty">
+          <div class="billing-source-empty">
             <div style="font-weight:800; margin-bottom:6px;">No attendance or schedule rows found</div>
             <div class="small">No matching rows were found for this agency, building, and cutoff.</div>
           </div>
@@ -1076,43 +1076,43 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                   <tr>
                     <td data-label="Date"><?= e((string)$row['date']) ?></td>
                     <td data-label="Employee">
-                      <div class="payroll-compare-employee">
+                      <div class="billing-compare-employee">
                         <strong><?= e((string)$row['employee']) ?></strong>
                         <span class="small"><?= e((string)$row['employee_no']) ?></span>
                       </div>
                     </td>
-                    <td data-label="Attendance" class="payroll-compare-attendance"><?= e((string)$row['attendance']) ?></td>
+                    <td data-label="Attendance" class="billing-compare-attendance"><?= e((string)$row['attendance']) ?></td>
                     <td data-label="Schedule"><?= e((string)$row['schedule']) ?></td>
                     <td data-label="Sched OT"><?= e((string)$row['scheduled_ot']) ?></td>
                     <td data-label="Pay/Day">
                       <?php $paymentBreakdown = $row['payment_breakdown'] ?? ['has_payment' => false]; ?>
                       <?php if (!empty($paymentBreakdown['has_payment'])): ?>
-                        <div class="payroll-payment-breakdown">
-                          <div class="payroll-payment-breakdown-row">
+                        <div class="billing-payment-breakdown">
+                          <div class="billing-payment-breakdown-row">
                             <span>Payable Time</span>
                             <strong><?= e((string)($paymentBreakdown['payable_time'] ?? '0m')) ?></strong>
                           </div>
-                          <div class="payroll-payment-breakdown-row">
+                          <div class="billing-payment-breakdown-row">
                             <span>Base</span>
                             <strong><?= e($fmt($paymentBreakdown['base'] ?? 0)) ?></strong>
                           </div>
-                          <div class="payroll-payment-breakdown-row">
+                          <div class="billing-payment-breakdown-row">
                             <span>Holiday</span>
                             <strong><?= e($fmt($paymentBreakdown['holiday'] ?? 0)) ?></strong>
                           </div>
-                          <div class="payroll-payment-breakdown-row">
+                          <div class="billing-payment-breakdown-row">
                             <span>OT / ND</span>
                             <strong><?= e($fmt((float)($paymentBreakdown['ot'] ?? 0) + (float)($paymentBreakdown['nd'] ?? 0))) ?></strong>
                           </div>
-                          <div class="payroll-payment-breakdown-row">
+                          <div class="billing-payment-breakdown-row">
                             <span>Fee/VAT/Tax</span>
                             <strong><?= e($fmt($paymentBreakdown['fee_tax'] ?? 0)) ?></strong>
                           </div>
-                          <div class="payroll-payment-breakdown-row">
+                          <div class="billing-payment-breakdown-row">
                             <span>Adjustments</span>
                             <strong><?= e($fmt($paymentBreakdown['adjustments'] ?? 0)) ?></strong>
                           </div>
-                          <div class="payroll-payment-breakdown-row">
+                          <div class="billing-payment-breakdown-row">
                             <span>Gross</span>
                             <strong><?= e($fmt($paymentBreakdown['gross'] ?? 0)) ?></strong>
                           </div>
@@ -1139,25 +1139,25 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
     </div>
   </div>
 
-  <div class="modal-overlay payroll-source-modal" id="payrollRelatedSourceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="payrollRelatedSourceTitle" data-modal-static="false">
+  <div class="modal-overlay billing-source-modal" id="billingRelatedSourceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="billingRelatedSourceTitle" data-modal-static="false">
     <div class="modal" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="payrollRelatedSourceTitle">Connected Payroll Sources</h3>
+          <h3 class="modal-title" id="billingRelatedSourceTitle">Connected Billing Sources</h3>
           <div class="small" style="margin-top:4px; opacity:.8;">Holiday, OT, reliever, and change day-off records connected to this voucher scope.</div>
         </div>
-        <button class="modal-close" type="button" data-close-modal aria-label="Close connected payroll sources">&times;</button>
+        <button class="modal-close" type="button" data-close-modal aria-label="Close connected billing sources">&times;</button>
       </div>
 
       <div class="modal-body">
-        <div class="payroll-source-meta">
+        <div class="billing-source-meta">
           <span class="badge"><?= e($run['agency_name'] ?? '-') ?></span>
           <span class="badge"><?= e($run['building_name'] ?? '-') ?></span>
           <span class="badge"><?= e($fmtSourceDate((string)($run['cutoff_start'] ?? ''))) ?> to <?= e($fmtSourceDate((string)($run['cutoff_end'] ?? ''))) ?></span>
           <span class="badge"><?= e((string)$connectedSourceCount) ?> Source Records</span>
         </div>
 
-        <div class="payroll-source-summary">
+        <div class="billing-source-summary">
           <?php
             $connectionCards = [
               'Attendance' => (int)($sourceConnectionCounts['attendance'] ?? count($sourceAttendanceRows)),
@@ -1169,7 +1169,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
             ];
           ?>
           <?php foreach ($connectionCards as $label => $count): ?>
-            <div class="payroll-source-summary-item">
+            <div class="billing-source-summary-item">
               <strong><?= e((string)$count) ?></strong>
               <span class="small"><?= e($label) ?></span>
             </div>
@@ -1177,16 +1177,16 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         </div>
 
         <?php if ($relatedSourceCount <= 0): ?>
-          <div class="payroll-source-empty">
+          <div class="billing-source-empty">
             <div style="font-weight:800; margin-bottom:6px;">No related source records found</div>
             <div class="small">Attendance and schedule may still exist, but no holiday, OT, reliever, or change day-off records matched this voucher scope.</div>
           </div>
         <?php endif; ?>
 
-        <div class="payroll-source-section">
+        <div class="billing-source-section">
           <h4>Holidays</h4>
           <?php if (empty($sourceHolidays)): ?>
-            <div class="payroll-source-empty small">No holidays fall inside this cutoff.</div>
+            <div class="billing-source-empty small">No holidays fall inside this cutoff.</div>
           <?php else: ?>
             <div class="table-wrap">
               <table class="table responsive-table">
@@ -1196,7 +1196,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                     <th>Code</th>
                     <th>Name</th>
                     <th>Type</th>
-                    <th>Payroll Use</th>
+                    <th>Billing Use</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1212,7 +1212,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                       <td data-label="Code"><?= e($sourceText($row['holiday_code'] ?? '')) ?></td>
                       <td data-label="Name"><?= e($sourceText($row['name'] ?? '')) ?></td>
                       <td data-label="Type"><span class="badge"><?= e($sourceStatusLabel($holidayType)) ?></span></td>
-                      <td data-label="Payroll Use"><?= e($holidayUse) ?></td>
+                      <td data-label="Billing Use"><?= e($holidayUse) ?></td>
                     </tr>
                   <?php endforeach; ?>
                 </tbody>
@@ -1221,10 +1221,10 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
           <?php endif; ?>
         </div>
 
-        <div class="payroll-source-section">
+        <div class="billing-source-section">
           <h4>Overtime Requests</h4>
           <?php if (empty($sourceOvertimeRows)): ?>
-            <div class="payroll-source-empty small">No OT request records matched the voucher employees and cutoff.</div>
+            <div class="billing-source-empty small">No OT request records matched the voucher employees and cutoff.</div>
           <?php else: ?>
             <div class="table-wrap">
               <table class="table responsive-table">
@@ -1261,10 +1261,10 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
           <?php endif; ?>
         </div>
 
-        <div class="payroll-source-section">
+        <div class="billing-source-section">
           <h4>Reliever Postings</h4>
           <?php if (empty($sourceRelieverRows)): ?>
-            <div class="payroll-source-empty small">No reliever posting records matched the voucher employees and cutoff.</div>
+            <div class="billing-source-empty small">No reliever posting records matched the voucher employees and cutoff.</div>
           <?php else: ?>
             <div class="table-wrap">
               <table class="table responsive-table">
@@ -1299,10 +1299,10 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
           <?php endif; ?>
         </div>
 
-        <div class="payroll-source-section">
+        <div class="billing-source-section">
           <h4>Change Day-Off Requests</h4>
           <?php if (empty($sourceDayOffRows)): ?>
-            <div class="payroll-source-empty small">No change day-off records matched the voucher employees and cutoff.</div>
+            <div class="billing-source-empty small">No change day-off records matched the voucher employees and cutoff.</div>
           <?php else: ?>
             <div class="table-wrap">
               <table class="table responsive-table">
@@ -1385,12 +1385,12 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
     <?php if ($hasWorkflowAction): ?>
       <div class="small" style="margin-bottom:12px; opacity:.85;">
-        Only the correct role at the correct workflow stage can continue this payroll voucher.
+        Only the correct role at the correct workflow stage can continue this billing voucher.
       </div>
 
       <div class="actions">
         <?php if ($canSubmit): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>" data-confirm="Submit payroll voucher to BU Finance?">
+          <form method="post" action="<?= e(Response::url('/payroll/submit')) ?>" data-confirm="Submit billing voucher to BU Finance?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
             <button class="btn primary" type="submit">Submit to BU Finance</button>
@@ -1398,7 +1398,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         <?php endif; ?>
 
         <?php if ($canFinanceApprove): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve payroll voucher in BU Finance?">
+          <form method="post" action="<?= e(Response::url('/payroll/finance-approve')) ?>" data-confirm="Approve billing voucher in BU Finance?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
             <button class="btn primary" type="submit">Approve (BU Finance)</button>
@@ -1406,7 +1406,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         <?php endif; ?>
 
         <?php if ($canBuHeadApprove): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/bu-head-approve')) ?>" data-confirm="Approve payroll voucher as BU Head?">
+          <form method="post" action="<?= e(Response::url('/payroll/bu-head-approve')) ?>" data-confirm="Approve billing voucher as BU Head?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
             <button class="btn primary" type="submit">Approve (BU Head)</button>
@@ -1414,7 +1414,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         <?php endif; ?>
 
         <?php if ($canTreasuryRelease): ?>
-          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" enctype="multipart/form-data" data-confirm="Upload payment proof and release payroll as BU Treasury?">
+          <form method="post" action="<?= e(Response::url('/payroll/treasury-release')) ?>" enctype="multipart/form-data" data-confirm="Upload payment proof and release billing as BU Treasury?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" value="<?= e((string)$run['id']) ?>">
             <input type="file" name="payment_file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required>
@@ -1442,7 +1442,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 <div style="height:14px"></div>
 
 <div class="card">
-  <h2>Agency Payroll Summary</h2>
+  <h2>Agency Billing Summary</h2>
 
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px;">
     <div>
@@ -1526,7 +1526,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
         <tr>
           <td data-label="Component">Subtotal</td>
           <td data-label="Amount"><b><?= e($fmt($summary['subtotal_pay'] ?? 0)) ?></b></td>
-          <td data-label="Notes" class="small">Sum of all payroll components before fee and adjustments</td>
+          <td data-label="Notes" class="small">Sum of all billing components before fee and adjustments</td>
         </tr>
         <tr>
           <td data-label="Component">Agency Fee</td>
@@ -1574,8 +1574,8 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 <div class="card">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
-      <h2 style="margin-bottom:6px;">Payroll Items</h2>
-      <div class="small" style="opacity:.85">Employee payroll rows for this voucher.</div>
+      <h2 style="margin-bottom:6px;">Billing Items</h2>
+      <div class="small" style="opacity:.85">Employee billing rows for this voucher.</div>
     </div>
 
     <div class="small" style="opacity:.8;">
@@ -1585,8 +1585,8 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
 
   <?php if (empty($items)): ?>
     <div style="padding:20px; text-align:center; border:1px dashed #d1d5db; border-radius:12px; background:#f9fafb;">
-      <div style="font-weight:700; margin-bottom:6px;">No payroll items found.</div>
-      <div class="small" style="opacity:.85;">This voucher currently has no employee payroll rows.</div>
+      <div style="font-weight:700; margin-bottom:6px;">No billing items found.</div>
+      <div class="small" style="opacity:.85;">This voucher currently has no employee billing rows.</div>
     </div>
   <?php else: ?>
     <div class="table-wrap">
@@ -1660,9 +1660,9 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                 <?php endif; ?>
 
                 <?php if ($positionCalculations !== []): ?>
-                  <details class="payroll-computation">
+                  <details class="billing-computation">
                     <summary>View position computation</summary>
-                    <div class="payroll-computation-panel">
+                    <div class="billing-computation-panel">
                       <?php foreach ($positionCalculations as $positionCalculation): ?>
                         <?php
                           $positionLabel = trim((string)($positionCalculation['position_name'] ?? ''));
@@ -1672,7 +1672,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                           $hourlyRate = (float)($positionCalculation['hourly_rate'] ?? 0);
                           $regularHoursPerDay = (float)($positionCalculation['regular_hours_per_day'] ?? 0);
                         ?>
-                        <div class="payroll-computation-position">
+                        <div class="billing-computation-position">
                           <strong><?= e($positionLabel !== '' ? $positionLabel : 'Position rate') ?></strong>
                           <?php if ($monthlySalary > 0 && $annualWorkingDays > 0): ?>
                             <div>Daily: <?= e($fmt($monthlySalary)) ?> &times; 12 &divide; <?= e((string)$annualWorkingDays) ?> = <strong><?= e($fmt($dailyRate)) ?></strong></div>
@@ -1699,7 +1699,7 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                               : [];
                             $componentMultiplier = (float)($basisComponent['multiplier'] ?? 0);
                           ?>
-                          <div class="payroll-computation-formula">
+                          <div class="billing-computation-formula">
                             <span>
                               <?= e($componentLabel) ?>:
                               <?php if ($componentKey === 'regular' && !empty($singlePositionCalculation['uses_monthly_salary_basis'])): ?>
@@ -1717,11 +1717,11 @@ usort($sourceComparisonRows, static function (array $a, array $b): int {
                         <?php endforeach; ?>
                       <?php endif; ?>
 
-                      <div class="payroll-computation-formula"><span>Payroll subtotal</span><strong><?= e($fmt($it['subtotal_pay'] ?? 0)) ?></strong></div>
-                      <div class="payroll-computation-formula"><span>Agency fee</span><strong><?= e($fmt($it['admin_fee'] ?? 0)) ?></strong></div>
-                      <div class="payroll-computation-formula"><span>VAT less withholding</span><strong><?= e($fmt((float)($it['vat_amount'] ?? 0) - (float)($it['withholding_tax'] ?? 0))) ?></strong></div>
-                      <div class="payroll-computation-formula"><span>Adjustments</span><strong><?= e($fmt($it['adjustments'] ?? 0)) ?></strong></div>
-                      <div class="payroll-computation-formula"><span>Gross pay</span><strong><?= e($fmt($it['gross_pay'] ?? 0)) ?></strong></div>
+                      <div class="billing-computation-formula"><span>Billing subtotal</span><strong><?= e($fmt($it['subtotal_pay'] ?? 0)) ?></strong></div>
+                      <div class="billing-computation-formula"><span>Agency fee</span><strong><?= e($fmt($it['admin_fee'] ?? 0)) ?></strong></div>
+                      <div class="billing-computation-formula"><span>VAT less withholding</span><strong><?= e($fmt((float)($it['vat_amount'] ?? 0) - (float)($it['withholding_tax'] ?? 0))) ?></strong></div>
+                      <div class="billing-computation-formula"><span>Adjustments</span><strong><?= e($fmt($it['adjustments'] ?? 0)) ?></strong></div>
+                      <div class="billing-computation-formula"><span>Gross pay</span><strong><?= e($fmt($it['gross_pay'] ?? 0)) ?></strong></div>
                     </div>
                   </details>
                 <?php endif; ?>
