@@ -155,7 +155,7 @@ $isBuHeadOnly = $userRole === 'bu_head';
 
 $canPostManpower = $isAgency;
 $canUploadEmployeeFiles = $isAgency;
-$canBulkUploadEmployeePhotos = $isAgency;
+$canBulkUploadEmployeePhotos = $isAdmin || $isAgency;
 $canEditLiveManpower = $isAdmin;
 $hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
 $lockedAgencyName = '';

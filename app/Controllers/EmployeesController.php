@@ -1040,7 +1040,14 @@ final class EmployeesController extends BaseController {
     }
 
     $u = Auth::user();
-    $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
+    $photoFile = $_FILES['photo'] ?? null;
+    $photoWasProvided = is_array($photoFile)
+      && (int)($photoFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    $postedAgencyId = (int)($_POST['agency_id'] ?? 0);
+    if ($photoWasProvided && $postedAgencyId <= 0) {
+      $postedAgencyId = (int)($emp['agency_id'] ?? 0);
+    }
+    $agencyId = $this->resolveAgencyIdForWrite($u, $postedAgencyId);
 
     if (!$this->canManageAgency($u, (int)$emp['agency_id'])) {
       http_response_code(403);
@@ -1058,9 +1065,26 @@ final class EmployeesController extends BaseController {
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
     $employeeNo = $this->cleanText($_POST['employee_no'] ?? '');
-    $agencyEmployeeId = $this->cleanText($_POST['agency_employee_id'] ?? '');
+    $agencyEmployeeId = $this->cleanText(
+      array_key_exists('agency_employee_id', $_POST)
+        ? (string)$_POST['agency_employee_id']
+        : (string)($emp['agency_employee_id'] ?? '')
+    );
     $photoUploadError = null;
-    $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
+    $photoUpload = $this->validatedEmployeePhotoUpload($photoFile, $photoUploadError);
+
+    if ($photoWasProvided) {
+      $first = $first !== '' ? $first : $this->cleanText((string)($emp['first_name'] ?? ''));
+      $last = $last !== '' ? $last : $this->cleanText((string)($emp['last_name'] ?? ''));
+      $position = $position !== '' ? $position : $this->cleanText((string)($emp['position'] ?? ''));
+      $employeeNo = $employeeNo !== '' ? $employeeNo : $this->cleanText((string)($emp['employee_no'] ?? ''));
+    }
+
+    if ($photoUploadError !== null) {
+      flash_set('error', $photoUploadError);
+      $this->redirect('/employees');
+      return;
+    }
 
     if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
       flash_set('error', 'Employee Number, first name, last name, and position/designation are required.');
@@ -1080,12 +1104,6 @@ final class EmployeesController extends BaseController {
       return;
     }
 
-    if ($photoUploadError !== null) {
-      flash_set('error', $photoUploadError);
-      $this->redirect('/employees');
-      return;
-    }
-
     $status = $this->normalizeStatus($_POST['status'] ?? ($emp['status'] ?? 'active'));
     $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
     if ($positionRate === null) {
@@ -1097,7 +1115,11 @@ final class EmployeesController extends BaseController {
     $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
     $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
-    $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
+    $bioUidRaw = trim((string)(
+      array_key_exists('biometrics_uid', $_POST)
+        ? $_POST['biometrics_uid']
+        : ($emp['biometrics_uid'] ?? '')
+    ));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
     if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid, $id)) {
@@ -2593,7 +2615,9 @@ final class EmployeesController extends BaseController {
     }
 
     if ($uploadError !== UPLOAD_ERR_OK) {
-      $error = 'Employee photo upload failed. Please try again.';
+      $error = in_array($uploadError, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+        ? 'Employee photo must be 5 MB or smaller.'
+        : 'Employee photo upload failed. Please try again.';
       return null;
     }
 
