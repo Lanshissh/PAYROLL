@@ -192,6 +192,23 @@ final class BiometricsDevice extends BaseModel {
     $st->execute([$id]);
   }
 
+  public static function updateIpAddress(int $id, string $ipAddress): bool {
+    $ipAddress = trim($ipAddress);
+    if ($id <= 0 || filter_var($ipAddress, FILTER_VALIDATE_IP) === false) {
+      return false;
+    }
+
+    $st = self::pdo()->prepare("
+      UPDATE biometrics_devices
+      SET ip_address = ?,
+          updated_at = NOW()
+      WHERE id = ?
+    ");
+    $st->execute([$ipAddress, $id]);
+
+    return $st->rowCount() > 0;
+  }
+
   private static function ensureEnrollmentColumn(): void {
     if (self::$enrollmentColumnReady) {
       return;

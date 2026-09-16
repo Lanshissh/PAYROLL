@@ -156,6 +156,7 @@ final class App {
     $this->router->post('/buildings/delete', fn() => $buildings->delete());
     $this->router->post('/buildings/biometrics/store', fn() => $buildings->storeBiometrics());
     $this->router->post('/buildings/biometrics/update', fn() => $buildings->updateBiometrics());
+    $this->router->post('/buildings/biometrics/switch-wan', fn() => $buildings->switchBiometricsWan());
     $this->router->post('/buildings/biometrics/inactive', fn() => $buildings->deleteBiometrics());
     $this->router->post('/buildings/biometrics/delete', fn() => $buildings->deleteBiometrics());
     $this->router->post('/buildings/biometrics/sync-employees', fn() => $buildings->syncBiometricsEmployees());

@@ -6,6 +6,7 @@ use App\Core\View;
 $buildingOptions = $buildingOptions ?? [];
 $biometricsDevices = $biometricsDevices ?? [];
 $biometricsHealthDevices = $biometricsHealthDevices ?? $biometricsDevices;
+$biometricsWanIps = is_array($biometricsWanIps ?? null) ? array_values($biometricsWanIps) : [];
 $employeeOptions = $employeeOptions ?? [];
 $deviceSearch = trim((string)($deviceSearch ?? ''));
 $deviceStatus = strtolower((string)($deviceStatus ?? 'all'));
@@ -312,6 +313,19 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     font-size:13px;
     font-weight:500;
     letter-spacing:.01em;
+  }
+
+  .biometrics-network form{
+    margin:3px 0 0;
+  }
+
+  .biometrics-wan-switch{
+    min-height:30px;
+    padding:0 9px;
+    border-radius:10px;
+    font-size:11px;
+    font-weight:800;
+    white-space:nowrap;
   }
 
   .biometrics-role-badge{
@@ -715,6 +729,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
   <?= View::capture('buildings/partials/biometrics_directory', [
     'biometricsDevices' => $biometricsDevices,
     'biometricsHealthDevices' => $biometricsHealthDevices,
+    'biometricsWanIps' => $biometricsWanIps,
     'hasBiometricsFilter' => $hasBiometricsFilter,
     'liveStatusText' => 'Realtime refresh every 10 seconds.',
     'standaloneLayout' => true,

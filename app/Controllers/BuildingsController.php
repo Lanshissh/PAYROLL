@@ -64,6 +64,7 @@ final class BuildingsController extends BaseController {
       'buildingOptions' => Building::all(),
       'biometricsDevices' => $this->filterBiometricsDevices($devices, $deviceSearch, $deviceStatus),
       'biometricsHealthDevices' => $devices,
+      'biometricsWanIps' => ZKService::configuredWanFailoverIps(),
       'employeeOptions' => Employee::active(),
       'deviceSearch' => $deviceSearch,
       'deviceStatus' => $deviceStatus,
@@ -317,6 +318,51 @@ final class BuildingsController extends BaseController {
     );
 
     flash_set('success', 'Biometrics device marked inactive.');
+    $this->redirect('/biometrics');
+  }
+
+  public function switchBiometricsWan(): void {
+    Auth::requireRole('admin');
+
+    $id = (int)($_POST['id'] ?? 0);
+    $targetIp = trim((string)($_POST['wan_ip'] ?? ''));
+    $device = $id > 0 ? BiometricsDevice::find($id) : null;
+    if (!$device) {
+      flash_set('error', 'Biometrics device not found.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $wanIps = ZKService::configuredWanFailoverIps();
+    $targetIndex = array_search($targetIp, $wanIps, true);
+    if ($targetIndex === false) {
+      flash_set('error', 'The selected WAN endpoint is not configured.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    $previousIp = trim((string)($device['ip_address'] ?? ''));
+    if ($previousIp === $targetIp) {
+      flash_set('success', 'This device already prefers WAN ' . ((int)$targetIndex + 1) . '.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    if (!BiometricsDevice::updateIpAddress($id, $targetIp)) {
+      flash_set('error', 'Unable to switch the preferred WAN for this device.');
+      $this->redirect('/biometrics');
+      return;
+    }
+
+    AuditLog::log(
+      Auth::id(),
+      'Biometrics Preferred WAN Switched',
+      "Device ID: {$id}\nDevice Name: " . (string)($device['device_name'] ?? '')
+        . "\nPrevious IP: {$previousIp}\nPreferred WAN: " . ((int)$targetIndex + 1)
+        . "\nNew IP: {$targetIp}\nAutomatic failover: enabled"
+    );
+
+    flash_set('success', (string)($device['device_name'] ?? 'Biometrics device') . ' now prefers WAN ' . ((int)$targetIndex + 1) . '. Automatic failover remains enabled.');
     $this->redirect('/biometrics');
   }
 
@@ -1061,6 +1107,7 @@ final class BuildingsController extends BaseController {
         'deviceDirectory' => View::capture('buildings/partials/biometrics_directory', [
           'biometricsDevices' => $devices,
           'biometricsHealthDevices' => $healthDevices,
+          'biometricsWanIps' => ZKService::configuredWanFailoverIps(),
           'hasBiometricsFilter' => $hasBiometricsFilter,
           'liveStatusText' => $liveStatusText,
           'standaloneLayout' => true,

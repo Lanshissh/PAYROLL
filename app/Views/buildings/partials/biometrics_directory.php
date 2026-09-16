@@ -4,6 +4,7 @@ use App\Core\Response;
 
 $biometricsDevices = $biometricsDevices ?? [];
 $biometricsHealthDevices = $biometricsHealthDevices ?? $biometricsDevices;
+$biometricsWanIps = is_array($biometricsWanIps ?? null) ? array_values($biometricsWanIps) : [];
 $hasBiometricsFilter = !empty($hasBiometricsFilter);
 $liveStatusText = (string)($liveStatusText ?? 'Realtime refresh every 10 seconds.');
 $activeHealthDevices = array_values(array_filter($biometricsHealthDevices, static fn(array $device): bool => (int)($device['is_active'] ?? 0) === 1));
@@ -143,6 +144,17 @@ $healthSignature = $healthState . ':' . $activeHealthCount . ':off=' . implode('
           <?php $isActive = (int)($device['is_active'] ?? 0) === 1; ?>
           <?php $isOnline = !empty($device['is_online']); ?>
           <?php $isEnrollmentDevice = (int)($device['is_enrollment_device'] ?? 0) === 1; ?>
+          <?php
+            $deviceIp = trim((string)($device['ip_address'] ?? ''));
+            $preferredWanIndex = array_search($deviceIp, $biometricsWanIps, true);
+            $alternateWanIndex = null;
+            foreach ($biometricsWanIps as $wanIndex => $wanIp) {
+              if ($wanIp !== $deviceIp) {
+                $alternateWanIndex = (int)$wanIndex;
+                break;
+              }
+            }
+          ?>
           <tr>
             <td data-label="ID">
               <span class="biometrics-id-badge">#<?= e((string)($device['id'] ?? '')) ?></span>
@@ -167,8 +179,19 @@ $healthSignature = $healthState . ':' . $activeHealthCount . ':off=' . implode('
             </td>
             <td data-label="Network">
               <div class="biometrics-network">
-                <div class="biometrics-network-ip"><?= e((string)($device['ip_address'] ?? '')) ?></div>
+                <div class="biometrics-network-ip"><?= e($deviceIp) ?></div>
                 <div class="biometrics-network-port">Port <?= e((string)($device['port'] ?? '4370')) ?></div>
+                <?php if ($preferredWanIndex !== false): ?>
+                  <div class="biometrics-network-port">Preferred WAN <?= e((string)((int)$preferredWanIndex + 1)) ?></div>
+                <?php endif; ?>
+                <?php if ($isActive && $alternateWanIndex !== null): ?>
+                  <form method="post" action="<?= e(Response::url('/buildings/biometrics/switch-wan')) ?>" data-confirm="Switch <?= e((string)($device['device_name'] ?? 'this device')) ?> to prefer WAN <?= e((string)($alternateWanIndex + 1)) ?>? Automatic failover will remain enabled.">
+                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                    <input type="hidden" name="id" value="<?= e((string)($device['id'] ?? '')) ?>">
+                    <input type="hidden" name="wan_ip" value="<?= e((string)$biometricsWanIps[$alternateWanIndex]) ?>">
+                    <button class="btn biometrics-wan-switch" type="submit">Switch to WAN <?= e((string)($alternateWanIndex + 1)) ?></button>
+                  </form>
+                <?php endif; ?>
               </div>
             </td>
             <td data-label="Status">

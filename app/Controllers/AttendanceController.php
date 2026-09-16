@@ -10,6 +10,7 @@ use App\Models\AttendanceLog;
 use App\Models\AuditLog;
 use App\Models\Agency;
 use App\Models\BiometricsDevice;
+use App\Models\BiometricUidMigration;
 use App\Models\Building;
 use App\Models\ChangeDayOffRequest;
 use App\Models\Employee;
@@ -3810,10 +3811,17 @@ final class AttendanceController extends BaseController {
     }
 
     $rows = [];
+    $uidMigrations = $deviceId > 0 ? BiometricUidMigration::forDevice($deviceId) : [];
     $unmapped = 0;
     foreach ($logs as $l) {
       if (!isset($l['uid'], $l['time'])) {
         continue;
+      }
+
+      $rawUid = trim((string)$l['uid']);
+      $effectiveUid = BiometricUidMigration::translate($uidMigrations, $rawUid, (string)$l['time']);
+      if ($effectiveUid !== '') {
+        $l['uid'] = $effectiveUid;
       }
 
       $employeeId = EmployeeBiometric::resolveEmployeeIdForDevice($deviceId > 0 ? $deviceId : null, (string)$l['uid']);
@@ -6373,6 +6381,13 @@ final class AttendanceController extends BaseController {
     }
 
     $workflowType = $useTwoStepWorkflow ? 'schedule' : 'attendance';
+
+    if ($workflowType === 'attendance' && $to > date('Y-m-d')) {
+      flash_set('error', 'Attendance cannot be submitted for future dates. Select an end date of today or earlier.');
+      $this->redirect($redirect);
+      return;
+    }
+
     $approval = $this->findAttendanceApproval($agencyId, $from, $to, $buildingId, $workflowType);
     $stage = $this->attendanceWorkflowStage($approval, $useTwoStepWorkflow);
 
@@ -6380,6 +6395,17 @@ final class AttendanceController extends BaseController {
       flash_set('error', $this->attendanceSubmitBlockedMessage($stage));
       $this->redirect($redirect);
       return;
+    }
+
+    if ($workflowType === 'attendance') {
+      $overlappingApproval = $this->findOverlappingLockedAttendanceApproval($agencyId, $from, $to, $buildingId);
+      if ($overlappingApproval !== null) {
+        $existingFrom = trim((string)($overlappingApproval['period_start'] ?? ''));
+        $existingTo = trim((string)($overlappingApproval['period_end'] ?? ''));
+        flash_set('error', "This attendance overlaps the already submitted period {$existingFrom} to {$existingTo}. Return or remove that submission before submitting another overlapping period.");
+        $this->redirect($redirect);
+        return;
+      }
     }
 
     $this->markAttendanceSubmitted($agencyId, $from, $to, (int)Auth::id(), $buildingId, $workflowType);
@@ -9776,6 +9802,51 @@ final class AttendanceController extends BaseController {
     ");
     $st->execute([$agencyId, $scopeBuildingId, $from, $to, $workflowType]);
     $row = $st->fetch();
+    return $row ?: null;
+  }
+
+  private function findOverlappingLockedAttendanceApproval(int $agencyId, string $from, string $to, ?int $buildingId = null): ?array {
+    $this->ensureAttendanceApprovalColumns();
+
+    $from = trim($from);
+    $to = trim($to);
+    if ($agencyId <= 0 || $from === '' || $to === '') {
+      return null;
+    }
+
+    if ($from > $to) {
+      [$from, $to] = [$to, $from];
+    }
+
+    $scopeBuildingId = max(0, (int)($buildingId ?? 0));
+    $st = DB::pdo()->prepare("
+      SELECT aa.*
+      FROM attendance_approvals aa
+      WHERE aa.agency_id = ?
+        AND aa.building_id = ?
+        AND aa.workflow_type = 'attendance'
+        AND aa.period_start <= ?
+        AND aa.period_end >= ?
+        AND NOT (aa.period_start = ? AND aa.period_end = ?)
+        AND (
+          aa.status <> 'draft'
+          OR aa.submitted_at IS NOT NULL
+          OR aa.operation_approved_at IS NOT NULL
+          OR aa.bu_head_approved_at IS NOT NULL
+        )
+      ORDER BY
+        CASE
+          WHEN aa.status = 'bu_head_approved' OR aa.bu_head_approved_at IS NOT NULL THEN 4
+          WHEN aa.operation_approved_at IS NOT NULL THEN 3
+          WHEN aa.status = 'agency_submitted' OR aa.submitted_at IS NOT NULL THEN 2
+          ELSE 1
+        END DESC,
+        COALESCE(aa.bu_head_approved_at, aa.operation_approved_at, aa.submitted_at, aa.updated_at, aa.created_at) DESC
+      LIMIT 1
+    ");
+    $st->execute([$agencyId, $scopeBuildingId, $to, $from, $from, $to]);
+    $row = $st->fetch();
+
     return $row ?: null;
   }
 

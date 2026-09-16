@@ -123,7 +123,6 @@ final class ZKService
 
     public static function connectClient(string $ip, int $port = 4370, ?int $timeoutOverride = null): object
     {
-        $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
         if (!function_exists('socket_create')) {
             throw new \RuntimeException('PHP sockets extension is not enabled.');
         }
@@ -133,6 +132,30 @@ final class ZKService
             $timeout = 8;
         }
         $timeout = min($timeout, 20);
+
+        $candidates = self::wanFailoverCandidates($ip);
+        $errors = [];
+        foreach ($candidates as $candidateIp) {
+            try {
+                return self::connectClientEndpoint($candidateIp, $port, $timeout);
+            } catch (\Throwable $error) {
+                $errors[] = $candidateIp . ': ' . trim($error->getMessage());
+            }
+        }
+
+        if (count($candidates) > 1) {
+            throw new \RuntimeException(
+                'Unable to connect to the ZKTeco device through any configured WAN endpoint. '
+                . implode(' | ', $errors)
+            );
+        }
+
+        throw new \RuntimeException($errors[0] ?? 'Unable to connect to the ZKTeco device.');
+    }
+
+    private static function connectClientEndpoint(string $ip, int $port, int $timeout): object
+    {
+        $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
 
         $probeTimeout = min($timeout, 5);
         $probe = @fsockopen($ip, $port, $errno, $errstr, $probeTimeout);
@@ -190,6 +213,36 @@ final class ZKService
         }
 
         throw new \RuntimeException('Unable to connect to the ZKTeco device via PHP socket library.');
+    }
+
+    private static function wanFailoverCandidates(string $requestedIp): array
+    {
+        $requestedIp = trim($requestedIp);
+        $configured = self::configuredWanFailoverIps();
+        if (count($configured) < 2 || !in_array($requestedIp, $configured, true)) {
+            return [$requestedIp];
+        }
+
+        return array_merge(
+            [$requestedIp],
+            array_values(array_filter(
+                $configured,
+                static fn(string $candidate): bool => $candidate !== $requestedIp
+            ))
+        );
+    }
+
+    public static function configuredWanFailoverIps(): array
+    {
+        $configured = preg_split('/[\s,;]+/', trim((string)($_ENV['ZK_WAN_FAILOVER_IPS'] ?? '')));
+        if (!is_array($configured)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map('trim', $configured),
+            static fn(string $candidate): bool => filter_var($candidate, FILTER_VALIDATE_IP) !== false
+        )));
     }
 
     public static function getDeviceTimeForClient(object $client): ?string
