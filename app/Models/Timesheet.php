@@ -6,6 +6,38 @@ use App\Core\Config;
 final class Timesheet extends BaseModel {
   private static bool $validationColumnsReady = false;
 
+  private static function validationPrioritySql(string $alias): string {
+    return "CASE COALESCE({$alias}.validation_status, 'valid')
+      WHEN 'valid' THEN 0
+      WHEN 'ot_pending_approval' THEN 1
+      WHEN 'wrong_building' THEN 2
+      WHEN 'no_schedule' THEN 3
+      ELSE 4
+    END";
+  }
+
+  private static function preferredIdsForEmployeeDate(int $employeeId, string $workDate): array {
+    $prioritySql = self::validationPrioritySql('t');
+    $st = self::pdo()->prepare("SELECT t.id
+      FROM timesheets t
+      WHERE t.employee_id = ? AND t.work_date = ?
+      ORDER BY {$prioritySql}, t.updated_at DESC, t.id DESC");
+    $st->execute([$employeeId, $workDate]);
+
+    return array_map('intval', $st->fetchAll(\PDO::FETCH_COLUMN));
+  }
+
+  private static function deleteDuplicateIds(array $ids): void {
+    $ids = array_values(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0));
+    if (empty($ids)) {
+      return;
+    }
+
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $st = self::pdo()->prepare("DELETE FROM timesheets WHERE id IN ({$placeholders})");
+    $st->execute($ids);
+  }
+
   public static function ensureValidationColumns(): void {
     if (self::$validationColumnsReady) {
       return;
@@ -14,6 +46,7 @@ final class Timesheet extends BaseModel {
     $pdo = self::pdo();
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS building_id int(11) DEFAULT NULL AFTER employee_id");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_worked int(11) NOT NULL DEFAULT 0 AFTER minutes_worked");
+    $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS break_minutes_deducted int(11) NOT NULL DEFAULT 0 AFTER minutes_ut");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS raw_minutes_ot int(11) NOT NULL DEFAULT 0 AFTER minutes_ot");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS minutes_regular_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_nd");
     $pdo->exec("ALTER TABLE timesheets ADD COLUMN IF NOT EXISTS minutes_ot_nd int(11) NOT NULL DEFAULT 0 AFTER minutes_regular_nd");
@@ -32,10 +65,71 @@ final class Timesheet extends BaseModel {
     $minutesOtNd = max(0, (int)($d['minutes_ot_nd'] ?? 0));
     $rawMinutesRegularNd = max(0, (int)($d['raw_minutes_regular_nd'] ?? $minutesRegularNd));
     $rawMinutesOtNd = max(0, (int)($d['raw_minutes_ot_nd'] ?? $minutesOtNd));
+    $employeeId = (int)($d['employee_id'] ?? 0);
+    $workDate = (string)($d['work_date'] ?? '');
+
+    $values = [
+      $employeeId,
+      !empty($d['building_id']) ? (int)$d['building_id'] : null,
+      $workDate,
+      $d['time_in'],
+      $d['time_out'],
+      $d['minutes_worked'],
+      $d['raw_minutes_worked'] ?? $d['minutes_worked'] ?? 0,
+      $d['minutes_late'],
+      $d['minutes_ut'],
+      max(0, (int)($d['break_minutes_deducted'] ?? 0)),
+      $d['minutes_ot'],
+      $d['raw_minutes_ot'] ?? $d['minutes_ot'] ?? 0,
+      $d['minutes_nd'],
+      $minutesRegularNd,
+      $minutesOtNd,
+      $rawMinutesRegularNd,
+      $rawMinutesOtNd,
+      $d['is_rest_day'],
+      $d['holiday_type'],
+      $d['validation_status'] ?? 'valid',
+      $d['validation_reason'] ?? null,
+    ];
+
+    if ($employeeId > 0 && $workDate !== '') {
+      $existingIds = self::preferredIdsForEmployeeDate($employeeId, $workDate);
+      if (!empty($existingIds)) {
+        $keepId = (int)$existingIds[0];
+        self::deleteDuplicateIds(array_slice($existingIds, 1));
+
+        $up = self::pdo()->prepare("UPDATE timesheets
+          SET employee_id=?,
+              building_id=?,
+              work_date=?,
+              time_in=?,
+              time_out=?,
+              minutes_worked=?,
+              raw_minutes_worked=?,
+              minutes_late=?,
+              minutes_ut=?,
+              break_minutes_deducted=?,
+              minutes_ot=?,
+              raw_minutes_ot=?,
+              minutes_nd=?,
+              minutes_regular_nd=?,
+              minutes_ot_nd=?,
+              raw_minutes_regular_nd=?,
+              raw_minutes_ot_nd=?,
+              is_rest_day=?,
+              holiday_type=?,
+              validation_status=?,
+              validation_reason=?,
+              updated_at=NOW()
+          WHERE id=?");
+        $up->execute([...$values, $keepId]);
+        return;
+      }
+    }
 
     $st = self::pdo()->prepare("INSERT INTO timesheets
-      (employee_id, building_id, work_date, time_in, time_out, minutes_worked, raw_minutes_worked, minutes_late, minutes_ut, minutes_ot, raw_minutes_ot, minutes_nd, minutes_regular_nd, minutes_ot_nd, raw_minutes_regular_nd, raw_minutes_ot_nd, is_rest_day, holiday_type, validation_status, validation_reason, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,NOW(),NOW())
+      (employee_id, building_id, work_date, time_in, time_out, minutes_worked, raw_minutes_worked, minutes_late, minutes_ut, break_minutes_deducted, minutes_ot, raw_minutes_ot, minutes_nd, minutes_regular_nd, minutes_ot_nd, raw_minutes_regular_nd, raw_minutes_ot_nd, is_rest_day, holiday_type, validation_status, validation_reason, created_at, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())
       ON DUPLICATE KEY UPDATE
         building_id=VALUES(building_id),
         time_in=VALUES(time_in),
@@ -44,6 +138,7 @@ final class Timesheet extends BaseModel {
         raw_minutes_worked=VALUES(raw_minutes_worked),
         minutes_late=VALUES(minutes_late),
         minutes_ut=VALUES(minutes_ut),
+        break_minutes_deducted=VALUES(break_minutes_deducted),
         minutes_ot=VALUES(minutes_ot),
         raw_minutes_ot=VALUES(raw_minutes_ot),
         minutes_nd=VALUES(minutes_nd),
@@ -56,28 +151,7 @@ final class Timesheet extends BaseModel {
         validation_status=VALUES(validation_status),
         validation_reason=VALUES(validation_reason),
         updated_at=NOW()");
-    $st->execute([
-      $d['employee_id'],
-      !empty($d['building_id']) ? (int)$d['building_id'] : null,
-      $d['work_date'],
-      $d['time_in'],
-      $d['time_out'],
-      $d['minutes_worked'],
-      $d['raw_minutes_worked'] ?? $d['minutes_worked'] ?? 0,
-      $d['minutes_late'],
-      $d['minutes_ut'],
-      $d['minutes_ot'],
-      $d['raw_minutes_ot'] ?? $d['minutes_ot'] ?? 0,
-      $d['minutes_nd'],
-      $minutesRegularNd,
-      $minutesOtNd,
-      $rawMinutesRegularNd,
-      $rawMinutesOtNd,
-      $d['is_rest_day'],
-      $d['holiday_type'],
-      $d['validation_status'] ?? 'valid',
-      $d['validation_reason'] ?? null,
-    ]);
+    $st->execute($values);
   }
 
   public static function findById(int $id): ?array {
@@ -95,7 +169,9 @@ final class Timesheet extends BaseModel {
         e.shift_start, e.shift_end, e.rest_days
       FROM timesheets t
       JOIN employees e ON e.id=t.employee_id
-      WHERE t.employee_id=? AND t.work_date=?");
+      WHERE t.employee_id=? AND t.work_date=?
+      ORDER BY " . self::validationPrioritySql('t') . ", t.updated_at DESC, t.id DESC
+      LIMIT 1");
     $st->execute([$employeeId, $workDate]);
     $r = $st->fetch();
     return $r ?: null;
@@ -104,9 +180,16 @@ final class Timesheet extends BaseModel {
   public static function forEmployeeRange(int $employeeId, string $from, string $to, ?int $buildingId = null): array {
     self::ensureValidationColumns();
 
-    $sql = "SELECT t.*, 1 AS has_payroll_schedule
+    $sql = "SELECT
+        t.*,
+        1 AS has_payroll_schedule,
+        es.position_id AS schedule_position_id,
+        es.position_name AS schedule_position_name,
+        es.daily_rate AS schedule_daily_rate,
+        es.hourly_rate AS schedule_hourly_rate
       FROM timesheets t
       INNER JOIN employee_schedules es ON es.employee_id = t.employee_id AND es.work_date = t.work_date
+      INNER JOIN employees e ON e.id = t.employee_id
       WHERE t.employee_id = ?
         AND t.work_date BETWEEN ? AND ?
         " . self::payrollEligibleWhereSql('t', 'es');

@@ -530,6 +530,94 @@ function dash_icon(string $name): string {
     color:var(--muted);
   }
 
+  .main-grid.dashboard-workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-help-fab {
+    position: fixed;
+    right: clamp(18px, 3vw, 32px);
+    bottom: clamp(18px, 3vw, 32px);
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--primary, #2563eb);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 18px 36px rgba(37, 99, 235, 0.32);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 9000;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  .dashboard-help-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 42px rgba(37, 99, 235, 0.38);
+  }
+
+  .dashboard-help-modal {
+    max-width: min(1120px, calc(100vw - 32px));
+    width: 100%;
+  }
+
+  .dashboard-help-modal .modal-body {
+    display: grid;
+    gap: 18px;
+    max-height: min(72vh, 760px);
+    overflow: auto;
+  }
+
+  .dashboard-help-modal .dashboard-help-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .main-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .panel,
+  .dashboard-help-modal .main-grid > .panel {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .dark-mode .dashboard-help-fab {
+    background: var(--primary, #4f8cff);
+    box-shadow: 0 18px 36px rgba(79, 140, 255, 0.28);
+  }
+
+  .dark-mode .dashboard-help-modal .panel,
+  .dark-mode .dashboard-help-modal .main-grid > .panel {
+    background: #151c28;
+    border-color: #273449;
+  }
+
+  @media (max-width: 900px) {
+    .dashboard-help-modal .dashboard-help-grid,
+    .dashboard-help-modal .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dashboard-help-fab {
+      right: 16px;
+      bottom: 16px;
+      width: 50px;
+      height: 50px;
+      font-size: 25px;
+    }
+  }
   .checklist{
     display:grid;
     gap:10px;
@@ -621,7 +709,7 @@ function dash_icon(string $name): string {
 
         <p class="sec-sub">
           Oversee workforce attendance, review timekeeping records, and process approval requests for
-          overtime, day-off changes, and reliever postings. Monitor payroll and analytics for full visibility
+          overtime, day-off changes, and reliever postings. Monitor billing and analytics for full visibility
           across the workforce pipeline.
         </p>
 
@@ -664,7 +752,7 @@ function dash_icon(string $name): string {
   </section>
 
   <section class="stats-grid">
-    <a class="stat-card" href="<?= e(Response::url('/attendance/overtime')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/attendance/overtime?status=pending_bu_head')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Pending Overtime</div>
@@ -677,7 +765,7 @@ function dash_icon(string $name): string {
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/attendance/dayoff')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/attendance/dayoff?status=pending')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Pending Day-Off</div>
@@ -690,7 +778,7 @@ function dash_icon(string $name): string {
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/attendance/reliever')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/attendance/reliever?status=pending')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Pending Reliever</div>
@@ -717,7 +805,7 @@ function dash_icon(string $name): string {
     </a>
   </section>
 
-  <section class="main-grid">
+  <section class="main-grid dashboard-workbench-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -739,7 +827,7 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/attendance/overtime')) ?>">
+          <a class="quick-card" href="<?= e(Response::url('/attendance/overtime?status=pending_bu_head')) ?>">
             <div class="quick-icon"><?= dash_icon('alert') ?></div>
             <div>
               <h3 class="quick-title">Overtime approvals</h3>
@@ -749,7 +837,7 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/attendance/dayoff')) ?>">
+          <a class="quick-card" href="<?= e(Response::url('/attendance/dayoff?status=pending')) ?>">
             <div class="quick-icon"><?= dash_icon('calendar') ?></div>
             <div>
               <h3 class="quick-title">Day-off approvals</h3>
@@ -759,7 +847,7 @@ function dash_icon(string $name): string {
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/attendance/reliever')) ?>">
+          <a class="quick-card" href="<?= e(Response::url('/attendance/reliever?status=pending')) ?>">
             <div class="quick-icon"><?= dash_icon('users') ?></div>
             <div>
               <h3 class="quick-title">Reliever approvals</h3>
@@ -772,9 +860,9 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="quick-title">Payroll overview</h3>
+              <h3 class="quick-title">Billing overview</h3>
               <div class="quick-text">
-                Monitor payroll runs and track workforce compensation pipeline progress.
+                Monitor billing runs and track workforce compensation pipeline progress.
               </div>
             </div>
           </a>
@@ -804,15 +892,31 @@ function dash_icon(string $name): string {
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Payroll Runs</div>
+            <div class="mini-label">Billing Runs</div>
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
-            <div class="mini-text">Total payroll runs visible for workforce oversight.</div>
+            <div class="mini-text">Total billing runs visible for workforce oversight.</div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="panel">
+
+  </section>
+
+
+<button type="button" class="dashboard-help-fab" data-open-modal="securityHeadDashboardHelpModal" aria-label="Open dashboard guide">?</button>
+<div class="modal-overlay" id="securityHeadDashboardHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal dashboard-help-modal" aria-labelledby="securityHeadDashboardHelpModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="securityHeadDashboardHelpModalTitle">Security head dashboard guide</h2>
+        <p>Attendance queue, oversight workflow, and reminders in one place.</p>
+      </div>
+      <button type="button" class="modal-close" data-close-modal aria-label="Close dashboard guide">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dashboard-help-grid">
+<div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Approvals</div>
@@ -830,7 +934,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Pending overtime approvals:
                 <b><?= e((string) $pendingOvertime) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/attendance/overtime')) ?>">Review</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/attendance/overtime?status=pending_bu_head')) ?>">Review</a>
               </div>
             </div>
           </div>
@@ -842,7 +946,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Pending day-off approvals:
                 <b><?= e((string) $pendingDayoff) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/attendance/dayoff')) ?>">Review</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/attendance/dayoff?status=pending')) ?>">Review</a>
               </div>
             </div>
           </div>
@@ -854,7 +958,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Pending reliever approvals:
                 <b><?= e((string) $pendingReliever) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/attendance/reliever')) ?>">Review</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/attendance/reliever?status=pending')) ?>">Review</a>
               </div>
             </div>
           </div>
@@ -866,9 +970,8 @@ function dash_icon(string $name): string {
         </div>
       </div>
     </div>
-  </section>
-
-  <section class="main-grid">
+      </div>
+<section class="main-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -906,9 +1009,9 @@ function dash_icon(string $name): string {
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">4. Monitor payroll and attendance alignment</h3>
+            <h3 class="workflow-title">4. Monitor billing and attendance alignment</h3>
             <div class="workflow-text">
-              Cross-check attendance records and payroll runs to ensure workforce data accuracy.
+              Cross-check attendance records and billing runs to ensure workforce data accuracy.
             </div>
           </div>
         </div>
@@ -953,12 +1056,15 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Monitor workforce and payroll alignment</strong>
-              <span>Review payroll and analytics to ensure workforce data matches attendance records.</span>
+              <strong>Monitor workforce and billing alignment</strong>
+              <span>Review billing and analytics to ensure workforce data matches attendance records.</span>
             </div>
           </div>
         </div>
       </div>
     </div>
   </section>
+    </div>
+  </div>
+</div>
 </div>

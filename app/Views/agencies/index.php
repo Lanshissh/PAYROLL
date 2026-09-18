@@ -4,6 +4,8 @@ use App\Core\Response;
 
 $agencies = $agencies ?? [];
 $buildings = $buildings ?? [];
+$taxSettings = isset($taxSettings) && is_array($taxSettings) ? $taxSettings : [];
+$contractFilesByAgency = isset($contractFilesByAgency) && is_array($contractFilesByAgency) ? $contractFilesByAgency : [];
 $agencySearch = trim((string)($agencySearch ?? ''));
 $selectedBuildingId = (int)($selectedBuildingId ?? 0);
 $hasAgencyFilter = !empty($hasAgencyFilter) || $agencySearch !== '' || $selectedBuildingId > 0;
@@ -34,6 +36,8 @@ $agencyContractFiles = static function ($pathValue, $nameValue): array {
 
     $name = trim((string)($names[$index] ?? ''));
     $files[] = [
+      'id' => 0,
+      'path' => $path,
       'url' => Response::url($path),
       'name' => $name !== '' ? $name : (count($paths) > 1 ? 'Contract image ' . ($index + 1) : 'View contract'),
     ];
@@ -44,6 +48,67 @@ $agencyContractFiles = static function ($pathValue, $nameValue): array {
 
 $agencyContractFilesJson = static function (array $files): string {
   return json_encode(array_values($files), JSON_UNESCAPED_SLASHES) ?: '[]';
+};
+
+$agencyStoredContractFile = static function (array $file): ?array {
+  $path = trim((string)($file['file_path'] ?? ''));
+  if ($path === '') {
+    return null;
+  }
+
+  $name = trim((string)($file['original_name'] ?? ''));
+  $extension = strtolower((string)pathinfo($name !== '' ? $name : $path, PATHINFO_EXTENSION));
+
+  return [
+    'id' => (int)($file['id'] ?? 0),
+    'path' => $path,
+    'url' => Response::url($path),
+    'name' => $name !== '' ? $name : basename(str_replace('\\', '/', $path)),
+    'type' => $extension,
+    'endDate' => trim((string)($file['contract_end_date'] ?? '')),
+    'uploadedAt' => trim((string)($file['created_at'] ?? '')),
+  ];
+};
+
+$agencyMergeContractFiles = static function (array $historyFiles, array $currentFiles, string $contractEndDate) use ($agencyStoredContractFile): array {
+  $files = [];
+  $seen = [];
+
+  foreach ($historyFiles as $historyFile) {
+    if (!is_array($historyFile)) {
+      continue;
+    }
+
+    $mapped = $agencyStoredContractFile($historyFile);
+    if ($mapped === null) {
+      continue;
+    }
+
+    $key = (string)$mapped['url'];
+    $seen[$key] = true;
+    $files[] = $mapped;
+  }
+
+  foreach ($currentFiles as $currentFile) {
+    $url = trim((string)($currentFile['url'] ?? ''));
+    if ($url === '' || isset($seen[$url])) {
+      continue;
+    }
+
+    $name = trim((string)($currentFile['name'] ?? ''));
+    $extension = strtolower((string)pathinfo($name !== '' ? $name : $url, PATHINFO_EXTENSION));
+    $files[] = [
+      'id' => (int)($currentFile['id'] ?? 0),
+      'path' => trim((string)($currentFile['path'] ?? '')),
+      'url' => $url,
+      'name' => $name !== '' ? $name : basename(str_replace('\\', '/', $url)),
+      'type' => $extension,
+      'endDate' => $contractEndDate,
+      'uploadedAt' => '',
+    ];
+  }
+
+  return $files;
 };
 ?>
 <style>
@@ -86,7 +151,7 @@ $agencyContractFilesJson = static function (array $files): string {
   }
 
   .agency-actions-col{
-    width:220px;
+    width:320px;
     text-align:center;
   }
 
@@ -95,7 +160,7 @@ $agencyContractFilesJson = static function (array $files): string {
     align-items:center;
     justify-content:center;
     gap:8px;
-    flex-wrap:nowrap;
+    flex-wrap:wrap;
   }
 
   .agency-actions-cell form{
@@ -125,9 +190,115 @@ $agencyContractFilesJson = static function (array $files): string {
     background:#f8fafc;
   }
 
+  .agency-tax-base{
+    display:grid;
+    gap:8px;
+    padding:10px 12px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-tax-base label{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin:0;
+    font-weight:700;
+    color:#334155;
+    text-transform:none;
+    letter-spacing:0;
+  }
+
+  .agency-tax-base input{
+    width:16px;
+    height:16px;
+  }
+
   .agency-contract-links{
     display:inline-grid;
     gap:4px;
+  }
+
+  .agency-contract-files-modal .modal{
+    max-width:720px;
+    border-radius:18px;
+  }
+
+  .agency-contract-file-list{
+    display:grid;
+    gap:10px;
+    margin:12px 0 18px;
+  }
+
+  .agency-contract-file-row{
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:12px;
+    align-items:center;
+    padding:12px 14px;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-contract-file-actions{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+
+  .agency-contract-file-actions form{
+    margin:0;
+  }
+
+  .agency-contract-file-name{
+    border:0;
+    padding:0;
+    background:transparent;
+    color:#1d4ed8;
+    font-weight:800;
+    text-align:left;
+    cursor:pointer;
+  }
+
+  .agency-contract-file-name:hover{
+    text-decoration:underline;
+  }
+
+  .agency-contract-upload-box{
+    display:grid;
+    gap:10px;
+    padding-top:14px;
+    border-top:1px solid #e2e8f0;
+  }
+
+  .agency-contract-upload-grid{
+    display:grid;
+    grid-template-columns:180px 1fr;
+    gap:12px;
+  }
+
+  .agency-contract-preview-modal .modal{
+    width:min(920px, calc(100vw - 32px));
+    max-width:920px;
+  }
+
+  .agency-contract-preview-frame,
+  .agency-contract-preview-image{
+    width:100%;
+    min-height:62vh;
+    border:1px solid #dbe3ef;
+    border-radius:10px;
+    background:#f8fafc;
+  }
+
+  .agency-contract-preview-image{
+    display:block;
+    object-fit:contain;
+    max-height:70vh;
   }
 
   .agency-building-picker{
@@ -260,6 +431,26 @@ $agencyContractFilesJson = static function (array $files): string {
     background:#111827;
   }
 
+  html[data-theme="dark"] .agency-contract-file-row,
+  html[data-theme="dark"] .agency-contract-preview-frame,
+  html[data-theme="dark"] .agency-contract-preview-image{
+    border-color:#334155;
+    background:#111827;
+  }
+
+  html[data-theme="dark"] .agency-contract-upload-box{
+    border-color:#334155;
+  }
+
+  html[data-theme="dark"] .agency-tax-base{
+    border-color:#334155;
+    background:#111827;
+  }
+
+  html[data-theme="dark"] .agency-tax-base label{
+    color:#e8edf5;
+  }
+
   @media (max-width: 720px){
     .agency-filter-grid{
       grid-template-columns:1fr;
@@ -273,11 +464,16 @@ $agencyContractFilesJson = static function (array $files): string {
     .agency-building-picker .building-picker-list{
       grid-template-columns:1fr;
     }
+
+    .agency-contract-upload-grid,
+    .agency-contract-file-row{
+      grid-template-columns:1fr;
+    }
   }
 </style>
 
 <div class="actions page-top-actions">
-  <button class="btn primary" id="tourAddAgencyBtn" type="button" data-open-modal="agencyCreateModal">+ Add Agency</button>
+  <button class="btn primary" type="button" data-open-modal="agencyCreateModal">+ Add Agency</button>
 </div>
 
 <div class="modal-overlay agency-filter-modal" id="agencyFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agencyFilterTitle" data-modal-static="false">
@@ -323,13 +519,14 @@ $agencyContractFilesJson = static function (array $files): string {
 </div>
 
 <div class="card">
-  <div class="table-wrap" id="tourAgenciesTable">
+  <div class="table-wrap">
     <table class="table responsive-table">
       <thead>
         <tr>
           <th style="width:70px;">ID</th>
           <th style="min-width:180px;">Agency</th>
           <th style="min-width:100px;">Category</th>
+          <th style="min-width:150px;">Tax</th>
           <th style="min-width:160px;">Buildings</th>
           <th style="min-width:160px;">Contact Person</th>
           <th style="min-width:150px;">Contact No.</th>
@@ -346,15 +543,18 @@ $agencyContractFilesJson = static function (array $files): string {
           $contractPath = trim((string)($a['contract_path'] ?? ''));
           $contractName = trim((string)($a['contract_original_name'] ?? ''));
           $contractFiles = $agencyContractFiles($contractPath, $contractName);
-          $contractFilesData = $agencyContractFilesJson($contractFiles);
           $contractUrl = $contractFiles[0]['url'] ?? '';
           $contractPrimaryName = $contractFiles[0]['name'] ?? '';
           $contractEndDate = trim((string)($a['contract_end_date'] ?? ''));
+          $currentContractFilesData = $agencyContractFilesJson($contractFiles);
+          $allContractFiles = $agencyMergeContractFiles($contractFilesByAgency[(int)($a['id'] ?? 0)] ?? [], $contractFiles, $contractEndDate);
+          $contractFilesData = $agencyContractFilesJson($allContractFiles);
         ?>
         <tr>
           <td data-label="ID" style="white-space:nowrap; min-width:86px;"><?= e((string)($a['agency_code'] ?? $a['id'])) ?></td>
           <td data-label="Agency"><strong><?= e($a['name'] ?? '') ?></strong></td>
           <td data-label="Category"><?= e(ucfirst($a['category'] ?? '-')) ?></td>
+          <td data-label="Tax"><?= e((string)($a['tax_setting_name'] ?? '-')) ?></td>
           <td data-label="Buildings"><?= e($buildingLabel) ?></td>
           <td data-label="Contact Person"><?= e($a['contact_person'] ?? '-') ?></td>
           <td data-label="Contact No."><?= e($a['contact_number'] ?? '-') ?></td>
@@ -375,75 +575,51 @@ $agencyContractFilesJson = static function (array $files): string {
 
           <td data-label="Actions" class="actions row-actions agency-actions-cell">
               <button
-                class="btn tour-edit-btn"
+                class="btn"
                 type="button"
                 data-open-modal="agencyEditModal"
                 data-id="<?= e((string)$a['id']) ?>"
                 data-building-ids="<?= e(json_encode($buildingIds)) ?>"
                 data-name="<?= e($a['name'] ?? '') ?>"
                 data-category="<?= e($a['category'] ?? '') ?>"
+                data-tax-setting-id="<?= e((string)($a['tax_setting_id'] ?? '')) ?>"
+                data-tax-include-subtotal="<?= (int)($a['tax_include_subtotal'] ?? 0) === 1 ? '1' : '0' ?>"
                 data-contact-person="<?= e($a['contact_person'] ?? '') ?>"
                 data-contact-number="<?= e($a['contact_number'] ?? '') ?>"
                 data-agency-rate="<?= e((string)($a['agency_rate'] ?? '')) ?>"
                 data-contract-end-date="<?= e($contractEndDate) ?>"
                 data-contract-url="<?= e($contractUrl) ?>"
                 data-contract-name="<?= e($contractPrimaryName) ?>"
-                data-contract-files="<?= e($contractFilesData) ?>"
+                data-contract-files="<?= e($currentContractFilesData) ?>"
               >Edit</button>
+
+              <button
+                class="btn"
+                type="button"
+                data-open-modal="agencyContractsModal"
+                data-contracts-agency-id="<?= e((string)$a['id']) ?>"
+                data-contracts-agency-name="<?= e($a['name'] ?? '') ?>"
+                data-contracts-end-date="<?= e($contractEndDate) ?>"
+                data-contract-files="<?= e($contractFilesData) ?>"
+              >Update Contract</button>
 
             <form method="post" action="<?= e(Response::url('/agencies/inactive')) ?>" data-confirm="Mark this agency inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$a['id']) ?>">
-              <button class="btn danger tour-delete-btn" type="submit">Inactive</button>
+              <button class="btn danger" type="submit">Inactive</button>
             </form>
           </td>
         </tr>
       <?php endforeach; ?>
       <?php if (empty($agencies)): ?>
         <tr>
-          <td colspan="8" class="small" style="padding:18px;">
+          <td colspan="9" class="small" style="padding:18px;">
             <?= $hasAgencyFilter ? 'No agencies matched the selected filter.' : 'No agencies added yet.' ?>
           </td>
         </tr>
       <?php endif; ?>
       </tbody>
     </table>
-  </div>
-</div>
-
-<!-- Help Floating Button ( ? ) -->
-<button
-  type="button"
-  class="help-fab"
-  id="agenciesHelpFab"
-  aria-label="Agencies help"
-  title="How to use Agencies"
->?</button>
-
-<!-- Guided Tour Overlay -->
-<div class="tour-overlay" id="agenciesTour" aria-hidden="true"
-     style="--hole-x: 0px; --hole-y: 0px; --hole-w: 0px; --hole-h: 0px; --hole-r: 14px;">
-  <div class="tour-spotlight" id="agenciesTourSpotlight" aria-hidden="true"></div>
-
-  <div class="tour-tooltip" id="agenciesTourTooltip" role="dialog" aria-modal="true" aria-labelledby="agenciesTourTitle">
-    <div class="tour-tooltip__header">
-      <h3 class="tour-tooltip__title" id="agenciesTourTitle">How to use Agencies</h3>
-      <button type="button" class="tour-x" id="agenciesTourExitTop" aria-label="Exit tour">✕</button>
-    </div>
-
-    <div class="tour-tooltip__body">
-      <div class="tour-tooltip__stepTitle" id="agenciesTourStepTitle">Step</div>
-      <div class="tour-tooltip__text" id="agenciesTourText"></div>
-      <div class="tour-tooltip__progress" id="agenciesTourProgress">Step 1 of 5</div>
-    </div>
-
-    <div class="tour-tooltip__footer">
-      <button class="btn" type="button" id="agenciesTourBack">Back</button>
-      <div class="tour-tooltip__footerRight">
-        <button class="btn" type="button" id="agenciesTourExit">Exit</button>
-        <button class="btn primary" type="button" id="agenciesTourNext">Next</button>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -514,6 +690,24 @@ $agencyContractFilesJson = static function (array $files): string {
           <option value="housekeeping">Housekeeping</option>
           <option value="security">Security</option>
         </select>
+
+        <label>Tax</label>
+        <select class="input" name="tax_setting_id" required>
+          <option value="">Select tax...</option>
+          <?php foreach ($taxSettings as $tax): ?>
+            <?php $tax = is_array($tax) ? $tax : []; ?>
+            <option value="<?= e((string)($tax['id'] ?? '')) ?>">
+              <?= e((string)($tax['name'] ?? 'Tax Setting')) ?>
+              (VAT <?= e(number_format((float)($tax['vat_rate'] ?? 0), 2)) ?>, WH <?= e(number_format((float)($tax['withholding_rate'] ?? 0), 2)) ?>)
+            </option>
+          <?php endforeach; ?>
+        </select>
+
+        <label>Tax Computation Base</label>
+        <div class="agency-tax-base">
+          <label><input type="checkbox" checked disabled> Agency Fee</label>
+          <label><input type="checkbox" name="tax_include_subtotal" value="1"> Subtotal</label>
+        </div>
 
         <div class="row">
           <div>
@@ -622,6 +816,24 @@ $agencyContractFilesJson = static function (array $files): string {
           <option value="security">Security</option>
         </select>
 
+        <label>Tax</label>
+        <select class="input" name="tax_setting_id" id="edit_agency_tax_setting_id" required>
+          <option value="">Select tax...</option>
+          <?php foreach ($taxSettings as $tax): ?>
+            <?php $tax = is_array($tax) ? $tax : []; ?>
+            <option value="<?= e((string)($tax['id'] ?? '')) ?>">
+              <?= e((string)($tax['name'] ?? 'Tax Setting')) ?>
+              (VAT <?= e(number_format((float)($tax['vat_rate'] ?? 0), 2)) ?>, WH <?= e(number_format((float)($tax['withholding_rate'] ?? 0), 2)) ?>)
+            </option>
+          <?php endforeach; ?>
+        </select>
+
+        <label>Tax Computation Base</label>
+        <div class="agency-tax-base">
+          <label><input type="checkbox" checked disabled> Agency Fee</label>
+          <label><input type="checkbox" name="tax_include_subtotal" id="edit_agency_tax_include_subtotal" value="1"> Subtotal</label>
+        </div>
+
         <div class="row">
           <div>
             <label>Contact Person</label>
@@ -655,7 +867,7 @@ $agencyContractFilesJson = static function (array $files): string {
           <span class="agency-contract-links" id="edit_agency_contract_links"></span>
           <span id="edit_agency_contract_empty" hidden>No contract uploaded.</span>
         </div>
-        <p class="small" style="margin-top:6px; opacity:.75;">Upload a new contract only if you want to replace the current file. Image uploads are compressed and limited to 2 images.</p>
+        <p class="small" style="margin-top:6px; opacity:.75;">Upload a new contract only if you want to set a new current file. Previous contracts stay in history.</p>
       </div>
 
       <div class="modal-actions">
@@ -665,188 +877,359 @@ $agencyContractFilesJson = static function (array $files): string {
   </div>
 </div>
 
+<div class="modal-overlay agency-contract-files-modal" id="agencyContractsModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agencyContractsTitle">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="agencyContractsTitle">Agency Contracts</h3>
+        <div class="small" id="agency_contracts_subtitle">Current and past contract files.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close contracts">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="agency-contract-file-list" id="agency_contract_file_list"></div>
+      <div class="small" id="agency_contract_file_empty" hidden>No contract files uploaded yet.</div>
+
+      <form class="agency-contract-upload-box" method="post" action="<?= e(Response::url('/agencies/contracts/store')) ?>" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="agency_id" id="agency_contracts_agency_id" value="">
+
+        <div class="agency-contract-upload-grid">
+          <div>
+            <label>End Date</label>
+            <input class="input" type="date" name="contract_end_date" id="agency_contracts_end_date">
+          </div>
+          <div>
+            <label>Update Contract</label>
+            <input class="input" type="file" name="contract_file[]" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" multiple required>
+          </div>
+        </div>
+
+        <p class="small" style="opacity:.75;">Uploading a new contract sets it as current. Previous contracts stay in history.</p>
+        <div class="modal-actions" style="padding:0;">
+          <button class="btn primary" type="submit">Upload Contract</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay agency-contract-preview-modal" id="agencyContractPreviewModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agencyContractPreviewTitle">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="agencyContractPreviewTitle">Contract File</h3>
+        <div class="small" id="agency_contract_preview_meta"></div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close preview">&times;</button>
+    </div>
+
+    <div class="modal-body" id="agency_contract_preview_body"></div>
+    <div class="modal-actions">
+      <a class="btn" id="agency_contract_preview_open" href="#" target="_blank" rel="noopener">Open File</a>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
-  // -----------------------------
-  // Existing modal system (Create/Edit)
-  // -----------------------------
-  function openModal(id){
-    var overlay = document.getElementById(id);
-    if(!overlay) return;
-    overlay.classList.add('is-open');
-    overlay.setAttribute('aria-hidden', 'false');
-    var first = overlay.querySelector('input, select, textarea, button');
-    if(first) setTimeout(function(){ first.focus(); }, 0);
-  }
-
-  function closeModal(overlay){
-    if(!overlay) return;
-    overlay.classList.remove('is-open');
-    overlay.setAttribute('aria-hidden', 'true');
-  }
-
-  function getPickerElements(key) {
+  function picker(key) {
     return {
-      toggle: document.querySelector('[data-building-picker-toggle="' + key + '"]'),
+      source: document.getElementById(key + '_agency_building_ids'),
       panel: document.getElementById(key + '_building_panel'),
+      toggle: document.querySelector('[data-building-picker-toggle="' + key + '"]'),
       summary: document.getElementById(key + '_building_summary'),
-      source: document.getElementById(key === 'create' ? 'create_agency_building_ids' : 'edit_agency_building_ids'),
       checkboxes: Array.from(document.querySelectorAll('[data-building-checkbox="' + key + '"]'))
     };
   }
 
-  function setSelectValues(selectEl, values){
-    if(!selectEl) return;
-
-    var normalized = Array.isArray(values) ? values.map(function(value){
-      return String(value);
-    }) : [];
-
-    Array.prototype.forEach.call(selectEl.options, function(option){
-      if(option.disabled){
-        option.selected = false;
-        return;
-      }
-      option.selected = normalized.indexOf(String(option.value)) !== -1;
-    });
-  }
-
-  function setBuildingPanelOpen(key, open) {
-    var picker = getPickerElements(key);
-    if (!picker.panel || !picker.toggle) return;
-
-    picker.panel.hidden = !open;
-    picker.toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-
-  function clearBuildingChoices(key) {
-    getPickerElements(key).checkboxes.forEach(function(checkbox) {
-      checkbox.checked = false;
-    });
-    syncPickerToSelect(key);
-  }
-
-  function setBuildingChoices(key, values) {
-    var wanted = new Set((Array.isArray(values) ? values : []).map(String));
-
-    getPickerElements(key).checkboxes.forEach(function(checkbox) {
-      checkbox.checked = wanted.has(String(checkbox.value));
-    });
-    syncPickerToSelect(key);
-  }
-
-  function syncPickerToSelect(key) {
-    var picker = getPickerElements(key);
-    var selectedValues = picker.checkboxes
+  function selectedBuildingIds(key) {
+    return picker(key).checkboxes
       .filter(function(checkbox) { return checkbox.checked; })
-      .map(function(checkbox) { return checkbox.value; });
+      .map(function(checkbox) { return String(checkbox.value); });
+  }
 
-    setSelectValues(picker.source, selectedValues);
-    return selectedValues;
+  function syncBuildingSource(key) {
+    var items = picker(key);
+    var selected = new Set(selectedBuildingIds(key));
+
+    if (!items.source) return;
+
+    Array.from(items.source.options).forEach(function(option) {
+      option.selected = selected.has(String(option.value));
+    });
   }
 
   function updateBuildingSummary(key) {
-    var picker = getPickerElements(key);
-    if (!picker.summary) return;
+    var items = picker(key);
+    if (!items.summary) return;
 
-    var labels = picker.checkboxes
+    var labels = items.checkboxes
       .filter(function(checkbox) { return checkbox.checked; })
       .map(function(checkbox) { return checkbox.getAttribute('data-building-label') || checkbox.value; });
 
     if (labels.length === 0) {
-      picker.summary.textContent = 'No buildings selected.';
-      return;
+      items.summary.textContent = 'No buildings selected.';
+    } else if (labels.length <= 2) {
+      items.summary.textContent = labels.join(', ');
+    } else {
+      items.summary.textContent = labels.slice(0, 2).join(', ') + ' +' + (labels.length - 2) + ' more';
     }
 
-    if (labels.length <= 2) {
-      picker.summary.textContent = labels.join(', ');
-      return;
+    syncBuildingSource(key);
+  }
+
+  function setBuildingPanelOpen(key, isOpen) {
+    var items = picker(key);
+    if (!items.panel || !items.toggle) return;
+
+    items.panel.hidden = !isOpen;
+    items.toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  }
+
+  function setBuildingChoices(key, ids) {
+    var wanted = new Set((Array.isArray(ids) ? ids : []).map(String));
+
+    picker(key).checkboxes.forEach(function(checkbox) {
+      checkbox.checked = wanted.has(String(checkbox.value));
+    });
+
+    updateBuildingSummary(key);
+  }
+
+  function clearBuildingChoices(key) {
+    setBuildingChoices(key, []);
+  }
+
+  function parseBuildingIds(raw) {
+    if (!raw) return [];
+
+    try {
+      var parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(String).filter(Boolean);
+      }
+    } catch (err) {
+      // Fall back to the older comma-separated format.
     }
 
-    picker.summary.textContent = labels.slice(0, 2).join(', ') + ' +' + (labels.length - 2) + ' more';
+    return String(raw).split(',').map(function(value) {
+      return value.trim();
+    }).filter(Boolean);
   }
 
-  function syncBuildingValidation(key) {
-    var picker = getPickerElements(key);
-    if (!picker.checkboxes.length) return false;
-
-    var hasSelection = picker.checkboxes.some(function(checkbox) {
-      return checkbox.checked;
-    });
-
-    picker.checkboxes.forEach(function(checkbox) {
-      checkbox.setCustomValidity('');
-    });
-
-    picker.checkboxes[0].setCustomValidity(hasSelection ? '' : 'Please select at least one building.');
-    return hasSelection;
+  function setValue(id, value) {
+    var field = document.getElementById(id);
+    if (field) field.value = value || '';
   }
 
-  function renderContractLinks(container, emptyEl, files) {
-    if (!container || !emptyEl) return;
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, function(ch) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch] || ch;
+    });
+  }
 
-    container.textContent = '';
-    var normalized = Array.isArray(files) ? files : [];
+  function populateContractLinks(button) {
+    var linksWrap = document.getElementById('edit_agency_contract_links');
+    var empty = document.getElementById('edit_agency_contract_empty');
+    if (!linksWrap || !empty) return;
 
-    if (!normalized.length) {
-      container.hidden = true;
-      emptyEl.hidden = false;
-      return;
+    linksWrap.innerHTML = '';
+
+    var files = [];
+    var rawFiles = button.getAttribute('data-contract-files') || '[]';
+    try {
+      files = JSON.parse(rawFiles);
+    } catch (err) {
+      files = [];
     }
 
-    normalized.forEach(function(file) {
-      if (!file || !file.url) return;
+    if ((!Array.isArray(files) || files.length === 0) && (button.dataset.contractUrl || button.dataset.contractName)) {
+      files = [{
+        url: button.dataset.contractUrl || '',
+        name: button.dataset.contractName || 'View contract'
+      }];
+    }
 
-      var link = document.createElement('a');
-      link.className = 'agency-contract-link';
-      link.href = file.url;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = file.name || 'View contract';
-      container.appendChild(link);
+    files = Array.isArray(files) ? files.filter(function(file) {
+      return file && (file.url || file.name);
+    }) : [];
+
+    empty.hidden = files.length > 0;
+
+    files.forEach(function(file, index) {
+      if (index > 0) {
+        linksWrap.appendChild(document.createTextNode(' '));
+      }
+
+      if (file.url) {
+        var link = document.createElement('a');
+        link.href = file.url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = file.name || 'View contract';
+        linksWrap.appendChild(link);
+      } else {
+        linksWrap.appendChild(document.createTextNode(file.name || 'View contract'));
+      }
     });
-
-    container.hidden = container.children.length === 0;
-    emptyEl.hidden = container.children.length > 0;
   }
 
-  function validateContractFileInput(input, showReport) {
-    if (!input || !input.matches('[data-contract-file-input]')) return true;
+  function contractFilesFromButton(button) {
+    var files = [];
+    var rawFiles = button.getAttribute('data-contract-files') || '[]';
+    try {
+      files = JSON.parse(rawFiles);
+    } catch (err) {
+      files = [];
+    }
 
-    var files = Array.prototype.slice.call(input.files || []);
-    var message = '';
-    var imageCount = 0;
-    var documentCount = 0;
+    return Array.isArray(files) ? files.filter(function(file) {
+      return file && (file.url || file.name);
+    }) : [];
+  }
+
+  function contractFileMeta(file) {
+    var parts = [];
+    if (file.endDate) parts.push('End date: ' + file.endDate);
+    if (file.uploadedAt) parts.push('Uploaded: ' + file.uploadedAt);
+    return parts.join(' | ');
+  }
+
+  function populateAgencyContracts(button) {
+    setValue('agency_contracts_agency_id', button.dataset.contractsAgencyId);
+    setValue('agency_contracts_end_date', button.dataset.contractsEndDate);
+
+    var subtitle = document.getElementById('agency_contracts_subtitle');
+    if (subtitle) {
+      subtitle.textContent = (button.dataset.contractsAgencyName || 'Agency') + ' contract files.';
+    }
+
+    var list = document.getElementById('agency_contract_file_list');
+    var empty = document.getElementById('agency_contract_file_empty');
+    if (!list || !empty) return;
+
+    list.innerHTML = '';
+    var files = contractFilesFromButton(button);
+    empty.hidden = files.length > 0;
 
     files.forEach(function(file) {
-      var name = (file.name || '').toLowerCase();
-      if (/\.(jpe?g|png)$/.test(name)) imageCount++;
-      else if (/\.(pdf|docx?)$/.test(name)) documentCount++;
-      else message = 'Supported contract formats are PDF, DOC, DOCX, JPG, and PNG.';
+      var row = document.createElement('div');
+      row.className = 'agency-contract-file-row';
+
+      var main = document.createElement('div');
+      var nameButton = document.createElement('button');
+      nameButton.className = 'agency-contract-file-name';
+      nameButton.type = 'button';
+      nameButton.textContent = file.name || 'Contract file';
+      nameButton.setAttribute('data-open-modal', 'agencyContractPreviewModal');
+      nameButton.setAttribute('data-preview-url', file.url || '');
+      nameButton.setAttribute('data-preview-name', file.name || 'Contract file');
+      nameButton.setAttribute('data-preview-type', file.type || '');
+      nameButton.setAttribute('data-preview-meta', contractFileMeta(file));
+      main.appendChild(nameButton);
+
+      var meta = document.createElement('div');
+      meta.className = 'small';
+      meta.textContent = contractFileMeta(file) || 'Stored contract file';
+      main.appendChild(meta);
+
+      var open = document.createElement('a');
+      open.className = 'btn';
+      open.href = file.url || '#';
+      open.target = '_blank';
+      open.rel = 'noopener';
+      open.textContent = 'Open';
+
+      var actions = document.createElement('div');
+      actions.className = 'agency-contract-file-actions';
+      actions.appendChild(open);
+
+      var removeForm = document.createElement('form');
+      removeForm.method = 'post';
+      removeForm.action = '<?= e(Response::url('/agencies/contracts/delete')) ?>';
+      removeForm.setAttribute('data-confirm', 'Remove this contract file from the list?');
+      removeForm.innerHTML =
+        '<input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">' +
+        '<input type="hidden" name="agency_id" value="' + escapeHtml(button.dataset.contractsAgencyId || '') + '">' +
+        '<input type="hidden" name="contract_file_id" value="' + escapeHtml(file.id || '0') + '">' +
+        '<input type="hidden" name="contract_path" value="' + escapeHtml(file.path || '') + '">' +
+        '<button class="btn danger" type="submit">Remove</button>';
+      actions.appendChild(removeForm);
+
+      row.appendChild(main);
+      row.appendChild(actions);
+      list.appendChild(row);
     });
+  }
 
-    if (!message && files.length > 2) {
-      message = 'Upload only one document file, or up to 2 contract images.';
+  function populateContractPreview(button) {
+    var url = button.getAttribute('data-preview-url') || '';
+    var name = button.getAttribute('data-preview-name') || 'Contract file';
+    var type = (button.getAttribute('data-preview-type') || '').toLowerCase();
+    var meta = button.getAttribute('data-preview-meta') || '';
+    var title = document.getElementById('agencyContractPreviewTitle');
+    var metaEl = document.getElementById('agency_contract_preview_meta');
+    var body = document.getElementById('agency_contract_preview_body');
+    var open = document.getElementById('agency_contract_preview_open');
+
+    if (title) title.textContent = name;
+    if (metaEl) metaEl.textContent = meta;
+    if (open) open.href = url || '#';
+    if (!body) return;
+
+    body.innerHTML = '';
+    if (!url) {
+      var missing = document.createElement('div');
+      missing.className = 'small';
+      missing.textContent = 'This file does not have a preview URL.';
+      body.appendChild(missing);
+      return;
     }
 
-    if (!message && documentCount > 0 && files.length > 1) {
-      message = 'Upload only one PDF, DOC, or DOCX contract file. Multiple uploads are allowed only for images.';
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif'].indexOf(type) !== -1) {
+      var image = document.createElement('img');
+      image.className = 'agency-contract-preview-image';
+      image.src = url;
+      image.alt = name;
+      body.appendChild(image);
+      return;
     }
 
-    if (!message && imageCount > 2) {
-      message = 'Upload only up to 2 contract images.';
+    if (type === 'pdf') {
+      var frame = document.createElement('iframe');
+      frame.className = 'agency-contract-preview-frame';
+      frame.src = url;
+      frame.title = name;
+      body.appendChild(frame);
+      return;
     }
 
-    if (!message && documentCount > 0 && imageCount > 0) {
-      message = 'Upload either one document file or up to 2 images, not both.';
-    }
+    var fallback = document.createElement('div');
+    fallback.className = 'small';
+    fallback.textContent = 'Preview is not available for this file type. Use Open File to view or download it.';
+    body.appendChild(fallback);
+  }
 
-    input.setCustomValidity(message);
-    if (message && showReport && typeof input.reportValidity === 'function') {
-      input.reportValidity();
-    }
+  function populateEditForm(button) {
+    setValue('edit_agency_id', button.dataset.id);
+    setValue('edit_agency_name', button.dataset.name);
+    setValue('edit_agency_category', button.dataset.category);
+    setValue('edit_agency_tax_setting_id', button.dataset.taxSettingId);
+    var taxIncludeSubtotal = document.getElementById('edit_agency_tax_include_subtotal');
+    if (taxIncludeSubtotal) taxIncludeSubtotal.checked = button.dataset.taxIncludeSubtotal === '1';
+    setValue('edit_agency_contact_person', button.dataset.contactPerson);
+    setValue('edit_agency_contact_number', button.dataset.contactNumber);
+    setValue('edit_agency_rate', button.dataset.agencyRate);
+    setValue('edit_agency_contract_end_date', button.dataset.contractEndDate);
 
-    return message === '';
+    var fileInput = document.getElementById('edit_agency_contract_file');
+    if (fileInput) fileInput.value = '';
+
+    setBuildingChoices('edit', parseBuildingIds(button.getAttribute('data-building-ids') || ''));
+    setBuildingPanelOpen('edit', false);
+    populateContractLinks(button);
   }
 
   document.addEventListener('DOMContentLoaded', function() {
@@ -854,398 +1237,84 @@ $agencyContractFilesJson = static function (array $files): string {
     updateBuildingSummary('edit');
     setBuildingPanelOpen('create', false);
     setBuildingPanelOpen('edit', false);
-    syncBuildingValidation('create');
-    syncBuildingValidation('edit');
   });
 
   document.addEventListener('change', function(e) {
-    var pickerKey = e.target.getAttribute('data-building-checkbox');
-    if (!pickerKey) {
-      validateContractFileInput(e.target, true);
-      return;
-    }
+    var key = e.target.getAttribute('data-building-checkbox');
+    if (!key) return;
 
-    syncPickerToSelect(pickerKey);
-    updateBuildingSummary(pickerKey);
-    syncBuildingValidation(pickerKey);
+    updateBuildingSummary(key);
   });
 
-  document.addEventListener('click', function(e){
-    var openBtn = e.target.closest('[data-open-modal]');
-    if(openBtn){
-      var modalId = openBtn.getAttribute('data-open-modal');
+  document.addEventListener('click', function(e) {
+    var openButton = e.target.closest('[data-open-modal]');
+    if (openButton) {
+      var modalId = openButton.getAttribute('data-open-modal') || '';
 
-      if(modalId === 'agencyCreateModal'){
+      if (modalId === 'agencyCreateModal') {
         var createForm = document.getElementById('agency_create_form');
-        if(createForm) createForm.reset();
-
+        if (createForm) createForm.reset();
         clearBuildingChoices('create');
-        updateBuildingSummary('create');
         setBuildingPanelOpen('create', false);
-        syncBuildingValidation('create');
       }
 
-      if(modalId === 'agencyEditModal'){
-        var idEl = document.getElementById('edit_agency_id');
-        var nameEl = document.getElementById('edit_agency_name');
-        var categoryEl = document.getElementById('edit_agency_category');
-        var cpEl = document.getElementById('edit_agency_contact_person');
-        var cnEl = document.getElementById('edit_agency_contact_number');
-        var agencyRateEl = document.getElementById('edit_agency_rate');
-        var contractEndDateEl = document.getElementById('edit_agency_contract_end_date');
-        var contractFileEl = document.getElementById('edit_agency_contract_file');
-        var contractLinksEl = document.getElementById('edit_agency_contract_links');
-        var contractEmptyEl = document.getElementById('edit_agency_contract_empty');
-
-        if(idEl) idEl.value = openBtn.getAttribute('data-id') || '';
-        if(nameEl) nameEl.value = openBtn.getAttribute('data-name') || '';
-        if(categoryEl) categoryEl.value = openBtn.getAttribute('data-category') || '';
-        if(cpEl) cpEl.value = openBtn.getAttribute('data-contact-person') || '';
-        if(cnEl) cnEl.value = openBtn.getAttribute('data-contact-number') || '';
-        if(agencyRateEl) agencyRateEl.value = openBtn.getAttribute('data-agency-rate') || '';
-        if(contractEndDateEl) contractEndDateEl.value = openBtn.getAttribute('data-contract-end-date') || '';
-        if(contractFileEl) contractFileEl.value = '';
-
-        var contractUrl = openBtn.getAttribute('data-contract-url') || '';
-        var contractName = openBtn.getAttribute('data-contract-name') || 'View contract';
-        var contractFilesRaw = openBtn.getAttribute('data-contract-files') || '[]';
-        var contractFiles = [];
-
-        try {
-          contractFiles = JSON.parse(contractFilesRaw);
-        } catch (err) {
-          contractFiles = [];
-        }
-
-        if (!contractFiles.length && contractUrl !== '') {
-          contractFiles = [{ url: contractUrl, name: contractName || 'View contract' }];
-        }
-
-        renderContractLinks(contractLinksEl, contractEmptyEl, contractFiles);
-
-        var buildingIdsRaw = openBtn.getAttribute('data-building-ids') || '[]';
-        var buildingIds = [];
-
-        try {
-          buildingIds = JSON.parse(buildingIdsRaw);
-        } catch (err) {
-          buildingIds = [];
-        }
-
-        setBuildingChoices('edit', buildingIds);
-        updateBuildingSummary('edit');
-        setBuildingPanelOpen('edit', false);
-        syncBuildingValidation('edit');
+      if (modalId === 'agencyEditModal') {
+        populateEditForm(openButton);
       }
 
-      openModal(modalId);
+      if (modalId === 'agencyContractsModal') {
+        populateAgencyContracts(openButton);
+      }
+
+      if (modalId === 'agencyContractPreviewModal') {
+        populateContractPreview(openButton);
+      }
+    }
+
+    var toggle = e.target.closest('[data-building-picker-toggle]');
+    if (toggle) {
+      var toggleKey = toggle.getAttribute('data-building-picker-toggle');
+      var toggleItems = picker(toggleKey);
+      if (toggleItems.panel) {
+        setBuildingPanelOpen(toggleKey, toggleItems.panel.hidden);
+      }
       return;
     }
 
-    var closeBtn = e.target.closest('[data-close-modal]');
-    if(closeBtn){
-      closeModal(closeBtn.closest('.modal-overlay'));
-      return;
-    }
-
-    var toggleBtn = e.target.closest('[data-building-picker-toggle]');
-    if(toggleBtn){
-      var toggleKey = toggleBtn.getAttribute('data-building-picker-toggle');
-      var panel = document.getElementById(toggleKey + '_building_panel');
-      if(!panel) return;
-
-      setBuildingPanelOpen(toggleKey, panel.hidden);
-      return;
-    }
-
-    var selectAllBtn = e.target.closest('[data-building-picker-select-all]');
-    if(selectAllBtn){
-      var selectAllKey = selectAllBtn.getAttribute('data-building-picker-select-all');
-      getPickerElements(selectAllKey).checkboxes.forEach(function(checkbox) {
+    var selectAll = e.target.closest('[data-building-picker-select-all]');
+    if (selectAll) {
+      var selectAllKey = selectAll.getAttribute('data-building-picker-select-all');
+      picker(selectAllKey).checkboxes.forEach(function(checkbox) {
         checkbox.checked = true;
       });
-      syncPickerToSelect(selectAllKey);
       updateBuildingSummary(selectAllKey);
-      syncBuildingValidation(selectAllKey);
       return;
     }
 
-    var clearBtn = e.target.closest('[data-building-picker-clear]');
-    if(clearBtn){
-      var clearKey = clearBtn.getAttribute('data-building-picker-clear');
-      clearBuildingChoices(clearKey);
-      updateBuildingSummary(clearKey);
-      syncBuildingValidation(clearKey);
-      return;
+    var clear = e.target.closest('[data-building-picker-clear]');
+    if (clear) {
+      clearBuildingChoices(clear.getAttribute('data-building-picker-clear'));
     }
   });
 
-  document.addEventListener('submit', function(e){
-    var form = e.target;
-    if(form && form.id === 'agency_create_form'){
-      var createContractInput = form.querySelector('[data-contract-file-input]');
-      if(createContractInput && !validateContractFileInput(createContractInput, true)){
+  document.addEventListener('submit', function(e) {
+    if (e.target && e.target.hasAttribute('data-confirm')) {
+      var message = e.target.getAttribute('data-confirm') || 'Are you sure?';
+      if (!confirm(message)) {
         e.preventDefault();
         return;
       }
-
-      if(!syncBuildingValidation('create')){
-        e.preventDefault();
-        var createPicker = getPickerElements('create');
-        if(createPicker.checkboxes[0]) createPicker.checkboxes[0].reportValidity();
-      }
-      return;
     }
 
-    if(form && form.id === 'agency_edit_form'){
-      var editContractInput = form.querySelector('[data-contract-file-input]');
-      if(editContractInput && !validateContractFileInput(editContractInput, true)){
-        e.preventDefault();
-        return;
-      }
-
-      if(!syncBuildingValidation('edit')){
-        e.preventDefault();
-        var editPicker = getPickerElements('edit');
-        if(editPicker.checkboxes[0]) editPicker.checkboxes[0].reportValidity();
-      }
-      return;
+    if (e.target && e.target.id === 'agency_create_form') {
+      syncBuildingSource('create');
     }
 
-    if(form && form.hasAttribute('data-confirm')){
-      var msg = form.getAttribute('data-confirm') || 'Are you sure?';
-      if(!confirm(msg)) e.preventDefault();
-    }
-  });
-
-  // -----------------------------
-  // Guided Tour (blur + spotlight cut-out)
-  // -----------------------------
-  var tour = {
-    isOpen: false,
-    current: 0,
-    steps: [],
-    overlay: document.getElementById('agenciesTour'),
-    spotlight: document.getElementById('agenciesTourSpotlight'),
-    tooltip: document.getElementById('agenciesTourTooltip'),
-    stepTitleEl: document.getElementById('agenciesTourStepTitle'),
-    textEl: document.getElementById('agenciesTourText'),
-    progressEl: document.getElementById('agenciesTourProgress'),
-    btnBack: document.getElementById('agenciesTourBack'),
-    btnNext: document.getElementById('agenciesTourNext'),
-    btnExit: document.getElementById('agenciesTourExit'),
-    btnExitTop: document.getElementById('agenciesTourExitTop'),
-    helpFab: document.getElementById('agenciesHelpFab')
-  };
-
-  function findFirst(sel){ return document.querySelector(sel); }
-  function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
-
-  function buildTourSteps(){
-    tour.steps = [
-      {
-        title: "Step 1: Add an agency",
-        text: "Click Add Agency, choose one or more buildings, fill in Agency Name, contact info, agency rate, contract end date or file if needed, then click Save.",
-        getTarget: function(){ return document.getElementById('tourAddAgencyBtn'); }
-      },
-      {
-        title: "Step 2: View agency list",
-        text: "This table shows all agencies and their assigned buildings. On mobile, it becomes cards.",
-        getTarget: function(){ return document.getElementById('tourAgenciesTable'); }
-      },
-      {
-        title: "Step 3: Edit an agency",
-        text: "Click Edit to update the agency info, buildings, contract end date, or replace the contract file, then click Update.",
-        getTarget: function(){ return findFirst('.tour-edit-btn'); }
-      },
-      {
-        title: "Step 4: Mark an agency inactive",
-        text: "Click Inactive to remove an agency from active selections without deleting its history.",
-        getTarget: function(){ return findFirst('.tour-delete-btn'); }
-      },
-      {
-        title: "Step 5: Help anytime",
-        text: "Click the “?” button anytime to re-open this guide.",
-        getTarget: function(){ return document.getElementById('agenciesHelpFab'); }
-      }
-    ];
-  }
-
-  function placeTooltip(rect){
-    var tip = tour.tooltip;
-    if(!tip) return;
-
-    tip.style.visibility = 'hidden';
-    tip.style.display = 'block';
-
-    var tipRect = tip.getBoundingClientRect();
-    var vw = window.innerWidth;
-    var vh = window.innerHeight;
-    var gap = 12;
-
-    var top = rect.bottom + gap;
-    if(top + tipRect.height > vh - 10){
-      top = rect.top - tipRect.height - gap;
-    }
-    top = clamp(top, 10, vh - tipRect.height - 10);
-
-    var left = rect.left;
-    if(left + tipRect.width > vw - 10){
-      left = vw - tipRect.width - 10;
-    }
-    left = clamp(left, 10, vw - tipRect.width - 10);
-
-    tip.style.top = top + 'px';
-    tip.style.left = left + 'px';
-    tip.style.visibility = 'visible';
-  }
-
-  function renderCutout(targetEl){
-    var pad = 10;
-    if(!tour.overlay || !tour.spotlight) return;
-
-    if(!targetEl){
-      var vw = window.innerWidth, vh = window.innerHeight;
-      var w = Math.min(520, vw - 40), h = 90;
-      var left = (vw - w)/2, top = (vh - h)/2;
-
-      tour.overlay.style.setProperty('--hole-x', left + 'px');
-      tour.overlay.style.setProperty('--hole-y', top + 'px');
-      tour.overlay.style.setProperty('--hole-w', w + 'px');
-      tour.overlay.style.setProperty('--hole-h', h + 'px');
-      tour.overlay.style.setProperty('--hole-r', '14px');
-
-      tour.spotlight.style.top = top + 'px';
-      tour.spotlight.style.left = left + 'px';
-      tour.spotlight.style.width = w + 'px';
-      tour.spotlight.style.height = h + 'px';
-
-      placeTooltip({top: top, left: left, bottom: top+h, right: left+w});
-      return;
-    }
-
-    try{ targetEl.scrollIntoView({behavior:'smooth', block:'center', inline:'center'}); }catch(_){}
-
-    var r = targetEl.getBoundingClientRect();
-    var x = Math.max(8, r.left - pad);
-    var y = Math.max(8, r.top - pad);
-    var w2 = Math.min(window.innerWidth - x - 8, r.width + pad*2);
-    var h2 = Math.min(window.innerHeight - y - 8, r.height + pad*2);
-
-    tour.overlay.style.setProperty('--hole-x', x + 'px');
-    tour.overlay.style.setProperty('--hole-y', y + 'px');
-    tour.overlay.style.setProperty('--hole-w', w2 + 'px');
-    tour.overlay.style.setProperty('--hole-h', h2 + 'px');
-    tour.overlay.style.setProperty('--hole-r', '14px');
-
-    tour.spotlight.style.top = y + 'px';
-    tour.spotlight.style.left = x + 'px';
-    tour.spotlight.style.width = w2 + 'px';
-    tour.spotlight.style.height = h2 + 'px';
-
-    placeTooltip({top: y, left: x, bottom: y+h2, right: x+w2});
-  }
-
-  function renderTour(){
-    if(!tour.isOpen) return;
-    var step = tour.steps[tour.current];
-    if(!step) return;
-
-    var target = step.getTarget ? step.getTarget() : null;
-
-    if(tour.stepTitleEl) tour.stepTitleEl.textContent = step.title || ('Step ' + (tour.current+1));
-    if(tour.textEl) tour.textEl.textContent = step.text || '';
-    if(tour.progressEl) tour.progressEl.textContent = 'Step ' + (tour.current+1) + ' of ' + tour.steps.length;
-
-    if(tour.btnBack) tour.btnBack.disabled = tour.current === 0;
-    if(tour.btnNext) tour.btnNext.textContent = (tour.current === tour.steps.length - 1) ? 'Finish' : 'Next';
-
-    renderCutout(target);
-  }
-
-  function openTour(){
-    if(!tour.overlay || !tour.tooltip || !tour.spotlight) return;
-
-    buildTourSteps();
-    tour.current = 0;
-    tour.isOpen = true;
-
-    tour.overlay.classList.add('is-open');
-    tour.overlay.setAttribute('aria-hidden', 'false');
-
-    renderTour();
-
-    window.addEventListener('resize', renderTour, {passive:true});
-    window.addEventListener('scroll', renderTour, {passive:true});
-
-    setTimeout(function(){ if(tour.btnNext) tour.btnNext.focus(); }, 0);
-  }
-
-  function closeTour(){
-    tour.isOpen = false;
-    if(!tour.overlay) return;
-
-    tour.overlay.classList.remove('is-open');
-    tour.overlay.setAttribute('aria-hidden', 'true');
-
-    tour.overlay.style.setProperty('--hole-x', '0px');
-    tour.overlay.style.setProperty('--hole-y', '0px');
-    tour.overlay.style.setProperty('--hole-w', '0px');
-    tour.overlay.style.setProperty('--hole-h', '0px');
-
-    tour.spotlight.style.top = '0px';
-    tour.spotlight.style.left = '0px';
-    tour.spotlight.style.width = '0px';
-    tour.spotlight.style.height = '0px';
-
-    window.removeEventListener('resize', renderTour);
-    window.removeEventListener('scroll', renderTour);
-  }
-
-  function nextStep(){
-    if(tour.current < tour.steps.length - 1){
-      tour.current++;
-      renderTour();
-    } else {
-      closeTour();
-    }
-  }
-
-  function prevStep(){
-    if(tour.current > 0){
-      tour.current--;
-      renderTour();
-    }
-  }
-
-  if(tour.helpFab){
-    tour.helpFab.addEventListener('click', function(){
-      if(tour.isOpen) return;
-      openTour();
-    });
-  }
-
-  if(tour.btnNext) tour.btnNext.addEventListener('click', nextStep);
-  if(tour.btnBack) tour.btnBack.addEventListener('click', prevStep);
-  if(tour.btnExit) tour.btnExit.addEventListener('click', closeTour);
-  if(tour.btnExitTop) tour.btnExitTop.addEventListener('click', closeTour);
-
-  if(tour.overlay){
-    tour.overlay.addEventListener('click', function(e){
-      e.preventDefault();
-      e.stopPropagation();
-    });
-  }
-
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      if(tour && tour.isOpen) closeTour();
-    }
-
-    if(tour && tour.isOpen){
-      if(e.key === 'ArrowRight') nextStep();
-      if(e.key === 'ArrowLeft') prevStep();
+    if (e.target && e.target.id === 'agency_edit_form') {
+      syncBuildingSource('edit');
     }
   });
 })();
 </script>
+
+  

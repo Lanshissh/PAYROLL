@@ -4,7 +4,7 @@ namespace App\Models;
 final class ChangeDayOffRequest extends BaseModel {
   private static bool $currentRestDateColumnReady = false;
 
-  private static function ensureSchema(): void {
+  public static function ensureSchema(): void {
     if (self::$currentRestDateColumnReady) {
       return;
     }
@@ -97,11 +97,13 @@ final class ChangeDayOffRequest extends BaseModel {
     $sql = "SELECT cdr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
         a.name AS agency_name,
-        b.name AS building_name
+        b.name AS building_name,
+        reviewer.name AS reviewed_by_name
       FROM change_dayoff_requests cdr
       JOIN employees e ON e.id = cdr.employee_id
       JOIN agencies a ON a.id = cdr.agency_id
       JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN users reviewer ON reviewer.id = cdr.reviewed_by
       WHERE 1=1";
     $params = [];
 
@@ -294,11 +296,13 @@ final class ChangeDayOffRequest extends BaseModel {
     $st = self::pdo()->prepare("SELECT cdr.*,
         e.employee_no, e.first_name, e.last_name, e.position,
         a.name AS agency_name,
-        b.name AS building_name
+        b.name AS building_name,
+        reviewer.name AS reviewed_by_name
       FROM change_dayoff_requests cdr
       JOIN employees e ON e.id = cdr.employee_id
       JOIN agencies a ON a.id = cdr.agency_id
       JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN users reviewer ON reviewer.id = cdr.reviewed_by
       WHERE cdr.id = ?
       LIMIT 1");
     $st->execute([$id]);

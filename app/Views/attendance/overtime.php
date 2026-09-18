@@ -113,13 +113,13 @@ if ($totalRequests <= 0) {
   $otViewerReminder = [
     'tone' => 'declined',
     'title' => 'Some overtime requests were declined',
-    'body' => $declinedCount . ' request(s) were declined and will stay out of payroll.',
+    'body' => $declinedCount . ' request(s) were declined and will stay out of billing.',
   ];
 } else {
   $otViewerReminder = [
     'tone' => 'approved',
     'title' => 'Overtime requests are already approved',
-    'body' => $approvedCount . ' request(s) are approved and ready for payroll processing.',
+    'body' => $approvedCount . ' request(s) are approved and ready for billing processing.',
   ];
 }
 ?>
@@ -380,6 +380,10 @@ if ($totalRequests <= 0) {
   padding: 22px;
 }
 
+.ot-workflow-summary-card {
+  padding: 18px 22px;
+}
+
 .ot-request-card {
   background:
     radial-gradient(circle at bottom right, rgba(15, 118, 110, .14), transparent 34%),
@@ -449,7 +453,7 @@ if ($totalRequests <= 0) {
 
 .ot-browser-dashboard {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-top: 18px;
 }
@@ -515,6 +519,11 @@ if ($totalRequests <= 0) {
 .ot-browser-dashboard-card.is-declined {
   border-color: rgba(244, 114, 182, .28);
   background: rgba(253, 242, 248, .88);
+}
+
+.ot-browser-dashboard-card.is-total {
+  border-color: rgba(148, 163, 184, .25);
+  background: rgba(248, 250, 252, .95);
 }
 
 .ot-browser-dashboard-value {
@@ -705,6 +714,49 @@ if ($totalRequests <= 0) {
   padding: 16px;
 }
 
+.ot-workflow-help-button {
+  position: fixed;
+  right: clamp(18px, 3vw, 32px);
+  bottom: clamp(18px, 3vw, 32px);
+  z-index: 9000;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--primary, #2563eb);
+  box-shadow: 0 18px 36px rgba(37, 99, 235, .32);
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.ot-workflow-help-button:hover,
+.ot-workflow-help-button:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 42px rgba(37, 99, 235, .38);
+}
+
+.dark-mode .ot-workflow-help-button {
+  background: var(--primary, #4f8cff);
+  box-shadow: 0 18px 36px rgba(79, 140, 255, .28);
+}
+
+.ot-remarks-modal.ot-workflow-modal .modal {
+  width: min(1080px, calc(100vw - 40px));
+  max-width: none;
+}
+
+.ot-remarks-modal.ot-workflow-modal .modal-body {
+  padding: 22px;
+}
+
+.ot-workflow-modal .ot-hero-lead {
+  margin-top: 8px;
+}
+
 html[data-theme="dark"] .ot-hero-card {
   color: #e5eef9;
   background:
@@ -892,46 +944,6 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
     </div>
   </div>
 
-  <section class="ot-hero ot-hero--single" aria-labelledby="ot-page-title">
-    <div class="card ot-hero-card">
-      <div class="ot-hero-content">
-        <p class="ot-kicker">Timekeeping Workflow</p>
-        <h1 id="ot-page-title">Overtime Approvals</h1>
-        <p class="ot-hero-lead">
-          Review, approve, and track overtime requests with the same control-room flow used in Timekeeping.
-          Approved OT is the only overtime that moves into payroll.
-        </p>
-
-        <div class="ot-process-grid" aria-label="Overtime approval flow">
-          <div class="ot-process-step">
-            <span class="ot-process-step-num">1</span>
-            <strong>Agency files OT</strong>
-            <span>Requests can come from detected attendance OT or a manual agency submission.</span>
-          </div>
-          <div class="ot-process-step">
-            <span class="ot-process-step-num">2</span>
-            <strong>BU Head reviews</strong>
-            <span>Approval or decline requires remarks for a clean audit trail.</span>
-          </div>
-          <div class="ot-process-step">
-            <span class="ot-process-step-num">3</span>
-            <strong>Payroll reads approved</strong>
-            <span>Pending or declined requests stay out of payroll computation.</span>
-          </div>
-        </div>
-
-        <div id="overtime-summary-section">
-          <?= View::capture('attendance/partials/overtime_summary', [
-            'rows' => $rows,
-            'statusCounts' => $statusCounts,
-            'standaloneLayout' => true,
-          ]) ?>
-        </div>
-      </div>
-    </div>
-
-  </section>
-
   <?php if (is_role('agency')): ?>
     <section class="card ot-request-card">
       <div class="timekeeping-section-title">
@@ -979,6 +991,58 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
 
   <div class="field-hint">
     Open the OT viewer first, then use the actions inside it to submit, approve, or decline overtime requests.
+  </div>
+</div>
+
+<button
+  class="ot-workflow-help-button"
+  type="button"
+  onclick="openOtWorkflowModal()"
+  aria-label="Open timekeeping workflow help"
+  title="Timekeeping workflow"
+>?</button>
+
+<div
+  id="otWorkflowModal"
+  class="modal-overlay ot-remarks-modal ot-workflow-modal"
+  role="dialog"
+  aria-modal="true"
+  aria-hidden="true"
+  aria-labelledby="otWorkflowModalTitle"
+>
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <p class="ot-kicker">Timekeeping Workflow</p>
+        <h2 id="otWorkflowModalTitle">Overtime Approvals</h2>
+      </div>
+      <button class="modal-close" type="button" aria-label="Close workflow help" onclick="closeOtWorkflowModal()">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <p class="ot-hero-lead">
+        Review, approve, and track overtime requests with the same control-room flow used in Timekeeping.
+        Approved OT is the only overtime that moves into billing.
+      </p>
+
+      <div class="ot-process-grid" aria-label="Overtime approval flow">
+        <div class="ot-process-step">
+          <span class="ot-process-step-num">1</span>
+          <strong>Agency files OT</strong>
+          <span>Requests can come from detected attendance OT or a manual agency submission.</span>
+        </div>
+        <div class="ot-process-step">
+          <span class="ot-process-step-num">2</span>
+          <strong>BU Head reviews</strong>
+          <span>Approval or decline requires remarks for a clean audit trail.</span>
+        </div>
+        <div class="ot-process-step">
+          <span class="ot-process-step-num">3</span>
+          <strong>Billing reads approved</strong>
+          <span>Pending or declined requests stay out of billing computation.</span>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1152,6 +1216,20 @@ html[data-theme="dark"] .ot-remarks-modal .modal-close {
 </div>
 
 <script>
+function openOtWorkflowModal() {
+  var modal = document.getElementById('otWorkflowModal');
+  if (!modal) return;
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeOtWorkflowModal() {
+  var modal = document.getElementById('otWorkflowModal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
 function openOtViewerModal(targetStatus, titleText) {
   var modal = document.getElementById('otViewerModal');
   var modalTitle = document.getElementById('otViewerModalTitle');
@@ -1321,11 +1399,21 @@ function closeOtRemarksModal() {
 
 document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') {
+    closeOtWorkflowModal();
     closeOtViewerModal();
     closeOtRequestModal();
     closeOtRemarksModal();
   }
 });
+
+var otWorkflowModal = document.getElementById('otWorkflowModal');
+if (otWorkflowModal) {
+  otWorkflowModal.addEventListener('click', function (event) {
+    if (event.target === this) {
+      closeOtWorkflowModal();
+    }
+  });
+}
 
 var otViewerModal = document.getElementById('otViewerModal');
 if (otViewerModal) {
@@ -1363,7 +1451,6 @@ if (otRemarksModal) {
   var csrfToken = page.getAttribute('data-csrf') || '';
   var tableSection = document.getElementById('overtime-table-section');
   var browserSection = document.getElementById('overtime-browser-section');
-  var summarySection = document.getElementById('overtime-summary-section');
   if (!liveUrl || !csrfToken || !tableSection) return;
 
   var interval = parseInt(page.getAttribute('data-live-interval') || '10000', 10);
@@ -1424,10 +1511,6 @@ if (otRemarksModal) {
   function applyPayload(payload) {
     if (!payload || typeof payload !== 'object' || !payload.sections || typeof payload.sections.table !== 'string') {
       throw new Error('Invalid OT live refresh payload.');
-    }
-
-    if (summarySection && typeof payload.sections.summary === 'string') {
-      summarySection.innerHTML = payload.sections.summary;
     }
 
     if (browserSection && typeof payload.sections.browser === 'string') {
@@ -1496,41 +1579,7 @@ if (otRemarksModal) {
   }
 
   function connectStream() {
-    if (!streamUrl || !('EventSource' in window)) {
-      startPolling(true);
-      return;
-    }
-
-    var source;
-    try {
-      source = new EventSource(streamUrl + buildQuery());
-    } catch (error) {
-      startPolling(true);
-      return;
-    }
-
-    streamSource = source;
-
-    fallbackTimerId = window.setTimeout(function() {
-      if (!hasFirstPayload) {
-        source.close();
-        startPolling(true);
-      }
-    }, 8000);
-
-    source.addEventListener('overtime', function(event) {
-      window.clearTimeout(fallbackTimerId);
-
-      try {
-        applyPayload(JSON.parse(event.data));
-      } catch (error) {}
-    });
-
-    source.onerror = function() {
-      if (!hasFirstPayload) {
-        return;
-      }
-    };
+    startPolling(true);
   }
 
   function restartLiveTransport() {

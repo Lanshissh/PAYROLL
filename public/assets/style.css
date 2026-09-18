@@ -1101,150 +1101,6 @@ body.modal-open{
   }
 }
 
-/* Payslip */
-.payslip-wrap{
-  max-width:980px;
-  margin:0 auto;
-}
-
-.payslip-actions{
-  display:flex;
-  gap:10px;
-  justify-content:flex-end;
-  margin-bottom:12px;
-  flex-wrap:wrap;
-}
-
-.payslip-paper{
-  background:#fff;
-  border:1px solid var(--line);
-  border-radius:16px;
-  padding:22px;
-  box-shadow:0 18px 45px rgba(0,0,0,.06);
-}
-
-.payslip-head{
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:16px;
-  padding-bottom:14px;
-  border-bottom:1px dashed var(--line);
-}
-
-.payslip-title{
-  font-weight:900;
-  font-size:18px;
-  letter-spacing:.02em;
-}
-
-.payslip-sub{
-  color:var(--muted);
-  font-size:13px;
-  margin-top:2px;
-}
-
-.payslip-meta{
-  text-align:right;
-  font-size:13px;
-  color:var(--text);
-}
-
-.payslip-meta .muted{
-  color:var(--muted);
-}
-
-.payslip-grid{
-  display:grid;
-  grid-template-columns:1.2fr 1fr 1fr;
-  gap:12px;
-  margin-top:14px;
-}
-
-.payslip-split{
-  display:grid;
-  grid-template-columns:1.4fr .9fr;
-  gap:12px;
-  margin-top:12px;
-}
-
-.payslip-box{
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:14px;
-  background:rgba(255,255,255,.75);
-}
-
-.payslip-box-title{
-  font-weight:800;
-  margin-bottom:10px;
-}
-
-.payslip-kv{
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:12px;
-  padding:6px 0;
-  border-bottom:1px dashed rgba(0,0,0,.08);
-}
-
-.payslip-kv:last-child{
-  border-bottom:none;
-}
-
-.payslip-kv .k{
-  color:var(--muted);
-  font-size:12px;
-}
-
-.payslip-kv .v{
-  font-weight:700;
-  font-size:13px;
-  text-align:right;
-}
-
-.payslip-table{
-  width:100%;
-  border-collapse:collapse;
-}
-
-.payslip-table th,
-.payslip-table td{
-  padding:10px 8px;
-  border-bottom:1px solid rgba(0,0,0,.08);
-  font-size:13px;
-}
-
-.payslip-table thead th{
-  font-size:12px;
-  color:var(--muted);
-  text-transform:uppercase;
-  letter-spacing:.08em;
-}
-
-.payslip-table tfoot th{
-  border-bottom:none;
-  padding-top:12px;
-}
-
-.payslip-sign{
-  margin-top:18px;
-}
-
-.payslip-sign .line{
-  height:34px;
-  border-bottom:2px solid rgba(0,0,0,.18);
-  margin-bottom:6px;
-}
-
-.payslip-footer{
-  margin-top:14px;
-  padding-top:12px;
-  border-top:1px dashed var(--line);
-  font-size:12px;
-}
-
 /* Responsive */
 @media (max-width: 1024px){
   .container{
@@ -1261,14 +1117,8 @@ body.modal-open{
 @media (max-width: 900px){
   .grid-2,
   .grid-3,
-  .grid-4,
-  .payslip-grid,
-  .payslip-split{
+  .grid-4{
     grid-template-columns:1fr;
-  }
-
-  .payslip-meta{
-    text-align:left;
   }
 }
 
@@ -1385,15 +1235,15 @@ html[data-theme="dark"] body{
   color:var(--text);
 }
 
-html[data-theme="dark"] :is(h1,h2,h3,h4,h5,h6,p,td,th,label,.form-label,.modal-title,.userName,.payslip-title,.payslip-meta){
+html[data-theme="dark"] :is(h1,h2,h3,h4,h5,h6,p,td,th,label,.form-label,.modal-title,.userName){
   color:var(--text);
 }
 
-html[data-theme="dark"] :is(.small,.muted,.form-help,.form-note,.help-text,.userRole,.payslip-sub,.payslip-kv .k,.footer){
+html[data-theme="dark"] :is(.small,.muted,.form-help,.form-note,.help-text,.userRole,.footer){
   color:var(--muted) !important;
 }
 
-html[data-theme="dark"] :is(.card,.table-wrap,.modal,.userCard,.payslip-paper,.payslip-box,.tour-tooltip,.content-card,.page-card,.stat-card,.summary-card){
+html[data-theme="dark"] :is(.card,.table-wrap,.modal,.userCard,.tour-tooltip,.content-card,.page-card,.stat-card,.summary-card){
   background:var(--card) !important;
   border-color:var(--line) !important;
   color:var(--text) !important;
@@ -1424,18 +1274,18 @@ html[data-theme="dark"] .content :is(
   background:linear-gradient(180deg, #171e2a 0%, #141a24 100%) !important;
 }
 
-html[data-theme="dark"] :is(.table,.payslip-table,.responsive-table,.rtable){
+html[data-theme="dark"] :is(.table,.responsive-table,.rtable){
   background:transparent !important;
   color:var(--text);
 }
 
-html[data-theme="dark"] :is(.table th,.payslip-table th){
+html[data-theme="dark"] :is(.table th){
   background:var(--table-head-bg) !important;
   color:var(--muted) !important;
   border-color:var(--line) !important;
 }
 
-html[data-theme="dark"] :is(.table td,.payslip-table td,.payslip-kv,.modal-header,.modal-actions,.tour-tooltip__header,.tour-tooltip__footer){
+html[data-theme="dark"] :is(.table td,.modal-header,.modal-actions,.tour-tooltip__header,.tour-tooltip__footer){
   border-color:var(--line) !important;
 }
 
@@ -1541,18 +1391,6 @@ html[data-theme="dark"] :is(.tour-tooltip__title,.tour-tooltip__stepTitle){
 
 html[data-theme="dark"] .tour-tooltip__text{
   color:var(--muted) !important;
-}
-
-html[data-theme="dark"] :is(.payslip-box,.payslip-paper){
-  background:var(--card) !important;
-}
-
-html[data-theme="dark"] :is(.payslip-kv,.payslip-table th,.payslip-table td,.payslip-footer,.payslip-head){
-  border-color:var(--line) !important;
-}
-
-html[data-theme="dark"] .payslip-sign .line{
-  border-color:#dbeafe !important;
 }
 
 html[data-theme="dark"] :is(.admin-db,.op-db,.fin-db,.agency-db,.bu-db,.tr-db){
@@ -1716,6 +1554,53 @@ html[data-theme="dark"] [style*="color: #64748b"]{
   color:var(--muted) !important;
 }
 
+.table-pagination{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  padding-top:12px;
+  flex-wrap:wrap;
+}
+
+.table-pagination-status{
+  color:var(--muted,#64748b);
+  font-size:13px;
+  font-weight:800;
+  margin-right:auto;
+}
+
+.table-pagination .btn{
+  min-width:78px;
+  min-height:34px;
+  padding:0 12px;
+}
+
+.table-pagination .btn:disabled{
+  opacity:.48;
+  cursor:not-allowed;
+  transform:none;
+}
+
+html[data-theme="dark"] .table-pagination-status{
+  color:#9aa7b8 !important;
+}
+
+@media(max-width:640px){
+  .table-pagination{
+    justify-content:stretch;
+  }
+
+  .table-pagination-status{
+    width:100%;
+    margin-right:0;
+  }
+
+  .table-pagination .btn{
+    flex:1 1 0;
+  }
+}
+
 /* Print */
 @media print{
   .no-print,
@@ -1731,13 +1616,6 @@ html[data-theme="dark"] [style*="color: #64748b"]{
 
   .container{
     padding:0 !important;
-  }
-
-  .payslip-paper{
-    box-shadow:none;
-    border:none;
-    border-radius:0;
-    padding:0;
   }
 
   body{

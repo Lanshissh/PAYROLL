@@ -21,7 +21,7 @@ $releasedPayrolls = (int) $S('released_payrolls', 0);
 
 $releaseVisibility = $forTreasuryRelease + $releasedPayrolls;
 $treasuryMode = $forTreasuryRelease >= 10 ? 'Heavy release load' : ($forTreasuryRelease >= 4 ? 'Release queue active' : 'Release queue manageable');
-$releaseSignal = $releasedPayrolls > 0 ? 'Released payrolls recorded' : 'No releases recorded yet';
+$releaseSignal = $releasedPayrolls > 0 ? 'Released billing runs recorded' : 'No releases recorded yet';
 
 function dash_icon(string $name): string {
     $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -574,6 +574,94 @@ function dash_icon(string $name): string {
     color:var(--muted);
   }
 
+  .main-grid.dashboard-workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-help-fab {
+    position: fixed;
+    right: clamp(18px, 3vw, 32px);
+    bottom: clamp(18px, 3vw, 32px);
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--primary, #2563eb);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 18px 36px rgba(37, 99, 235, 0.32);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 9000;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  .dashboard-help-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 42px rgba(37, 99, 235, 0.38);
+  }
+
+  .dashboard-help-modal {
+    max-width: min(1120px, calc(100vw - 32px));
+    width: 100%;
+  }
+
+  .dashboard-help-modal .modal-body {
+    display: grid;
+    gap: 18px;
+    max-height: min(72vh, 760px);
+    overflow: auto;
+  }
+
+  .dashboard-help-modal .dashboard-help-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .main-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .panel,
+  .dashboard-help-modal .main-grid > .panel {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .dark-mode .dashboard-help-fab {
+    background: var(--primary, #4f8cff);
+    box-shadow: 0 18px 36px rgba(79, 140, 255, 0.28);
+  }
+
+  .dark-mode .dashboard-help-modal .panel,
+  .dark-mode .dashboard-help-modal .main-grid > .panel {
+    background: #151c28;
+    border-color: #273449;
+  }
+
+  @media (max-width: 900px) {
+    .dashboard-help-modal .dashboard-help-grid,
+    .dashboard-help-modal .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dashboard-help-fab {
+      right: 16px;
+      bottom: 16px;
+      width: 50px;
+      height: 50px;
+      font-size: 25px;
+    }
+  }
   .checklist{
     display:grid;
     gap:10px;
@@ -645,8 +733,8 @@ function dash_icon(string $name): string {
         <h1 class="tr-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
 
         <p class="tr-sub">
-          Track BU Head-approved payroll runs, focus on items waiting for treasury release, and maintain visibility
-          over released payroll activity and release-side workload.
+          Track BU Head-approved billing runs, focus on items waiting for treasury release, and maintain visibility
+          over released billing activity and release-side workload.
         </p>
 
         <div class="hero-pills">
@@ -669,19 +757,19 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Release queue</div>
           <div class="hero-card-value"><?= e((string) $forTreasuryRelease) ?></div>
-          <div class="hero-card-sub">Finalized payroll runs currently waiting for treasury release action.</div>
+          <div class="hero-card-sub">Finalized billing runs currently waiting for treasury release action.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Release signal</div>
           <div class="hero-card-value"><?= e($releaseSignal) ?></div>
-          <div class="hero-card-sub">A quick indicator of already completed payroll release activity.</div>
+          <div class="hero-card-sub">A quick indicator of already completed billing release activity.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Release visibility</div>
           <div class="hero-card-value"><?= e((string) $releaseVisibility) ?></div>
-          <div class="hero-card-sub">Combined visibility of release-ready and already released payroll runs.</div>
+          <div class="hero-card-sub">Combined visibility of release-ready and already released billing runs.</div>
         </div>
       </div>
     </div>
@@ -691,13 +779,13 @@ function dash_icon(string $name): string {
     <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
-          <div class="stat-label">Payroll Runs</div>
+          <div class="stat-label">Billing Runs</div>
           <div class="stat-value"><?= e((string) $payrollRuns) ?></div>
         </div>
         <div class="stat-icon"><?= dash_icon('money') ?></div>
       </div>
       <div class="stat-desc">
-        Overall payroll activity currently visible to treasury users for release-side monitoring.
+        Overall billing activity currently visible to treasury users for release-side monitoring.
       </div>
     </a>
 
@@ -710,20 +798,20 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('file') ?></div>
       </div>
       <div class="stat-desc">
-        Finalized payroll runs currently waiting for treasury release action and confirmation.
+        Finalized billing runs currently waiting for treasury release action and confirmation.
       </div>
     </a>
 
     <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
-          <div class="stat-label">Released Payrolls</div>
+          <div class="stat-label">Released Billing Runs</div>
           <div class="stat-value"><?= e((string) $releasedPayrolls) ?></div>
         </div>
         <div class="stat-icon"><?= dash_icon('check') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs already marked as released and recorded in the system.
+        Billing runs already marked as released and recorded in the system.
       </div>
     </a>
 
@@ -736,18 +824,18 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('trend') ?></div>
       </div>
       <div class="stat-desc">
-        Combined visibility of release-ready and already released payroll runs.
+        Combined visibility of release-ready and already released billing runs.
       </div>
     </a>
   </section>
 
-  <section class="main-grid">
+  <section class="main-grid dashboard-workbench-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Quick access</div>
           <h2 class="panel-title">Treasury workbench</h2>
-          <p class="panel-sub">Fast access to the release queue and completed treasury-side payroll activity.</p>
+          <p class="panel-sub">Fast access to the release queue and completed treasury-side billing activity.</p>
         </div>
       </div>
 
@@ -756,9 +844,9 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('file') ?></div>
             <div>
-              <h3 class="quick-title">Review release-ready payroll</h3>
+              <h3 class="quick-title">Review release-ready billing</h3>
               <div class="quick-text">
-                Open BU Head-approved payroll runs waiting for treasury action.
+                Open BU Head-approved billing runs waiting for treasury action.
               </div>
             </div>
           </a>
@@ -768,7 +856,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Process treasury releases</h3>
               <div class="quick-text">
-                Focus on payroll items ready for release and move them through treasury completion.
+                Focus on billing items ready for release and move them through treasury completion.
               </div>
             </div>
           </a>
@@ -776,9 +864,9 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('check') ?></div>
             <div>
-              <h3 class="quick-title">Track released payroll history</h3>
+              <h3 class="quick-title">Track released billing history</h3>
               <div class="quick-text">
-                Keep visibility on payroll runs that have already been released.
+                Keep visibility on billing runs that have already been released.
               </div>
             </div>
           </a>
@@ -798,30 +886,46 @@ function dash_icon(string $name): string {
           <div class="mini-box">
             <div class="mini-label">For Release</div>
             <div class="mini-value"><?= e((string) $forTreasuryRelease) ?></div>
-            <div class="mini-text">Finalized payroll runs waiting for treasury release.</div>
+            <div class="mini-text">Finalized billing runs waiting for treasury release.</div>
           </div>
 
           <div class="mini-box">
             <div class="mini-label">Released</div>
             <div class="mini-value"><?= e((string) $releasedPayrolls) ?></div>
-            <div class="mini-text">Payroll runs already completed on the release side.</div>
+            <div class="mini-text">Billing runs already completed on the release side.</div>
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Total Payroll Runs</div>
+            <div class="mini-label">Total Billing Runs</div>
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
-            <div class="mini-text">Overall payroll activity under treasury visibility.</div>
+            <div class="mini-text">Overall billing activity under treasury visibility.</div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="panel">
+
+  </section>
+
+
+<button type="button" class="dashboard-help-fab" data-open-modal="homeDashboardHelpModal" aria-label="Open dashboard guide">?</button>
+<div class="modal-overlay" id="homeDashboardHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal dashboard-help-modal" aria-labelledby="homeDashboardHelpModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="homeDashboardHelpModalTitle">Dashboard guide</h2>
+        <p>Action queue, workflow, and reminders in one place.</p>
+      </div>
+      <button type="button" class="modal-close" data-close-modal aria-label="Close dashboard guide">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dashboard-help-grid">
+<div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Queue</div>
           <h2 class="panel-title">Treasury action queue</h2>
-          <p class="panel-sub">Primary release-related payroll items that usually need treasury action.</p>
+          <p class="panel-sub">Primary release-related billing items that usually need treasury action.</p>
         </div>
       </div>
 
@@ -830,11 +934,11 @@ function dash_icon(string $name): string {
           <div class="list-item">
             <div class="list-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="item-title">Payroll runs for treasury release</h3>
+              <h3 class="item-title">Billing runs for treasury release</h3>
               <div class="item-text">
-                Finalized payroll runs waiting for treasury release:
+                Finalized billing runs waiting for treasury release:
                 <b><?= e((string) $forTreasuryRelease) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
+                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Billing</a>
               </div>
             </div>
           </div>
@@ -842,9 +946,9 @@ function dash_icon(string $name): string {
           <div class="list-item">
             <div class="list-icon"><?= dash_icon('check') ?></div>
             <div>
-              <h3 class="item-title">Released payroll runs</h3>
+              <h3 class="item-title">Released billing runs</h3>
               <div class="item-text">
-                Payroll runs already marked as released:
+                Billing runs already marked as released:
                 <b><?= e((string) $releasedPayrolls) ?></b>
                 • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View Released Runs</a>
               </div>
@@ -854,11 +958,11 @@ function dash_icon(string $name): string {
           <div class="list-item">
             <div class="list-icon"><?= dash_icon('file') ?></div>
             <div>
-              <h3 class="item-title">Overall payroll release visibility</h3>
+              <h3 class="item-title">Overall billing release visibility</h3>
               <div class="item-text">
-                Total payroll runs currently visible to treasury:
+                Total billing runs currently visible to treasury:
                 <b><?= e((string) $payrollRuns) ?></b>
-                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Monitor Payroll</a>
+                • <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Monitor Billing</a>
               </div>
             </div>
           </div>
@@ -870,15 +974,14 @@ function dash_icon(string $name): string {
         </div>
       </div>
     </div>
-  </section>
-
-  <section class="main-grid">
+      </div>
+<section class="main-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Release flow</div>
           <h2 class="panel-title">Treasury release workflow</h2>
-          <p class="panel-sub">A simple view of the treasury-side steps from finalized payroll to released payroll.</p>
+          <p class="panel-sub">A simple view of the treasury-side steps from finalized billing to released billing.</p>
         </div>
       </div>
 
@@ -886,9 +989,9 @@ function dash_icon(string $name): string {
         <div class="workflow">
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">1. Review BU Head-approved payroll runs</h3>
+            <h3 class="workflow-title">1. Review BU Head-approved billing runs</h3>
             <div class="workflow-text">
-              Start with payroll runs that are fully finalized and already prepared for treasury action.
+              Start with billing runs that are fully finalized and already prepared for treasury action.
             </div>
           </div>
 
@@ -904,7 +1007,7 @@ function dash_icon(string $name): string {
             <div class="workflow-bullet"></div>
             <h3 class="workflow-title">3. Complete treasury release</h3>
             <div class="workflow-text">
-              Process approved release-ready payroll runs and mark them accordingly in the workflow.
+              Process approved release-ready billing runs and mark them accordingly in the workflow.
             </div>
           </div>
 
@@ -912,7 +1015,7 @@ function dash_icon(string $name): string {
             <div class="workflow-bullet"></div>
             <h3 class="workflow-title">4. Maintain release history visibility</h3>
             <div class="workflow-text">
-              Track released payroll runs to keep treasury-side release activity controlled and traceable.
+              Track released billing runs to keep treasury-side release activity controlled and traceable.
             </div>
           </div>
         </div>
@@ -924,7 +1027,7 @@ function dash_icon(string $name): string {
         <div>
           <div class="section-eyebrow">Checklist</div>
           <h2 class="panel-title">Treasury reminders</h2>
-          <p class="panel-sub">Checks that help keep payroll release processing controlled and traceable.</p>
+          <p class="panel-sub">Checks that help keep billing release processing controlled and traceable.</p>
         </div>
       </div>
 
@@ -933,8 +1036,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Release only BU Head-approved payroll runs</strong>
-              <span>Confirm payroll runs are fully finalized before treasury release is completed.</span>
+              <strong>Release only BU Head-approved billing runs</strong>
+              <span>Confirm billing runs are fully finalized before treasury release is completed.</span>
             </div>
           </div>
 
@@ -942,15 +1045,15 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Review release-ready queue</strong>
-              <span>Keep watch on BU Head-approved payroll runs waiting for treasury action.</span>
+              <span>Keep watch on BU Head-approved billing runs waiting for treasury action.</span>
             </div>
           </div>
 
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Track released payroll history</strong>
-              <span>Maintain visibility on payroll runs that have already been released.</span>
+              <strong>Track released billing history</strong>
+              <span>Maintain visibility on billing runs that have already been released.</span>
             </div>
           </div>
 
@@ -958,11 +1061,14 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Monitor treasury release workload</strong>
-              <span>Follow the balance between pending release items and completed payroll releases.</span>
+              <span>Follow the balance between pending release items and completed billing releases.</span>
             </div>
           </div>
         </div>
       </div>
     </div>
   </section>
+    </div>
+  </div>
+</div>
 </div>

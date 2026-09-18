@@ -58,7 +58,8 @@ $statusLabel = static function (string $value): string {
           $displayReason = trim((string)($r['reason'] ?? ''));
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
-          $canReview = is_role('admin','bu_head','security_head') && $st === 'pending';
+          $reviewerName = trim((string)($r['reviewed_by_name'] ?? ''));
+          $canReview = is_role('bu_head') && $st === 'pending';
           $effectiveDate = trim((string)($r['effective_date'] ?? ''));
           $effectiveDateTs = $effectiveDate !== '' ? strtotime($effectiveDate) : false;
           $effectiveDateLabel = $effectiveDateTs !== false ? date('M d, Y', $effectiveDateTs) : ($effectiveDate !== '' ? $effectiveDate : '-');
@@ -75,8 +76,19 @@ $statusLabel = static function (string $value): string {
             <span class="approval-badge <?= e($statusBadgeClass($st)) ?>"><?= e($statusLabel($st)) ?></span>
           </td>
           <td data-label="Reason / Remarks" class="approval-note-cell">
-            <?= e($displayNote) ?>
-            <?php if ($displayRemarks !== '' && $displayRemarks !== $displayReason): ?>
+            <?php if ($st === 'declined'): ?>
+              <?php if ($reviewerName !== ''): ?>
+                <div class="small approval-review-note">
+                  <strong>Rejected by:</strong> <?= e($reviewerName) ?>
+                </div>
+              <?php endif; ?>
+              <div class="small approval-review-note">
+                <strong>Rejection Reason:</strong> <?= e($displayRemarks !== '' ? $displayRemarks : '-') ?>
+              </div>
+            <?php else: ?>
+              <?= e($displayNote) ?>
+            <?php endif; ?>
+            <?php if ($st !== 'declined' && $displayRemarks !== '' && $displayRemarks !== $displayReason): ?>
               <div class="small approval-review-note">
                 <strong>Review Remarks:</strong> <?= e($displayRemarks) ?>
               </div>

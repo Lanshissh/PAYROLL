@@ -303,7 +303,7 @@ final class Holiday extends BaseModel {
     $st = self::pdo()->prepare("
       SELECT id
       FROM holiday_groups
-      WHERE name = 'Holiday 1'
+      WHERE is_active = 1
       ORDER BY id ASC
       LIMIT 1
     ");
@@ -446,11 +446,13 @@ final class Holiday extends BaseModel {
           UNIQUE KEY uniq_holiday_groups_name (name)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
       ");
-      $pdo->exec("
-        INSERT IGNORE INTO holiday_groups (name, is_active, created_at, updated_at)
-        VALUES ('Holiday 1', 1, NOW(), NOW())
-      ");
-      $pdo->exec("UPDATE holiday_groups SET is_active = 1 WHERE name = 'Holiday 1'");
+      $hasAnyGroup = (int)$pdo->query("SELECT COUNT(*) FROM holiday_groups")->fetchColumn() > 0;
+      if (!$hasAnyGroup) {
+        $pdo->exec("
+          INSERT INTO holiday_groups (name, is_active, created_at, updated_at)
+          VALUES ('Holiday 1', 1, NOW(), NOW())
+        ");
+      }
     });
 
     self::$groupTableReady = true;

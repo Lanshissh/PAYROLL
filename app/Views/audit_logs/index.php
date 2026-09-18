@@ -89,7 +89,7 @@ function fmt_action(string $a): string {
 
 <div class="card">
   <div class="table-wrap">
-    <table class="table responsive-table">
+    <table class="table responsive-table" data-no-table-pagination>
       <thead>
         <tr>
           <th style="width:170px;">Date/Time</th>

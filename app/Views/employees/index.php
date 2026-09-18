@@ -2,8 +2,6 @@
 use App\Core\CSRF;
 use App\Core\Response;
 use App\Core\Auth;
-use App\Models\ManpowerScheduleProposal;
-use App\Models\ManpowerPostingRequest;
 
 $u = Auth::user();
 $lockedAgencyId = $lockedAgencyId ?? null;
@@ -11,8 +9,11 @@ $selectedAgencyId = $selectedAgencyId ?? null;
 $selectedStatus = isset($selectedStatus) ? strtolower((string)$selectedStatus) : 'all';
 $agencies = $agencies ?? [];
 $employees = $employees ?? [];
+$employeeFilesByEmployee = $employeeFilesByEmployee ?? [];
 $positionProfiles = $positionProfiles ?? [];
-$scheduleProposals = $scheduleProposals ?? [];
+if (!isset($biometricsUidAvailability) || !is_array($biometricsUidAvailability)) {
+  $biometricsUidAvailability = [];
+}
 
 if ($selectedAgencyId !== null && $selectedAgencyId !== '') {
   $selectedAgencyId = (int)$selectedAgencyId;
@@ -25,26 +26,6 @@ if ($selectedAgencyId !== null && $selectedAgencyId !== '') {
 
 if (!in_array($selectedStatus, ['all', 'active', 'inactive'], true)) {
   $selectedStatus = 'all';
-}
-
-$positionProfileMap = [];
-foreach ($positionProfiles as $profile) {
-  if (!is_array($profile)) {
-    continue;
-  }
-
-  $positionName = trim((string)($profile['position_name'] ?? ''));
-  if ($positionName === '') {
-    continue;
-  }
-
-  $positionProfileMap[$positionName] = [
-    'position_name' => $positionName,
-    'rates_description' => (string)($profile['rates_description'] ?? ''),
-    'monthly_salary' => (float)($profile['monthly_salary'] ?? 0),
-    'daily_rate' => (float)($profile['daily_rate'] ?? 0),
-    'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
-  ];
 }
 
 $employeeInitials = static function (?string $label): string {
@@ -104,6 +85,34 @@ $employeePhotoUrl = static function (array $employee) use ($employeeAvatarDataUr
   return $employeeAvatarDataUri($displayName !== '' ? $displayName : 'Employee', (string)($employee['id'] ?? ''));
 };
 
+$employeeFilesForClient = static function (array $files): string {
+  $rows = [];
+  foreach ($files as $file) {
+    if (!is_array($file)) {
+      continue;
+    }
+
+    $path = trim((string)($file['file_path'] ?? ''));
+    if ($path === '') {
+      continue;
+    }
+
+    $name = trim((string)($file['original_name'] ?? ''));
+    if ($name === '') {
+      $name = basename(str_replace('\\', '/', $path));
+    }
+
+    $rows[] = [
+      'name' => $name !== '' ? $name : 'Employee file',
+      'url' => Response::url($path),
+      'type' => strtoupper((string)($file['file_type'] ?? '')),
+      'date' => (string)($file['created_at'] ?? ''),
+    ];
+  }
+
+  return (string)json_encode($rows, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+};
+
 // role checks
 $isAdmin = false;
 if (function_exists('is_role')) {
@@ -143,15 +152,11 @@ if (function_exists('is_role')) {
 $userRole = strtolower((string)($u['role'] ?? ''));
 $isSecurityHead = $userRole === 'security_head';
 $isBuHeadOnly = $userRole === 'bu_head';
-$canCreateProposal = $isAgency && $selectedAgencyId;
-$canFirstApprove = $isOperation || $isSecurityHead;
-$canFinalApprove = $isBuHeadOnly;
-$showProposalsSection = $canCreateProposal || !empty($scheduleProposals) || $canFirstApprove || $canFinalApprove;
 
-$canPostManpower = $isAdmin || $isAgency;
+$canPostManpower = $isAgency;
+$canUploadEmployeeFiles = $isAgency;
+$canBulkUploadEmployeePhotos = $isAdmin || $isAgency;
 $canEditLiveManpower = $isAdmin;
-$canViewEmployeePayslips = $isAdmin || $isFinance;
-
 $hasEmployeeFilter = $selectedAgencyId !== null || $selectedStatus !== 'all';
 $lockedAgencyName = '';
 foreach ($agencies as $agencyRow) {
@@ -161,13 +166,15 @@ foreach ($agencies as $agencyRow) {
   }
 }
 
+$calHref = Response::url('/employees/schedule');
+if ($selectedAgencyId) {
+  $calHref .= '?agency_id=' . (int)$selectedAgencyId;
+}
+
 $totalEmployees = count($employees);
 $activeEmployees = 0;
 $inactiveEmployees = 0;
 $withBiometrics = 0;
-$totalDailyRate = 0.0;
-$totalHourlyRate = 0.0;
-
 foreach ($employees as $emp) {
   $status = strtolower((string)($emp['status'] ?? ''));
   $bioUid = trim((string)($emp['biometrics_uid'] ?? ''));
@@ -181,9 +188,6 @@ foreach ($employees as $emp) {
   if ($bioUid !== '') {
     $withBiometrics++;
   }
-
-  $totalDailyRate += (float)($emp['daily_rate'] ?? 0);
-  $totalHourlyRate += (float)($emp['hourly_rate'] ?? 0);
 }
 
 function employee_status_badge_class(string $status): string {
@@ -206,10 +210,38 @@ function employee_status_badge_class(string $status): string {
     background:#e2e8f0;
     box-shadow:0 10px 24px rgba(15, 23, 42, 0.08);
   }
+  .employee-photo-button{
+    display:inline-flex;
+    width:40px;
+    height:40px;
+    flex:0 0 auto;
+    padding:0;
+    border:0;
+    border-radius:14px;
+    background:transparent;
+    cursor:pointer;
+  }
+  .employee-photo-button:focus-visible{
+    outline:3px solid rgba(37, 99, 235, .28);
+    outline-offset:3px;
+  }
+  .employee-photo-button .employee-photo{
+    width:100%;
+    height:100%;
+  }
   .employee-photo.preview{
     width:68px;
     height:68px;
     border-radius:18px;
+  }
+  .employee-photo-full{
+    display:block;
+    width:100%;
+    max-height:70vh;
+    object-fit:contain;
+    border:1px solid #dbe5f2;
+    border-radius:18px;
+    background:#f8fafc;
   }
   .employee-photo-preview-card{
     display:flex;
@@ -240,6 +272,99 @@ function employee_status_badge_class(string $status): string {
     border-color:#fed7aa;
     background:#fff7ed;
     color:#c2410c;
+  }
+  .biometric-availability-widget{
+    display:grid;
+    grid-template-columns:minmax(0, 1fr) auto auto;
+    align-items:center;
+    gap:18px;
+    margin:0 0 14px;
+    padding:16px 18px;
+    border:1px solid #bfdbfe;
+    border-radius:18px;
+    background:linear-gradient(135deg, #eff6ff 0%, #f8fbff 58%, #ecfeff 100%);
+    box-shadow:0 14px 30px rgba(37, 99, 235, .08);
+  }
+  .biometric-availability-copy{
+    min-width:0;
+  }
+  .biometric-availability-eyebrow{
+    margin-bottom:4px;
+    color:#2563eb;
+    font-size:11px;
+    font-weight:900;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+  }
+  .biometric-availability-title{
+    margin:0;
+    color:#10213d;
+    font-size:17px;
+    line-height:1.25;
+  }
+  .biometric-availability-meta{
+    margin-top:5px;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.45;
+  }
+  .biometric-availability-value{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:86px;
+    min-height:58px;
+    padding:8px 18px;
+    border:1px solid #93c5fd;
+    border-radius:16px;
+    background:#fff;
+    color:#1d4ed8;
+    font:inherit;
+    font-size:28px;
+    font-weight:900;
+    cursor:pointer;
+    box-shadow:0 10px 22px rgba(37, 99, 235, .12);
+  }
+  .biometric-availability-value:hover,
+  .biometric-availability-value:focus-visible{
+    border-color:#2563eb;
+    background:#f8fbff;
+    outline:3px solid rgba(37, 99, 235, .18);
+    outline-offset:2px;
+  }
+  .biometric-availability-value:disabled{
+    cursor:not-allowed;
+    opacity:.55;
+  }
+  .biometric-availability-actions{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .biometric-availability-status{
+    min-height:18px;
+    margin-top:4px;
+    color:#2563eb;
+    font-size:11px;
+    font-weight:700;
+  }
+  .biometric-availability-status[data-error="true"]{
+    color:#b91c1c;
+  }
+  .biometric-field-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .biometric-field-row .input{
+    min-width:0;
+    flex:1 1 auto;
+  }
+  .biometric-field-row .btn{
+    flex:0 0 auto;
+    white-space:nowrap;
   }
   .field-hint{
     margin-top:6px;
@@ -273,39 +398,213 @@ function employee_status_badge_class(string $status): string {
     border-radius:14px;
     background:#fff;
   }
-  .propose-table th{
+  .employee-file-empty{
+    padding:16px;
+    border:1px dashed #cbd5e1;
+    border-radius:12px;
+    color:#64748b;
+    font-size:13px;
+    background:#f8fafc;
+  }
+  .employee-file-list{
+    display:grid;
+    gap:10px;
+    max-height:320px;
+    overflow:auto;
+    padding-right:4px;
+  }
+  .employee-file-item{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    padding:10px 12px;
+    border:1px solid #dbe5f2;
+    border-radius:12px;
+    background:#fff;
+  }
+  .employee-file-name{
+    border:0;
+    padding:0;
+    background:transparent;
+    color:#1d4ed8;
+    font:inherit;
+    font-size:13px;
+    font-weight:800;
+    text-align:left;
+    cursor:pointer;
+  }
+  .employee-file-name:hover{
+    text-decoration:underline;
+  }
+  .employee-file-item .small{
     font-size:11px;
-    text-transform:uppercase;
-    letter-spacing:.04em;
+  }
+  .employee-file-upload-box{
+    display:grid;
+    gap:10px;
+    margin-top:14px;
+    padding-top:14px;
+    border-top:1px solid #e5e7eb;
+  }
+  .employee-file-preview-frame{
+    width:100%;
+    min-height:420px;
+    border:1px solid #dbe5f2;
+    border-radius:12px;
+    background:#f8fafc;
+  }
+  .employee-file-preview-image{
+    display:block;
+    width:100%;
+    max-height:520px;
+    object-fit:contain;
+    border:1px solid #dbe5f2;
+    border-radius:12px;
+    background:#f8fafc;
+  }
+  .employee-file-preview-fallback{
+    padding:18px;
+    border:1px dashed #cbd5e1;
+    border-radius:12px;
+    background:#f8fafc;
     color:#64748b;
   }
-  .propose-table td{
-    vertical-align:middle;
+  .employee-actions-col,
+  .employee-actions-cell{
+    text-align:center;
   }
-  .propose-table-wrap{
-    margin-top:8px;
-  }
-  .propose-change-arrow{
-    color:#2563eb;
-    font-weight:600;
-  }
-  html[data-theme="dark"] .propose-table th{
-    color:#94a3b8;
-  }
-  .rate-badge{
-    display:inline-flex;
+  .employee-actions-inner{
+    width:100%;
+    margin:0 auto;
+    justify-content:center !important;
     align-items:center;
-    padding:4px 10px;
-    border-radius:999px;
-    font-size:12px;
-    font-weight:700;
-    border:1px solid #dcfce7;
-    background:#f0fdf4;
-    color:#166534;
   }
   .employee-filter-modal .modal{
     max-width:560px;
     border-radius:22px;
+  }
+  .employee-bulk-modal .modal,
+  .employee-entry-choice-modal .modal{
+    max-width:650px;
+    border-radius:22px;
+  }
+  .employee-entry-choice-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:14px;
+  }
+  .employee-entry-choice-btn{
+    width:100%;
+    display:grid;
+    gap:8px;
+    padding:18px;
+    border-radius:18px;
+    border:1px solid #dbe5f2;
+    background:linear-gradient(135deg, #f8fbff 0%, #eef6ff 100%);
+    color:#10213d;
+    text-align:left;
+    cursor:pointer;
+    transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .employee-entry-choice-btn:hover{
+    transform:translateY(-1px);
+    border-color:#93c5fd;
+    box-shadow:0 18px 32px rgba(59, 130, 246, 0.12);
+  }
+  .employee-entry-choice-btn strong{
+    font-size:16px;
+    line-height:1.25;
+  }
+  .employee-entry-choice-btn .small{
+    color:#475569;
+  }
+    .employee-import-box{
+    padding:16px 18px;
+    border:1px solid #dbe5f2;
+    border-radius:18px;
+    background:linear-gradient(135deg, #f8fbff 0%, #f1f7ff 100%);
+  }
+  .employee-import-box label{
+    display:block;
+    margin-bottom:8px;
+    font-size:12px;
+    font-weight:800;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    color:#52647f;
+  }
+  .employee-import-actions{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:center;
+    margin-top:14px;
+  }.employee-page-actions{
+    justify-content:flex-end;
+  }
+  .employee-summary-fab{
+    position:fixed;
+    right:24px;
+    bottom:24px;
+    z-index:80;
+    width:52px;
+    height:52px;
+    border-radius:50%;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border:1px solid #bfdbfe;
+    background:#2563eb;
+    color:#fff;
+    font-size:26px;
+    font-weight:900;
+    line-height:1;
+    box-shadow:0 18px 34px rgba(37,99,235,.28);
+    cursor:pointer;
+    transition:transform .16s ease, box-shadow .16s ease, background .16s ease;
+  }
+  .employee-summary-fab:hover,
+  .employee-summary-fab:focus-visible{
+    transform:translateY(-2px);
+    background:#1d4ed8;
+    box-shadow:0 22px 42px rgba(37,99,235,.34);
+    outline:none;
+  }
+  .employee-summary-modal .modal{
+    max-width:860px;
+    border-radius:24px;
+  }
+  .employee-summary-modal .modal-body{
+    display:grid;
+    gap:16px;
+  }
+  .employee-summary-calendar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    padding:16px;
+    border:1px solid #dbe5f2;
+    border-radius:18px;
+    background:linear-gradient(135deg, #f8fbff 0%, #eef6ff 100%);
+  }
+  .employee-summary-calendar h4{
+    margin:0 0 4px;
+    font-size:16px;
+  }
+  .employee-summary-calendar p{
+    margin:0;
+    color:#64748b;
+    font-size:14px;
+  }
+  .employee-summary-grid{
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+    gap:12px;
+  }
+  .employee-summary-grid .mini-kpi{
+    min-width:0;
   }
   .employee-filter-form{
     display:grid;
@@ -333,7 +632,7 @@ function employee_status_badge_class(string $status): string {
     white-space:nowrap;
   }
   .employee-actions-inner{
-    justify-content:center;
+    justify-content:center !important;
     gap:8px;
     flex-wrap:wrap;
   }
@@ -362,14 +661,59 @@ function employee_status_badge_class(string $status): string {
     background:rgba(251,191,36,.14) !important;
     color:#fde68a !important;
   }
-  html[data-theme="dark"] .rate-badge{
-    border-color:rgba(74,222,128,.34) !important;
-    background:rgba(74,222,128,.14) !important;
-    color:#86efac !important;
+  html[data-theme="dark"] .biometric-availability-widget{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+    box-shadow:none !important;
+  }
+  html[data-theme="dark"] .biometric-availability-eyebrow,
+  html[data-theme="dark"] .biometric-availability-status{
+    color:#93c5fd !important;
+  }
+  html[data-theme="dark"] .biometric-availability-status[data-error="true"]{
+    color:#fca5a5 !important;
+  }
+  html[data-theme="dark"] .biometric-availability-title{
+    color:#f4f7fb !important;
+  }
+  html[data-theme="dark"] .biometric-availability-meta{
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .biometric-availability-value{
+    border-color:#3b82f6 !important;
+    background:#0f172a !important;
+    color:#bfdbfe !important;
+    box-shadow:none !important;
+  }
+  html[data-theme="dark"] .employee-file-empty{
+    border-color:#334155 !important;
+    background:#111827 !important;
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .employee-file-item{
+    border-color:#334155 !important;
+    background:#111827 !important;
+  }
+  html[data-theme="dark"] .employee-file-name{
+    color:#bfdbfe !important;
+  }
+  html[data-theme="dark"] .employee-file-upload-box{
+    border-color:#334155 !important;
+  }
+  html[data-theme="dark"] .employee-file-preview-frame,
+  html[data-theme="dark"] .employee-file-preview-image,
+  html[data-theme="dark"] .employee-file-preview-fallback{
+    border-color:#334155 !important;
+    background:#111827 !important;
+    color:#9aa7b8 !important;
   }
   html[data-theme="dark"] .employee-photo{
     border-color:#334155 !important;
     box-shadow:none !important;
+  }
+  html[data-theme="dark"] .employee-photo-full{
+    border-color:#334155 !important;
+    background:#111827 !important;
   }
   html[data-theme="dark"] .employee-photo-preview-card{
     border-color:#334155 !important;
@@ -380,67 +724,147 @@ function employee_status_badge_class(string $status): string {
     background:#171e2a !important;
     color:#e8edf5 !important;
   }
-  html[data-theme="dark"] #reviewProposalDesc{
-    background:#1e293b !important;
-    color:#cbd5e1 !important;
+  html[data-theme="dark"] .employee-bulk-modal .modal,
+  html[data-theme="dark"] .employee-entry-choice-modal .modal{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+  }
+  html[data-theme="dark"] .employee-entry-choice-btn{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+    color:#f4f7fb !important;
+  }
+  html[data-theme="dark"] .employee-entry-choice-btn .small{
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .employee-import-box{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+  }
+  html[data-theme="dark"] .employee-import-box label{
+    color:#9aa7b8 !important;
+  }
+  html[data-theme="dark"] .employee-summary-modal .modal{
+    border-color:#2b3546 !important;
+    background:#171e2a !important;
+    color:#e8edf5 !important;
+  }
+  html[data-theme="dark"] .employee-summary-calendar{
+    border-color:#334155 !important;
+    background:linear-gradient(135deg, #182230 0%, #111827 100%) !important;
+  }
+  html[data-theme="dark"] .employee-summary-calendar p{
+    color:#9aa7b8 !important;
   }
   @media (max-width: 720px){
-    .employee-filter-grid{
+    .biometric-availability-widget{
+      grid-template-columns:1fr;
+      gap:12px;
+      padding:14px;
+    }
+    .biometric-availability-value{
+      width:100%;
+    }
+    .biometric-availability-actions{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+    }
+    .biometric-availability-actions .btn{
+      width:100%;
+      justify-content:center;
+    }
+    .biometric-field-row{
+      align-items:stretch;
+      flex-direction:column;
+    }
+    .biometric-field-row .btn{
+      width:100%;
+      justify-content:center;
+    }
+    .employee-page-actions{
+      justify-content:stretch;
+    }
+    .employee-page-actions .btn{
+      width:100%;
+      justify-content:center;
+    }
+    .employee-summary-fab{
+      right:16px;
+      bottom:16px;
+      width:48px;
+      height:48px;
+      font-size:24px;
+    }
+    .employee-summary-calendar{
+      align-items:stretch;
+      flex-direction:column;
+    }
+    .employee-summary-calendar .btn{
+      width:100%;
+      justify-content:center;
+    }
+    .employee-summary-grid{
+      grid-template-columns:1fr;
+    }
+    .employee-filter-grid,
+    .employee-entry-choice-grid{
       grid-template-columns:1fr;
     }
     .employee-actions-cell{
       white-space:normal;
     }
     .employee-actions-inner{
-      justify-content:flex-start;
+      justify-content:center !important;
     }
   }
 </style>
 
-<?php
-$calHref = Response::url('/employees/schedule');
-if ($selectedAgencyId) {
-  $calHref .= '?agency_id=' . (int)$selectedAgencyId;
-}
-?>
-<div class="actions" style="margin-bottom:14px;">
-  <a class="btn" href="<?= e($calHref) ?>">Schedule calendar</a>
+<div class="modal-overlay employee-summary-modal" id="employeeSummaryModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeSummaryTitle" data-modal-static="false">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeSummaryTitle">Employee summary</h3>
+        <div class="small" style="margin-top:4px; opacity:.8;">Quick manpower totals and schedule calendar access.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close employee summary">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="employee-summary-calendar">
+        <div>
+          <h4>Schedule calendar</h4>
+          <p>Open the calendar view for the current manpower schedule context.</p>
+        </div>
+        <a class="btn primary" href="<?= e($calHref) ?>">Open Calendar</a>
+      </div>
+
+      <div class="employee-summary-grid">
+        <div class="mini-kpi">
+          <div class="kpi-label">Total Employees</div>
+          <div class="kpi-value"><?= e((string)$totalEmployees) ?></div>
+        </div>
+
+        <div class="mini-kpi">
+          <div class="kpi-label">Active Employees</div>
+          <div class="kpi-value"><?= e((string)$activeEmployees) ?></div>
+        </div>
+
+        <div class="mini-kpi">
+          <div class="kpi-label">Inactive Employees</div>
+          <div class="kpi-value"><?= e((string)$inactiveEmployees) ?></div>
+        </div>
+
+        <div class="mini-kpi">
+          <div class="kpi-label">With Biometrics UID</div>
+          <div class="kpi-value"><?= e((string)$withBiometrics) ?></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
-  <div class="mini-kpi">
-    <div class="kpi-label">Total Employees</div>
-    <div class="kpi-value"><?= e((string)$totalEmployees) ?></div>
-  </div>
-
-  <div class="mini-kpi">
-    <div class="kpi-label">Active Employees</div>
-    <div class="kpi-value"><?= e((string)$activeEmployees) ?></div>
-  </div>
-
-  <div class="mini-kpi">
-    <div class="kpi-label">Inactive Employees</div>
-    <div class="kpi-value"><?= e((string)$inactiveEmployees) ?></div>
-  </div>
-
-  <div class="mini-kpi">
-    <div class="kpi-label">With Biometrics UID</div>
-    <div class="kpi-value"><?= e((string)$withBiometrics) ?></div>
-  </div>
-</div>
-
-<?php if ($isFinance): ?>
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px;">
-    <div class="proposal-summary-card">
-      <div class="kpi-label">Total Daily Rate</div>
-      <div class="kpi-value"><?= e(number_format($totalDailyRate, 2)) ?></div>
-    </div>
-    <div class="proposal-summary-card">
-      <div class="kpi-label">Total Hourly Rate</div>
-      <div class="kpi-value"><?= e(number_format($totalHourlyRate, 2)) ?></div>
-    </div>
-  </div>
-<?php endif; ?>
+<button class="employee-summary-fab" type="button" data-open-modal="employeeSummaryModal" aria-label="Open employee summary" title="Employee summary">?</button>
 
 <div class="modal-overlay employee-filter-modal" id="employeeFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeFilterTitle" data-modal-static="false">
   <div class="modal" tabindex="-1">
@@ -497,48 +921,221 @@ if ($selectedAgencyId) {
 </div>
 
 <?php if ($canPostManpower): ?>
-  <div class="actions page-top-actions">
-    <button class="btn primary" type="button" data-open-modal="empCreateModal">
-      <?= $isAgency ? '+ Post Manpower' : '+ Add Manpower' ?>
-    </button>
+<div class="modal-overlay employee-entry-choice-modal" id="employeeEntryChoiceModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeEntryChoiceTitle" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeEntryChoiceTitle">Add Manpower</h3>
+        <div class="small">Choose how you want to create manpower records.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close add manpower">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="employee-entry-choice-grid">
+        <button class="employee-entry-choice-btn" type="button" data-open-modal="empCreateModal" data-close-current-modal="true">
+          <strong>Single Manpower</strong>
+          <div class="small">Open the manual entry form to create one manpower record at a time.</div>
+        </button>
+
+        <button class="employee-entry-choice-btn" type="button" data-open-modal="employeeBulkModal" data-close-current-modal="true">
+          <strong>Bulk Import</strong>
+          <div class="small">Upload the completed template to import multiple manpower rows in one go.</div>
+        </button>
+      </div>
+    </div>
   </div>
+</div>
 <?php endif; ?>
+<?php if ($canPostManpower): ?>
+<div class="modal-overlay employee-bulk-modal" id="employeeBulkModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeBulkTitle" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeBulkTitle">Bulk Import Manpower</h3>
+        <div class="small">Upload your manpower template in CSV, XLSX, or XLS format.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close bulk manpower">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/employees/bulk-import')) ?>" enctype="multipart/form-data">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <div class="employee-import-box">
+          <label>Import File</label>
+          <input class="input" type="file" name="manpower_import_file" accept=".csv,.xlsx,.xls" required>
+
+          <div class="field-hint">
+            Expected columns:
+            <strong>Agency ID, Employee ID, First Name, Last Name, Position / Designation</strong>
+          </div>
+
+          <div class="field-hint">
+            <strong>Employee ID</strong> is the ID from the agency. The system creates the Employee Number automatically, such as EMP-005.
+          </div>
+
+          <div class="field-hint">
+            Agency users may leave <strong>Agency ID</strong> blank; the system will use their assigned agency.
+          </div>
+
+          <div class="field-hint">
+            <strong>Biometrics UID</strong> is assigned later by the system admin.
+          </div>
+
+          <div class="field-hint">
+            You may upload a completed XLSX, XLS, or CSV file created from the manpower template.
+          </div>
+
+          <div class="employee-import-actions">
+            <button class="btn primary" type="submit">Import Manpower File</button>
+            <a class="btn" href="<?= e(Response::url('/employees/bulk-template')) ?>">Download Template</a>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if ($canBulkUploadEmployeePhotos): ?>
+<div class="modal-overlay employee-bulk-modal" id="employeeBulkPhotoModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="employeeBulkPhotoTitle" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeBulkPhotoTitle">Bulk Upload Profile Photos</h3>
+        <div class="small">Select photos named by Employee Number.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close bulk profile photos">&times;</button>
+    </div>
+
+    <form method="post" action="<?= e(Response::url('/employees/photos/bulk-upload')) ?>" enctype="multipart/form-data">
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+
+        <div class="employee-import-box">
+          <?php if ($lockedAgencyId !== null && $lockedAgencyId !== ''): ?>
+            <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
+            <label>Agency</label>
+            <input class="input" value="<?= e($lockedAgencyName !== '' ? $lockedAgencyName : 'Assigned agency') ?>" disabled>
+          <?php else: ?>
+            <label>Agency</label>
+            <select class="input" name="agency_id" required>
+              <option value="" disabled <?= $selectedAgencyId === null ? 'selected' : '' ?>>-- Select agency --</option>
+              <?php foreach ($agencies as $a): ?>
+                <option value="<?= e((string)$a['id']) ?>" <?= ((string)$selectedAgencyId === (string)$a['id']) ? 'selected' : '' ?>>
+                  <?= e($a['name']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          <?php endif; ?>
+
+          <label style="margin-top:14px;">Profile Photos</label>
+          <input class="input" type="file" name="employee_photos[]" accept="image/jpeg,image/png,image/gif,image/webp" multiple required>
+
+          <div class="field-hint">
+            Name each photo using the <strong>Employee Number</strong> shown in the manpower list, for example
+            <strong>EMP-005.jpg</strong>. Do not use the internal database ID.
+          </div>
+
+          <div class="field-hint">
+            Select multiple <strong>JPG, PNG, GIF, or WEBP</strong> files at once. Each photo can be up to 5 MB.
+          </div>
+
+          <div class="employee-import-actions">
+            <button class="btn primary" type="submit">Upload Profile Photos</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
+<div class="actions page-top-actions employee-page-actions">
+  <?php if ($canPostManpower): ?>
+    <button class="btn primary" type="button" data-open-modal="employeeEntryChoiceModal">
+      + Add Manpower
+    </button>
+  <?php endif; ?>
+  <?php if ($canBulkUploadEmployeePhotos): ?>
+    <button class="btn" type="button" data-open-modal="employeeBulkPhotoModal">
+      Bulk Photos
+    </button>
+  <?php endif; ?>
+</div>
+
 
 <div class="card" style="margin-bottom:14px;">
   <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
     <div>
       <h2 style="margin-bottom:6px;">
-        <?= $isFinance
-          ? 'Manpower Rate List'
-          : ($isBuHead || $isOperation ? 'Manpower Schedule Review List' : 'Employee Deployment List') ?>
+        <?= $isBuHead || $isOperation ? 'Manpower Schedule Review List' : 'Employee Deployment List' ?>
       </h2>
       <div class="small" style="opacity:.85;">
-        <?= $isFinance
-          ? 'Review manpower records and update employee daily/hourly rates.'
-          : (($isBuHead || $isOperation)
-            ? 'Review employee schedule details.'
-            : ($isAgency ? 'View existing manpower records and submit new manpower posts.' : 'Manage manpower profile.')) ?>
+        <?= ($isBuHead || $isOperation)
+          ? 'Review employee schedule details.'
+          : ($isAgency ? 'View existing manpower records and add new manpower directly.' : 'Manage manpower profile.') ?>
       </div>
     </div>
     <div class="small" style="opacity:.8;">
-      <?= $isFinance
-        ? 'Rate entries here affect payroll voucher amounts.'
-        : (($isBuHead || $isOperation)
-          ? 'Schedule approvals affect attendance generation and payroll interpretation.'
-          : 'This data affects attendance review and payroll results.') ?>
+      <?= ($isBuHead || $isOperation)
+        ? 'Schedule approvals affect attendance generation and billing interpretation.'
+        : 'This data affects attendance review and billing results.' ?>
     </div>
   </div>
+
+  <?php if ($isAdmin): ?>
+    <?php
+      $nextBiometricsUid = $biometricsUidAvailability['next_uid'] ?? null;
+      $highestBiometricsUid = $biometricsUidAvailability['highest_uid'] ?? null;
+      $usedBiometricsUidCount = (int)($biometricsUidAvailability['used_count'] ?? 0);
+    ?>
+    <section
+      class="biometric-availability-widget"
+      data-biometric-availability
+      data-refresh-url="<?= e(Response::url('/employees/biometrics/next-available')) ?>"
+      data-next-uid="<?= e($nextBiometricsUid !== null ? (string)$nextBiometricsUid : '') ?>"
+      aria-labelledby="biometricAvailabilityTitle"
+    >
+      <div class="biometric-availability-copy">
+        <div class="biometric-availability-eyebrow">Admin biometrics helper</div>
+        <h3 class="biometric-availability-title" id="biometricAvailabilityTitle">Next available biometrics UID</h3>
+        <div class="biometric-availability-meta">
+          Lowest unused UID across employee records and device mappings.
+          Highest assigned: <strong data-highest-uid><?= e($highestBiometricsUid !== null ? (string)$highestBiometricsUid : 'None') ?></strong>
+          &middot; Used: <strong data-used-uid-count><?= e((string)$usedBiometricsUidCount) ?></strong>
+        </div>
+        <div class="biometric-availability-status" data-biometric-status role="status" aria-live="polite"></div>
+      </div>
+
+      <button
+        class="biometric-availability-value"
+        type="button"
+        data-biometric-copy
+        title="Copy the next available UID"
+        aria-label="Copy next available biometrics UID <?= e($nextBiometricsUid !== null ? (string)$nextBiometricsUid : '') ?>"
+        <?= $nextBiometricsUid === null ? 'disabled' : '' ?>
+      >
+        <span data-next-uid-value><?= e($nextBiometricsUid !== null ? (string)$nextBiometricsUid : '—') ?></span>
+      </button>
+
+      <div class="biometric-availability-actions">
+        <button class="btn" type="button" data-biometric-refresh>Refresh</button>
+        <button class="btn primary" type="button" data-biometric-copy <?= $nextBiometricsUid === null ? 'disabled' : '' ?>>Copy UID</button>
+      </div>
+    </section>
+  <?php endif; ?>
 
   <div class="table-wrap">
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th>Employee No</th>
+          <th>Employee Number</th>
+          <th>Employee ID</th>
           <th>Name</th>
           <th>Agency</th>
           <th>Position</th>
-          <th>Daily Rate</th>
-          <th>Hourly Rate</th>
           <th>Biometrics UID</th>
           <th>Status</th>
           <th class="employee-actions-col" style="text-align:center;">Actions</th>
@@ -548,28 +1145,29 @@ if ($selectedAgencyId) {
       <tbody>
       <?php foreach ($employees as $e): ?>
         <?php $bioUid = trim((string)($e['biometrics_uid'] ?? '')); ?>
-        <?php $matchedProfile = $positionProfileMap[(string)($e['position'] ?? '')] ?? null; ?>
-        <?php $latestPayslipRunId = (int)($e['latest_payslip_run_id'] ?? 0); ?>
         <?php $displayName = trim((string)($e['first_name'] ?? '') . ' ' . (string)($e['last_name'] ?? '')); ?>
         <?php $photoUrl = $employeePhotoUrl($e); ?>
+        <?php $employeeFiles = $employeeFilesByEmployee[(int)($e['id'] ?? 0)] ?? []; ?>
+        <?php $employeeFileCount = count($employeeFiles); ?>
         <tr>
-          <td data-label="Employee No"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
+          <td data-label="Employee Number"><?= e($e['employee_no'] ?? ('EMP-'.$e['id'])) ?></td>
+          <td data-label="Employee ID"><?= e(trim((string)($e['agency_employee_id'] ?? '')) !== '' ? (string)$e['agency_employee_id'] : '-') ?></td>
           <td data-label="Name">
             <div class="employee-identity">
-              <img class="employee-photo" src="<?= e($photoUrl) ?>" alt="<?= e($displayName !== '' ? $displayName : 'Employee') ?> photo">
+              <button
+                class="employee-photo-button"
+                type="button"
+                data-employee-photo-preview="<?= e($photoUrl) ?>"
+                data-employee-photo-name="<?= e($displayName !== '' ? $displayName : 'Employee') ?>"
+                aria-label="View <?= e($displayName !== '' ? $displayName : 'employee') ?> photo"
+              >
+                <img class="employee-photo" src="<?= e($photoUrl) ?>" alt="<?= e($displayName !== '' ? $displayName : 'Employee') ?> photo">
+              </button>
               <div><?= e($displayName) ?></div>
             </div>
           </td>
           <td data-label="Agency"><?= e($e['agency_name'] ?? ($e['agency'] ?? '')) ?></td>
           <td data-label="Position"><?= e($e['position'] ?? '') ?></td>
-
-          <td data-label="Daily Rate">
-            <span class="rate-badge"><?= e(number_format((float)($e['daily_rate'] ?? 0), 2)) ?></span>
-          </td>
-
-          <td data-label="Hourly Rate">
-            <span class="rate-badge"><?= e(number_format((float)($e['hourly_rate'] ?? 0), 2)) ?></span>
-          </td>
 
           <td data-label="Biometrics UID">
             <span class="uid-badge <?= $bioUid === '' ? 'missing' : '' ?>">
@@ -591,38 +1189,41 @@ if ($selectedAgencyId) {
                   type="button"
                   data-open-modal="empEditModal"
                   data-id="<?= e((string)$e['id']) ?>"
+                  data-employee_no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-agency_employee_id="<?= e((string)($e['agency_employee_id'] ?? '')) ?>"
                   data-agency_id="<?= e((string)($e['agency_id'] ?? '')) ?>"
                   data-first_name="<?= e($e['first_name'] ?? '') ?>"
                   data-last_name="<?= e($e['last_name'] ?? '') ?>"
                   data-position="<?= e($e['position'] ?? '') ?>"
-                  data-monthly_salary="<?= e((string)($matchedProfile['monthly_salary'] ?? '0')) ?>"
-                  data-daily_rate="<?= e((string)($e['daily_rate'] ?? '0')) ?>"
-                  data-hourly_rate="<?= e((string)($e['hourly_rate'] ?? '0')) ?>"
                   data-biometrics_uid="<?= e($e['biometrics_uid'] ?? '') ?>"
                   data-status="<?= e($e['status'] ?? 'active') ?>"
                   data-photo-url="<?= e($photoUrl) ?>"
                 >Edit Manpower</button>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="employeeFilesModal"
+                  data-file-employee-id="<?= e((string)$e['id']) ?>"
+                  data-file-employee-name="<?= e($displayName !== '' ? $displayName : (string)($e['employee_no'] ?? 'Employee')) ?>"
+                  data-file-employee-no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
+                >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
 
-                <?php if ($canViewEmployeePayslips && $latestPayslipRunId > 0): ?>
-                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
-                <?php elseif ($canViewEmployeePayslips): ?>
-                  <span class="small">No payslip yet</span>
-                <?php endif; ?>
-
-                <?php if ($isAdmin): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this employee/manpower record inactive?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
-                    <button class="btn danger" type="submit">Inactive</button>
-                  </form>
-                <?php endif; ?>
-              <?php elseif ($canViewEmployeePayslips): ?>
-                <?php if ($latestPayslipRunId > 0): ?>
-                  <a class="btn" target="_blank" href="<?= e(Response::url('/payroll/payslip')) ?>?id=<?= e((string)$latestPayslipRunId) ?>&emp=<?= e((string)$e['id']) ?>">Payslip</a>
-                <?php else: ?>
-                  <span class="small">No payslip yet</span>
-                <?php endif; ?>
+                <form method="post" action="<?= e(Response::url('/employees/deactivate')) ?>" data-confirm="Mark this manpower record inactive?">
+                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+                  <input type="hidden" name="id" value="<?= e((string)$e['id']) ?>">
+                  <button class="btn danger" type="submit">Inactive</button>
+                </form>
               <?php else: ?>
+                <button
+                  class="btn"
+                  type="button"
+                  data-open-modal="employeeFilesModal"
+                  data-file-employee-id="<?= e((string)$e['id']) ?>"
+                  data-file-employee-name="<?= e($displayName !== '' ? $displayName : (string)($e['employee_no'] ?? 'Employee')) ?>"
+                  data-file-employee-no="<?= e((string)($e['employee_no'] ?? '')) ?>"
+                  data-files="<?= e($employeeFilesForClient($employeeFiles)) ?>"
+                >Files<?= $employeeFileCount > 0 ? ' (' . e((string)$employeeFileCount) . ')' : '' ?></button>
                 <span class="small"><?= $isAgency ? 'View only' : 'Review only' ?></span>
               <?php endif; ?>
             </div>
@@ -632,7 +1233,7 @@ if ($selectedAgencyId) {
 
       <?php if (empty($employees)): ?>
         <tr>
-          <td colspan="9" style="text-align:center; padding:24px;">
+          <td colspan="8" style="text-align:center; padding:24px;">
             <div style="font-weight:700; margin-bottom:6px;"><?= $hasEmployeeFilter ? 'No manpower records matched the selected filter.' : ($isFinance ? 'No manpower records loaded.' : 'No manpower records found.') ?></div>
             <div class="small" style="opacity:.8;">
               <?= $hasEmployeeFilter
@@ -651,241 +1252,79 @@ if ($selectedAgencyId) {
 </div>
 
 
-<?php
-$pendingPostingRequests = $pendingPostingRequests ?? [];
-$canSeePostingQueue = $isAdmin || $isOperation || $isAgency || $isBuHeadOnly || $isSecurityHead;
-$showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
-?>
-
-<?php if ($showPostingSection): ?>
-<div class="card" style="margin-bottom:14px;">
-  <div style="margin-bottom:12px;">
-    <h2 style="margin-bottom:6px;">Manpower Posting Requests</h2>
-    <div class="small" style="opacity:.85;">
-      Personnel posting requests awaiting approval.
+<div class="modal-overlay" id="employeeFilesModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeFilesTitle">Employee Files</h3>
+        <div class="small" id="employeeFilesSubtitle" style="margin-top:4px; opacity:.8;">201 files and employee documents.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close employee files">&times;</button>
     </div>
-  </div>
 
-  <div class="table-wrap">
-    <table class="table responsive-table">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Position</th>
-          <th>Agency</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-      <?php foreach ($pendingPostingRequests as $pr):
-        $prStatus  = (string)($pr['status'] ?? '');
-        $prCat     = strtolower(trim((string)($pr['agency_category'] ?? 'housekeeping')));
-        $prIsSec   = $prCat === 'security';
-        $prIsHk    = !$prIsSec;
-        $prName    = trim((string)($pr['first_name'] ?? '') . ' ' . (string)($pr['last_name'] ?? ''));
-        $prBadge   = match($prStatus) {
-          'pending_operation'     => 'badge info',
-          'pending_bu_head'       => 'badge warning',
-          'pending_security_head' => 'badge warning',
-          default                 => 'badge',
-        };
-      ?>
-        <tr>
-          <td data-label="Name"><strong><?= e($prName) ?></strong></td>
-          <td data-label="Position"><?= e($pr['position'] ?? '—') ?></td>
-          <td data-label="Agency">
-            <?= e($pr['agency_name'] ?? '—') ?>
-            <div class="small"><?= e(ucfirst($prCat)) ?></div>
-          </td>
-          <td data-label="Status">
-            <span class="<?= $prBadge ?>">
-              <?= e(ManpowerPostingRequest::stageLabel($prStatus)) ?>
-            </span>
-          </td>
-          <td data-label="Actions">
-            <div class="actions" style="gap:6px; flex-wrap:wrap;">
-              <?php if ($isOperation && $prStatus === 'pending_operation' && $prIsHk): ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/operation-approve')) ?>" data-confirm="Approve this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn" type="submit">Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php elseif ($isSecurityHead && $prStatus === 'pending_security_head' && $prIsSec): ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/security-head-approve')) ?>" data-confirm="Approve this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn" type="submit">Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php elseif ($isBuHeadOnly && $prStatus === 'pending_bu_head' && $prIsHk): ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn primary" type="submit">Final Approve</button>
-                </form>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this manpower posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php elseif ($isAdmin): ?>
-                <?php if ($prStatus === 'pending_operation'): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/operation-approve')) ?>" data-confirm="Approve as Operation?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                    <button class="btn" type="submit">Op. Approve</button>
-                  </form>
-                <?php elseif ($prStatus === 'pending_security_head'): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/security-head-approve')) ?>" data-confirm="Approve as Security Head?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                    <button class="btn" type="submit">Sec. Approve</button>
-                  </form>
-                <?php elseif ($prStatus === 'pending_bu_head'): ?>
-                  <form method="post" action="<?= e(Response::url('/employees/postings/bu-head-approve')) ?>" data-confirm="Final approve as BU Head?">
-                    <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                    <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                    <button class="btn primary" type="submit">BU Approve</button>
-                  </form>
-                <?php endif; ?>
-                <form method="post" action="<?= e(Response::url('/employees/postings/reject')) ?>" data-confirm="Reject this posting?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id"   value="<?= e((string)$pr['id']) ?>">
-                  <button class="btn danger" type="submit">Reject</button>
-                </form>
-              <?php else: ?>
-                <span class="small">—</span>
-              <?php endif; ?>
+    <div class="modal-body">
+      <div class="employee-file-list" id="employeeFilesList">
+        <div class="employee-file-empty">No files uploaded yet.</div>
+      </div>
+
+      <?php if ($canUploadEmployeeFiles): ?>
+        <form class="employee-file-upload-box" method="post" action="<?= e(Response::url('/employees/files/store')) ?>" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <input type="hidden" name="employee_id" id="employee_files_employee_id" value="">
+
+          <div>
+            <label>Add Files</label>
+            <input class="input" type="file" name="employee_file[]" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,image/jpeg,image/png,image/webp" multiple required>
+            <div class="field-hint">
+              Select one or more 201 files, PDFs, documents, spreadsheets, CSV, or images. Each file can be up to 10 MB.
             </div>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn primary" type="submit">Upload Files</button>
+          </div>
+        </form>
+      <?php else: ?>
+        <div class="employee-file-empty">Read-only access.</div>
+      <?php endif; ?>
+    </div>
   </div>
 </div>
-<?php endif; ?>
 
 
-<?php if ($showProposalsSection): ?>
-<div class="card" style="margin-bottom:14px;">
-  <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px;">
-    <div>
-      <h2 style="margin-bottom:6px;">Manpower Schedule Proposals</h2>
-      <div class="small" style="opacity:.85;">
-        Propose schedule changes for existing manpower records.
+<div class="modal-overlay" id="employeePhotoPreviewModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
+  <div class="modal" tabindex="-1" style="max-width:720px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeePhotoPreviewTitle">Employee Photo</h3>
+        <div class="small" id="employeePhotoPreviewSubtitle" style="margin-top:4px; opacity:.8;"></div>
       </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close employee photo">&times;</button>
     </div>
-    <?php if ($canCreateProposal): ?>
-      <button class="btn primary" type="button" data-open-modal="createProposalModal">+ New Proposal</button>
-    <?php endif; ?>
-  </div>
-
-  <?php $hasProposals = !empty($scheduleProposals); if ($hasProposals): ?>
-  <div class="table-wrap propose-table-wrap">
-    <table class="table responsive-table propose-table">
-      <thead>
-        <tr>
-          <th>Employee</th>
-          <th>Position</th>
-          <th>Schedule Changes</th>
-          <th>Effective</th>
-          <th>Status</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-      <?php foreach ($scheduleProposals as $p):
-        $ps = strtolower((string)($p['status'] ?? 'draft'));
-        $pname = trim((string)($p['first_name'] ?? '') . ' ' . (string)($p['last_name'] ?? ''));
-        $pno = (string)($p['employee_no'] ?? '');
-        $pcat = $agencyCategoryMap[(int)($p['agency_id'] ?? 0)] ?? 'housekeeping';
-        $phk = $pcat === 'housekeeping';
-        $psec = $pcat === 'security';
-        $badgeCls = match($ps) {
-          'draft' => 'badge',
-          'submitted' => 'badge info',
-          'operation_approved' => 'badge warning',
-          'approved' => 'badge success',
-          'rejected' => 'badge danger',
-          default => 'badge',
-        };
-      ?>
-        <tr>
-          <td data-label="Employee">
-            <strong><?= e($pname) ?></strong>
-            <div class="small"><?= e($pno) ?></div>
-          </td>
-          <td data-label="Position">
-            <div><?= e($p['current_position'] ?? '—') ?></div>
-            <?php if (!empty($p['proposed_position']) && $p['proposed_position'] !== $p['current_position']): ?>
-              <div class="small propose-change-arrow">→ <?= e($p['proposed_position']) ?></div>
-            <?php endif; ?>
-          </td>
-          <td data-label="Schedule Changes">
-            <?php
-            $sch = [];
-            if (!empty($p['proposed_shift_start'])) $sch[] = 'Start: ' . e($p['proposed_shift_start']);
-            if (!empty($p['proposed_shift_end'])) $sch[] = 'End: ' . e($p['proposed_shift_end']);
-            if (!empty($p['proposed_rest_days']) && $p['proposed_rest_days'] !== '0') $sch[] = 'Rest: ' . e($p['proposed_rest_days']) . 'd';
-            echo !empty($sch) ? implode('<br>', $sch) : '<span class="small">—</span>';
-            ?>
-          </td>
-          <td data-label="Effective"><?= e($p['effective_date'] ?? '—') ?></td>
-          <td data-label="Status"><span class="<?= $badgeCls ?>"><?= e(ManpowerScheduleProposal::stageLabel($ps)) ?></span></td>
-          <td data-label="Actions">
-            <div class="actions" style="gap:6px; flex-wrap:wrap;">
-              <?php if ($isAgency && $ps === 'draft'): ?>
-                <form method="post" action="<?= e(Response::url('/employees/proposals/submit')) ?>" data-confirm="Submit this proposal for review?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)$p['id']) ?>">
-                  <button class="btn" type="submit">Submit</button>
-                </form>
-              <?php elseif ($isAgency && $ps === 'rejected'): ?>
-                <form method="post" action="<?= e(Response::url('/employees/proposals/submit')) ?>" data-confirm="Resubmit this proposal for review?">
-                  <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-                  <input type="hidden" name="id" value="<?= e((string)$p['id']) ?>">
-                  <button class="btn" type="submit">Resubmit</button>
-                </form>
-              <?php elseif ($isOperation && $ps === 'submitted' && $phk): ?>
-                <button class="btn" type="button" data-action="approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Approve</button>
-                <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
-              <?php elseif ($isSecurityHead && $ps === 'submitted' && $psec): ?>
-                <button class="btn" type="button" data-action="approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Approve</button>
-                <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
-              <?php elseif ($isBuHeadOnly && $ps === 'operation_approved'): ?>
-                <button class="btn" type="button" data-action="final-approve" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Final Approve</button>
-                <button class="btn danger" type="button" data-action="reject" data-pid="<?= e((string)$p['id']) ?>" data-open-modal="reviewProposalModal">Reject</button>
-              <?php else: ?>
-                <span class="small">—</span>
-              <?php endif; ?>
-            </div>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-  <?php else: ?>
-    <div style="text-align:center; padding:24px;">
-      <div style="font-weight:700; margin-bottom:6px;">No schedule proposals yet</div>
-      <div class="small" style="opacity:.8;">
-        Create a new proposal to suggest changes to an employee's schedule.
-      </div>
+    <div class="modal-body">
+      <img class="employee-photo-full" id="employeePhotoPreviewImage" src="" alt="Employee photo preview">
     </div>
-  <?php endif; ?>
+  </div>
 </div>
-<?php endif; ?>
+
+
+<div class="modal-overlay" id="employeeFilePreviewModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="true">
+  <div class="modal" tabindex="-1" style="max-width:820px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="employeeFilePreviewTitle">Employee File</h3>
+        <div class="small" id="employeeFilePreviewMeta" style="margin-top:4px; opacity:.8;"></div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close file preview">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="employeeFilePreviewBody" class="employee-file-preview-fallback">Select a file to preview.</div>
+    </div>
+    <div class="modal-actions">
+      <a class="btn primary" id="employeeFilePreviewOpen" target="_blank" rel="noopener" href="#">Open File</a>
+    </div>
+  </div>
+</div>
 
 
 <?php if ($canPostManpower): ?>
@@ -903,7 +1342,7 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
 
         <label>Agency</label>
         <select name="agency_id" id="emp_create_agency" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
-          <option value="" disabled selected>Select agency…</option>
+          <option value="" disabled selected>Select agency�</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>" <?= ($lockedAgencyId && (int)$lockedAgencyId === (int)$a['id']) ? 'selected' : '' ?>>
               <?= e($a['name']) ?>
@@ -913,6 +1352,32 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
         <?php if ($lockedAgencyId): ?>
           <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
         <?php endif; ?>
+
+        <?php if ($isAgency): ?>
+          <div>
+            <label>Employee Number</label>
+            <input class="input" value="Auto-generated on save" disabled>
+            <div class="field-hint">
+              The system will assign the next Employee Number automatically, such as EMP-005.
+            </div>
+          </div>
+        <?php else: ?>
+          <div>
+            <label>Employee Number</label>
+            <input class="input" name="employee_no" required placeholder="Example: EMP-005">
+            <div class="field-hint">
+              Use the system manpower number, such as EMP-005.
+            </div>
+          </div>
+        <?php endif; ?>
+
+        <div>
+          <label>Employee ID</label>
+          <input class="input" name="agency_employee_id" <?= $isAgency ? 'required' : '' ?> placeholder="ID from agency">
+          <div class="field-hint">
+            Use the employee ID assigned by the agency/company.
+          </div>
+        </div>
 
         <div class="row">
           <div>
@@ -929,13 +1394,11 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
           <div>
             <label>Position / Designation</label>
             <select class="input js-position-select" name="position" id="emp_create_position" required>
-              <option value="" selected disabled>Select position/designation…</option>
+              <option value="" selected disabled>Select position/designationfinance</option>
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
-                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
-                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
-                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
+                  data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
                 >
                   <?= e((string)($profile['position_name'] ?? '')) ?>
                 </option>
@@ -947,29 +1410,10 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
               <label>Biometrics UID</label>
               <input class="input" name="biometrics_uid" placeholder="Example: 1 or 4">
               <div class="field-hint">
-                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
+                Keep this as the K40 numeric internal UID for attendance logs. The device User ID can be the Employee Number.
               </div>
             </div>
           <?php endif; ?>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Monthly Rate</label>
-            <input class="input js-monthly-rate" type="number" step="0.01" value="0" readonly>
-          </div>
-          <div>
-            <label>Daily Rate</label>
-            <input class="input js-daily-rate" type="number" step="any" min="0" name="daily_rate" value="0" required>
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Hourly Rate</label>
-            <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" value="0" required>
-          </div>
-          <div></div>
         </div>
 
         <?php if ($isAdmin): ?>
@@ -1005,6 +1449,7 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
     </form>
   </div>
 </div>
+<?php endif; ?>
 
 <?php if ($canEditLiveManpower): ?>
 <!-- EDIT MODAL -->
@@ -1022,7 +1467,7 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
 
         <label>Agency</label>
         <select name="agency_id" id="emp_edit_agency" <?= $lockedAgencyId ? 'disabled' : '' ?> required>
-          <option value="" disabled>Select agency…</option>
+          <option value="" disabled>Select agency</option>
           <?php foreach ($agencies as $a): ?>
             <option value="<?= e((string)$a['id']) ?>"><?= e($a['name']) ?></option>
           <?php endforeach; ?>
@@ -1030,6 +1475,22 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
         <?php if ($lockedAgencyId): ?>
           <input type="hidden" name="agency_id" value="<?= e((string)$lockedAgencyId) ?>">
         <?php endif; ?>
+
+        <div>
+          <label>Employee Number</label>
+          <input class="input" name="employee_no" id="emp_edit_employee_no" required placeholder="Example: EMP-005">
+          <div class="field-hint">
+            Use the system manpower number, such as EMP-005.
+          </div>
+        </div>
+
+        <div>
+          <label>Employee ID</label>
+          <input class="input" name="agency_employee_id" id="emp_edit_agency_employee_id" placeholder="ID from agency">
+          <div class="field-hint">
+            Use the employee ID assigned by the agency/company.
+          </div>
+        </div>
 
         <div class="row">
           <div>
@@ -1046,13 +1507,11 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
           <div>
             <label>Position / Designation</label>
             <select class="input js-position-select" name="position" id="emp_edit_position" required>
-              <option value="" disabled>Select position/designation…</option>
+              <option value="" disabled>Select position/designation</option>
               <?php foreach ($positionProfiles as $profile): ?>
                 <option
                   value="<?= e((string)($profile['position_name'] ?? '')) ?>"
-                  data-monthly-salary="<?= e((string)($profile['monthly_salary'] ?? '0')) ?>"
-                  data-daily-rate="<?= e((string)($profile['daily_rate'] ?? '0')) ?>"
-                  data-hourly-rate="<?= e((string)($profile['hourly_rate'] ?? '0')) ?>"
+                  data-agency-id="<?= e((string)($profile['agency_id'] ?? '')) ?>"
                 >
                   <?= e((string)($profile['position_name'] ?? '')) ?>
                 </option>
@@ -1061,30 +1520,16 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
           </div>
           <div>
             <label>Biometrics UID</label>
-            <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" placeholder="Example: 1 or 4">
+            <div class="biometric-field-row">
+              <input class="input" name="biometrics_uid" id="emp_edit_biometrics_uid" inputmode="numeric" placeholder="Example: 1 or 4">
+              <?php if ($isAdmin): ?>
+                <button class="btn" type="button" data-biometric-use-next>Use next available</button>
+              <?php endif; ?>
+            </div>
             <div class="field-hint">
-              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee No, such as <strong>EMP-001</strong>.
+              This must match the K40 numeric internal UID in Recent Logs. The device User ID can be the Employee Number.
             </div>
           </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Monthly Rate</label>
-            <input class="input js-monthly-rate" type="number" step="0.01" id="emp_edit_monthly_salary" value="0" readonly>
-          </div>
-          <div>
-            <label>Daily Rate</label>
-            <input class="input js-daily-rate" type="number" step="any" min="0" name="daily_rate" id="emp_edit_daily_rate" required>
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Hourly Rate</label>
-            <input class="input js-hourly-rate" type="number" step="any" min="0" name="hourly_rate" id="emp_edit_hourly_rate" required>
-          </div>
-          <div></div>
         </div>
 
         <div>
@@ -1119,123 +1564,6 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
   </div>
 </div>
 <?php endif; ?>
-<?php endif; ?>
-
-
-<!-- CREATE PROPOSAL MODAL -->
-<div class="modal-overlay" id="createProposalModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
-  <div class="modal" tabindex="-1" style="max-width:560px;">
-    <div class="modal-header">
-      <h3 class="modal-title">New Schedule Proposal</h3>
-      <div class="small" style="margin-top:4px; opacity:.8;">Propose schedule changes for an existing employee.</div>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
-    </div>
-
-    <form method="post" action="<?= e(Response::url('/employees/proposals/store')) ?>">
-      <div class="modal-body">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-
-        <label>Employee</label>
-        <select class="input proposal-employee-select" name="employee_id" required>
-          <option value="" disabled selected>Select employee…</option>
-          <?php foreach ($employees as $emp):
-            $empName = trim((string)($emp['first_name'] ?? '') . ' ' . (string)($emp['last_name'] ?? ''));
-          ?>
-            <option value="<?= e((string)$emp['id']) ?>" data-position="<?= e($emp['position'] ?? '') ?>">
-              <?= e($empName) ?> (<?= e($emp['employee_no'] ?? '') ?>)
-            </option>
-          <?php endforeach; ?>
-        </select>
-
-        <div class="row">
-          <div>
-            <label>Current Position</label>
-            <input class="input proposal-current-position" type="text" readonly placeholder="Select an employee first">
-          </div>
-          <div>
-            <label>Proposed Position</label>
-            <select class="input" name="proposed_position">
-              <option value="">No change</option>
-              <?php foreach ($positionProfiles as $profile): ?>
-                <option value="<?= e((string)($profile['position_name'] ?? '')) ?>">
-                  <?= e((string)($profile['position_name'] ?? '')) ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Proposed Shift Start</label>
-            <input class="input" type="time" name="proposed_shift_start">
-          </div>
-          <div>
-            <label>Proposed Shift End</label>
-            <input class="input" type="time" name="proposed_shift_end">
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label>Proposed Rest Days</label>
-            <select class="input" name="proposed_rest_days">
-              <option value="0">0 days</option>
-              <option value="1">1 day</option>
-              <option value="2" selected>2 days</option>
-              <option value="3">3 days</option>
-              <option value="4">4 days</option>
-              <option value="5">5 days</option>
-              <option value="6">6 days</option>
-            </select>
-          </div>
-          <div>
-            <label>Effective Date</label>
-            <input class="input" type="date" name="effective_date">
-          </div>
-        </div>
-
-        <label>Reason for Change</label>
-        <textarea class="input" name="reason" rows="3" placeholder="Explain the reason for this schedule change…"></textarea>
-      </div>
-
-      <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
-        <button class="btn primary" type="submit">Save as Draft</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- REVIEW PROPOSAL MODAL -->
-<div class="modal-overlay" id="reviewProposalModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
-  <div class="modal" tabindex="-1" style="max-width:480px;">
-    <div class="modal-header">
-      <h3 class="modal-title" id="reviewModalTitle">Review Proposal</h3>
-      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
-    </div>
-
-    <form method="post" action="" id="reviewProposalForm">
-      <div class="modal-body">
-        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
-        <input type="hidden" name="id" id="reviewProposalId" value="">
-
-        <div id="reviewProposalDesc" class="small" style="margin-bottom:14px; padding:12px; border-radius:10px; background:#f8fafc;"></div>
-
-        <label>
-          Remarks
-          <span id="reviewRemarksRequiredLabel" style="color:#dc2626; font-weight:700; display:none;">(required)</span>
-        </label>
-        <textarea class="input" name="remarks" id="reviewRemarks" rows="3" placeholder="Enter remarks…"></textarea>
-      </div>
-
-      <div class="modal-actions">
-        <button class="btn" type="button" data-close-modal>Cancel</button>
-        <button class="btn primary" type="submit" id="reviewSubmitBtn">Submit</button>
-      </div>
-    </form>
-  </div>
-</div>
 
 
 <script>
@@ -1255,25 +1583,174 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
     overlay.setAttribute('aria-hidden', 'true');
   }
 
-  function applyPositionProfile(selectEl){
-    if(!selectEl) return;
-    var form = selectEl.closest('form');
+  var biometricAvailabilityWidget = document.querySelector('[data-biometric-availability]');
+
+  function setBiometricStatus(message, isError){
+    if(!biometricAvailabilityWidget) return;
+    var status = biometricAvailabilityWidget.querySelector('[data-biometric-status]');
+    if(!status) return;
+    status.textContent = message || '';
+    status.setAttribute('data-error', isError ? 'true' : 'false');
+  }
+
+  function currentNextBiometricsUid(){
+    return biometricAvailabilityWidget
+      ? String(biometricAvailabilityWidget.getAttribute('data-next-uid') || '')
+      : '';
+  }
+
+  function renderBiometricAvailability(availability){
+    if(!biometricAvailabilityWidget || !availability) return;
+
+    var nextUid = availability.next_uid === null || typeof availability.next_uid === 'undefined'
+      ? ''
+      : String(availability.next_uid);
+    var highestUid = availability.highest_uid === null || typeof availability.highest_uid === 'undefined'
+      ? 'None'
+      : String(availability.highest_uid);
+    var usedCount = String(availability.used_count || 0);
+    var nextValue = biometricAvailabilityWidget.querySelector('[data-next-uid-value]');
+    var highestValue = biometricAvailabilityWidget.querySelector('[data-highest-uid]');
+    var countValue = biometricAvailabilityWidget.querySelector('[data-used-uid-count]');
+
+    biometricAvailabilityWidget.setAttribute('data-next-uid', nextUid);
+    if(nextValue) nextValue.textContent = nextUid || '—';
+    if(highestValue) highestValue.textContent = highestUid;
+    if(countValue) countValue.textContent = usedCount;
+
+    biometricAvailabilityWidget.querySelectorAll('[data-biometric-copy]').forEach(function(button){
+      button.disabled = nextUid === '';
+      button.setAttribute('aria-label', nextUid !== ''
+        ? 'Copy next available biometrics UID ' + nextUid
+        : 'No biometrics UID is currently available');
+    });
+  }
+
+  async function refreshBiometricAvailability(){
+    if(!biometricAvailabilityWidget) return '';
+    var url = biometricAvailabilityWidget.getAttribute('data-refresh-url') || '';
+    var refreshButton = biometricAvailabilityWidget.querySelector('[data-biometric-refresh]');
+    if(url === '') return currentNextBiometricsUid();
+
+    if(refreshButton){
+      refreshButton.disabled = true;
+      refreshButton.textContent = 'Refreshing…';
+    }
+    setBiometricStatus('Checking current UID assignments…', false);
+
+    try {
+      var response = await fetch(url, {
+        method:'GET',
+        credentials:'same-origin',
+        cache:'no-store',
+        headers:{'Accept':'application/json'}
+      });
+      if(!response.ok) throw new Error('Request failed');
+      var payload = await response.json();
+      if(!payload || payload.ok !== true || !payload.availability) throw new Error('Invalid response');
+      renderBiometricAvailability(payload.availability);
+      setBiometricStatus('Availability refreshed just now.', false);
+      return currentNextBiometricsUid();
+    } catch(error) {
+      setBiometricStatus('Could not refresh the UID. Please try again.', true);
+      return currentNextBiometricsUid();
+    } finally {
+      if(refreshButton){
+        refreshButton.disabled = false;
+        refreshButton.textContent = 'Refresh';
+      }
+    }
+  }
+
+  function copyText(value){
+    if(navigator.clipboard && window.isSecureContext){
+      return navigator.clipboard.writeText(value);
+    }
+
+    return new Promise(function(resolve, reject){
+      var helper = document.createElement('textarea');
+      helper.value = value;
+      helper.setAttribute('readonly', '');
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      try {
+        document.execCommand('copy') ? resolve() : reject(new Error('Copy failed'));
+      } catch(error) {
+        reject(error);
+      } finally {
+        document.body.removeChild(helper);
+      }
+    });
+  }
+
+  function copyNextBiometricsUid(){
+    var uid = currentNextBiometricsUid();
+    if(uid === ''){
+      setBiometricStatus('No available UID to copy.', true);
+      return;
+    }
+
+    copyText(uid).then(function(){
+      setBiometricStatus('UID ' + uid + ' copied.', false);
+    }).catch(function(){
+      setBiometricStatus('Copy failed. Select the UID and copy it manually.', true);
+    });
+  }
+
+  async function useNextBiometricsUid(){
+    var uid = currentNextBiometricsUid();
+    if(uid === '') uid = await refreshBiometricAvailability();
+
+    var input = document.getElementById('emp_edit_biometrics_uid');
+    if(!input || uid === ''){
+      setBiometricStatus('No available UID could be filled.', true);
+      return;
+    }
+
+    input.value = uid;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    input.focus();
+    setBiometricStatus('UID ' + uid + ' filled in the edit form. Save to assign it.', false);
+  }
+
+  function agencyIdForForm(form){
+    if(!form) return '';
+
+    var enabledAgency = form.querySelector('select[name="agency_id"]:not(:disabled), input[name="agency_id"]:not(:disabled)');
+    if(enabledAgency && enabledAgency.value) return String(enabledAgency.value);
+
+    var anyAgency = form.querySelector('[name="agency_id"]');
+    return anyAgency ? String(anyAgency.value || '') : '';
+  }
+
+  function filterPositionOptions(form){
     if(!form) return;
 
-    var option = selectEl.options[selectEl.selectedIndex];
-    if(!option) return;
+    var agencyId = agencyIdForForm(form);
+    var positionSelect = form.querySelector('.js-position-select');
+    if(!positionSelect) return;
 
-    var monthlySalary = option.getAttribute('data-monthly-salary');
-    var dailyRate = option.getAttribute('data-daily-rate');
-    var hourlyRate = option.getAttribute('data-hourly-rate');
+    Array.prototype.forEach.call(positionSelect.options, function(option){
+      if(!option.value){
+        option.hidden = false;
+        option.disabled = option.hasAttribute('data-placeholder-disabled') || option.disabled;
+        option.style.display = '';
+        return;
+      }
 
-    var monthlyEl = form.querySelector('.js-monthly-rate');
-    var dailyEl = form.querySelector('.js-daily-rate');
-    var hourlyEl = form.querySelector('.js-hourly-rate');
+      var optionAgencyId = option.getAttribute('data-agency-id') || '';
+      var visible = agencyId === '' || optionAgencyId === agencyId;
+      option.hidden = !visible;
+      option.disabled = !visible;
+      option.style.display = visible ? '' : 'none';
+    });
 
-    if(monthlyEl && monthlySalary !== null) monthlyEl.value = monthlySalary || '0';
-    if(dailyEl && dailyRate !== null) dailyEl.value = dailyRate || '0';
-    if(hourlyEl && hourlyRate !== null) hourlyEl.value = hourlyRate || '0';
+    var selected = positionSelect.options[positionSelect.selectedIndex];
+    if(selected && selected.disabled && positionSelect.value !== ''){
+      positionSelect.value = '';
+    }
   }
 
   function resetPhotoPreview(imageId){
@@ -1309,20 +1786,103 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
     if(!form) return;
     form.reset();
 
-    var monthlyEl = form.querySelector('.js-monthly-rate');
-    var dailyEl = form.querySelector('.js-daily-rate');
-    var hourlyEl = form.querySelector('.js-hourly-rate');
-
-    if(monthlyEl) monthlyEl.value = '0';
-    if(dailyEl) dailyEl.value = '0';
-    if(hourlyEl) hourlyEl.value = '0';
-
+    filterPositionOptions(form);
     resetPhotoPreview('emp_create_photo_preview');
   }
 
+  function escapeHtml(value){
+    return String(value || '').replace(/[&<>"']/g, function(ch){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch] || ch;
+    });
+  }
+
+  function populateEmployeeFilesModal(openBtn){
+    var employeeId = openBtn.getAttribute('data-file-employee-id') || '';
+    var employeeName = openBtn.getAttribute('data-file-employee-name') || 'Employee';
+    var employeeNo = openBtn.getAttribute('data-file-employee-no') || '';
+    var files = [];
+
+    try {
+      files = JSON.parse(openBtn.getAttribute('data-files') || '[]');
+    } catch(err) {
+      files = [];
+    }
+
+    var title = document.getElementById('employeeFilesTitle');
+    var subtitle = document.getElementById('employeeFilesSubtitle');
+    var employeeInput = document.getElementById('employee_files_employee_id');
+    var list = document.getElementById('employeeFilesList');
+
+    if(title) title.textContent = 'Files - ' + employeeName;
+    if(subtitle) subtitle.textContent = (employeeNo !== '' ? employeeNo + ' | ' : '') + '201 files and employee documents.';
+    if(employeeInput) employeeInput.value = employeeId;
+    if(!list) return;
+
+    if(!Array.isArray(files) || files.length === 0){
+      list.innerHTML = '<div class="employee-file-empty">No files uploaded yet.</div>';
+      return;
+    }
+
+    list.innerHTML = files.map(function(file){
+      var name = escapeHtml(file.name || 'Employee file');
+      var type = escapeHtml(file.type || '');
+      var date = escapeHtml(file.date || '');
+      var url = String(file.url || '#').replace(/"/g, '&quot;');
+      var meta = [type, date].filter(Boolean).join(' | ');
+      return '<div class="employee-file-item"><div><button class="employee-file-name" type="button" data-file-preview-url="' + url + '" data-file-preview-name="' + name + '" data-file-preview-type="' + type + '" data-file-preview-date="' + escapeHtml(date) + '">' + name + '</button><div class="small">' + escapeHtml(meta) + '</div></div><a class="btn" target="_blank" rel="noopener" href="' + url + '">Open</a></div>';
+    }).join('');
+  }
+
+  function populateEmployeeFilePreview(btn){
+    var url = btn.getAttribute('data-file-preview-url') || '#';
+    var name = btn.getAttribute('data-file-preview-name') || 'Employee file';
+    var type = (btn.getAttribute('data-file-preview-type') || '').toLowerCase();
+    var date = btn.getAttribute('data-file-preview-date') || '';
+    var title = document.getElementById('employeeFilePreviewTitle');
+    var meta = document.getElementById('employeeFilePreviewMeta');
+    var body = document.getElementById('employeeFilePreviewBody');
+    var open = document.getElementById('employeeFilePreviewOpen');
+
+    if(title) title.textContent = name;
+    if(meta) meta.textContent = [type ? type.toUpperCase() : '', date].filter(Boolean).join(' | ');
+    if(open) open.href = url;
+    if(!body) return;
+
+    var cleanUrl = url.replace(/"/g, '&quot;');
+    if(['jpg','jpeg','png','webp','gif'].indexOf(type) !== -1){
+      body.className = '';
+      body.innerHTML = '<img class="employee-file-preview-image" src="' + cleanUrl + '" alt="' + escapeHtml(name) + '">';
+      return;
+    }
+
+    if(type === 'pdf'){
+      body.className = '';
+      body.innerHTML = '<iframe class="employee-file-preview-frame" src="' + cleanUrl + '" title="' + escapeHtml(name) + '"></iframe>';
+      return;
+    }
+
+    body.className = 'employee-file-preview-fallback';
+    body.innerHTML = '<strong>' + escapeHtml(name) + '</strong><div class="small" style="margin-top:6px;">Preview is not available for this file type. Open the file to view or download it.</div>';
+  }
+
+  function populateEmployeePhotoPreview(btn){
+    var url = btn.getAttribute('data-employee-photo-preview') || '';
+    var name = btn.getAttribute('data-employee-photo-name') || 'Employee';
+    var title = document.getElementById('employeePhotoPreviewTitle');
+    var subtitle = document.getElementById('employeePhotoPreviewSubtitle');
+    var image = document.getElementById('employeePhotoPreviewImage');
+
+    if(title) title.textContent = name;
+    if(subtitle) subtitle.textContent = 'Profile photo';
+    if(image){
+      image.src = url;
+      image.alt = name + ' photo';
+    }
+  }
+
   document.addEventListener('change', function(e){
-    if(e.target.matches('.js-position-select')){
-      applyPositionProfile(e.target);
+    if(e.target.matches('select[name="agency_id"]')){
+      filterPositionOptions(e.target.closest('form'));
       return;
     }
 
@@ -1345,6 +1905,38 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
   });
 
   document.addEventListener('click', function(e){
+    var biometricRefreshBtn = e.target.closest('[data-biometric-refresh]');
+    if(biometricRefreshBtn){
+      refreshBiometricAvailability();
+      return;
+    }
+
+    var biometricCopyBtn = e.target.closest('[data-biometric-copy]');
+    if(biometricCopyBtn){
+      copyNextBiometricsUid();
+      return;
+    }
+
+    var biometricUseBtn = e.target.closest('[data-biometric-use-next]');
+    if(biometricUseBtn){
+      useNextBiometricsUid();
+      return;
+    }
+
+    var photoPreviewBtn = e.target.closest('[data-employee-photo-preview]');
+    if(photoPreviewBtn){
+      populateEmployeePhotoPreview(photoPreviewBtn);
+      openModal('employeePhotoPreviewModal');
+      return;
+    }
+
+    var filePreviewBtn = e.target.closest('[data-file-preview-url]');
+    if(filePreviewBtn){
+      populateEmployeeFilePreview(filePreviewBtn);
+      openModal('employeeFilePreviewModal');
+      return;
+    }
+
     var openBtn = e.target.closest('[data-open-modal]');
     if(openBtn){
       var modalId = openBtn.getAttribute('data-open-modal');
@@ -1353,20 +1945,23 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
         resetCreateEmployeeModal();
       }
 
+      if(modalId === 'employeeFilesModal'){
+        populateEmployeeFilesModal(openBtn);
+      }
+
       if(modalId === 'empEditModal'){
         document.getElementById('emp_edit_id').value = openBtn.getAttribute('data-id') || '';
+        document.getElementById('emp_edit_employee_no').value = openBtn.getAttribute('data-employee_no') || '';
+        var editAgencyEmployeeId = document.getElementById('emp_edit_agency_employee_id');
+        if(editAgencyEmployeeId) editAgencyEmployeeId.value = openBtn.getAttribute('data-agency_employee_id') || '';
         document.getElementById('emp_edit_first_name').value = openBtn.getAttribute('data-first_name') || '';
         document.getElementById('emp_edit_last_name').value = openBtn.getAttribute('data-last_name') || '';
 
         var editPosition = document.getElementById('emp_edit_position');
         if(editPosition) {
           editPosition.value = openBtn.getAttribute('data-position') || '';
-          applyPositionProfile(editPosition);
         }
 
-        document.getElementById('emp_edit_monthly_salary').value = openBtn.getAttribute('data-monthly_salary') || '0';
-        document.getElementById('emp_edit_daily_rate').value = openBtn.getAttribute('data-daily_rate') || '0';
-        document.getElementById('emp_edit_hourly_rate').value = openBtn.getAttribute('data-hourly_rate') || '0';
         document.getElementById('emp_edit_biometrics_uid').value = openBtn.getAttribute('data-biometrics_uid') || '';
         document.getElementById('emp_edit_status').value = openBtn.getAttribute('data-status') || 'active';
 
@@ -1383,13 +1978,18 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
         var agencyId = openBtn.getAttribute('data-agency_id') || '';
         var sel = document.getElementById('emp_edit_agency');
         if(sel) sel.value = agencyId;
+
+        filterPositionOptions(sel ? sel.closest('form') : null);
+        if(editPosition) {
+          editPosition.value = openBtn.getAttribute('data-position') || '';
+        }
       }
 
-      if(modalId === 'createProposalModal'){
-        var proposalForm = document.getElementById('createProposalModal').querySelector('form');
-        if(proposalForm) proposalForm.reset();
-        var posField = document.querySelector('.proposal-current-position');
-        if(posField) posField.value = '';
+      if(openBtn.getAttribute('data-close-current-modal') === 'true'){
+        var currentOverlay = openBtn.closest('.modal-overlay');
+        if(currentOverlay && currentOverlay.id !== modalId){
+          closeModal(currentOverlay);
+        }
       }
 
       openModal(modalId);
@@ -1402,72 +2002,6 @@ $showPostingSection   = $canSeePostingQueue && !empty($pendingPostingRequests);
     }
   });
 
-  /* proposal: auto-fill current position on employee select */
-  document.addEventListener('change', function(e){
-    if(e.target.matches('.proposal-employee-select')){
-      var opt = e.target.options[e.target.selectedIndex];
-      var pos = opt ? opt.getAttribute('data-position') || '' : '';
-      var posInput = document.querySelector('.proposal-current-position');
-      if(posInput) posInput.value = pos;
-    }
-  });
-
-  /* proposal: review modal setup */
-  document.addEventListener('click', function(e){
-    var btn = e.target.closest('[data-open-modal="reviewProposalModal"]');
-    if(!btn) return;
-
-    var action = btn.getAttribute('data-action');
-    var pid = btn.getAttribute('data-pid');
-    var titleEl = document.getElementById('reviewModalTitle');
-    var formEl = document.getElementById('reviewProposalForm');
-    var idEl = document.getElementById('reviewProposalId');
-    var descEl = document.getElementById('reviewProposalDesc');
-    var remarksLabel = document.getElementById('reviewRemarksRequiredLabel');
-    var submitBtn = document.getElementById('reviewSubmitBtn');
-
-    if(titleEl) titleEl.textContent = action === 'approve'
-      ? 'Approve Proposal'
-      : action === 'final-approve'
-        ? 'Final Approve Proposal'
-        : 'Reject Proposal';
-
-    if(formEl) formEl.action = action === 'approve'
-      ? '<?= e(Response::url('/employees/proposals/approve')) ?>'
-      : action === 'final-approve'
-        ? '<?= e(Response::url('/employees/proposals/final-approve')) ?>'
-        : '<?= e(Response::url('/employees/proposals/reject')) ?>';
-
-    if(idEl) idEl.value = pid || '';
-
-    if(descEl) descEl.textContent = action === 'approve'
-      ? 'You are about to approve this schedule proposal. After approval, the BU Head will be notified for final confirmation.'
-      : action === 'final-approve'
-        ? 'You are about to give final approval to this schedule proposal. This will apply the proposed changes to the employee record.'
-        : 'You are about to reject this schedule proposal. The agency can resubmit it after making changes.';
-
-    if(remarksLabel) remarksLabel.style.display = action === 'reject' ? 'inline' : 'none';
-
-    if(submitBtn){
-      submitBtn.textContent = action === 'reject' ? 'Reject Proposal' : 'Approve Proposal';
-      submitBtn.className = action === 'reject' ? 'btn danger' : 'btn primary';
-    }
-  });
-
-  /* proposal: require remarks when rejecting */
-  document.addEventListener('submit', function(e){
-    var form = e.target;
-    if(form && form.id === 'reviewProposalForm'){
-      var action = form.action || '';
-      if(action.indexOf('reject') !== -1){
-        var remarks = (form.querySelector('[name="remarks"]') || {}).value || '';
-        if(!remarks.trim()){
-          e.preventDefault();
-          alert('Remarks are required when rejecting a proposal.');
-        }
-      }
-    }
-  });
 })();
 
 </script>

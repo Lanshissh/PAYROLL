@@ -80,6 +80,19 @@ final class TaxSetting extends BaseModel {
     ")->fetchAll();
   }
 
+  public static function inactive(): array {
+    self::ensureTable();
+
+    $rows = self::pdo()->query("
+      SELECT *
+      FROM tax_settings
+      WHERE is_active = 0
+      ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
+    ")->fetchAll();
+
+    return is_array($rows) ? $rows : [];
+  }
+
   public static function find(int $id): ?array {
     self::ensureTable();
 
@@ -134,6 +147,7 @@ final class TaxSetting extends BaseModel {
       LEFT JOIN users submitter ON submitter.id = r.submitted_by
       LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
       LEFT JOIN tax_settings target ON target.id = r.target_tax_setting_id
+      WHERE r.status IN ('pending', 'rejected')
       ORDER BY
         CASE r.status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END,
         r.id DESC
@@ -294,6 +308,7 @@ final class TaxSetting extends BaseModel {
 
       $action = (string)($request['action'] ?? '');
       $targetId = (int)($request['target_tax_setting_id'] ?? 0);
+      $reviewedByForFk = self::nullableExistingUserId($reviewedBy);
 
       if ($action === 'create') {
         $apply = $pdo->prepare("
@@ -314,23 +329,35 @@ final class TaxSetting extends BaseModel {
           $request['vat_rate'],
           $request['withholding_rate'],
           $request['notes'],
-          $reviewedBy,
+          $reviewedByForFk,
         ]);
       } elseif ($action === 'update') {
         if ($targetId <= 0 || empty(self::find($targetId)['id'])) {
           throw new RuntimeException('Target tax record was not found.');
         }
 
-        $apply = $pdo->prepare("
+        $deactivate = $pdo->prepare("
           UPDATE tax_settings
-          SET name = ?,
-              description = ?,
-              vat_rate = ?,
-              withholding_rate = ?,
-              notes = ?,
+          SET is_active = 0,
               updated_by = ?,
               updated_at = NOW()
           WHERE id = ?
+          LIMIT 1
+        ");
+        $deactivate->execute([$reviewedByForFk, $targetId]);
+
+        $apply = $pdo->prepare("
+          INSERT INTO tax_settings (
+            name,
+            description,
+            vat_rate,
+            withholding_rate,
+            notes,
+            is_active,
+            updated_by,
+            created_at,
+            updated_at
+          ) VALUES (?, ?, ?, ?, ?, 1, ?, NOW(), NOW())
         ");
         $apply->execute([
           $request['name'],
@@ -338,8 +365,7 @@ final class TaxSetting extends BaseModel {
           $request['vat_rate'],
           $request['withholding_rate'],
           $request['notes'],
-          $reviewedBy,
-          $targetId,
+          $reviewedByForFk,
         ]);
       } elseif ($action === 'inactive' || $action === 'delete') {
         if ($targetId <= 0 || empty(self::find($targetId)['id'])) {
@@ -354,7 +380,7 @@ final class TaxSetting extends BaseModel {
           WHERE id = ?
           LIMIT 1
         ");
-        $apply->execute([$reviewedBy, $targetId]);
+        $apply->execute([$reviewedByForFk, $targetId]);
       } else {
         throw new RuntimeException('Unsupported tax request action.');
       }
@@ -387,6 +413,11 @@ final class TaxSetting extends BaseModel {
 
   public static function rejectRequest(int $id, int $reviewedBy, string $remarks = ''): array {
     self::ensureRequestTable();
+    $remarks = trim($remarks);
+
+    if ($remarks === '') {
+      throw new RuntimeException('Rejection reason is required.');
+    }
 
     $request = self::findRequest($id);
     if (!$request) {
@@ -477,5 +508,16 @@ final class TaxSetting extends BaseModel {
       WHERE id = ?
     ");
     $st->execute([$id]);
+  }
+
+  private static function nullableExistingUserId(int $userId): ?int {
+    if ($userId <= 0) {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("SELECT id FROM users WHERE id = ? LIMIT 1");
+    $st->execute([$userId]);
+
+    return $st->fetch() ? $userId : null;
   }
 }

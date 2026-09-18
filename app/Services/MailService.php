@@ -45,6 +45,10 @@ final class MailService {
         return self::sendViaSmtp($toEmail, $toName, $fromEmail, $fromName, $subject, $body, $htmlBody);
       }
 
+      if ($transport === 'graph') {
+        return self::sendViaGraph($toEmail, $toName, $subject, $body, $htmlBody);
+      }
+
       return self::sendViaPhpMail($toEmail, $toName, $fromEmail, $fromName, $subject, $body, $htmlBody);
     } catch (\Throwable $e) {
       self::log('Mail send failed to ' . $toEmail . ': ' . $e->getMessage());
@@ -162,6 +166,142 @@ final class MailService {
       }
       throw $e;
     }
+  }
+
+  private static function sendViaGraph(
+    string $toEmail,
+    string $toName,
+    string $subject,
+    string $body,
+    ?string $htmlBody = null
+  ): bool {
+    if (!function_exists('curl_init')) {
+      throw new \RuntimeException('PHP cURL extension is required for Microsoft Graph mail transport.');
+    }
+
+    $sender = trim((string)Config::get('mail.graph_sender', ''));
+    if (!filter_var($sender, FILTER_VALIDATE_EMAIL)) {
+      throw new \RuntimeException('MAIL_GRAPH_SENDER must be a valid Microsoft 365 mailbox.');
+    }
+
+    $content = $htmlBody ?? $body;
+    $payload = [
+      'message' => [
+        'subject' => $subject,
+        'body' => [
+          'contentType' => $htmlBody !== null ? 'HTML' : 'Text',
+          'content' => str_replace(["\r\n", "\r"], "\n", $content),
+        ],
+        'toRecipients' => self::graphRecipients([[$toEmail, $toName]]),
+      ],
+      'saveToSentItems' => (bool)Config::get('mail.graph_save_to_sent', true),
+    ];
+
+    $replyTo = trim((string)Config::get('mail.reply_to', ''));
+    if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+      $payload['message']['replyTo'] = self::graphRecipients([[$replyTo, '']]);
+    }
+
+    $senderPath = rawurlencode($sender);
+    self::graphRequest(
+      'POST',
+      'https://graph.microsoft.com/v1.0/users/' . $senderPath . '/sendMail',
+      [
+        'Authorization: Bearer ' . self::graphAccessToken(),
+        'Content-Type: application/json',
+      ],
+      json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+    );
+
+    return true;
+  }
+
+  private static function graphAccessToken(): string {
+    $tenantId = trim((string)Config::get('mail.graph_tenant_id', ''));
+    $clientId = trim((string)Config::get('mail.graph_client_id', ''));
+    $clientSecret = (string)Config::get('mail.graph_client_secret', '');
+
+    if ($tenantId === '' || $clientId === '' || $clientSecret === '') {
+      throw new \RuntimeException('MAIL_GRAPH_TENANT_ID, MAIL_GRAPH_CLIENT_ID, and MAIL_GRAPH_CLIENT_SECRET are required for Microsoft Graph mail transport.');
+    }
+
+    $response = self::graphRequest(
+      'POST',
+      'https://login.microsoftonline.com/' . rawurlencode($tenantId) . '/oauth2/v2.0/token',
+      ['Content-Type: application/x-www-form-urlencoded'],
+      http_build_query([
+        'client_id' => $clientId,
+        'client_secret' => $clientSecret,
+        'scope' => 'https://graph.microsoft.com/.default',
+        'grant_type' => 'client_credentials',
+      ], '', '&', PHP_QUERY_RFC3986)
+    );
+
+    $data = json_decode($response, true);
+    if (!is_array($data) || !isset($data['access_token']) || !is_string($data['access_token'])) {
+      throw new \RuntimeException('Microsoft Graph token response did not include an access token.');
+    }
+
+    return $data['access_token'];
+  }
+
+  private static function graphRequest(string $method, string $url, array $headers, ?string $body = null): string {
+    $timeout = max(1, (int)Config::get('mail.timeout', 15));
+    $ch = curl_init($url);
+    if ($ch === false) {
+      throw new \RuntimeException('Unable to initialize Microsoft Graph request.');
+    }
+
+    curl_setopt_array($ch, [
+      CURLOPT_CUSTOMREQUEST => $method,
+      CURLOPT_HTTPHEADER => $headers,
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_TIMEOUT => $timeout,
+      CURLOPT_CONNECTTIMEOUT => $timeout,
+    ]);
+
+    if ($body !== null) {
+      curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+
+    $response = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+
+    if ($response === false) {
+      throw new \RuntimeException('Microsoft Graph request failed: ' . ($error !== '' ? $error : 'unknown cURL error'));
+    }
+
+    if ($status < 200 || $status >= 300) {
+      $details = trim((string)$response);
+      if (strlen($details) > 500) {
+        $details = substr($details, 0, 500) . '...';
+      }
+      throw new \RuntimeException('Microsoft Graph request returned HTTP ' . $status . ($details !== '' ? ': ' . $details : '.'));
+    }
+
+    return (string)$response;
+  }
+
+  private static function graphRecipients(array $recipients): array {
+    $items = [];
+    foreach ($recipients as [$email, $name]) {
+      $email = trim((string)$email);
+      $name = trim((string)$name);
+      if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        continue;
+      }
+
+      $emailAddress = ['address' => $email];
+      if ($name !== '') {
+        $emailAddress['name'] = $name;
+      }
+
+      $items[] = ['emailAddress' => $emailAddress];
+    }
+
+    return $items;
   }
 
   private static function smtpPayload(

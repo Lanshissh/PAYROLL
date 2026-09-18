@@ -10,15 +10,47 @@ use RuntimeException;
 final class TaxesController extends BaseController {
 
   public function index(): void {
-    Auth::requireRole('admin', 'finance', 'bu_head');
+    Auth::requireRole('admin', 'finance', 'finance_supervisor', 'bu_head', 'agency');
+
+    $user = Auth::user();
+    $isAgency = strtolower((string)($user['role'] ?? '')) === 'agency';
+    $taxStatusFilter = strtolower(trim((string)($_GET['status'] ?? 'all')));
+    if (!in_array($taxStatusFilter, ['all', 'active', 'pending', 'rejected', 'inactive'], true)) {
+      $taxStatusFilter = 'all';
+    }
 
     $taxSettings = TaxSetting::all();
-    $taxRequests = TaxSetting::requests();
+    if (!in_array($taxStatusFilter, ['all', 'active'], true)) {
+      $taxSettings = [];
+    }
+
+    $taxRequests = $isAgency ? [] : TaxSetting::requests();
+    if (in_array($taxStatusFilter, ['pending', 'rejected'], true)) {
+      $taxRequests = array_values(array_filter($taxRequests, static function (array $request) use ($taxStatusFilter): bool {
+        return strtolower((string)($request['status'] ?? 'pending')) === $taxStatusFilter;
+      }));
+    } elseif ($taxStatusFilter !== 'all') {
+      $taxRequests = [];
+    }
+
+    $inactiveTaxSettings = $isAgency ? [] : TaxSetting::inactive();
+    if ($taxStatusFilter !== 'inactive') {
+      $inactiveTaxSettings = $taxStatusFilter === 'all' ? $inactiveTaxSettings : [];
+    }
 
     $this->view('taxes/index', [
       'title' => 'Taxes',
+      'headerFilter' => [
+        'modal' => 'taxFilterModal',
+        'label' => 'Filter',
+        'active' => $taxStatusFilter !== 'all',
+        'count' => $taxStatusFilter !== 'all' ? 1 : 0,
+      ],
       'taxSettings' => $taxSettings,
+      'inactiveTaxSettings' => $inactiveTaxSettings,
       'taxRequests' => $taxRequests,
+      'isAgencyView' => $isAgency,
+      'taxStatusFilter' => $taxStatusFilter,
     ]);
   }
 
@@ -31,6 +63,7 @@ final class TaxesController extends BaseController {
     $vatRate = trim((string)($_POST['vat_rate'] ?? ''));
     $withholdingRate = trim((string)($_POST['withholding_rate'] ?? ''));
     $notes = trim((string)($_POST['notes'] ?? ''));
+    $sourceRequestId = (int)($_POST['source_request_id'] ?? 0);
 
     if ($name === '') {
       flash_set('error', 'Tax name is required.');
@@ -68,6 +101,7 @@ final class TaxesController extends BaseController {
         'withholding_rate' => $withholdingRateValue,
         'notes' => $notes,
         'updated_by' => (int)Auth::id(),
+        'source_request_id' => $sourceRequestId,
       ]);
     } catch (RuntimeException $e) {
       flash_set('error', $e->getMessage());
@@ -164,6 +198,11 @@ final class TaxesController extends BaseController {
       'Tax Change Approved',
       'Finance Supervisor approved tax request #' . $id . ': ' . (string)($request['name'] ?? 'Tax Setting') . '.'
     );
+    $this->notifyTaxAgencyUsers(
+      'tax_settings_updated',
+      'Tax Settings Updated',
+      'A tax settings update was approved: ' . (string)($request['name'] ?? 'Tax Setting') . '.'
+    );
 
     flash_set('success', 'Tax change approved and applied.');
     $this->redirect('/taxes');
@@ -177,6 +216,12 @@ final class TaxesController extends BaseController {
 
     if ($id <= 0) {
       flash_set('error', 'Invalid tax approval request.');
+      $this->redirect('/taxes');
+      return;
+    }
+
+    if ($remarks === '') {
+      flash_set('error', 'Please enter a rejection reason before rejecting the tax request.');
       $this->redirect('/taxes');
       return;
     }
@@ -230,6 +275,18 @@ final class TaxesController extends BaseController {
     }
 
     Notification::notifyUsers([$submittedBy], [
+      'actor_user_id' => (int)Auth::id(),
+      'type' => $type,
+      'title' => $title,
+      'message' => $message,
+      'link_url' => '/taxes',
+    ]);
+  }
+
+  private function notifyTaxAgencyUsers(string $type, string $title, string $message): void {
+    $recipientIds = Notification::recipientIds([], null, ['agency'], [], [(int)Auth::id()]);
+
+    Notification::notifyUsers($recipientIds, [
       'actor_user_id' => (int)Auth::id(),
       'type' => $type,
       'title' => $title,

@@ -135,10 +135,6 @@ $unreadCount = (int)($counts['unread'] ?? 0);
   >
     <div class="inbox-kicker">Notifications</div>
     <h2>Inbox</h2>
-    <p>
-      Track workflow updates across submissions, approvals, rejections, payroll movement, and other system events.
-      Archive items you want to keep out of the active list.
-    </p>
 
     <div class="inbox-stats">
       <div class="inbox-stat">

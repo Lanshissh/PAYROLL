@@ -129,12 +129,14 @@ final class RelieverPostingRequest extends BaseModel {
         re.employee_no AS reliever_employee_no,
         CONCAT(TRIM(COALESCE(re.first_name, '')), ' ', TRIM(COALESCE(re.last_name, ''))) AS reliever_employee_name,
         a.name AS agency_name,
-        b.name AS building_name
+        b.name AS building_name,
+        reviewer.name AS reviewed_by_name
       FROM reliever_posting_requests rpr
       JOIN employees e ON e.id = rpr.employee_id
       LEFT JOIN employees re ON re.id = rpr.reliever_employee_id
       JOIN agencies a ON a.id = rpr.agency_id
       JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN users reviewer ON reviewer.id = rpr.reviewed_by
       WHERE 1=1";
     $params = [];
 
@@ -329,12 +331,14 @@ final class RelieverPostingRequest extends BaseModel {
         re.employee_no AS reliever_employee_no,
         CONCAT(TRIM(COALESCE(re.first_name, '')), ' ', TRIM(COALESCE(re.last_name, ''))) AS reliever_employee_name,
         a.name AS agency_name,
-        b.name AS building_name
+        b.name AS building_name,
+        reviewer.name AS reviewed_by_name
       FROM reliever_posting_requests rpr
       JOIN employees e ON e.id = rpr.employee_id
       LEFT JOIN employees re ON re.id = rpr.reliever_employee_id
       JOIN agencies a ON a.id = rpr.agency_id
       JOIN buildings b ON b.id = a.building_id
+      LEFT JOIN users reviewer ON reviewer.id = rpr.reviewed_by
       WHERE rpr.id = ?
       LIMIT 1");
     $st->execute([$id]);

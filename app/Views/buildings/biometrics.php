@@ -5,10 +5,12 @@ use App\Core\View;
 
 $buildingOptions = $buildingOptions ?? [];
 $biometricsDevices = $biometricsDevices ?? [];
+$biometricsHealthDevices = $biometricsHealthDevices ?? $biometricsDevices;
+$biometricsWanIps = is_array($biometricsWanIps ?? null) ? array_values($biometricsWanIps) : [];
 $employeeOptions = $employeeOptions ?? [];
 $deviceSearch = trim((string)($deviceSearch ?? ''));
 $deviceStatus = strtolower((string)($deviceStatus ?? 'all'));
-if (!in_array($deviceStatus, ['all', 'active', 'inactive'], true)) {
+if (!in_array($deviceStatus, ['all', 'online', 'offline'], true)) {
   $deviceStatus = 'all';
 }
 $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $deviceStatus !== 'all';
@@ -93,6 +95,112 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     font-size:12px;
     line-height:1.4;
     white-space:nowrap;
+  }
+
+  .biometrics-health-notice{
+    display:flex;
+    align-items:flex-start;
+    gap:14px;
+    margin:0 0 18px;
+    padding:15px 17px;
+    border:1px solid;
+    border-radius:18px;
+  }
+
+  .biometrics-health-notice.is-healthy{
+    border-color:#bbf7d0;
+    background:#f0fdf4;
+    color:#166534;
+  }
+
+  .biometrics-health-notice.is-error{
+    border-color:#fecaca;
+    background:#fef2f2;
+    color:#991b1b;
+  }
+
+  .biometrics-health-notice.is-warning{
+    border-color:#fde68a;
+    background:#fffbeb;
+    color:#92400e;
+  }
+
+  .biometrics-health-notice.is-empty{
+    border-color:#dbe4f0;
+    background:#f8fafc;
+    color:#475569;
+  }
+
+  .biometrics-health-icon{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    flex:0 0 34px;
+    width:34px;
+    height:34px;
+    border-radius:50%;
+    background:rgba(255,255,255,.72);
+    border:1px solid currentColor;
+    font-size:18px;
+    font-weight:900;
+  }
+
+  .biometrics-health-body{
+    min-width:0;
+    flex:1;
+  }
+
+  .biometrics-health-title{
+    color:inherit;
+    font-size:15px;
+    font-weight:900;
+    line-height:1.35;
+  }
+
+  .biometrics-health-summary{
+    margin-top:3px;
+    color:inherit;
+    font-size:13px;
+    line-height:1.45;
+    opacity:.88;
+  }
+
+  .biometrics-health-errors{
+    display:flex;
+    flex-wrap:wrap;
+    gap:7px;
+    margin-top:10px;
+  }
+
+  .biometrics-health-error-chip{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    min-height:29px;
+    padding:5px 9px;
+    border:1px solid rgba(185,28,28,.2);
+    border-radius:999px;
+    background:rgba(255,255,255,.7);
+    color:#991b1b;
+    font-size:11px;
+    font-weight:750;
+  }
+
+  .biometrics-health-refresh-note{
+    flex:0 0 auto;
+    color:inherit;
+    font-size:11px;
+    font-weight:700;
+    opacity:.72;
+    white-space:nowrap;
+  }
+
+  .biometrics-health-toast-stack{
+    position:fixed;
+    top:112px;
+    right:24px;
+    z-index:1300;
+    width:min(390px, calc(100vw - 32px));
   }
 
   .biometrics-scroll{
@@ -207,6 +315,19 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     letter-spacing:.01em;
   }
 
+  .biometrics-network form{
+    margin:3px 0 0;
+  }
+
+  .biometrics-wan-switch{
+    min-height:30px;
+    padding:0 9px;
+    border-radius:10px;
+    font-size:11px;
+    font-weight:800;
+    white-space:nowrap;
+  }
+
   .biometrics-role-badge{
     display:inline-flex;
     align-items:center;
@@ -226,16 +347,16 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     font-weight:800;
   }
 
-  .biometrics-status-badge.is-active{
+  .biometrics-status-badge.is-online{
     color:#15803d;
     background:#f0fdf4;
     border-color:#bbf7d0;
   }
 
-  .biometrics-status-badge.is-inactive{
-    color:#475569;
-    background:#f8fafc;
-    border-color:#dbe4f0;
+  .biometrics-status-badge.is-offline{
+    color:#b91c1c;
+    background:#fef2f2;
+    border-color:#fecaca;
   }
 
   .biometrics-status-wrap{
@@ -351,17 +472,147 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     color:#e8edf5 !important;
   }
 
-  html[data-theme="dark"] .biometrics-status-badge.is-active{
+  html[data-theme="dark"] .biometrics-status-badge.is-online{
     border-color:rgba(74,222,128,.34) !important;
     background:rgba(74,222,128,.14) !important;
     color:#86efac !important;
   }
 
-  html[data-theme="dark"] .biometrics-status-badge.is-inactive{
+  html[data-theme="dark"] .biometrics-status-badge.is-offline{
+    border-color:rgba(248,113,113,.34) !important;
+    background:rgba(127,29,29,.22) !important;
+    color:#fca5a5 !important;
+  }
+
+  #biometricUsersModal .modal{
+    width:min(1120px, calc(100vw - 32px));
+    max-width:1120px;
+  }
+
+  .biometrics-users-loading,
+  .biometrics-users-error{
+    padding:28px 18px;
+    border-radius:16px;
+    text-align:center;
+  }
+
+  .biometrics-users-loading{
+    background:#f8fafc;
+    color:#475569;
+  }
+
+  .biometrics-users-error{
+    border:1px solid #fecaca;
+    background:#fef2f2;
+    color:#991b1b;
+  }
+
+  .biometrics-user-audit-head{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:14px;
+  }
+
+  .biometrics-user-audit-head h4,
+  .biometrics-audit-section-title{
+    margin:0;
+    color:#0f172a;
+  }
+
+  .biometrics-audit-badge-clean{
+    border-color:#bbf7d0;
+    background:#f0fdf4;
+    color:#166534;
+  }
+
+  .biometrics-audit-badge-issue{
+    border-color:#fecaca;
+    background:#fef2f2;
+    color:#b91c1c;
+  }
+
+  .biometrics-audit-summary{
+    display:grid;
+    grid-template-columns:repeat(6, minmax(0, 1fr));
+    gap:9px;
+    margin:16px 0;
+  }
+
+  .biometrics-audit-stat{
+    display:flex;
+    flex-direction:column;
+    gap:3px;
+    padding:12px;
+    border:1px solid #dbe4f0;
+    border-radius:14px;
+    background:#f8fafc;
+  }
+
+  .biometrics-audit-stat strong{font-size:20px; color:#0f172a;}
+  .biometrics-audit-stat span{font-size:11px; color:#64748b; font-weight:750;}
+  .biometrics-audit-stat.has-issue{border-color:#fecaca; background:#fef2f2;}
+  .biometrics-audit-stat.has-issue strong,
+  .biometrics-audit-stat.has-issue span{color:#b91c1c;}
+
+  .biometrics-audit-warning{
+    padding:10px 12px;
+    border:1px solid #fde68a;
+    border-radius:12px;
+    background:#fffbeb;
+    color:#92400e;
+    font-size:12px;
+    line-height:1.45;
+  }
+
+  .biometrics-audit-section-title{margin-top:18px; margin-bottom:9px; font-size:14px;}
+  .biometrics-users-table-wrap{max-height:390px; overflow:auto; border:1px solid #e2e8f0; border-radius:14px;}
+  .biometrics-users-table{margin:0; min-width:760px;}
+  .biometrics-audit-status{display:inline-flex; padding:5px 8px; border-radius:999px; font-size:11px; font-weight:800; background:#eef2f7; color:#475569; white-space:nowrap;}
+  .biometrics-audit-status.is-matched{background:#f0fdf4; color:#166534;}
+  .biometrics-audit-status.is-name_mismatch,
+  .biometrics-audit-status.is-unexpected,
+  .biometrics-audit-status.is-duplicate_id{background:#fef2f2; color:#b91c1c;}
+  .biometrics-audit-status.is-admin{background:#eff6ff; color:#1d4ed8;}
+  .biometrics-missing-list{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px;}
+  .biometrics-missing-item{display:flex; flex-direction:column; gap:3px; padding:10px 12px; border:1px solid #fecaca; border-radius:12px; background:#fff7f7; color:#991b1b;}
+  .biometrics-missing-item span{font-size:11px; opacity:.8;}
+
+  html[data-theme="dark"] .biometrics-health-notice.is-healthy{
+    border-color:rgba(74,222,128,.34) !important;
+    background:rgba(20,83,45,.28) !important;
+    color:#86efac !important;
+  }
+
+  html[data-theme="dark"] .biometrics-health-notice.is-error{
+    border-color:rgba(248,113,113,.34) !important;
+    background:rgba(127,29,29,.25) !important;
+    color:#fca5a5 !important;
+  }
+
+  html[data-theme="dark"] .biometrics-health-notice.is-warning{
+    border-color:rgba(251,191,36,.35) !important;
+    background:rgba(120,53,15,.25) !important;
+    color:#fcd34d !important;
+  }
+
+  html[data-theme="dark"] .biometrics-health-notice.is-empty{
     border-color:#334155 !important;
     background:#18212f !important;
     color:#cbd5e1 !important;
   }
+
+  html[data-theme="dark"] .biometrics-health-icon,
+  html[data-theme="dark"] .biometrics-health-error-chip{
+    background:rgba(15,23,42,.55) !important;
+  }
+
+  html[data-theme="dark"] .biometrics-user-audit-head h4,
+  html[data-theme="dark"] .biometrics-audit-section-title,
+  html[data-theme="dark"] .biometrics-audit-stat strong{color:#f4f7fb !important;}
+  html[data-theme="dark"] .biometrics-audit-stat,
+  html[data-theme="dark"] .biometrics-users-loading{border-color:#334155; background:#18212f; color:#cbd5e1;}
+  html[data-theme="dark"] .biometrics-users-table-wrap{border-color:#334155;}
 
   @media (max-width: 720px){
     .biometrics-filter-grid{
@@ -375,6 +626,28 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
     .biometrics-live-stack{
       align-items:flex-start;
+    }
+
+    .biometrics-health-notice{
+      flex-wrap:wrap;
+    }
+
+    .biometrics-health-refresh-note{
+      flex-basis:100%;
+      padding-left:48px;
+    }
+
+    .biometrics-audit-summary{
+      grid-template-columns:repeat(3, minmax(0, 1fr));
+    }
+
+    .biometrics-missing-list{
+      grid-template-columns:1fr;
+    }
+
+    .biometrics-health-toast-stack{
+      top:92px;
+      right:16px;
     }
 
     .biometrics-scroll{
@@ -402,6 +675,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 <div
   id="biometrics-page"
   data-live-url="<?= e(Response::url('/biometrics/live')) ?>"
+  data-users-url="<?= e(Response::url('/biometrics/users')) ?>"
   data-live-interval="10000"
   data-q="<?= e($deviceSearch) ?>"
   data-device-status="<?= e($deviceStatus) ?>"
@@ -434,8 +708,8 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
             <label>Status</label>
             <select class="input" name="device_status">
               <option value="all" <?= $deviceStatus === 'all' ? 'selected' : '' ?>>All devices</option>
-              <option value="active" <?= $deviceStatus === 'active' ? 'selected' : '' ?>>Active only</option>
-              <option value="inactive" <?= $deviceStatus === 'inactive' ? 'selected' : '' ?>>Inactive only</option>
+              <option value="online" <?= $deviceStatus === 'online' ? 'selected' : '' ?>>Online only</option>
+              <option value="offline" <?= $deviceStatus === 'offline' ? 'selected' : '' ?>>Offline only</option>
             </select>
           </div>
         </div>
@@ -454,10 +728,32 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 <div id="biometrics-device-directory">
   <?= View::capture('buildings/partials/biometrics_directory', [
     'biometricsDevices' => $biometricsDevices,
+    'biometricsHealthDevices' => $biometricsHealthDevices,
+    'biometricsWanIps' => $biometricsWanIps,
     'hasBiometricsFilter' => $hasBiometricsFilter,
     'liveStatusText' => 'Realtime refresh every 10 seconds.',
     'standaloneLayout' => true,
   ]) ?>
+</div>
+
+<div class="modal-overlay" id="biometricUsersModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="biometricUsersTitle">
+  <div class="modal" tabindex="-1">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="biometricUsersTitle">Biometric User List</h3>
+        <div class="small" id="biometric_users_device_label" style="margin-top:4px;">Select a device to check its enrolled users.</div>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="biometric_users_result">
+        <div class="biometrics-users-loading">Select User List on a device row.</div>
+      </div>
+      <div class="modal-actions" style="padding-left:0; padding-right:0; padding-bottom:0;">
+        <button class="btn" type="button" id="biometric_users_refresh" disabled>Refresh User List</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="biometricControlModal" role="dialog" aria-modal="true" aria-hidden="true">
@@ -478,7 +774,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
             <button class="btn primary" type="submit" style="width:100%;">Import Users Now</button>
           </form>
 
-          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Run a manual push from this enrollment device to every active biometrics device?">
+          <form method="post" action="<?= e(Response::url('/buildings/biometrics/push-enrollments')) ?>" data-confirm="Run a manual push from this enrollment device only to the other active biometric devices in the same building?">
             <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
             <input type="hidden" name="id" id="control_push_device_id" value="">
             <button class="btn primary" type="submit" style="width:100%;">Push Devices Now</button>
@@ -511,6 +807,32 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
         </div>
 
         <button class="btn" type="submit" style="width:100%; margin-top:10px;">Lock Admin</button>
+      </form>
+
+      <form method="post" action="<?= e(Response::url('/buildings/biometrics/update-name')) ?>" data-confirm="Update only this employee's displayed name? The internal UID, User ID, password, privilege, and fingerprint templates will remain unchanged." style="margin-top:18px;">
+        <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+        <input type="hidden" name="id" id="control_update_name_device_id" value="">
+
+        <h4 style="margin:0 0 10px;">Update Employee Name Only</h4>
+        <label>Employee</label>
+        <select class="input" name="employee_id" id="update_name_employee_id" required>
+          <option value="">Select enrolled employee</option>
+          <?php foreach ($employeeOptions as $employee): ?>
+            <?php
+              $employeeName = trim((string)($employee['last_name'] ?? '') . ', ' . (string)($employee['first_name'] ?? ''));
+              $employeeLabel = trim((string)($employee['employee_no'] ?? '') . ' - ' . $employeeName);
+              $employeeMeta = trim((string)($employee['agency_name'] ?? '') . ' / ' . (string)($employee['building_name'] ?? ''));
+            ?>
+            <option value="<?= e((string)($employee['id'] ?? '')) ?>">
+              <?= e($employeeLabel !== '-' ? $employeeLabel : 'Employee #' . (string)($employee['id'] ?? '')) ?>
+              <?= $employeeMeta !== '/' ? ' - ' . e($employeeMeta) : '' ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <div class="small" style="margin-top:8px;">
+          This rewrites the name from the employee record only. It does not enroll, delete, or replace fingerprints and does not change either device ID.
+        </div>
+        <button class="btn primary" type="submit" style="width:100%; margin-top:10px;">Update Name Only</button>
       </form>
 
       <div id="control_start_enroll_section" style="margin-top:18px;">
@@ -552,10 +874,10 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
 
           <div class="row">
             <div>
-              <label>Finger Slot</label>
+              <label>Finger</label>
               <select class="input" name="finger" id="enroll_finger">
                 <?php for ($finger = 0; $finger <= 9; $finger++): ?>
-                  <option value="<?= e((string)$finger) ?>"><?= e((string)$finger) ?></option>
+                  <option value="<?= e((string)$finger) ?>">Finger <?= e((string)($finger + 1)) ?> (slot <?= e((string)$finger) ?>)</option>
                 <?php endfor; ?>
               </select>
             </div>
@@ -566,8 +888,12 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
             The K40 User ID should stay numeric, such as 1. Leave Internal Device UID blank and the system will reuse the device UID when possible.
           </div>
 
+          <div class="small" style="margin-top:8px;">
+            <strong>Two-finger setup:</strong> enroll the first finger and finish all 3 scans on the device. Then open this control again for the same employee and UID, choose a different finger slot, and enroll the second finger.
+          </div>
+
           <div class="modal-actions" style="padding-left:0; padding-right:0; padding-bottom:0;">
-            <button class="btn primary" type="submit">Start Enrollment</button>
+            <button class="btn primary" type="submit">Enroll Selected Finger</button>
           </div>
         </form>
       </div>
@@ -763,10 +1089,61 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
         throw new Error('Invalid biometrics live payload.');
       }
 
+      var previousHealth = target.querySelector('[data-biometrics-health]');
+      var previousSignature = previousHealth ? (previousHealth.getAttribute('data-health-signature') || '') : '';
       target.innerHTML = payload.sections.deviceDirectory;
+      var nextHealth = target.querySelector('[data-biometrics-health]');
+      var nextSignature = nextHealth ? (nextHealth.getAttribute('data-health-signature') || '') : '';
+      if (previousSignature && nextSignature && previousSignature !== nextSignature) {
+        showHealthToast(nextHealth);
+      }
       if (payload.live_status_text) {
         setLiveStatus(String(payload.live_status_text));
       }
+    }
+
+    function showHealthToast(healthNotice){
+      if (!healthNotice) return;
+      var state = healthNotice.getAttribute('data-health-state') || 'empty';
+      var title = healthNotice.getAttribute('data-health-title') || 'Biometric device health updated';
+      var message = healthNotice.getAttribute('data-health-message') || '';
+      var stack = document.querySelector('.biometrics-health-toast-stack');
+      if (!stack) {
+        stack = document.createElement('div');
+        stack.className = 'biometrics-health-toast-stack';
+        stack.setAttribute('aria-live', 'polite');
+        document.body.appendChild(stack);
+      }
+
+      var card = document.createElement('div');
+      card.className = 'app-flash ' + (state === 'healthy' ? 'app-flash-success' : (state === 'error' ? 'app-flash-error' : 'app-flash-info'));
+      card.setAttribute('role', state === 'error' ? 'alert' : 'status');
+
+      var content = document.createElement('div');
+      var heading = document.createElement('div');
+      heading.className = 'app-flash-title';
+      heading.textContent = title;
+      content.appendChild(heading);
+      if (message) {
+        var detail = document.createElement('div');
+        detail.textContent = message;
+        content.appendChild(detail);
+      }
+      card.appendChild(content);
+
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'app-flash-close';
+      close.setAttribute('aria-label', 'Close biometric health notification');
+      close.innerHTML = '&times;';
+      close.addEventListener('click', function(){ card.remove(); });
+      card.appendChild(close);
+      stack.prepend(card);
+
+      window.setTimeout(function(){
+        card.classList.add('is-removing');
+        window.setTimeout(function(){ card.remove(); }, 220);
+      }, state === 'error' ? 12000 : 7000);
     }
 
     function runLivePoll(){
@@ -822,7 +1199,82 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
       window.clearTimeout(timerId);
     });
 
+    window.refreshBiometricsDirectory = function(){
+      schedule(100);
+    };
+
     schedule(1000);
+  }
+
+  var usersUrl = livePage ? (livePage.getAttribute('data-users-url') || '') : '';
+  var currentUsersDeviceId = '';
+  var usersRequestNumber = 0;
+
+  function loadBiometricUsers(deviceId){
+    var result = document.getElementById('biometric_users_result');
+    var refresh = document.getElementById('biometric_users_refresh');
+    if (!result || !usersUrl || !deviceId) return;
+
+    currentUsersDeviceId = deviceId;
+    usersRequestNumber += 1;
+    var requestNumber = usersRequestNumber;
+    result.innerHTML = '<div class="biometrics-users-loading">Reading the user list from the device. No fingerprints or IDs will be changed...</div>';
+    if (refresh) refresh.disabled = true;
+
+    var params = new URLSearchParams();
+    params.set('id', deviceId);
+    params.set('_ts', String(Date.now()));
+    fetch(usersUrl + (usersUrl.indexOf('?') === -1 ? '?' : '&') + params.toString(), {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+    })
+      .then(function(response){
+        return response.json().catch(function(){ return {}; }).then(function(payload){
+          if (!response.ok || !payload.ok) {
+            throw new Error(payload.error || 'Unable to read the biometric user list.');
+          }
+          return payload;
+        });
+      })
+      .then(function(payload){
+        if (requestNumber !== usersRequestNumber) return;
+        result.innerHTML = typeof payload.html === 'string' ? payload.html : '<div class="biometrics-users-error">The device returned an invalid user list.</div>';
+        if (typeof window.refreshBiometricsDirectory === 'function') {
+          window.refreshBiometricsDirectory();
+        }
+      })
+      .catch(function(error){
+        if (requestNumber !== usersRequestNumber) return;
+        result.innerHTML = '';
+        var message = document.createElement('div');
+        message.className = 'biometrics-users-error';
+        message.textContent = error && error.message ? error.message : 'Unable to read the biometric user list.';
+        result.appendChild(message);
+      })
+      .finally(function(){
+        if (requestNumber === usersRequestNumber && refresh) refresh.disabled = false;
+      });
+  }
+
+  document.addEventListener('click', function(e){
+    var openBtn = e.target.closest('[data-biometrics-users]');
+    if (!openBtn) return;
+
+    var deviceId = openBtn.getAttribute('data-id') || '';
+    var deviceName = openBtn.getAttribute('data-device_name') || 'Selected device';
+    var buildingName = openBtn.getAttribute('data-building_name') || '';
+    var label = document.getElementById('biometric_users_device_label');
+    if (label) label.textContent = buildingName ? deviceName + ' - ' + buildingName : deviceName;
+    loadBiometricUsers(deviceId);
+  });
+
+  var usersRefresh = document.getElementById('biometric_users_refresh');
+  if (usersRefresh) {
+    usersRefresh.addEventListener('click', function(){
+      loadBiometricUsers(currentUsersDeviceId);
+    });
   }
 
   document.addEventListener('click', function(e){
@@ -860,8 +1312,9 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     var userId = document.getElementById('enroll_user_id');
     var uid = document.getElementById('enroll_uid');
     var finger = document.getElementById('enroll_finger');
+    var updateNameEmployee = document.getElementById('update_name_employee_id');
 
-    ['control_import_device_id', 'control_push_device_id', 'control_unlock_device_id', 'control_lock_device_id', 'enroll_biometric_id'].forEach(function(id){
+    ['control_import_device_id', 'control_push_device_id', 'control_unlock_device_id', 'control_lock_device_id', 'control_update_name_device_id', 'enroll_biometric_id'].forEach(function(id){
       var el = document.getElementById(id);
       if(el) el.value = deviceId;
     });
@@ -880,6 +1333,7 @@ $hasBiometricsFilter = !empty($hasBiometricsFilter) || $deviceSearch !== '' || $
     if(userId) userId.value = '';
     if(uid) uid.value = '';
     if(finger) finger.value = '0';
+    if(updateNameEmployee) updateNameEmployee.value = '';
   });
 
   document.addEventListener('change', function(e){

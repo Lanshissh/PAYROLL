@@ -39,11 +39,33 @@ final class AttendanceLog extends BaseModel {
     $deviceBuildingMap = self::deviceBuildingMap($rows);
     $pdo->beginTransaction();
     $st = $pdo->prepare("INSERT IGNORE INTO attendance_logs (biometrics_uid, log_time, device_ip, device_id, device_building_id, employee_id, validation_status, created_at) VALUES (?,?,?,?,?,?,?,NOW())");
+    $existingDeviceLog = $pdo->prepare("
+      SELECT id
+      FROM attendance_logs
+      WHERE device_id = ?
+        AND biometrics_uid = ?
+        AND log_time = ?
+      LIMIT 1
+    ");
     $count = 0;
     $affected = [];
     foreach ($rows as $r) {
       $deviceId = isset($r['device_id']) ? (int)$r['device_id'] : 0;
       $employeeId = isset($r['employee_id']) ? (int)$r['employee_id'] : 0;
+
+      // A device can move from a private LAN address to a public NAT endpoint.
+      // Treat its stable device ID, UID, and punch time as the attendance identity
+      // so a network-address change cannot duplicate the terminal's full history.
+      if ($deviceId > 0) {
+        $existingDeviceLog->execute([
+          $deviceId,
+          (string)($r['biometrics_uid'] ?? ''),
+          (string)($r['log_time'] ?? ''),
+        ]);
+        if ($existingDeviceLog->fetchColumn() !== false) {
+          continue;
+        }
+      }
 
       $st->execute([
         $r['biometrics_uid'],
@@ -142,7 +164,8 @@ final class AttendanceLog extends BaseModel {
     string $from,
     string $to,
     ?int $agencyId = null,
-    array $buildingIds = []
+    array $buildingIds = [],
+    ?int $employeeId = null
   ): array {
     self::ensureValidationColumns();
     Agency::ensureBuildingPivotTable();
@@ -151,6 +174,10 @@ final class AttendanceLog extends BaseModel {
     $attendanceCfg = Config::get('payroll.attendance', []);
     $inWindowBeforeMinutes = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240));
     $outWindowAfterMinutes = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240));
+    $employeeFilterSql = $employeeId !== null && $employeeId > 0
+      ? ' AND COALESCE(e.id, em.id) = ? '
+      : '';
+    $employeeFilterParams = $employeeFilterSql !== '' ? [$employeeId] : [];
 
     if ($agencyId) {
       $buildingIds = array_values(array_unique(array_filter(array_map('intval', $buildingIds), fn($id) => $id > 0)));
@@ -184,6 +211,8 @@ final class AttendanceLog extends BaseModel {
           es.first_duty_out AS sched_first_duty_out,
           es.second_duty_in AS sched_second_duty_in,
           es.second_duty_out AS sched_second_duty_out,
+          es.overtime_in AS sched_overtime_in,
+          es.overtime_out AS sched_overtime_out,
           es.work_date AS schedule_work_date,
           (
             SELECT GROUP_CONCAT(
@@ -238,8 +267,22 @@ final class AttendanceLog extends BaseModel {
             LIMIT 1
           )
         LEFT JOIN timesheets ts
-          ON ts.employee_id = COALESCE(e.id, em.id)
-         AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
+          ON ts.id = (
+            SELECT ts2.id
+            FROM timesheets ts2
+            WHERE ts2.employee_id = COALESCE(e.id, em.id)
+              AND ts2.work_date = COALESCE(es.work_date, DATE(al.log_time))
+            ORDER BY CASE COALESCE(ts2.validation_status, 'valid')
+                WHEN 'valid' THEN 0
+                WHEN 'ot_pending_approval' THEN 1
+                WHEN 'wrong_building' THEN 2
+                WHEN 'no_schedule' THEN 3
+                ELSE 4
+              END,
+              ts2.updated_at DESC,
+              ts2.id DESC
+            LIMIT 1
+          )
         WHERE al.log_time BETWEEN ? AND ?
           AND (
             COALESCE(e.agency_id, em.agency_id) = ?
@@ -254,6 +297,7 @@ final class AttendanceLog extends BaseModel {
             )
           )
           {$agencyBuildingFilterSql}
+          {$employeeFilterSql}
         ORDER BY al.log_time DESC
         LIMIT 500");
       $st->execute(array_merge([
@@ -261,7 +305,7 @@ final class AttendanceLog extends BaseModel {
         $to . ' 23:59:59',
         $agencyId,
         $agencyId,
-      ], $agencyBuildingFilterParams));
+      ], $agencyBuildingFilterParams, $employeeFilterParams));
       return $st->fetchAll();
     }
 
@@ -272,7 +316,8 @@ final class AttendanceLog extends BaseModel {
       $params = array_merge(
         $buildingIds,
         $buildingIds,
-        [$from . ' 00:00:00', $to . ' 23:59:59']
+        [$from . ' 00:00:00', $to . ' 23:59:59'],
+        $employeeFilterParams
       );
 
       $st = $pdo->prepare("SELECT
@@ -295,6 +340,8 @@ final class AttendanceLog extends BaseModel {
           es.first_duty_out AS sched_first_duty_out,
           es.second_duty_in AS sched_second_duty_in,
           es.second_duty_out AS sched_second_duty_out,
+          es.overtime_in AS sched_overtime_in,
+          es.overtime_out AS sched_overtime_out,
           es.work_date AS schedule_work_date,
           (
             SELECT GROUP_CONCAT(
@@ -349,8 +396,22 @@ final class AttendanceLog extends BaseModel {
             LIMIT 1
           )
         LEFT JOIN timesheets ts
-          ON ts.employee_id = COALESCE(e.id, em.id)
-         AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
+          ON ts.id = (
+            SELECT ts2.id
+            FROM timesheets ts2
+            WHERE ts2.employee_id = COALESCE(e.id, em.id)
+              AND ts2.work_date = COALESCE(es.work_date, DATE(al.log_time))
+            ORDER BY CASE COALESCE(ts2.validation_status, 'valid')
+                WHEN 'valid' THEN 0
+                WHEN 'ot_pending_approval' THEN 1
+                WHEN 'wrong_building' THEN 2
+                WHEN 'no_schedule' THEN 3
+                ELSE 4
+              END,
+              ts2.updated_at DESC,
+              ts2.id DESC
+            LIMIT 1
+          )
         LEFT JOIN agencies a ON a.id = COALESCE(e.agency_id, em.agency_id)
         WHERE (
           bd.building_id IN ($placeholders)
@@ -360,6 +421,7 @@ final class AttendanceLog extends BaseModel {
           )
         )
           AND al.log_time BETWEEN ? AND ?
+          {$employeeFilterSql}
         ORDER BY al.log_time DESC
         LIMIT 500");
       $st->execute($params);
@@ -386,6 +448,8 @@ final class AttendanceLog extends BaseModel {
         es.first_duty_out AS sched_first_duty_out,
         es.second_duty_in AS sched_second_duty_in,
         es.second_duty_out AS sched_second_duty_out,
+        es.overtime_in AS sched_overtime_in,
+        es.overtime_out AS sched_overtime_out,
         es.work_date AS schedule_work_date,
         (
           SELECT GROUP_CONCAT(
@@ -440,12 +504,30 @@ final class AttendanceLog extends BaseModel {
           LIMIT 1
         )
       LEFT JOIN timesheets ts
-        ON ts.employee_id = COALESCE(e.id, em.id)
-       AND ts.work_date = COALESCE(es.work_date, DATE(al.log_time))
+        ON ts.id = (
+          SELECT ts2.id
+          FROM timesheets ts2
+          WHERE ts2.employee_id = COALESCE(e.id, em.id)
+            AND ts2.work_date = COALESCE(es.work_date, DATE(al.log_time))
+          ORDER BY CASE COALESCE(ts2.validation_status, 'valid')
+              WHEN 'valid' THEN 0
+              WHEN 'ot_pending_approval' THEN 1
+              WHEN 'wrong_building' THEN 2
+              WHEN 'no_schedule' THEN 3
+              ELSE 4
+            END,
+            ts2.updated_at DESC,
+            ts2.id DESC
+          LIMIT 1
+        )
       WHERE al.log_time BETWEEN ? AND ?
+        {$employeeFilterSql}
       ORDER BY al.log_time DESC
       LIMIT 500");
-    $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
+    $st->execute(array_merge(
+      [$from . ' 00:00:00', $to . ' 23:59:59'],
+      $employeeFilterParams
+    ));
     return $st->fetchAll();
   }
 

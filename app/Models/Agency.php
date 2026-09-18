@@ -8,16 +8,21 @@ final class Agency extends BaseModel {
   private static bool $contractColumnsReady = false;
   private static bool $activeColumnReady = false;
   private static bool $categoryColumnReady = false;
+  private static bool $taxColumnReady = false;
 
   public static function all(): array {
     self::ensureBuildingPivotTable();
     self::ensureContractColumns();
     self::ensureActiveColumn();
     self::ensureCategoryColumn();
+    self::ensureTaxColumn();
 
     $rows = self::pdo()->query("
       SELECT
         a.*,
+        ts.name AS tax_setting_name,
+        ts.vat_rate AS agency_vat_rate,
+        ts.withholding_rate AS agency_withholding_rate,
         GROUP_CONCAT(DISTINCT ab.building_id ORDER BY ab.building_id SEPARATOR ',') AS building_ids_csv,
         COALESCE(
           NULLIF(GROUP_CONCAT(DISTINCT b.name ORDER BY b.name SEPARATOR ', '), ''),
@@ -27,6 +32,7 @@ final class Agency extends BaseModel {
       LEFT JOIN agency_buildings ab ON ab.agency_id = a.id
       LEFT JOIN buildings b ON b.id = ab.building_id
       LEFT JOIN buildings pb ON pb.id = a.building_id
+      LEFT JOIN tax_settings ts ON ts.id = a.tax_setting_id AND ts.is_active = 1
       WHERE a.is_active = 1
       GROUP BY a.id
       ORDER BY a.id DESC
@@ -40,10 +46,14 @@ final class Agency extends BaseModel {
     self::ensureContractColumns();
     self::ensureActiveColumn();
     self::ensureCategoryColumn();
+    self::ensureTaxColumn();
 
     $st = self::pdo()->prepare("
       SELECT
         a.*,
+        ts.name AS tax_setting_name,
+        ts.vat_rate AS agency_vat_rate,
+        ts.withholding_rate AS agency_withholding_rate,
         GROUP_CONCAT(DISTINCT ab.building_id ORDER BY ab.building_id SEPARATOR ',') AS building_ids_csv,
         COALESCE(
           NULLIF(GROUP_CONCAT(DISTINCT b.name ORDER BY b.name SEPARATOR ', '), ''),
@@ -53,6 +63,7 @@ final class Agency extends BaseModel {
       LEFT JOIN agency_buildings ab ON ab.agency_id = a.id
       LEFT JOIN buildings b ON b.id = ab.building_id
       LEFT JOIN buildings pb ON pb.id = a.building_id
+      LEFT JOIN tax_settings ts ON ts.id = a.tax_setting_id AND ts.is_active = 1
       WHERE a.id = ?
       GROUP BY a.id
       LIMIT 1
@@ -68,6 +79,7 @@ final class Agency extends BaseModel {
     self::ensureContractColumns();
     self::ensureActiveColumn();
     self::ensureCategoryColumn();
+    self::ensureTaxColumn();
 
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
@@ -81,12 +93,14 @@ final class Agency extends BaseModel {
         contact_person,
         contact_number,
         agency_rate,
+        tax_setting_id,
+        tax_include_subtotal,
         contract_end_date,
         contract_path,
         contract_original_name,
         created_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()
       )
     ");
     $st->execute([
@@ -97,6 +111,8 @@ final class Agency extends BaseModel {
       $data['contact_person'],
       $data['contact_number'],
       $data['agency_rate'],
+      self::normalizeTaxSettingId($data['tax_setting_id'] ?? null),
+      !empty($data['tax_include_subtotal']) ? 1 : 0,
       $data['contract_end_date'] ?? null,
       $data['contract_path'] ?? null,
       $data['contract_original_name'] ?? null,
@@ -113,6 +129,7 @@ final class Agency extends BaseModel {
     self::ensureContractColumns();
     self::ensureActiveColumn();
     self::ensureCategoryColumn();
+    self::ensureTaxColumn();
 
     $buildingIds = self::normalizeBuildingIds($data['building_ids'] ?? null, $data['building_id'] ?? null);
     $primaryBuildingId = self::primaryBuildingId($buildingIds, $data['building_id'] ?? null);
@@ -127,6 +144,8 @@ final class Agency extends BaseModel {
         contact_person = ?,
         contact_number = ?,
         agency_rate = ?,
+        tax_setting_id = ?,
+        tax_include_subtotal = ?,
         contract_end_date = ?,
         contract_path = ?,
         contract_original_name = ?,
@@ -141,6 +160,8 @@ final class Agency extends BaseModel {
       $data['contact_person'],
       $data['contact_number'],
       $data['agency_rate'],
+      self::normalizeTaxSettingId($data['tax_setting_id'] ?? null),
+      !empty($data['tax_include_subtotal']) ? 1 : 0,
       $data['contract_end_date'] ?? null,
       $data['contract_path'] ?? null,
       $data['contract_original_name'] ?? null,
@@ -421,6 +442,39 @@ final class Agency extends BaseModel {
     self::$categoryColumnReady = true;
   }
 
+  public static function ensureTaxColumn(): void {
+    if (self::$taxColumnReady) {
+      return;
+    }
+
+    TaxSetting::current();
+
+    self::retryOnDisconnect(static function (\PDO $pdo): void {
+      $pdo->exec("
+        ALTER TABLE agencies
+        ADD COLUMN IF NOT EXISTS tax_setting_id int(11) DEFAULT NULL AFTER agency_rate
+      ");
+      $pdo->exec("
+        ALTER TABLE agencies
+        ADD COLUMN IF NOT EXISTS tax_include_subtotal TINYINT(1) NOT NULL DEFAULT 0 AFTER tax_setting_id
+      ");
+
+      $activeTaxId = (int)($pdo->query("
+        SELECT id
+        FROM tax_settings
+        WHERE is_active = 1
+        ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
+        LIMIT 1
+      ")->fetchColumn() ?: 0);
+
+      if ($activeTaxId > 0) {
+        $pdo->exec("UPDATE agencies SET tax_setting_id = {$activeTaxId} WHERE tax_setting_id IS NULL OR tax_setting_id <= 0");
+      }
+    });
+
+    self::$taxColumnReady = true;
+  }
+
   private static function hydrateRows(array $rows): array {
     foreach ($rows as &$row) {
       $row = self::hydrateAgency($row);
@@ -435,6 +489,24 @@ final class Agency extends BaseModel {
     $row['building_names'] = (string)($row['building_name'] ?? '');
 
     return $row;
+  }
+
+  private static function normalizeTaxSettingId($taxSettingId): ?int {
+    $taxSettingId = (int)$taxSettingId;
+    if ($taxSettingId <= 0) {
+      return null;
+    }
+
+    $st = self::pdo()->prepare("
+      SELECT id
+      FROM tax_settings
+      WHERE id = ?
+        AND is_active = 1
+      LIMIT 1
+    ");
+    $st->execute([$taxSettingId]);
+
+    return $st->fetch() ? $taxSettingId : null;
   }
 
   private static function normalizeBuildingIds($buildingIds, $singleBuildingId = null): array {

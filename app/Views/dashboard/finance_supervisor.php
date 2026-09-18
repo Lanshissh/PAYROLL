@@ -20,11 +20,18 @@ $attendanceRecords = (int) $S('attendance_records', 0);
 $payrollRuns       = (int) $S('payroll_runs', 0);
 $pendingFinanceAck = (int) $S('pending_finance_ack', 0);
 $forwardedToBuHead = (int) $S('for_bu_approval', 0);
+$pendingTaxApprovals = (int) $S('pending_tax_approval_requests', 0);
+$pendingRateApprovals = (int) $S('pending_rate_approval_requests', 0);
+$pendingPositionApprovals = (int) $S('pending_position_approval_requests', 0);
+$pendingApprovalTransactions = (int) $S(
+    'pending_finance_supervisor_approvals',
+    $pendingTaxApprovals + $pendingRateApprovals + $pendingPositionApprovals
+);
 
-$supervisionQueue = $pendingFinanceAck + $forwardedToBuHead;
+$supervisionQueue = $pendingFinanceAck + $forwardedToBuHead + $pendingApprovalTransactions;
 $supervisionMode  = $supervisionQueue >= 12 ? 'Heavy supervision load' : ($supervisionQueue >= 5 ? 'Finance queue active' : 'Finance queue manageable');
-$releaseSignal    = $forwardedToBuHead > 0 ? 'Runs forwarded to BU Head' : 'Awaiting finance-reviewed handoff';
-$visibilityTotal  = $employees + $attendanceRecords + $payrollRuns;
+$approvalSignal   = $pendingApprovalTransactions > 0 ? 'Approval transactions pending' : 'No approval transactions pending';
+$visibilityTotal  = $employees + $payrollRuns;
 
 function dash_icon(string $name): string {
     $common = 'width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
@@ -526,6 +533,94 @@ function dash_icon(string $name): string {
     color:var(--muted);
   }
 
+  .main-grid.dashboard-workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-help-fab {
+    position: fixed;
+    right: clamp(18px, 3vw, 32px);
+    bottom: clamp(18px, 3vw, 32px);
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--primary, #2563eb);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 18px 36px rgba(37, 99, 235, 0.32);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 9000;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  .dashboard-help-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 42px rgba(37, 99, 235, 0.38);
+  }
+
+  .dashboard-help-modal {
+    max-width: min(1120px, calc(100vw - 32px));
+    width: 100%;
+  }
+
+  .dashboard-help-modal .modal-body {
+    display: grid;
+    gap: 18px;
+    max-height: min(72vh, 760px);
+    overflow: auto;
+  }
+
+  .dashboard-help-modal .dashboard-help-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .main-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .panel,
+  .dashboard-help-modal .main-grid > .panel {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .dark-mode .dashboard-help-fab {
+    background: var(--primary, #4f8cff);
+    box-shadow: 0 18px 36px rgba(79, 140, 255, 0.28);
+  }
+
+  .dark-mode .dashboard-help-modal .panel,
+  .dark-mode .dashboard-help-modal .main-grid > .panel {
+    background: #151c28;
+    border-color: #273449;
+  }
+
+  @media (max-width: 900px) {
+    .dashboard-help-modal .dashboard-help-grid,
+    .dashboard-help-modal .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dashboard-help-fab {
+      right: 16px;
+      bottom: 16px;
+      width: 50px;
+      height: 50px;
+      font-size: 25px;
+    }
+  }
   .checklist{
     display:grid;
     gap:10px;
@@ -616,8 +711,8 @@ function dash_icon(string $name): string {
         <h1 class="fsup-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
 
         <p class="fsup-sub">
-          Oversee finance operations, monitor payroll queue progress, review analytics and compensation structures,
-          and ensure accurate handoff of payroll runs from finance review through to BU Head approval.
+          Oversee finance operations, monitor billing queue progress, review analytics and compensation structures,
+          and ensure accurate handoff of billing runs from finance review through to BU Head approval.
         </p>
 
         <div class="hero-pills">
@@ -640,19 +735,19 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Supervision queue</div>
           <div class="hero-card-value"><?= e((string) $supervisionQueue) ?></div>
-          <div class="hero-card-sub">Finance runs pending acknowledgement plus those already forwarded to BU Head.</div>
+          <div class="hero-card-sub">Billing handoffs plus tax, rate, and position approval transactions waiting for review.</div>
         </div>
 
         <div class="hero-card">
-          <div class="hero-card-label">Release signal</div>
-          <div class="hero-card-value"><?= e($releaseSignal) ?></div>
-          <div class="hero-card-sub">Current status of payroll runs nearing finance completion and BU Head handoff.</div>
+          <div class="hero-card-label">Approval signal</div>
+          <div class="hero-card-value"><?= e($approvalSignal) ?></div>
+          <div class="hero-card-sub">Current status of Finance Supervisor approval queues for master data changes.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
           <div class="hero-card-value"><?= e((string) $visibilityTotal) ?></div>
-          <div class="hero-card-sub">Combined manpower, attendance, and payroll records under finance supervisor oversight.</div>
+          <div class="hero-card-sub">Combined manpower and billing records under finance supervisor oversight.</div>
         </div>
       </div>
     </div>
@@ -672,20 +767,7 @@ function dash_icon(string $name): string {
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/attendance')) ?>">
-      <div class="stat-top">
-        <div>
-          <div class="stat-label">Attendance Records</div>
-          <div class="stat-value"><?= e((string) $attendanceRecords) ?></div>
-        </div>
-        <div class="stat-icon"><?= dash_icon('clock') ?></div>
-      </div>
-      <div class="stat-desc">
-        Attendance entries available for validation and cross-checking against payroll figures.
-      </div>
-    </a>
-
-    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">For Acknowledgement</div>
@@ -694,11 +776,11 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('file') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs currently awaiting finance review and acknowledgement before forwarding.
+        Billing runs currently awaiting finance review and acknowledgement before forwarding.
       </div>
     </a>
 
-    <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
+    <a class="stat-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
       <div class="stat-top">
         <div>
           <div class="stat-label">Forwarded to BU Head</div>
@@ -710,9 +792,48 @@ function dash_icon(string $name): string {
         Runs that have passed finance review and are now waiting for BU Head approval.
       </div>
     </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/taxes')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Tax Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingTaxApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('calculator') ?></div>
+      </div>
+      <div class="stat-desc">
+        Tax setting changes submitted by finance and waiting for supervisor approval.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/rates')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Rate Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingRateApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('money') ?></div>
+      </div>
+      <div class="stat-desc">
+        Billing multiplier changes pending review before they become active rates.
+      </div>
+    </a>
+
+    <a class="stat-card" href="<?= e(Response::url('/position')) ?>">
+      <div class="stat-top">
+        <div>
+          <div class="stat-label">Position Approvals</div>
+          <div class="stat-value"><?= e((string) $pendingPositionApprovals) ?></div>
+        </div>
+        <div class="stat-icon"><?= dash_icon('briefcase') ?></div>
+      </div>
+      <div class="stat-desc">
+        Position and designation requests waiting for finance supervisor action.
+      </div>
+    </a>
   </section>
 
-  <section class="main-grid">
+  <section class="main-grid dashboard-workbench-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -724,12 +845,12 @@ function dash_icon(string $name): string {
 
       <div class="panel-body">
         <div class="quick-grid">
-          <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
+          <a class="quick-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
             <div class="quick-icon"><?= dash_icon('file') ?></div>
             <div>
-              <h3 class="quick-title">Review payroll queue</h3>
+              <h3 class="quick-title">Review billing progress</h3>
               <div class="quick-text">
-                Monitor payroll runs waiting for finance acknowledgement and track forwarded runs.
+                Monitor billing movement through analytics without opening voucher records.
               </div>
             </div>
           </a>
@@ -737,19 +858,19 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/payroll/analytics')) ?>">
             <div class="quick-icon"><?= dash_icon('trend') ?></div>
             <div>
-              <h3 class="quick-title">Payroll analytics</h3>
+              <h3 class="quick-title">Billing analytics</h3>
               <div class="quick-text">
-                Review payroll analytics and reports for finance supervisory oversight.
+                Review billing analytics and reports for finance supervisory oversight.
               </div>
             </div>
           </a>
 
-          <a class="quick-card" href="<?= e(Response::url('/rate')) ?>">
+          <a class="quick-card" href="<?= e(Response::url('/rates')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
               <h3 class="quick-title">Compensation rates</h3>
               <div class="quick-text">
-                Review and oversee compensation rate structures applied across payroll runs.
+                Review and oversee compensation rate structures applied across billing runs.
               </div>
             </div>
           </a>
@@ -759,7 +880,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Tax configurations</h3>
               <div class="quick-text">
-                Monitor tax settings and ensure deductions are correctly applied in payroll.
+                Monitor tax settings and ensure deductions are correctly applied in billing.
               </div>
             </div>
           </a>
@@ -779,7 +900,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Employee records</h3>
               <div class="quick-text">
-                Verify manpower data that informs payroll scope and finance validation checks.
+                Verify manpower data that informs billing scope and finance validation checks.
               </div>
             </div>
           </a>
@@ -789,7 +910,7 @@ function dash_icon(string $name): string {
           <div class="mini-box">
             <div class="mini-label">For Finance Review</div>
             <div class="mini-value"><?= e((string) $pendingFinanceAck) ?></div>
-            <div class="mini-text">Payroll runs awaiting finance acknowledgement.</div>
+            <div class="mini-text">Billing runs awaiting finance acknowledgement.</div>
           </div>
 
           <div class="mini-box">
@@ -799,9 +920,15 @@ function dash_icon(string $name): string {
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Total Payroll Runs</div>
+            <div class="mini-label">Total Billing Runs</div>
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
-            <div class="mini-text">Overall payroll activity visible to finance supervisors.</div>
+            <div class="mini-text">Overall billing activity visible to finance supervisors.</div>
+          </div>
+
+          <div class="mini-box">
+            <div class="mini-label">Approval Transactions</div>
+            <div class="mini-value"><?= e((string) $pendingApprovalTransactions) ?></div>
+            <div class="mini-text">Tax, rate, and position requests waiting for action.</div>
           </div>
         </div>
       </div>
@@ -810,9 +937,76 @@ function dash_icon(string $name): string {
     <div class="panel">
       <div class="panel-head">
         <div>
+          <div class="section-eyebrow">Approvals</div>
+          <h2 class="panel-title">Approval transaction queue</h2>
+          <p class="panel-sub">Direct links to Finance Supervisor approval work for taxes, billing rates, and positions.</p>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div class="list">
+          <a class="list-item" href="<?= e(Response::url('/taxes')) ?>" style="text-decoration:none; color:inherit;">
+            <div class="list-icon"><?= dash_icon('calculator') ?></div>
+            <div>
+              <h3 class="item-title">Tax setting approvals</h3>
+              <div class="item-text">
+                Pending tax changes:
+                <b><?= e((string) $pendingTaxApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+
+          <a class="list-item" href="<?= e(Response::url('/rates')) ?>" style="text-decoration:none; color:inherit;">
+            <div class="list-icon"><?= dash_icon('money') ?></div>
+            <div>
+              <h3 class="item-title">Billing rate approvals</h3>
+              <div class="item-text">
+                Pending multiplier changes:
+                <b><?= e((string) $pendingRateApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+
+          <a class="list-item" href="<?= e(Response::url('/position')) ?>" style="text-decoration:none; color:inherit;">
+            <div class="list-icon"><?= dash_icon('briefcase') ?></div>
+            <div>
+              <h3 class="item-title">Position approvals</h3>
+              <div class="item-text">
+                Pending position/designation requests:
+                <b><?= e((string) $pendingPositionApprovals) ?></b>
+              </div>
+            </div>
+          </a>
+        </div>
+
+        <div class="footer-note" style="margin-top:14px;">
+          Total pending Finance Supervisor approval transactions:
+          <b><?= e((string) $pendingApprovalTransactions) ?></b>.
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+
+<button type="button" class="dashboard-help-fab" data-open-modal="financeSupervisorDashboardHelpModal" aria-label="Open dashboard guide">?</button>
+<div class="modal-overlay" id="financeSupervisorDashboardHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal dashboard-help-modal" aria-labelledby="financeSupervisorDashboardHelpModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="financeSupervisorDashboardHelpModalTitle">Finance supervisor guide</h2>
+        <p>Supervisor queue, oversight workflow, and reminders in one place.</p>
+      </div>
+      <button type="button" class="modal-close" data-close-modal aria-label="Close dashboard guide">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dashboard-help-grid">
+<div class="panel">
+      <div class="panel-head">
+        <div>
           <div class="section-eyebrow">Queue</div>
           <h2 class="panel-title">Finance action queue</h2>
-          <p class="panel-sub">Payroll items under finance supervisor monitoring and oversight.</p>
+          <p class="panel-sub">Billing items under finance supervisor monitoring and oversight.</p>
         </div>
       </div>
 
@@ -825,7 +1019,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Awaiting finance review:
                 <b><?= e((string) $pendingFinanceAck) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Open Payroll</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Open Analytics</a>
               </div>
             </div>
           </div>
@@ -837,7 +1031,7 @@ function dash_icon(string $name): string {
               <div class="item-text">
                 Finance-approved and pending BU Head sign-off:
                 <b><?= e((string) $forwardedToBuHead) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">Track Progress</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/payroll/analytics')) ?>">Track Progress</a>
               </div>
             </div>
           </div>
@@ -845,11 +1039,47 @@ function dash_icon(string $name): string {
           <div class="list-item">
             <div class="list-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="item-title">Total payroll activity</h3>
+              <h3 class="item-title">Total billing activity</h3>
               <div class="item-text">
-                All payroll runs in the system:
+                All billing runs in the system:
                 <b><?= e((string) $payrollRuns) ?></b>
-                &bull; <a class="text-link" href="<?= e(Response::url('/payroll')) ?>">View All</a>
+                &bull; <a class="text-link" href="<?= e(Response::url('/payroll/analytics')) ?>">View Analytics</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('calculator') ?></div>
+            <div>
+              <h3 class="item-title">Tax approvals</h3>
+              <div class="item-text">
+                Tax setting requests waiting for Finance Supervisor action:
+                <b><?= e((string) $pendingTaxApprovals) ?></b>
+                &bull; <a class="text-link" href="<?= e(Response::url('/taxes')) ?>">Open Taxes</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('money') ?></div>
+            <div>
+              <h3 class="item-title">Billing rate approvals</h3>
+              <div class="item-text">
+                Billing multiplier requests waiting for Finance Supervisor action:
+                <b><?= e((string) $pendingRateApprovals) ?></b>
+                &bull; <a class="text-link" href="<?= e(Response::url('/rates')) ?>">Open Rates</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-item">
+            <div class="list-icon"><?= dash_icon('briefcase') ?></div>
+            <div>
+              <h3 class="item-title">Position approvals</h3>
+              <div class="item-text">
+                Position/designation requests waiting for Finance Supervisor action:
+                <b><?= e((string) $pendingPositionApprovals) ?></b>
+                &bull; <a class="text-link" href="<?= e(Response::url('/position')) ?>">Open Positions</a>
               </div>
             </div>
           </div>
@@ -857,19 +1087,18 @@ function dash_icon(string $name): string {
 
         <div class="footer-note" style="margin-top:14px;">
           Finance supervisors oversee the full finance review pipeline — from acknowledgement through BU Head
-          handoff — and hold visibility across payroll analytics, rates, taxes, and position structures.
+          handoff — and hold visibility across billing analytics, rates, taxes, and position structures.
         </div>
       </div>
     </div>
-  </section>
-
-  <section class="main-grid">
+      </div>
+<section class="main-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Finance supervisor flow</div>
           <h2 class="panel-title">Supervisory oversight workflow</h2>
-          <p class="panel-sub">Key steps in the finance supervisor's payroll and compensation oversight role.</p>
+          <p class="panel-sub">Key steps in the finance supervisor's billing and compensation oversight role.</p>
         </div>
       </div>
 
@@ -879,15 +1108,15 @@ function dash_icon(string $name): string {
             <div class="workflow-bullet"></div>
             <h3 class="workflow-title">1. Monitor finance acknowledgement queue</h3>
             <div class="workflow-text">
-              Track payroll runs awaiting finance review and ensure timely acknowledgement by the finance team.
+              Track billing runs awaiting finance review and ensure timely acknowledgement by the finance team.
             </div>
           </div>
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">2. Validate payroll analytics and reports</h3>
+            <h3 class="workflow-title">2. Validate billing analytics and reports</h3>
             <div class="workflow-text">
-              Review payroll analytics to verify accuracy of totals, deductions, and compensation figures.
+              Review billing analytics to verify accuracy of totals, deductions, and compensation figures.
             </div>
           </div>
 
@@ -915,7 +1144,7 @@ function dash_icon(string $name): string {
         <div>
           <div class="section-eyebrow">Checklist</div>
           <h2 class="panel-title">Supervisor reminders</h2>
-          <p class="panel-sub">Oversight checks to keep payroll accurate under finance supervisor review.</p>
+          <p class="panel-sub">Oversight checks to keep billing accurate under finance supervisor review.</p>
         </div>
       </div>
 
@@ -925,7 +1154,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Monitor finance acknowledgement queue</strong>
-              <span>Ensure payroll runs in the finance queue are being processed without delay.</span>
+              <span>Ensure billing runs in the finance queue are being processed without delay.</span>
             </div>
           </div>
 
@@ -940,8 +1169,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Cross-check analytics against payroll runs</strong>
-              <span>Use payroll analytics to validate that run totals align with expected figures.</span>
+              <strong>Cross-check analytics against billing runs</strong>
+              <span>Use billing analytics to validate that run totals align with expected figures.</span>
             </div>
           </div>
 
@@ -956,4 +1185,7 @@ function dash_icon(string $name): string {
       </div>
     </div>
   </section>
+    </div>
+  </div>
+</div>
 </div>

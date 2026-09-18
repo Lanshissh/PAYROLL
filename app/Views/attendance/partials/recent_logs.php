@@ -3,6 +3,9 @@ use App\Core\Config;
 use App\Core\Response;
 
 $logs = $logs ?? [];
+$canRefreshRecentLogs = isset($canRefreshRecentLogs)
+  ? (bool)$canRefreshRecentLogs
+  : !(function_exists('is_role') && is_role('admin'));
 $fmtDateTime = $fmtDateTime ?? static function (?string $value): string {
   if (!$value) {
     return '-';
@@ -16,6 +19,42 @@ $fmtDate = static function (?string $value): string {
   }
   $ts = strtotime($value);
   return $ts ? date('M d, Y', $ts) : $value;
+};
+$fmtTime = static function (?string $value): string {
+  $value = trim((string)$value);
+  if ($value === '') {
+    return '';
+  }
+  $ts = strtotime($value);
+  return $ts ? date('h:i A', $ts) : $value;
+};
+$renderScheduleCell = static function (array $log) use ($fmtTime): string {
+  $pairs = [
+    '1st Duty' => [$log['sched_first_duty_in'] ?? null, $log['sched_first_duty_out'] ?? null],
+    '2nd Duty' => [$log['sched_second_duty_in'] ?? null, $log['sched_second_duty_out'] ?? null],
+    'OT' => [$log['sched_overtime_in'] ?? null, $log['sched_overtime_out'] ?? null],
+  ];
+
+  $lines = [];
+  foreach ($pairs as $label => [$in, $out]) {
+    $inLabel = $fmtTime($in);
+    $outLabel = $fmtTime($out);
+    if ($inLabel === '' && $outLabel === '') {
+      continue;
+    }
+    $lines[] = $label . ': ' . ($inLabel !== '' ? $inLabel : '-') . ' - ' . ($outLabel !== '' ? $outLabel : '-');
+  }
+
+  if ($lines === []) {
+    return '<span class="small">No schedule</span>';
+  }
+
+  $html = '';
+  foreach ($lines as $line) {
+    $html .= '<div style="white-space:nowrap;">' . e($line) . '</div>';
+  }
+
+  return $html;
 };
 $fmtDuration = static function (int $minutes): string {
   $minutes = max(0, $minutes);
@@ -49,8 +88,48 @@ $fmtStatus = static function (?string $value): string {
 
   return ucwords(str_replace('_', ' ', $value));
 };
-$dailyTimingNoteCache = [];
-$buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fmtDuration): ?string {
+$statusSeverity = static function (?string $value): int {
+  $value = strtolower(trim((string)$value));
+  if ($value === 'valid') {
+    return 10;
+  }
+  if ($value === 'ot_pending_approval') {
+    return 20;
+  }
+  if ($value === '' || $value === 'pending') {
+    return 30;
+  }
+  if (str_starts_with($value, 'invalid')) {
+    return 50;
+  }
+  if ($value === 'absent') {
+    return 60;
+  }
+
+  return 40;
+};
+$renderDutyCell = static function (?string $status): string {
+  $status = trim((string)$status);
+  if ($status === '') {
+    return '-';
+  }
+
+  $lines = array_values(array_filter(array_map('trim', explode("\n", $status))));
+  if ($lines === []) {
+    return '-';
+  }
+
+  $html = '';
+  foreach ($lines as $line) {
+    $html .= '<div style="white-space:nowrap;">' . e($line) . '</div>';
+  }
+
+  return $html;
+};
+$dailyDutyStatusCache = [];
+$buildDutyStatuses = static function (array $log) use (&$dailyDutyStatusCache, $fmtDuration): array {
+  $empty = ['duty1' => null, 'duty2' => null, 'duty3' => null];
+
   $cacheKey = implode('|', [
     (string)($log['employee_no'] ?? ''),
     (string)($log['schedule_work_date'] ?? ''),
@@ -60,20 +139,22 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     (string)($log['sched_first_duty_out'] ?? ''),
     (string)($log['sched_second_duty_in'] ?? ''),
     (string)($log['sched_second_duty_out'] ?? ''),
+    (string)($log['sched_overtime_in'] ?? ''),
+    (string)($log['sched_overtime_out'] ?? ''),
   ]);
 
-  if (array_key_exists($cacheKey, $dailyTimingNoteCache)) {
-    return $dailyTimingNoteCache[$cacheKey];
+  if (array_key_exists($cacheKey, $dailyDutyStatusCache)) {
+    return $dailyDutyStatusCache[$cacheKey];
   }
 
   $scheduleWorkDate = trim((string)($log['schedule_work_date'] ?? ''));
   $logDate = $scheduleWorkDate !== '' ? $scheduleWorkDate : substr((string)($log['log_time'] ?? ''), 0, 10);
   if ($logDate === '') {
-    $dailyTimingNoteCache[$cacheKey] = null;
-    return null;
+    $dailyDutyStatusCache[$cacheKey] = $empty;
+    return $empty;
   }
 
-  $buildSegment = static function (string $date, ?string $startValue, ?string $endValue, string $label): ?array {
+  $buildSegment = static function (string $date, ?string $startValue, ?string $endValue, string $key): ?array {
     $startValue = trim((string)$startValue);
     $endValue = trim((string)$endValue);
     if ($startValue === '' || $endValue === '') {
@@ -95,7 +176,7 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     }
 
     return [
-      'label' => $label,
+      'key' => $key,
       'start' => $startTs,
       'end' => $endTs,
       'minutes' => (int) round(($endTs - $startTs) / 60),
@@ -106,35 +187,67 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
   $firstOut = trim((string)($log['sched_first_duty_out'] ?? ''));
   $secondIn = trim((string)($log['sched_second_duty_in'] ?? ''));
   $secondOut = trim((string)($log['sched_second_duty_out'] ?? ''));
+  $otIn = trim((string)($log['sched_overtime_in'] ?? ''));
+  $otOut = trim((string)($log['sched_overtime_out'] ?? ''));
   $usesSplitOvernightDuty = $firstIn !== '' && $firstOut === '' && $secondIn === '' && $secondOut !== '';
 
   if ($usesSplitOvernightDuty) {
     $segments = array_values(array_filter([
-      $buildSegment($logDate, $firstIn, $secondOut, 'duty'),
+      $buildSegment($logDate, $firstIn, $secondOut, 'duty1'),
     ]));
   } else {
     $segments = array_values(array_filter([
-      $buildSegment($logDate, $firstIn, $firstOut, '1st duty'),
-      $buildSegment($logDate, $secondIn, $secondOut, '2nd duty'),
+      $buildSegment($logDate, $firstIn, $firstOut, 'duty1'),
+      $buildSegment($logDate, $secondIn, $secondOut, 'duty2'),
     ]));
   }
 
+  $otSegment = $buildSegment($logDate, $otIn, $otOut, 'duty3');
+  if ($otSegment !== null) {
+    // An OT clock range such as 05:00-09:00 belongs to the next morning when
+    // the regular duty starts the prior evening (for example 21:00-09:00).
+    $scheduleDayEnd = strtotime($logDate . ' 23:59:59');
+    foreach ($segments as $regularSegment) {
+      if (
+        $scheduleDayEnd !== false
+        && (int)$regularSegment['end'] > $scheduleDayEnd
+        && (int)$otSegment['start'] < (int)$regularSegment['start']
+      ) {
+        $otSegment['start'] += 86400;
+        $otSegment['end'] += 86400;
+        break;
+      }
+    }
+
+    // Imported security schedules may retain the complete duty span in Duty 1
+    // while also storing the portion after eight hours as OT. That OT range is
+    // a payroll classification, not a separate biometric punch shift. Keeping
+    // both here makes the final OUT punch appear as the third-duty IN punch.
+    $otIsContainedInRegularDuty = false;
+    foreach ($segments as $regularSegment) {
+      if (
+        (int)$otSegment['start'] >= (int)$regularSegment['start']
+        && (int)$otSegment['end'] <= (int)$regularSegment['end']
+      ) {
+        $otIsContainedInRegularDuty = true;
+        break;
+      }
+    }
+
+    if (!$otIsContainedInRegularDuty) {
+      $segments[] = $otSegment;
+    }
+  }
+
   if ($segments === []) {
-    $dailyTimingNoteCache[$cacheKey] = null;
-    return null;
+    $dailyDutyStatusCache[$cacheKey] = $empty;
+    return $empty;
   }
 
   $dailyLogTimes = trim((string)($log['daily_log_times'] ?? ''));
-  if ($dailyLogTimes === '') {
-    $dailyTimingNoteCache[$cacheKey] = null;
-    return null;
-  }
-
-  $rawLogTimes = array_values(array_filter(array_map('trim', explode('|', $dailyLogTimes))));
-  if ($rawLogTimes === []) {
-    $dailyTimingNoteCache[$cacheKey] = null;
-    return null;
-  }
+  $rawLogTimes = $dailyLogTimes !== ''
+    ? array_values(array_filter(array_map('trim', explode('|', $dailyLogTimes))))
+    : [];
 
   $logTimestamps = [];
   foreach ($rawLogTimes as $rawLogTime) {
@@ -145,8 +258,17 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
   }
 
   if ($logTimestamps === []) {
-    $dailyTimingNoteCache[$cacheKey] = null;
-    return null;
+    $nowTs = time();
+    $statuses = $empty;
+    foreach ($segments as $segment) {
+      if ($nowTs < (int)$segment['end']) {
+        // The shift hasn't fully elapsed yet, so it's too early to call it absent.
+        continue;
+      }
+      $statuses[$segment['key']] = 'Absent';
+    }
+    $dailyDutyStatusCache[$cacheKey] = $statuses;
+    return $statuses;
   }
 
   sort($logTimestamps);
@@ -154,10 +276,9 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
   $attendanceCfg = Config::get('payroll.attendance', []);
   $beforeSeconds = max(0, (int)($attendanceCfg['in_window_before_minutes'] ?? 240)) * 60;
   $afterSeconds = max(0, (int)($attendanceCfg['out_window_after_minutes'] ?? 240)) * 60;
-  $hasOpenPunch = (count($logTimestamps) % 2) === 1;
   $latestPunch = max($logTimestamps);
   $nowTs = time();
-  $notes = [];
+  $statuses = $empty;
 
   foreach ($segments as $index => $segment) {
     $windowStart = (int)$segment['start'] - $beforeSeconds;
@@ -165,12 +286,18 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     $previousEnd = $index > 0 ? (int)($segments[$index - 1]['end'] ?? 0) : 0;
     $nextStart = isset($segments[$index + 1]) ? (int)($segments[$index + 1]['start'] ?? 0) : 0;
 
-    if ($previousEnd > 0 && $windowStart <= $previousEnd) {
-      $windowStart = $previousEnd + 1;
+    if ($previousEnd > 0) {
+      $gapMidpoint = intdiv($previousEnd + (int)$segment['start'], 2);
+      if ($windowStart <= $gapMidpoint) {
+        $windowStart = $gapMidpoint + 1;
+      }
     }
 
-    if ($nextStart > 0 && $windowEnd >= $nextStart) {
-      $windowEnd = $nextStart - 1;
+    if ($nextStart > 0) {
+      $gapMidpoint = intdiv((int)$segment['end'] + $nextStart, 2);
+      if ($windowEnd >= $gapMidpoint) {
+        $windowEnd = $gapMidpoint;
+      }
     }
 
     $segmentPunches = array_values(array_filter(
@@ -179,37 +306,58 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     ));
 
     if ($segmentPunches === []) {
-      $notes[] = 'Missed ' . $segment['label'] . ' ' . $fmtDuration((int)$segment['minutes']);
+      if ($nowTs < (int)$segment['start']) {
+        continue;
+      }
+      $statuses[$segment['key']] = 'Missed (' . $fmtDuration((int)$segment['minutes']) . ' scheduled)';
       continue;
     }
 
     $segmentFirst = min($segmentPunches);
     $segmentLast = max($segmentPunches);
-
-    if ($segmentFirst > $segment['start']) {
-      $notes[] = 'Late for ' . $segment['label'] . ' ' . $fmtDuration((int) round(($segmentFirst - $segment['start']) / 60));
-    }
-
-    $isOpenSegment = $hasOpenPunch
+    $isOpenSegment = $segmentLast > 0
       && $latestPunch === $segmentLast
       && $nowTs > $segmentLast
       && $nowTs < (int)$segment['end'];
+    $inLabel = 'In: ' . ($segmentFirst > 0 ? date('h:i A', $segmentFirst) : '-');
+    $outLabel = 'Out: ' . (
+      !$isOpenSegment && $segmentLast > 0 && $segmentLast !== $segmentFirst
+        ? date('h:i A', $segmentLast)
+        : '-'
+    );
 
-    if (!$isOpenSegment && $segmentLast < $segment['end']) {
-      $remainingMinutes = (int) round(($segment['end'] - $segmentLast) / 60);
-      if ($remainingMinutes > 0) {
-        $notes[] = 'Left ' . $segment['label'] . ' early ' . $fmtDuration($remainingMinutes);
+    $lines = [];
+
+    if ($segmentFirst <= 0) {
+      $lines[] = 'Missing in';
+    } elseif ($segmentFirst > $segment['start']) {
+      $lateMinutes = intdiv((int)($segmentFirst - $segment['start']), 60);
+      if ($lateMinutes > 0) {
+        $lines[] = 'Late ' . $fmtDuration($lateMinutes);
       }
     }
+
+    if ($segmentLast <= 0 || (!$isOpenSegment && $segmentLast === $segmentFirst)) {
+      $lines[] = 'Missing out';
+    } elseif (!$isOpenSegment && $segmentLast < $segment['end']) {
+      $remainingMinutes = intdiv((int)($segment['end'] - $segmentLast), 60);
+      if ($remainingMinutes > 0) {
+        $lines[] = 'Left early ' . $fmtDuration($remainingMinutes);
+      }
+    }
+
+    if ($lines === []) {
+      $lines[] = 'On time';
+    }
+
+    array_unshift($lines, $outLabel);
+    array_unshift($lines, $inLabel);
+
+    $statuses[$segment['key']] = implode("\n", $lines);
   }
 
-  if ($notes === []) {
-    $dailyTimingNoteCache[$cacheKey] = 'On time within the approved schedule.';
-    return $dailyTimingNoteCache[$cacheKey];
-  }
-
-  $dailyTimingNoteCache[$cacheKey] = implode('. ', $notes) . '.';
-  return $dailyTimingNoteCache[$cacheKey];
+  $dailyDutyStatusCache[$cacheKey] = $statuses;
+  return $statuses;
 };
 ?>
 <div class="attendance-section-title">
@@ -218,59 +366,100 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
     <div class="small">Showing up to 500 logs within the selected date range.</div>
   </div>
 
-  <div style="text-align:right;">
-    <form method="get" action="<?= e(Response::url('/attendance')) ?>">
-      <?php if (!empty($agencyId)): ?>
-        <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
-      <?php endif; ?>
-      <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
-      <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
-      <button class="btn" type="submit">Refresh</button>
-    </form>
-  </div>
+  <?php if ($canRefreshRecentLogs): ?>
+    <div style="text-align:right;">
+      <form method="get" action="<?= e(Response::url('/attendance')) ?>">
+        <?php if (!empty($agencyId)): ?>
+          <input type="hidden" name="agency_id" value="<?= e((string)$agencyId) ?>">
+        <?php endif; ?>
+        <input type="hidden" name="from" value="<?= e((string)($from ?? '')) ?>">
+        <input type="hidden" name="to" value="<?= e((string)($to ?? '')) ?>">
+        <?php if (!empty($selectedEmployeeId)): ?>
+          <input type="hidden" name="employee_id" value="<?= e((string)$selectedEmployeeId) ?>">
+        <?php endif; ?>
+        <button class="btn" type="submit">Refresh</button>
+      </form>
+    </div>
+  <?php endif; ?>
 </div>
 
-<?php if (!empty($logs)): ?>
+<?php
+  $logGroups = [];
+  $logGroupOrder = [];
+  foreach ($logs as $log) {
+    $groupEmployeeNo = trim((string)($log['employee_no'] ?? ''));
+    $groupWorkDate = trim((string)($log['schedule_work_date'] ?? ''));
+    if ($groupWorkDate === '') {
+      $groupWorkDate = substr((string)($log['log_time'] ?? ''), 0, 10);
+    }
+    $groupKey = ($groupEmployeeNo !== '' ? 'emp:' . $groupEmployeeNo : 'uid:' . trim((string)($log['biometrics_uid'] ?? ''))) . '|' . $groupWorkDate;
+
+    if (!isset($logGroups[$groupKey])) {
+      $logGroups[$groupKey] = [
+        'log' => $log,
+        'punches' => [],
+      ];
+      $logGroupOrder[] = $groupKey;
+    }
+
+    $logGroups[$groupKey]['punches'][] = $log;
+  }
+
+  $logGroupOrder = array_values(array_filter(
+    $logGroupOrder,
+    static function (string $groupKey) use ($logGroups): bool {
+      foreach (($logGroups[$groupKey]['punches'] ?? []) as $punch) {
+        // A schedule may be entered after biometric logs were imported. In
+        // that case the original punch can still carry a stale no_schedule
+        // status, but the range query has successfully matched it to the
+        // approved duty. Keep the date visible so it can be reviewed and the
+        // timesheet can be recalculated.
+        if (trim((string)($punch['schedule_work_date'] ?? '')) !== '') {
+          return true;
+        }
+
+        if (strtolower(trim((string)($punch['validation_status'] ?? ''))) !== 'no_schedule') {
+          return true;
+        }
+      }
+
+      return false;
+    }
+  ));
+?>
+<?php if ($logGroupOrder !== []): ?>
   <div class="attendance-log-wrap">
     <table class="table responsive-table">
       <thead>
         <tr>
-          <th>Time</th>
-          <th>UID</th>
+          <th>Date</th>
           <th>Employee</th>
           <th>Employee No</th>
           <th>Device</th>
           <th>Status</th>
-          <th>Note</th>
+          <th>1st Duty</th>
+          <th>2nd Duty</th>
+          <th>3rd Duty</th>
+          <th>Approved Schedule</th>
         </tr>
       </thead>
       <tbody>
-        <?php foreach ($logs as $log): ?>
+        <?php foreach ($logGroupOrder as $groupKey): ?>
           <?php
-            $firstName = trim((string)($log['first_name'] ?? ''));
-            $lastName = trim((string)($log['last_name'] ?? ''));
+            $group = $logGroups[$groupKey];
+            $repLog = $group['log'];
+            $punches = $group['punches'];
+            usort($punches, static fn(array $a, array $b): int => strcmp((string)($a['log_time'] ?? ''), (string)($b['log_time'] ?? '')));
+            foreach ($punches as $punch) {
+              if (trim((string)($punch['schedule_work_date'] ?? '')) !== '') {
+                $repLog = $punch;
+                break;
+              }
+            }
+
+            $firstName = trim((string)($repLog['first_name'] ?? ''));
+            $lastName = trim((string)($repLog['last_name'] ?? ''));
             $employeeName = '';
-            $validationStatus = trim((string)($log['validation_status'] ?? ''));
-            $validationReason = trim((string)($log['validation_reason'] ?? ''));
-            if (stripos($validationReason, 'Seeded from ') === 0) {
-              $validationReason = '';
-            }
-            $timesheetLateMinutes = max(0, (int)($log['timesheet_minutes_late'] ?? 0));
-            $timesheetUtMinutes = max(0, (int)($log['timesheet_minutes_ut'] ?? 0));
-            $timesheetValidationStatus = trim((string)($log['timesheet_validation_status'] ?? ''));
-            $shiftDate = trim((string)($log['schedule_work_date'] ?? ''));
-            $logDateOnly = substr((string)($log['log_time'] ?? ''), 0, 10);
-            $showShiftDate = $shiftDate !== '' && $logDateOnly !== '' && $shiftDate !== $logDateOnly;
-            $hasGeneratedTimesheet =
-              $timesheetValidationStatus !== '' ||
-              !empty($log['timesheet_time_in']) ||
-              !empty($log['timesheet_time_out']);
-
-            if ($validationStatus === 'no_schedule' && $timesheetValidationStatus === 'valid' && $shiftDate !== '') {
-              $validationStatus = 'valid';
-              $validationReason = '';
-            }
-
             if ($lastName !== '' && $firstName !== '') {
               $employeeName = $lastName . ', ' . $firstName;
             } elseif ($lastName !== '') {
@@ -279,68 +468,96 @@ $buildTimingNote = static function (array $log) use (&$dailyTimingNoteCache, $fm
               $employeeName = $firstName;
             }
 
-            if ($validationStatus === '' || $validationStatus === 'pending') {
-              $validationReason = $hasGeneratedTimesheet
-                ? 'Raw device log captured. Realtime validation will refresh schedule, day off, and building rules automatically.'
-                : 'Raw device log captured. Realtime validation is queued for schedule, day off, and building rules.';
-            } elseif ($validationReason === '' && $timesheetValidationStatus !== '') {
-              $timingNote = $buildTimingNote($log);
-              if ($timingNote !== null && $timingNote !== '') {
-                $validationReason = $timingNote;
-              } elseif ($timesheetLateMinutes > 0 || $timesheetUtMinutes > 0) {
-                $timingNotes = [];
-
-                if ($timesheetLateMinutes > 0) {
-                  $timingNotes[] = 'Late ' . $fmtDuration($timesheetLateMinutes);
-                }
-
-                if ($timesheetUtMinutes > 0) {
-                  $timingNotes[] = 'Undertime ' . $fmtDuration($timesheetUtMinutes);
-                }
-
-                $validationReason = implode('. ', $timingNotes) . '.';
-              } elseif ($validationStatus === 'valid') {
-                $validationReason = 'On time within the approved schedule.';
-              }
-            }
-            $displayUid = trim((string)($log['display_biometrics_uid'] ?? ''));
-            if ($displayUid === '') {
-              $displayUid = trim((string)($log['biometrics_uid'] ?? ''));
-            }
-
-            $rawUid = trim((string)($log['raw_biometrics_uid'] ?? $log['biometrics_uid'] ?? ''));
-            $uidTitle = $rawUid !== '' && $rawUid !== $displayUid
-              ? 'Raw device UID: ' . $rawUid
-              : '';
+            $shiftDate = trim((string)($repLog['schedule_work_date'] ?? ''));
+            $dutyStatuses = $buildDutyStatuses($repLog);
           ?>
           <tr>
-            <td data-label="Time">
-              <?= e($fmtDateTime($log['log_time'] ?? null)) ?>
-              <?php if ($showShiftDate): ?>
-                <div class="small">Shift Date: <?= e($fmtDate($shiftDate)) ?></div>
-              <?php endif; ?>
+            <?php
+              $displayDate = $shiftDate !== ''
+                ? $fmtDate($shiftDate)
+                : ($punches !== [] ? $fmtDate($punches[0]['log_time'] ?? null) : '-');
+            ?>
+            <td data-label="Date">
+              <div style="white-space:nowrap;"><?= e($displayDate) ?></div>
             </td>
-            <td data-label="UID"<?= $uidTitle !== '' ? ' title="' . e($uidTitle) . '"' : '' ?>><?= e($displayUid) ?></td>
             <td data-label="Employee"><?= e($employeeName !== '' ? $employeeName : 'Unmapped UID') ?></td>
-            <td data-label="Employee No"><?= e(($log['employee_no'] ?? '') !== '' ? (string)$log['employee_no'] : '-') ?></td>
-            <td data-label="Device">
-              <?php
-                $deviceLine = trim((string)($log['device_name'] ?? ''));
+            <td data-label="Employee No"><?= e(($repLog['employee_no'] ?? '') !== '' ? (string)$repLog['employee_no'] : '-') ?></td>
+            <?php
+              $deviceLines = [];
+              foreach ($punches as $punch) {
+                $deviceLine = trim((string)($punch['device_name'] ?? ''));
                 if ($deviceLine === '') {
-                  $deviceLine = trim((string)($log['device_ip'] ?? ''));
+                  $deviceLine = trim((string)($punch['device_ip'] ?? ''));
                 }
 
-                $buildingLine = trim((string)($log['device_building_name'] ?? ''));
-              ?>
-              <?= e($deviceLine !== '' ? $deviceLine : '-') ?>
-              <?php if ($buildingLine !== ''): ?>
-                <div class="small"><?= e($buildingLine) ?></div>
-              <?php endif; ?>
+                $buildingLine = trim((string)($punch['device_building_name'] ?? ''));
+                $deviceHtml = e($deviceLine !== '' ? $deviceLine : '-');
+                if ($buildingLine !== '') {
+                  $deviceHtml .= ' <span class="small">(' . e($buildingLine) . ')</span>';
+                }
+
+                $deviceLines[$deviceHtml] = true;
+              }
+
+              $statusLines = [];
+              $bestStatus = '';
+              $bestStatusSeverity = -1;
+              $groupHasOvertimeSchedule = false;
+              $groupTimesheetStatus = trim((string)($repLog['timesheet_validation_status'] ?? ''));
+              foreach ($punches as $punch) {
+                if (
+                  trim((string)($punch['sched_overtime_in'] ?? '')) !== ''
+                  && trim((string)($punch['sched_overtime_out'] ?? '')) !== ''
+                ) {
+                  $groupHasOvertimeSchedule = true;
+                  break;
+                }
+              }
+
+              if ($shiftDate !== '' && $groupTimesheetStatus !== '') {
+                // This row represents a scheduled duty, so its generated
+                // timesheet is authoritative. An unrelated same-calendar-day
+                // punch outside the duty window must not relabel a valid shift.
+                $bestStatus = $groupTimesheetStatus;
+                $bestStatusSeverity = $statusSeverity($bestStatus);
+              } else {
+                foreach ($punches as $punch) {
+                  $punchStatus = trim((string)($punch['validation_status'] ?? ''));
+                  $punchTimesheetStatus = trim((string)($punch['timesheet_validation_status'] ?? ''));
+                  $punchShiftDate = trim((string)($punch['schedule_work_date'] ?? ''));
+                  if ($punchStatus === 'no_schedule' && $punchTimesheetStatus === 'valid' && $punchShiftDate !== '') {
+                    $punchStatus = 'valid';
+                  }
+                  if ($punchStatus === 'invalid_no_overtime_approved' && !$groupHasOvertimeSchedule) {
+                    $punchStatus = 'outside_schedule';
+                  }
+
+                  $severity = $statusSeverity($punchStatus);
+                  if ($severity >= $bestStatusSeverity) {
+                    $bestStatus = $punchStatus;
+                    $bestStatusSeverity = $severity;
+                  }
+                }
+              }
+
+              if ($bestStatusSeverity >= 0) {
+                $statusLines[$fmtStatus($bestStatus)] = true;
+              }
+            ?>
+            <td data-label="Device">
+              <?php foreach (array_keys($deviceLines) as $deviceHtml): ?>
+                <div style="white-space:nowrap;"><?= $deviceHtml ?></div>
+              <?php endforeach; ?>
             </td>
-            <td data-label="Status"><?= e($fmtStatus($validationStatus)) ?></td>
-            <td data-label="Note">
-              <?= e($validationReason !== '' ? $validationReason : '-') ?>
+            <td data-label="Status">
+              <?php foreach (array_keys($statusLines) as $statusText): ?>
+                <div style="white-space:nowrap;"><?= e($statusText) ?></div>
+              <?php endforeach; ?>
             </td>
+            <td data-label="1st Duty"><?= $renderDutyCell($dutyStatuses['duty1']) ?></td>
+            <td data-label="2nd Duty"><?= $renderDutyCell($dutyStatuses['duty2']) ?></td>
+            <td data-label="3rd Duty"><?= $renderDutyCell($dutyStatuses['duty3']) ?></td>
+            <td data-label="Approved Schedule"><?= $renderScheduleCell($repLog) ?></td>
           </tr>
         <?php endforeach; ?>
       </tbody>

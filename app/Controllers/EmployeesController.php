@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\DB;
+use App\Core\Response;
 use App\Models\Agency;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
@@ -26,25 +27,15 @@ final class EmployeesController extends BaseController {
 
     $agencies = $this->agenciesForUser($u);
     $employees = $this->visibleEmployeesForUser($u, $agencyId, $statusFilter);
-    $canViewEmployeePayslips = in_array($role, ['admin', 'finance'], true);
-
-    if ($canViewEmployeePayslips && !empty($employees)) {
-      $payslipRunMap = $this->latestReleasedPayrollRunIdsByEmployee(array_map(
-        static fn(array $employee): int => (int)($employee['id'] ?? 0),
-        $employees
-      ));
-
-      foreach ($employees as &$employee) {
-        $employee['latest_payslip_run_id'] = (int)($payslipRunMap[(int)($employee['id'] ?? 0)] ?? 0);
-      }
-      unset($employee);
-    }
-
-    $canSeeProposalLists = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
-    $canSeePostingQueue  = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
-
+    $biometricsUidAvailability = $role === 'admin'
+      ? Employee::biometricsUidAvailability()
+      : null;
+    $employeeFilesByEmployee = $this->employeeFilesByEmployeeIds(array_map(
+      static fn(array $employee): int => (int)($employee['id'] ?? 0),
+      $employees
+    ));
     $this->view('employees/index', [
-      'title' => 'Manpower & Schedule Management',
+      'title' => 'Manpower Posting',
       'headerFilter' => [
         'modal' => 'employeeFilterModal',
         'label' => 'Filter',
@@ -52,21 +43,24 @@ final class EmployeesController extends BaseController {
         'count' => $employeeFilterCount,
       ],
       'employees' => $employees,
+      'employeeFilesByEmployee' => $employeeFilesByEmployee,
       'agencies'  => $agencies,
       'lockedAgencyId' => $lockedAgencyId > 0 ? $lockedAgencyId : null,
       'selectedAgencyId' => $agencyId,
       'selectedStatus' => $statusFilter ?? 'all',
-      'scheduleProposals' => $canSeeProposalLists
-        ? ManpowerScheduleProposal::all($agencyId)
-        : [],
-      'pendingScheduleProposals' => $canSeeProposalLists
-        ? ManpowerScheduleProposal::pending($agencyId)
-        : [],
-      'pendingPostingRequests' => $canSeePostingQueue
-        ? ManpowerPostingRequest::pendingQueue($role === 'agency' ? (int)($u['agency_id'] ?? 0) : ($agencyId ?? null))
-        : [],
+      'pendingPostingRequests' => [],
       'agencyCategoryMap' => $this->agencyCategoryMap(),
-      'positionProfiles' => $this->payrollPositionProfiles(),
+      'positionProfiles' => $this->payrollPositionProfiles($lockedAgencyId > 0 ? $lockedAgencyId : null),
+      'biometricsUidAvailability' => $biometricsUidAvailability,
+    ]);
+  }
+
+  public function biometricsUidAvailability(): void {
+    Auth::requireRole('admin');
+
+    Response::json([
+      'ok' => true,
+      'availability' => Employee::biometricsUidAvailability(),
     ]);
   }
 
@@ -175,6 +169,520 @@ final class EmployeesController extends BaseController {
     ]);
   }
 
+  public function downloadBulkTemplate(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+    $role = strtolower((string)($u['role'] ?? ''));
+    $agencies = $this->agenciesForUser($u);
+    $positionProfiles = $this->payrollPositionProfiles($role === 'agency' ? (int)($u['agency_id'] ?? 0) : null);
+
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $spreadsheet->getProperties()
+      ->setCreator('JDN Payroll')
+      ->setTitle('Manpower Bulk Template')
+      ->setSubject('Bulk manpower import template');
+
+    $sheet = $spreadsheet->getActiveSheet();
+    $sheet->setTitle('Manpower Template');
+
+    $headers = [
+      'Agency ID',
+      'Employee ID',
+      'First Name',
+      'Last Name',
+      'Position / Designation',
+    ];
+
+    foreach ($headers as $index => $header) {
+      $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . '1';
+      $sheet->setCellValueExplicit($cell, $header, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    }
+
+    $lastColumn = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+    $headerRange = 'A1:' . $lastColumn . '1';
+    $sheet->getStyle($headerRange)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+    $sheet->getStyle($headerRange)->getFill()
+      ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+      ->getStartColor()->setRGB('1D4ED8');
+    $sheet->getStyle($headerRange)->getAlignment()
+      ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+    $sheet->freezePane('A2');
+    $sheet->setAutoFilter('A1:' . $lastColumn . '1');
+
+    foreach (range(1, count($headers)) as $columnIndex) {
+      $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex))->setAutoSize(true);
+    }
+
+    $instructions = $spreadsheet->createSheet();
+    $instructions->setTitle('Instructions');
+    $instructionRows = [
+      ['Column', 'Required', 'Notes'],
+      ['Agency ID', $role === 'agency' ? 'Optional' : 'Yes', $role === 'agency' ? 'Agency users can leave this blank; their own agency will be used.' : 'Use an ID from the Agencies sheet.'],
+      ['Employee ID', 'Yes', 'Type the ID from the agency. The system Employee Number, such as EMP-005, is generated automatically.'],
+      ['First Name', 'Yes', 'Employee first name.'],
+      ['Last Name', 'Yes', 'Employee last name.'],
+      ['Position / Designation', 'Yes', 'Use a value from the Positions sheet. Daily and hourly rates are filled automatically from this position.'],
+    ];
+
+    foreach ($instructionRows as $rowNumber => $row) {
+      foreach ($row as $index => $value) {
+        $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1) . ($rowNumber + 1);
+        $instructions->setCellValueExplicit($cell, (string)$value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      }
+    }
+    $instructions->getStyle('A1:C1')->getFont()->setBold(true);
+    foreach (range('A', 'C') as $column) {
+      $instructions->getColumnDimension($column)->setAutoSize(true);
+    }
+
+    $agencySheet = $spreadsheet->createSheet();
+    $agencySheet->setTitle('Agencies');
+    $agencySheet->setCellValueExplicit('A1', 'Agency ID', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    $agencySheet->setCellValueExplicit('B1', 'Agency Name', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    $agencySheet->getStyle('A1:B1')->getFont()->setBold(true);
+    $agencyRow = 2;
+    foreach ($agencies as $agency) {
+      $agencySheet->setCellValueExplicit('A' . $agencyRow, (string)($agency['id'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $agencySheet->setCellValueExplicit('B' . $agencyRow, (string)($agency['name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $agencyRow++;
+    }
+    $agencySheet->getColumnDimension('A')->setAutoSize(true);
+    $agencySheet->getColumnDimension('B')->setAutoSize(true);
+
+    $positionSheet = $spreadsheet->createSheet();
+    $positionSheet->setTitle('Positions');
+    $positionSheet->setCellValueExplicit('A1', 'Position / Designation', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+    $positionSheet->getStyle('A1')->getFont()->setBold(true);
+    $positionRow = 2;
+    foreach ($positionProfiles as $profile) {
+      $positionSheet->setCellValueExplicit('A' . $positionRow, (string)($profile['position_name'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+      $positionRow++;
+    }
+    $positionSheet->getColumnDimension('A')->setAutoSize(true);
+
+    $spreadsheet->setActiveSheetIndex(0);
+
+    while (ob_get_level() > 0) {
+      ob_end_clean();
+    }
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="manpower_bulk_template.xlsx"');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->save('php://output');
+    $spreadsheet->disconnectWorksheets();
+    exit;
+  }
+
+  public function bulkImport(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+    $upload = $_FILES['manpower_import_file'] ?? null;
+    if (!is_array($upload) || (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+      flash_set('error', 'Please choose a manpower Excel or CSV file to upload.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $originalName = (string)($upload['name'] ?? 'manpower_import');
+    $tmpName = (string)($upload['tmp_name'] ?? '');
+    $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+
+    if (!in_array($ext, ['csv', 'xlsx', 'xls'], true)) {
+      flash_set('error', 'Supported manpower import formats are CSV, XLSX, and XLS.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    try {
+      $rows = $this->readManpowerImportRows($tmpName, $ext);
+    } catch (\Throwable $e) {
+      flash_set('error', 'Unable to read manpower import file. ' . $e->getMessage());
+      $this->redirect('/employees');
+      return;
+    }
+
+    if (count($rows) <= 1) {
+      flash_set('error', 'The manpower import file is empty or has no data rows.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $header = $rows[0];
+    $colMap = $this->buildManpowerImportColumnMap($header);
+    $positionRates = $this->payrollPositionRateMap();
+    $created = 0;
+    $skipped = 0;
+    $errors = [];
+    $seenAgencyEmployeeIds = [];
+
+    for ($index = 1; $index < count($rows); $index++) {
+      $row = $rows[$index];
+      $lineNo = $index + 1;
+
+      if ($this->isManpowerImportRowEmpty($row)) {
+        continue;
+      }
+
+      $agencyId = $this->resolveManpowerImportAgencyId($u, $this->getManpowerImportValue($row, $colMap, 'agency_id'));
+      $agencyEmployeeId = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'agency_employee_id'));
+      $first = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'first_name'));
+      $last = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'last_name'));
+      $position = $this->cleanText($this->getManpowerImportValue($row, $colMap, 'position'));
+      $status = 'active';
+      $bioUid = null;
+
+      if ($agencyId <= 0 || !$this->canManageAgency($u, $agencyId)) {
+        $errors[] = "Row {$lineNo}: Agency is required or not allowed.";
+        $skipped++;
+        continue;
+      }
+
+      if ($agencyEmployeeId === '' || $first === '' || $last === '' || $position === '') {
+        $errors[] = "Row {$lineNo}: Employee ID, first name, last name, and position/designation are required.";
+        $skipped++;
+        continue;
+      }
+
+      $seenKey = $agencyId . '|' . strtolower($agencyEmployeeId);
+      if (isset($seenAgencyEmployeeIds[$seenKey]) || $this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId)) {
+        $errors[] = "Row {$lineNo}: Employee ID {$agencyEmployeeId} already exists for this agency.";
+        $skipped++;
+        continue;
+      }
+      $seenAgencyEmployeeIds[$seenKey] = true;
+
+      $positionRate = $positionRates[$agencyId][$this->normalizePositionLookupKey($position)] ?? null;
+      if ($positionRate === null) {
+        $errors[] = "Row {$lineNo}: Position/designation must match an active billing position.";
+        $skipped++;
+        continue;
+      }
+      $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+      $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
+
+      $newEmpId = Employee::create([
+        'agency_id' => $agencyId,
+        'employee_no' => $employeeNo,
+        'agency_employee_id' => $agencyEmployeeId,
+        'first_name' => $first,
+        'last_name' => $last,
+        'position' => $position,
+        'daily_rate' => $dailyRate,
+        'hourly_rate' => $hourlyRate,
+        'biometrics_uid' => $bioUid,
+        'status' => $status,
+      ]);
+      EmployeeBiometric::syncEmployeeHomeDeviceMappings($newEmpId);
+      $created++;
+
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'create',
+        'description' =>
+          "Manpower Bulk Imported\n" .
+          "System Record ID: {$newEmpId}\n" .
+          "Employee Number: {$employeeNo}\n" .
+          "Employee ID: {$agencyEmployeeId}\n" .
+          "Name: {$first} {$last}\n" .
+          "Position: {$position}\n" .
+          "Agency ID: {$agencyId}\n" .
+          "Daily Rate: {$dailyRate}\n" .
+          "Hourly Rate: {$hourlyRate}\n" .
+          "Biometrics UID: NULL\n" .
+          "Source File: {$originalName}",
+      ]);
+    }
+
+    if ($created > 0) {
+      flash_set('success', "Bulk manpower import completed. {$created} record(s) created" . ($skipped > 0 ? ", {$skipped} skipped." : '.'));
+    } else {
+      flash_set('error', 'No manpower records were imported.');
+    }
+
+    if ($errors !== []) {
+      flash_set('error', implode(' ', array_slice($errors, 0, 5)) . (count($errors) > 5 ? ' More rows were skipped.' : ''));
+    }
+
+    $this->redirect('/employees');
+  }
+
+  public function bulkPhotoUpload(): void {
+    Auth::requireRole('admin','agency');
+
+    $u = Auth::user();
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+
+    if ($agencyId <= 0 || !$this->canManageAgency($u, $agencyId)) {
+      flash_set('error', 'Please choose the agency for the profile photo upload.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $upload = $_FILES['employee_photos'] ?? null;
+    if (!is_array($upload) || !isset($upload['name'], $upload['tmp_name'], $upload['error'], $upload['size'])) {
+      flash_set('error', 'Please choose one or more employee profile photos.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $employeesByNo = [];
+    foreach (Employee::all($agencyId) as $employee) {
+      if (!is_array($employee)) {
+        continue;
+      }
+
+      $employeeNo = $this->normalizeEmployeePhotoImportKey((string)($employee['employee_no'] ?? ''));
+      if ($employeeNo === '') {
+        continue;
+      }
+
+      $employeesByNo[$employeeNo] = $employee;
+    }
+
+    if (empty($employeesByNo)) {
+      flash_set('error', 'No manpower records were found for the selected agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $updated = 0;
+    $skipped = 0;
+    $errors = [];
+    $seenEmployeeNos = [];
+    $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+    $names = is_array($upload['name']) ? $upload['name'] : [$upload['name']];
+    $tmpNames = is_array($upload['tmp_name']) ? $upload['tmp_name'] : [$upload['tmp_name']];
+    $errorsByIndex = is_array($upload['error']) ? $upload['error'] : [$upload['error']];
+    $sizes = is_array($upload['size']) ? $upload['size'] : [$upload['size']];
+
+    foreach ($names as $index => $rawName) {
+      $baseName = basename(str_replace('\\', '/', trim((string)$rawName)));
+      $tmpName = trim((string)($tmpNames[$index] ?? ''));
+      $uploadError = (int)($errorsByIndex[$index] ?? UPLOAD_ERR_NO_FILE);
+      $fileSize = (int)($sizes[$index] ?? 0);
+
+      if ($uploadError === UPLOAD_ERR_NO_FILE || $baseName === '') {
+        continue;
+      }
+
+      if ($uploadError !== UPLOAD_ERR_OK) {
+        $skipped++;
+        $errors[] = ($baseName !== '' ? $baseName : 'Photo') . ': upload failed.';
+        continue;
+      }
+
+      $photoExt = strtolower((string)pathinfo($baseName, PATHINFO_EXTENSION));
+      if (!in_array($photoExt, $allowedExtensions, true)) {
+        $skipped++;
+        $errors[] = "{$baseName}: unsupported photo type.";
+        continue;
+      }
+
+      $employeeNoKey = $this->normalizeEmployeePhotoImportKey((string)pathinfo($baseName, PATHINFO_FILENAME));
+      if ($employeeNoKey === '' || !isset($employeesByNo[$employeeNoKey])) {
+        $skipped++;
+        $errors[] = "{$baseName}: no employee number match in selected agency.";
+        continue;
+      }
+
+      if (isset($seenEmployeeNos[$employeeNoKey])) {
+        $skipped++;
+        $errors[] = "{$baseName}: duplicate photo for the same employee number.";
+        continue;
+      }
+      $seenEmployeeNos[$employeeNoKey] = true;
+
+      if ($fileSize <= 0 || $fileSize > (5 * 1024 * 1024)) {
+        $skipped++;
+        $errors[] = "{$baseName}: photo must be 5 MB or smaller.";
+        continue;
+      }
+
+      if ($tmpName === '' || (!is_uploaded_file($tmpName) && !is_file($tmpName))) {
+        $skipped++;
+        $errors[] = "{$baseName}: uploaded photo could not be read.";
+        continue;
+      }
+
+      $photoError = null;
+      $validatedPhoto = $this->validatedEmployeePhotoUpload([
+        'error' => UPLOAD_ERR_OK,
+        'tmp_name' => $tmpName,
+        'name' => $baseName,
+        'size' => $fileSize,
+      ], $photoError);
+
+      if ($validatedPhoto === null) {
+        $skipped++;
+        $errors[] = "{$baseName}: " . ($photoError ?? 'photo could not be validated.');
+        continue;
+      }
+
+      $employee = $employeesByNo[$employeeNoKey];
+      $employeeId = (int)($employee['id'] ?? 0);
+
+      try {
+        $photoPath = $this->storeEmployeePhotoUpload($employeeId, $validatedPhoto, (string)($employee['photo_path'] ?? ''));
+        Employee::updatePhotoPath($employeeId, $photoPath);
+        $updated++;
+      } catch (\Throwable $e) {
+        $skipped++;
+        $errors[] = "{$baseName}: photo could not be saved.";
+      }
+    }
+
+    if ($updated > 0) {
+      AuditLog::create([
+        'user_id' => (int)($u['id'] ?? 0),
+        'action' => 'employees.bulk_photo_upload',
+        'details' => "Bulk profile photo upload completed for agency {$agencyId}. Updated: {$updated}; skipped: {$skipped}.",
+      ]);
+
+      $message = "Bulk profile photo upload completed. {$updated} photo(s) updated";
+      $message .= $skipped > 0 ? ", {$skipped} skipped." : '.';
+      if (!empty($errors)) {
+        $message .= ' ' . implode(' ', array_slice($errors, 0, 3));
+        if (count($errors) > 3) {
+          $message .= ' More files were skipped.';
+        }
+      }
+      flash_set('success', $message);
+    } else {
+      $message = 'No profile photos were updated.';
+      if (!empty($errors)) {
+        $message .= ' ' . implode(' ', array_slice($errors, 0, 5));
+        if (count($errors) > 5) {
+          $message .= ' More files were skipped.';
+        }
+      }
+      flash_set('error', $message);
+    }
+
+    $this->redirect('/employees');
+  }
+
+  private function readManpowerImportRows(string $tmpName, string $ext): array {
+    if ($ext === 'csv') {
+      $rows = [];
+      if (($handle = fopen($tmpName, 'r')) === false) {
+        throw new \RuntimeException('CSV file could not be opened.');
+      }
+
+      while (($data = fgetcsv($handle)) !== false) {
+        $rows[] = is_array($data) ? $data : [];
+      }
+
+      fclose($handle);
+      return $rows;
+    }
+
+    $ioFactoryClass = '\\PhpOffice\\PhpSpreadsheet\\IOFactory';
+    if (!class_exists($ioFactoryClass)) {
+      throw new \RuntimeException('XLSX/XLS import requires PhpSpreadsheet. Install it or upload the file as CSV.');
+    }
+
+    $spreadsheet = $ioFactoryClass::load($tmpName);
+    $sheet = $spreadsheet->getActiveSheet();
+    $rows = [];
+    foreach ($sheet->toArray(null, true, true, false) as $row) {
+      $rows[] = is_array($row) ? $row : [];
+    }
+    $spreadsheet->disconnectWorksheets();
+
+    return $rows;
+  }
+
+  private function buildManpowerImportColumnMap(array $header): array {
+    $map = [];
+    foreach ($header as $index => $label) {
+      $key = $this->normalizeManpowerImportHeader((string)$label);
+      if ($key !== '') {
+        $map[$key] = (int)$index;
+      }
+    }
+
+    $aliases = [
+      'agency_id' => ['agency_id', 'agencyid', 'agency'],
+      'agency_employee_id' => ['employee_id', 'agency_employee_id', 'agencyemployeeid', 'employeeid', 'id_no', 'id_number'],
+      'employee_no' => ['employee_number', 'employee_no', 'employeeno', 'system_employee_number'],
+      'first_name' => ['first_name', 'firstname', 'first'],
+      'last_name' => ['last_name', 'lastname', 'last', 'surname'],
+      'position' => ['position_designation', 'position', 'designation'],
+      'daily_rate' => ['daily_rate', 'daily'],
+      'hourly_rate' => ['hourly_rate', 'hourly'],
+      'biometrics_uid' => ['biometrics_uid', 'biometric_uid', 'bio_uid', 'uid'],
+      'status' => ['status'],
+    ];
+
+    $resolved = [];
+    foreach ($aliases as $field => $keys) {
+      foreach ($keys as $key) {
+        if (array_key_exists($key, $map)) {
+          $resolved[$field] = $map[$key];
+          break;
+        }
+      }
+    }
+
+    return $resolved;
+  }
+
+  private function normalizeManpowerImportHeader(string $label): string {
+    $label = strtolower(trim($label));
+    $label = preg_replace('/[^a-z0-9]+/', '_', $label) ?? '';
+    return trim($label, '_');
+  }
+
+  private function getManpowerImportValue(array $row, array $colMap, string $field): string {
+    if (!array_key_exists($field, $colMap)) {
+      return '';
+    }
+
+    $index = (int)$colMap[$field];
+    return trim((string)($row[$index] ?? ''));
+  }
+
+  private function resolveManpowerImportAgencyId(array $user, string $agencyCell): int {
+    if (($user['role'] ?? '') === 'agency') {
+      return (int)($user['agency_id'] ?? 0);
+    }
+
+    $agencyCell = trim($agencyCell);
+    if ($agencyCell === '') {
+      return 0;
+    }
+
+    if (ctype_digit($agencyCell) || is_numeric($agencyCell)) {
+      return (int)$agencyCell;
+    }
+
+    foreach ($this->agenciesForUser($user) as $agency) {
+      if (strcasecmp(trim((string)($agency['name'] ?? '')), $agencyCell) === 0) {
+        return (int)($agency['id'] ?? 0);
+      }
+    }
+
+    return 0;
+  }
+
+  private function isManpowerImportRowEmpty(array $row): bool {
+    foreach ($row as $cell) {
+      if (trim((string)$cell) !== '') {
+        return false;
+      }
+    }
+    return true;
+  }
+
   public function create(): void {
     Auth::requireRole('admin','agency');
     $this->redirect('/employees');
@@ -208,21 +716,35 @@ final class EmployeesController extends BaseController {
       $first = $this->cleanText($_POST['first_name'] ?? '');
       $last = $this->cleanText($_POST['last_name'] ?? '');
       $position = $this->cleanText($_POST['position'] ?? '');
+      $agencyEmployeeId = $this->cleanText($_POST['agency_employee_id'] ?? '');
+      $employeeNo = Employee::nextEmployeeNo($agencyId);
 
-      if ($first === '' || $last === '' || $position === '') {
-        flash_set('error', 'First name, last name, and position/designation are required.');
+      if ($agencyEmployeeId === '' || $first === '' || $last === '' || $position === '') {
+        flash_set('error', 'Employee ID, first name, last name, and position/designation are required.');
         $this->redirect('/employees');
         return;
       }
 
-      $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
-      $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+      if ($this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId)) {
+        flash_set('error', 'Employee ID is already used by another manpower record in this agency.');
+        $this->redirect('/employees');
+        return;
+      }
 
-      $employeeNo = Employee::nextEmployeeNo($agencyId);
+      $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
+      if ($positionRate === null) {
+        flash_set('error', 'Position/designation must match an active position for your agency.');
+        $this->redirect('/employees');
+        return;
+      }
+
+      $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+      $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
       $newEmpId = Employee::create([
         'agency_id' => $agencyId,
         'employee_no' => $employeeNo,
+        'agency_employee_id' => $agencyEmployeeId,
         'first_name' => $first,
         'last_name' => $last,
         'position' => $position,
@@ -238,8 +760,9 @@ final class EmployeesController extends BaseController {
         'action' => 'create',
         'description' =>
           "Manpower Created (by Agency)\n" .
-          "Employee ID: {$newEmpId}\n" .
-          "Employee No: {$employeeNo}\n" .
+          "System Record ID: {$newEmpId}\n" .
+          "Employee Number: {$employeeNo}\n" .
+          "Employee ID: {$agencyEmployeeId}\n" .
           "Name: {$first} {$last}\n" .
           "Position: {$position}\n" .
           "Agency ID: {$agencyId}\n" .
@@ -248,7 +771,15 @@ final class EmployeesController extends BaseController {
           "System User: not created",
       ]);
 
-      flash_set('success', 'Manpower added successfully. No approval needed.');
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients($agencyId, [], ['admin'], [], [(int)Auth::id()]),
+        'manpower_ready_for_biometrics',
+        'New Manpower Ready for Biometrics',
+        "{$first} {$last} was added by the agency as {$position}. Please prepare biometrics enrollment or UID mapping for employee no. {$employeeNo}.",
+        '/biometrics'
+      );
+
+      flash_set('success', 'Manpower added successfully. No approval needed. Use the Files action to add 201 files and supporting documents.');
       $this->redirect('/employees');
       return;
     }
@@ -269,11 +800,25 @@ final class EmployeesController extends BaseController {
     $first = $this->cleanText($_POST['first_name'] ?? '');
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
+    $employeeNo = $this->cleanText($_POST['employee_no'] ?? '');
+    $agencyEmployeeId = $this->cleanText($_POST['agency_employee_id'] ?? '');
     $photoUploadError = null;
     $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
 
-    if ($first === '' || $last === '' || $position === '') {
-      flash_set('error', 'First name, last name, and position/designation are required.');
+    if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
+      flash_set('error', 'Employee Number, first name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($this->employeeNoExistsForAgency($agencyId, $employeeNo)) {
+      flash_set('error', 'Employee Number is already used by another manpower record in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($agencyEmployeeId !== '' && $this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId)) {
+      flash_set('error', 'Employee ID is already used by another manpower record in this agency.');
       $this->redirect('/employees');
       return;
     }
@@ -285,8 +830,15 @@ final class EmployeesController extends BaseController {
     }
 
     $status = $this->normalizeStatus($_POST['status'] ?? 'active');
-    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? 0));
-    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? 0));
+    $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
+    if ($positionRate === null) {
+      flash_set('error', 'Position/designation must match an active position for the selected agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+    $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
 
     $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
@@ -316,11 +868,10 @@ final class EmployeesController extends BaseController {
       }
     }
 
-    $employeeNo = Employee::nextEmployeeNo($agencyId);
-
     $newEmpId = Employee::create([
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
+      'agency_employee_id' => $agencyEmployeeId,
       'first_name' => $first,
       'last_name' => $last,
       'position' => $position,
@@ -351,8 +902,9 @@ final class EmployeesController extends BaseController {
       'action' => 'create',
       'description' =>
         "Manpower Created\n" .
-        "Employee ID: {$newEmpId}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$newEmpId}\n" .
+        "Employee Number: {$employeeNo}\n" .
+        "Employee ID: " . ($agencyEmployeeId !== '' ? $agencyEmployeeId : 'N/A') . "\n" .
         "Name: {$first} {$last}\n" .
         "Position: {$position}\n" .
         "Agency ID: {$agencyId}\n" .
@@ -369,6 +921,7 @@ final class EmployeesController extends BaseController {
         ? ' Employee photo uploaded successfully.'
         : ' Employee photo could not be saved, so a fallback avatar will still be used.';
     }
+    $successMessage .= ' Use the Files action to add 201 files and supporting documents.';
 
     flash_set('success', $successMessage);
     $this->redirect('/employees');
@@ -487,7 +1040,14 @@ final class EmployeesController extends BaseController {
     }
 
     $u = Auth::user();
-    $agencyId = $this->resolveAgencyIdForWrite($u, (int)($_POST['agency_id'] ?? 0));
+    $photoFile = $_FILES['photo'] ?? null;
+    $photoWasProvided = is_array($photoFile)
+      && (int)($photoFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    $postedAgencyId = (int)($_POST['agency_id'] ?? 0);
+    if ($photoWasProvided && $postedAgencyId <= 0) {
+      $postedAgencyId = (int)($emp['agency_id'] ?? 0);
+    }
+    $agencyId = $this->resolveAgencyIdForWrite($u, $postedAgencyId);
 
     if (!$this->canManageAgency($u, (int)$emp['agency_id'])) {
       http_response_code(403);
@@ -504,13 +1064,20 @@ final class EmployeesController extends BaseController {
     $first = $this->cleanText($_POST['first_name'] ?? '');
     $last = $this->cleanText($_POST['last_name'] ?? '');
     $position = $this->cleanText($_POST['position'] ?? '');
+    $employeeNo = $this->cleanText($_POST['employee_no'] ?? '');
+    $agencyEmployeeId = $this->cleanText(
+      array_key_exists('agency_employee_id', $_POST)
+        ? (string)$_POST['agency_employee_id']
+        : (string)($emp['agency_employee_id'] ?? '')
+    );
     $photoUploadError = null;
-    $photoUpload = $this->validatedEmployeePhotoUpload($_FILES['photo'] ?? null, $photoUploadError);
+    $photoUpload = $this->validatedEmployeePhotoUpload($photoFile, $photoUploadError);
 
-    if ($first === '' || $last === '' || $position === '') {
-      flash_set('error', 'First name, last name, and position/designation are required.');
-      $this->redirect('/employees');
-      return;
+    if ($photoWasProvided) {
+      $first = $first !== '' ? $first : $this->cleanText((string)($emp['first_name'] ?? ''));
+      $last = $last !== '' ? $last : $this->cleanText((string)($emp['last_name'] ?? ''));
+      $position = $position !== '' ? $position : $this->cleanText((string)($emp['position'] ?? ''));
+      $employeeNo = $employeeNo !== '' ? $employeeNo : $this->cleanText((string)($emp['employee_no'] ?? ''));
     }
 
     if ($photoUploadError !== null) {
@@ -519,16 +1086,40 @@ final class EmployeesController extends BaseController {
       return;
     }
 
-    $status = $this->normalizeStatus($_POST['status'] ?? ($emp['status'] ?? 'active'));
-    $dailyRate = max(0, (float)($_POST['daily_rate'] ?? $emp['daily_rate'] ?? 0));
-    $hourlyRate = max(0, (float)($_POST['hourly_rate'] ?? $emp['hourly_rate'] ?? 0));
-
-    $employeeNo = trim((string)($emp['employee_no'] ?? ''));
-    if ($employeeNo === '') {
-      $employeeNo = Employee::nextEmployeeNo((int)$emp['agency_id']);
+    if ($employeeNo === '' || $first === '' || $last === '' || $position === '') {
+      flash_set('error', 'Employee Number, first name, last name, and position/designation are required.');
+      $this->redirect('/employees');
+      return;
     }
 
-    $bioUidRaw = trim((string)($_POST['biometrics_uid'] ?? ''));
+    if ($this->employeeNoExistsForAgency($agencyId, $employeeNo, $id)) {
+      flash_set('error', 'Employee Number is already used by another manpower record in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    if ($agencyEmployeeId !== '' && $this->agencyEmployeeIdExistsForAgency($agencyId, $agencyEmployeeId, $id)) {
+      flash_set('error', 'Employee ID is already used by another manpower record in this agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $status = $this->normalizeStatus($_POST['status'] ?? ($emp['status'] ?? 'active'));
+    $positionRate = $this->payrollPositionRateForAgency($agencyId, $position);
+    if ($positionRate === null) {
+      flash_set('error', 'Position/designation must match an active position for the selected agency.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $dailyRate = (float)($positionRate['daily_rate'] ?? 0);
+    $hourlyRate = (float)($positionRate['hourly_rate'] ?? 0);
+
+    $bioUidRaw = trim((string)(
+      array_key_exists('biometrics_uid', $_POST)
+        ? $_POST['biometrics_uid']
+        : ($emp['biometrics_uid'] ?? '')
+    ));
     $bioUid = ($bioUidRaw === '') ? null : $bioUidRaw;
 
     if ($bioUid !== null && $this->findBiometricConflictForAgency($agencyId, $bioUid, $id)) {
@@ -559,6 +1150,8 @@ final class EmployeesController extends BaseController {
     $oldAgencyId = (int)($emp['agency_id'] ?? 0);
     $oldPosition = (string)($emp['position'] ?? '');
     $oldStatus = (string)($emp['status'] ?? 'active');
+    $oldEmployeeNo = (string)($emp['employee_no'] ?? '');
+    $oldAgencyEmployeeId = (string)($emp['agency_employee_id'] ?? '');
     $oldBioUid = trim((string)($emp['biometrics_uid'] ?? ''));
     $oldDailyRate = (float)($emp['daily_rate'] ?? 0);
     $oldHourlyRate = (float)($emp['hourly_rate'] ?? 0);
@@ -566,6 +1159,7 @@ final class EmployeesController extends BaseController {
     Employee::update($id, [
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
+      'agency_employee_id' => $agencyEmployeeId,
       'first_name' => $first,
       'last_name' => $last,
       'position' => $position,
@@ -599,6 +1193,12 @@ final class EmployeesController extends BaseController {
     if ($oldStatus !== $status) {
       $changes[] = "Status: {$oldStatus} -> {$status}";
     }
+    if ($oldEmployeeNo !== $employeeNo) {
+      $changes[] = "Employee Number: {$oldEmployeeNo} -> {$employeeNo}";
+    }
+    if ($oldAgencyEmployeeId !== $agencyEmployeeId) {
+      $changes[] = "Employee ID: " . ($oldAgencyEmployeeId !== '' ? $oldAgencyEmployeeId : 'N/A') . " -> " . ($agencyEmployeeId !== '' ? $agencyEmployeeId : 'N/A');
+    }
     if ($oldBioUid !== (string)($bioUid ?? '')) {
       $changes[] = "Biometrics UID: " . ($oldBioUid !== '' ? $oldBioUid : 'NULL') . " -> " . ($bioUid ?? 'NULL');
     }
@@ -611,14 +1211,14 @@ final class EmployeesController extends BaseController {
     if ($photoUploadSaved) {
       $changes[] = "Photo: updated";
     }
-
     AuditLog::create([
       'user_id' => (int)Auth::id(),
       'action' => 'update',
       'description' =>
         "Manpower Updated\n" .
-        "Employee ID: {$id}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$id}\n" .
+        "Employee Number: {$employeeNo}\n" .
+        "Employee ID: " . ($agencyEmployeeId !== '' ? $agencyEmployeeId : 'N/A') . "\n" .
         "Name: {$first} {$last}\n" .
         "Agency ID: {$agencyId}\n" .
         (!empty($changes) ? implode("\n", $changes) : "No material field changes captured"),
@@ -630,8 +1230,68 @@ final class EmployeesController extends BaseController {
         ? ' Employee photo updated successfully.'
         : ' Employee photo could not be saved, so the previous image was kept.';
     }
-
     flash_set('success', $successMessage);
+    $this->redirect('/employees');
+  }
+
+  public function storeEmployeeFile(): void {
+    Auth::requireRole('admin','agency');
+
+    $employeeId = (int)($_POST['employee_id'] ?? 0);
+    $employee = Employee::find($employeeId);
+    if (!$employee) {
+      flash_set('error', 'Employee not found.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $u = Auth::user();
+    if (!$this->canManageAgency($u, (int)($employee['agency_id'] ?? 0))) {
+      http_response_code(403);
+      echo "Forbidden";
+      exit;
+    }
+
+    $fileUploadErrors = [];
+    $fileUploads = $this->validatedEmployeeFileUploads($_FILES['employee_file'] ?? null, $fileUploadErrors);
+    if (!empty($fileUploadErrors) || empty($fileUploads)) {
+      flash_set('error', !empty($fileUploadErrors) ? implode(' ', $fileUploadErrors) : 'Please choose one or more 201 or employee documents to upload.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $storedNames = [];
+    try {
+      foreach ($fileUploads as $fileUpload) {
+        $storedFilePath = $this->storeEmployeeFileUpload($employeeId, $fileUpload);
+        $this->createEmployeeFileRecord(
+          $employeeId,
+          $storedFilePath,
+          (string)($fileUpload['original_name'] ?? ''),
+          (string)($fileUpload['extension'] ?? '')
+        );
+        $storedNames[] = (string)($fileUpload['original_name'] ?? basename(str_replace('\\', '/', $storedFilePath)));
+      }
+    } catch (\Throwable $e) {
+      flash_set('error', 'One or more employee files could not be saved.');
+      $this->redirect('/employees');
+      return;
+    }
+
+    $displayName = trim((string)($employee['first_name'] ?? '') . ' ' . (string)($employee['last_name'] ?? ''));
+    AuditLog::create([
+      'user_id' => (int)Auth::id(),
+      'action' => 'create',
+      'description' =>
+        "Employee File Uploaded\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: " . (string)($employee['employee_no'] ?? '') . "\n" .
+        "Name: {$displayName}\n" .
+        "Files: " . implode(', ', $storedNames),
+    ]);
+
+    $count = count($storedNames);
+    flash_set('success', $count === 1 ? 'Employee file uploaded successfully.' : "{$count} employee files uploaded successfully.");
     $this->redirect('/employees');
   }
 
@@ -672,6 +1332,7 @@ final class EmployeesController extends BaseController {
     Employee::update($id, [
       'agency_id' => $agencyId,
       'employee_no' => $employeeNo,
+      'agency_employee_id' => $emp['agency_employee_id'] ?? null,
       'first_name' => $first,
       'last_name' => $last,
       'position' => (string)($emp['position'] ?? ''),
@@ -687,8 +1348,8 @@ final class EmployeesController extends BaseController {
       'action' => 'update',
       'description' =>
         "Manpower Rate Updated\n" .
-        "Employee ID: {$id}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$id}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Name: {$first} {$last}\n" .
         "Agency ID: {$agencyId}\n" .
         "Daily Rate: {$oldDailyRate} -> {$dailyRate}\n" .
@@ -751,8 +1412,8 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Created\n" .
         "Proposal ID: {$proposalId}\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: " . ($employee['employee_no'] ?? '') . "\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: " . ($employee['employee_no'] ?? '') . "\n" .
         "Agency ID: {$agencyId}",
     ]);
 
@@ -796,12 +1457,19 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Submitted\n" .
         "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: {$agencyId}",
     ]);
 
+    $submittedAgency = Agency::find($agencyId);
+    $submittedCategory = $submittedAgency ? strtolower(trim((string)($submittedAgency['category'] ?? 'housekeeping'))) : 'housekeeping';
+    // Security proposals go only to the security head; housekeeping proposals go to operation and bu_head.
+    $notifyRoles = $submittedCategory === 'security'
+      ? ['agency', 'security_head']
+      : ['agency', 'operation', 'bu_head'];
+
     $this->pushWorkflowNotification(
-      $this->notificationRecipients($agencyId, ['agency', 'operation', 'security_head', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+      $this->notificationRecipients($agencyId, $notifyRoles, [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
       'schedule_proposal_submitted',
       'Manpower Schedule Proposal Submitted',
       "Schedule proposal #{$id} was submitted for review.",
@@ -855,28 +1523,56 @@ final class EmployeesController extends BaseController {
 
     $remarks = $this->cleanNullableText($_POST['remarks'] ?? null);
 
-    ManpowerScheduleProposal::operationApprove($id, (int)Auth::id(), $remarks);
+    if ($agencyCategory === 'security') {
+      // Security Head is the final approver for security agencies — no BU Head step.
+      ManpowerScheduleProposal::finalApprove($id, (int)Auth::id(), $remarks);
 
-    AuditLog::create([
-      'user_id' => (int)Auth::id(),
-      'action' => 'update',
-      'description' =>
-        "Manpower Schedule Proposal First Approved\n" .
-        "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
-        "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
-        "Approver Role: {$role}",
-    ]);
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'update',
+        'description' =>
+          "Manpower Schedule Proposal Approved (Security)\n" .
+          "Proposal ID: {$id}\n" .
+          "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+          "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
+          "Approver Role: {$role}",
+      ]);
 
-    $this->pushWorkflowNotification(
-      $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
-      'schedule_proposal_first_approved',
-      'Schedule Proposal First Approved',
-      "Schedule proposal #{$id} was approved and is now waiting for BU Head final approval.",
-      '/employees'
-    );
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'operation'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+        'schedule_proposal_approved',
+        'Schedule Proposal Approved',
+        "Schedule proposal #{$id} was approved by the Security Head and applied to the employee record.",
+        '/employees'
+      );
 
-    flash_set('success', 'Schedule proposal approved and forwarded for BU Head final approval.');
+      flash_set('success', 'Manpower schedule proposal approved and applied to employee record.');
+    } else {
+      // Housekeeping: first-level approval, forwarded to BU Head.
+      ManpowerScheduleProposal::operationApprove($id, (int)Auth::id(), $remarks);
+
+      AuditLog::create([
+        'user_id' => (int)Auth::id(),
+        'action' => 'update',
+        'description' =>
+          "Manpower Schedule Proposal First Approved\n" .
+          "Proposal ID: {$id}\n" .
+          "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+          "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
+          "Approver Role: {$role}",
+      ]);
+
+      $this->pushWorkflowNotification(
+        $this->notificationRecipients((int)($proposal['agency_id'] ?? 0), ['agency', 'bu_head'], [], [(int)($proposal['requested_by'] ?? 0), (int)Auth::id()]),
+        'schedule_proposal_first_approved',
+        'Schedule Proposal First Approved',
+        "Schedule proposal #{$id} was approved and is now waiting for BU Head final approval.",
+        '/employees'
+      );
+
+      flash_set('success', 'Schedule proposal approved and forwarded for BU Head final approval.');
+    }
+
     $this->redirect('/employees');
   }
 
@@ -898,6 +1594,14 @@ final class EmployeesController extends BaseController {
       return;
     }
 
+    $agency = Agency::find((int)($proposal['agency_id'] ?? 0));
+    $agencyCategory = $agency ? strtolower(trim((string)($agency['category'] ?? 'housekeeping'))) : 'housekeeping';
+    if ($agencyCategory === 'security') {
+      flash_set('error', 'Security agency proposals are approved directly by the Security Head.');
+      $this->redirect('/employees');
+      return;
+    }
+
     $u = Auth::user();
     if (!$this->canViewAgencyScoped($u, (int)($proposal['agency_id'] ?? 0))) {
       http_response_code(403);
@@ -915,7 +1619,7 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Final Approved\n" .
         "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: " . (int)($proposal['agency_id'] ?? 0),
     ]);
 
@@ -983,7 +1687,7 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Schedule Proposal Rejected\n" .
         "Proposal ID: {$id}\n" .
-        "Employee ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
+        "System Record ID: " . (int)($proposal['employee_id'] ?? 0) . "\n" .
         "Agency ID: " . (int)($proposal['agency_id'] ?? 0) . "\n" .
         "Remarks: " . ($remarks ?? ''),
     ]);
@@ -1027,8 +1731,8 @@ final class EmployeesController extends BaseController {
       'action' => 'deactivate',
       'description' =>
         "Manpower Deactivated\n" .
-        "Employee ID: {$id}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$id}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Name: {$fullName}\n" .
         "Biometrics UID: cleared",
     ]);
@@ -1170,8 +1874,8 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Posting Final Approved by BU Head\n" .
         "Request ID: {$id}\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Agency ID: {$agencyId}\n" .
         "System User: not created",
     ]);
@@ -1268,8 +1972,8 @@ final class EmployeesController extends BaseController {
       'description' =>
         "Manpower Posting Approved by Security Head\n" .
         "Request ID: {$id}\n" .
-        "Employee ID: {$employeeId}\n" .
-        "Employee No: {$employeeNo}\n" .
+        "System Record ID: {$employeeId}\n" .
+        "Employee Number: {$employeeNo}\n" .
         "Agency ID: {$agencyId}",
     ]);
 
@@ -1400,6 +2104,48 @@ final class EmployeesController extends BaseController {
 
     $buildingIds = $this->userBuildingIds($user);
     return Agency::overlapsBuildings($agency, $buildingIds);
+  }
+
+  private function employeeNoExistsForAgency(int $agencyId, string $employeeNo, ?int $excludeEmployeeId = null): bool {
+    $employeeNo = trim($employeeNo);
+    if ($agencyId <= 0 || $employeeNo === '') {
+      return false;
+    }
+
+    $sql = "SELECT id FROM employees WHERE agency_id = ? AND LOWER(employee_no) = LOWER(?)";
+    $params = [$agencyId, $employeeNo];
+
+    if ($excludeEmployeeId !== null && $excludeEmployeeId > 0) {
+      $sql .= " AND id <> ?";
+      $params[] = $excludeEmployeeId;
+    }
+
+    $sql .= " LIMIT 1";
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    return (bool)$st->fetchColumn();
+  }
+
+  private function agencyEmployeeIdExistsForAgency(int $agencyId, string $agencyEmployeeId, ?int $excludeEmployeeId = null): bool {
+    $agencyEmployeeId = trim($agencyEmployeeId);
+    if ($agencyId <= 0 || $agencyEmployeeId === '') {
+      return false;
+    }
+
+    $sql = "SELECT id FROM employees WHERE agency_id = ? AND LOWER(agency_employee_id) = LOWER(?)";
+    $params = [$agencyId, $agencyEmployeeId];
+
+    if ($excludeEmployeeId !== null && $excludeEmployeeId > 0) {
+      $sql .= " AND id <> ?";
+      $params[] = $excludeEmployeeId;
+    }
+
+    $sql .= " LIMIT 1";
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
+
+    return (bool)$st->fetchColumn();
   }
 
   private function canAccessEmployeeRecord(array $user, array $employee): bool {
@@ -1645,14 +2391,20 @@ final class EmployeesController extends BaseController {
     return $ids;
   }
 
-  private function payrollPositionProfiles(): array {
+  private function payrollPositionProfiles(?int $agencyId = null): array {
+    DB::pdo()->exec("
+      ALTER TABLE payroll_positions
+      ADD COLUMN IF NOT EXISTS agency_id INT NULL AFTER id
+    ");
+
     DB::pdo()->exec("
       ALTER TABLE payroll_positions
       ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER multiplier_profile_id
     ");
 
-    $st = DB::pdo()->query("
+    $sql = "
       SELECT
+        agency_id,
         position_name,
         rates_description,
         monthly_salary,
@@ -1661,7 +2413,16 @@ final class EmployeesController extends BaseController {
       FROM payroll_positions
       WHERE is_active = 1
       ORDER BY position_name ASC
-    ");
+    ";
+    $params = [];
+
+    if ($agencyId !== null && $agencyId > 0) {
+      $sql = str_replace('WHERE is_active = 1', 'WHERE is_active = 1 AND agency_id = ?', $sql);
+      $params[] = $agencyId;
+    }
+
+    $st = DB::pdo()->prepare($sql);
+    $st->execute($params);
 
     $rows = $st ? $st->fetchAll() : [];
     $profiles = [];
@@ -1678,6 +2439,7 @@ final class EmployeesController extends BaseController {
         }
 
         $profiles[] = [
+          'agency_id' => (int)($row['agency_id'] ?? 0),
           'position_name' => $name,
           'rates_description' => (string)($row['rates_description'] ?? ''),
           'monthly_salary' => (float)($row['monthly_salary'] ?? 0),
@@ -1688,6 +2450,124 @@ final class EmployeesController extends BaseController {
     }
 
     return $profiles;
+  }
+
+  private function payrollPositionRateMap(): array {
+    $map = [];
+
+    foreach ($this->payrollPositionProfiles() as $profile) {
+      $agencyId = (int)($profile['agency_id'] ?? 0);
+      $key = $this->normalizePositionLookupKey((string)($profile['position_name'] ?? ''));
+      if ($agencyId <= 0 || $key === '') {
+        continue;
+      }
+
+      if (!isset($map[$agencyId])) {
+        $map[$agencyId] = [];
+      }
+
+      $map[$agencyId][$key] = [
+        'daily_rate' => (float)($profile['daily_rate'] ?? 0),
+        'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
+      ];
+    }
+
+    return $map;
+  }
+
+  private function payrollPositionRateForAgency(int $agencyId, string $position): ?array {
+    if ($agencyId <= 0) {
+      return null;
+    }
+
+    $lookupKey = $this->normalizePositionLookupKey($position);
+    if ($lookupKey === '') {
+      return null;
+    }
+
+    foreach ($this->payrollPositionProfiles($agencyId) as $profile) {
+      if ($this->normalizePositionLookupKey((string)($profile['position_name'] ?? '')) !== $lookupKey) {
+        continue;
+      }
+
+      return [
+        'daily_rate' => (float)($profile['daily_rate'] ?? 0),
+        'hourly_rate' => (float)($profile['hourly_rate'] ?? 0),
+      ];
+    }
+
+    return null;
+  }
+
+  private function normalizePositionLookupKey(string $position): string {
+    $position = strtolower(trim($position));
+    $position = preg_replace('/\s+/', ' ', $position) ?? '';
+    return $position;
+  }
+
+  private function ensureEmployeeFilesTable(): void {
+    DB::pdo()->exec("
+      CREATE TABLE IF NOT EXISTS employee_files (
+        id INT NOT NULL AUTO_INCREMENT,
+        employee_id INT NOT NULL,
+        file_path VARCHAR(255) NOT NULL,
+        original_name VARCHAR(255) DEFAULT NULL,
+        file_type VARCHAR(50) DEFAULT NULL,
+        uploaded_by INT DEFAULT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_employee_files_employee (employee_id),
+        KEY idx_employee_files_uploaded_by (uploaded_by)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    ");
+  }
+
+  private function employeeFilesByEmployeeIds(array $employeeIds): array {
+    $employeeIds = array_values(array_unique(array_filter(array_map('intval', $employeeIds), static fn(int $id): bool => $id > 0)));
+    if (empty($employeeIds)) {
+      return [];
+    }
+
+    $this->ensureEmployeeFilesTable();
+
+    $placeholders = implode(',', array_fill(0, count($employeeIds), '?'));
+    $st = DB::pdo()->prepare("
+      SELECT id, employee_id, file_path, original_name, file_type, uploaded_by, created_at
+      FROM employee_files
+      WHERE employee_id IN ({$placeholders})
+      ORDER BY created_at DESC, id DESC
+    ");
+    $st->execute($employeeIds);
+
+    $grouped = [];
+    foreach ($st->fetchAll() as $row) {
+      $employeeId = (int)($row['employee_id'] ?? 0);
+      if ($employeeId <= 0) {
+        continue;
+      }
+      if (!isset($grouped[$employeeId])) {
+        $grouped[$employeeId] = [];
+      }
+      $grouped[$employeeId][] = $row;
+    }
+
+    return $grouped;
+  }
+
+  private function createEmployeeFileRecord(int $employeeId, string $filePath, string $originalName, string $fileType): void {
+    $this->ensureEmployeeFilesTable();
+
+    $st = DB::pdo()->prepare("
+      INSERT INTO employee_files (employee_id, file_path, original_name, file_type, uploaded_by, created_at)
+      VALUES (?, ?, ?, ?, ?, NOW())
+    ");
+    $st->execute([
+      $employeeId,
+      $filePath,
+      $originalName !== '' ? $originalName : basename(str_replace('\\', '/', $filePath)),
+      $fileType !== '' ? $fileType : null,
+      Auth::id() ? (int)Auth::id() : null,
+    ]);
   }
 
   private function findBiometricConflictForAgency(
@@ -1735,7 +2615,9 @@ final class EmployeesController extends BaseController {
     }
 
     if ($uploadError !== UPLOAD_ERR_OK) {
-      $error = 'Employee photo upload failed. Please try again.';
+      $error = in_array($uploadError, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+        ? 'Employee photo must be 5 MB or smaller.'
+        : 'Employee photo upload failed. Please try again.';
       return null;
     }
 
@@ -1800,6 +2682,112 @@ final class EmployeesController extends BaseController {
     ];
   }
 
+  private function validatedEmployeeFileUpload($file, ?string &$error = null): ?array {
+    $error = null;
+
+    if (!is_array($file)) {
+      return null;
+    }
+
+    $uploadError = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($uploadError === UPLOAD_ERR_NO_FILE) {
+      return null;
+    }
+
+    if ($uploadError !== UPLOAD_ERR_OK) {
+      $error = 'Employee file upload failed. Please try again.';
+      return null;
+    }
+
+    $tmpName = trim((string)($file['tmp_name'] ?? ''));
+    $originalName = trim((string)($file['name'] ?? 'employee_file'));
+    $size = (int)($file['size'] ?? 0);
+
+    if ($tmpName === '' || (!is_uploaded_file($tmpName) && !is_file($tmpName))) {
+      $error = 'Employee file upload failed because the temporary file is missing.';
+      return null;
+    }
+
+    if ($size <= 0) {
+      $error = 'Employee file upload is empty.';
+      return null;
+    }
+
+    if ($size > (10 * 1024 * 1024)) {
+      $error = 'Employee file must be 10 MB or smaller.';
+      return null;
+    }
+
+    $ext = strtolower((string)pathinfo($originalName, PATHINFO_EXTENSION));
+    $allowedExtensions = [
+      'pdf' => 'pdf',
+      'doc' => 'doc',
+      'docx' => 'docx',
+      'xls' => 'xls',
+      'xlsx' => 'xlsx',
+      'csv' => 'csv',
+      'jpg' => 'jpg',
+      'jpeg' => 'jpg',
+      'png' => 'png',
+      'webp' => 'webp',
+    ];
+
+    if (!isset($allowedExtensions[$ext])) {
+      $error = 'Supported employee file formats are PDF, DOC, DOCX, XLS, XLSX, CSV, JPG, PNG, and WEBP.';
+      return null;
+    }
+
+    return [
+      'tmp_name' => $tmpName,
+      'extension' => $allowedExtensions[$ext],
+      'original_name' => $originalName,
+    ];
+  }
+
+  private function validatedEmployeeFileUploads($files, array &$errors = []): array {
+    $errors = [];
+
+    if (!is_array($files)) {
+      return [];
+    }
+
+    $normalizedFiles = [];
+    if (is_array($files['name'] ?? null)) {
+      $count = count($files['name']);
+      for ($i = 0; $i < $count; $i++) {
+        $normalizedFiles[] = [
+          'name' => $files['name'][$i] ?? '',
+          'type' => is_array($files['type'] ?? null) ? ($files['type'][$i] ?? '') : '',
+          'tmp_name' => is_array($files['tmp_name'] ?? null) ? ($files['tmp_name'][$i] ?? '') : '',
+          'error' => is_array($files['error'] ?? null) ? ($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE,
+          'size' => is_array($files['size'] ?? null) ? ($files['size'][$i] ?? 0) : 0,
+        ];
+      }
+    } else {
+      $normalizedFiles[] = $files;
+    }
+
+    $validUploads = [];
+    foreach ($normalizedFiles as $file) {
+      $uploadError = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+      if ($uploadError === UPLOAD_ERR_NO_FILE) {
+        continue;
+      }
+
+      $error = null;
+      $upload = $this->validatedEmployeeFileUpload($file, $error);
+      if ($error !== null || $upload === null) {
+        $name = trim((string)($file['name'] ?? 'Selected file'));
+        $errors[] = ($name !== '' ? $name . ': ' : '') . ($error ?? 'File could not be validated.');
+        continue;
+      }
+
+      $validUploads[] = $upload;
+    }
+
+    return $validUploads;
+  }
+
   private function storeEmployeePhotoUpload(int $employeeId, array $upload, ?string $existingPhotoPath = null): string {
     $employeeId = (int)$employeeId;
     if ($employeeId <= 0) {
@@ -1844,8 +2832,55 @@ final class EmployeesController extends BaseController {
       . DIRECTORY_SEPARATOR . 'employees';
   }
 
+  private function storeEmployeeFileUpload(int $employeeId, array $upload, ?string $existingFilePath = null): string {
+    $employeeId = (int)$employeeId;
+    if ($employeeId <= 0) {
+      throw new \RuntimeException('Employee file cannot be saved without a valid employee ID.');
+    }
+
+    $tmpName = trim((string)($upload['tmp_name'] ?? ''));
+    $extension = trim((string)($upload['extension'] ?? ''));
+    if ($tmpName === '' || $extension === '') {
+      throw new \RuntimeException('Employee file upload data is incomplete.');
+    }
+
+    $dir = $this->employeeFileUploadDir();
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+      throw new \RuntimeException('Employee file directory could not be created.');
+    }
+
+    $filename = 'employee_' . $employeeId . '_' . str_replace('.', '', uniqid('', true)) . '.' . $extension;
+    $destination = $dir . DIRECTORY_SEPARATOR . $filename;
+    $moved = is_uploaded_file($tmpName)
+      ? @move_uploaded_file($tmpName, $destination)
+      : @rename($tmpName, $destination);
+
+    if (!$moved) {
+      throw new \RuntimeException('Employee file could not be moved to storage.');
+    }
+
+    $filePath = '/assets/uploads/employees/files/' . $filename;
+
+    if ($existingFilePath !== null && trim($existingFilePath) !== '' && trim($existingFilePath) !== $filePath) {
+      $this->deleteEmployeeFile($existingFilePath);
+    }
+
+    return $filePath;
+  }
+
+  private function employeeFileUploadDir(): string {
+    return $this->employeePhotoUploadDir() . DIRECTORY_SEPARATOR . 'files';
+  }
+
   private function deleteEmployeePhotoFile(?string $photoPath): void {
     $path = $this->employeePhotoFilePath($photoPath);
+    if ($path !== null && is_file($path)) {
+      @unlink($path);
+    }
+  }
+
+  private function deleteEmployeeFile(?string $filePath): void {
+    $path = $this->employeeFilePath($filePath);
     if ($path !== null && is_file($path)) {
       @unlink($path);
     }
@@ -1871,6 +2906,26 @@ final class EmployeesController extends BaseController {
     return $this->employeePhotoUploadDir() . DIRECTORY_SEPARATOR . $fileName;
   }
 
+  private function employeeFilePath(?string $filePath): ?string {
+    $filePath = trim((string)$filePath);
+    if ($filePath === '') {
+      return null;
+    }
+
+    $normalized = str_replace('\\', '/', $filePath);
+    $prefix = '/assets/uploads/employees/files/';
+    if (!str_starts_with($normalized, $prefix)) {
+      return null;
+    }
+
+    $fileName = basename($normalized);
+    if ($fileName === '' || $fileName === '.' || $fileName === '..') {
+      return null;
+    }
+
+    return $this->employeeFileUploadDir() . DIRECTORY_SEPARATOR . $fileName;
+  }
+
   private function cleanText(string $value): string {
     $value = trim($value);
     $value = preg_replace('/\s+/', ' ', $value);
@@ -1884,6 +2939,12 @@ final class EmployeesController extends BaseController {
 
     $value = $this->cleanText((string)$value);
     return $value === '' ? null : $value;
+  }
+
+  private function normalizeEmployeePhotoImportKey(string $employeeNo): string {
+    $employeeNo = trim($employeeNo);
+    $employeeNo = preg_replace('/\s+/', '', $employeeNo);
+    return strtolower((string)$employeeNo);
   }
 
   private function normalizeStatus(string $status): string {

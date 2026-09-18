@@ -9,8 +9,29 @@ $u = Auth::user();
 $path = Response::requestPath();
 
 $isAuthPage = strpos($path, '/login') !== false || strpos($path, '/auth') !== false || $path === '/change-password';
+$faviconVersionPath = __DIR__ . '/../../../public/favicon/site.webmanifest';
+$faviconVersion = is_file($faviconVersionPath) ? (string)filemtime($faviconVersionPath) : '1';
+$faviconUrl = static fn(string $file): string => e(Response::url('/favicon/' . $file) . '?v=' . $faviconVersion);
+$brandLogoPath = __DIR__ . '/../../../public/favicon.png';
+$brandLogoVersion = is_file($brandLogoPath) ? (string)filemtime($brandLogoPath) : '1';
+$brandLogoUrl = Response::url('/favicon.png') . '?v=' . $brandLogoVersion;
 
 if ($isAuthPage) {
+  $authTitle = $title ?? 'Timekeeping Management System';
+  ?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="apple-touch-icon" sizes="180x180" href="<?= $faviconUrl('apple-touch-icon.png') ?>">
+  <link rel="icon" type="image/png" sizes="32x32" href="<?= $faviconUrl('favicon-32x32.png') ?>">
+  <link rel="icon" type="image/png" sizes="16x16" href="<?= $faviconUrl('favicon-16x16.png') ?>">
+  <link rel="manifest" href="<?= $faviconUrl('site.webmanifest') ?>">
+  <title><?= e($authTitle) ?></title>
+</head>
+<body>
+  <?php
   return;
 }
 
@@ -110,16 +131,16 @@ $canSeeCompanies = $role === 'admin';
 $canSeeAgencies = $role === 'admin';
 $canSeeHolidays = $role === 'admin';
 $canSeeCalendar = in_array($role, ['admin','operation','agency','bu_head','finance','finance_supervisor','security_head'], true);
-$canSeeAttendance = in_array($role, ['admin','operation','agency','bu_head','finance','finance_supervisor','security_head'], true);
+$canSeeAttendance = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
 $canSeeTimekeeping = in_array($role, ['admin','operation','agency','bu_head','security_head'], true);
 $canSeeOvertime = in_array($role, ['admin','agency','bu_head','security_head'], true);
 $canSeeDayoff = in_array($role, ['admin','agency','bu_head','security_head'], true);
 $canSeeReliever = in_array($role, ['admin','agency','bu_head','security_head'], true);
-$canSeePayroll = in_array($role, ['admin','operation','agency','finance','bu_head','treasury','finance_supervisor','security_head'], true);
-$canSeePayrollAnalytics = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head'], true);
-$canSeeRates = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head'], true);
-$canSeeTaxes = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head'], true);
-$canSeePosition = in_array($role, ['finance', 'finance_supervisor', 'admin'], true);
+$canSeePayroll = in_array($role, ['admin','operation','agency','finance','bu_head','treasury','security_head'], true);
+$canSeePayrollAnalytics = in_array($role, ['admin','finance','bu_head','finance_supervisor'], true);
+$canSeeRates = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head','agency'], true);
+$canSeeTaxes = in_array($role, ['admin','finance','bu_head','finance_supervisor','security_head','agency'], true);
+$canSeePosition = in_array($role, ['finance', 'finance_supervisor', 'admin', 'agency'], true);
 $payroll_open = str_starts_with($path, '/payroll') && !str_starts_with($path, '/payroll/analytics');
 $payroll_analytics_open = $path === '/payroll/analytics';
 
@@ -170,6 +191,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       }
     })();
   </script>
+  <link rel="apple-touch-icon" sizes="180x180" href="<?= $faviconUrl('apple-touch-icon.png') ?>">
+  <link rel="icon" type="image/png" sizes="32x32" href="<?= $faviconUrl('favicon-32x32.png') ?>">
+  <link rel="icon" type="image/png" sizes="16x16" href="<?= $faviconUrl('favicon-16x16.png') ?>">
+  <link rel="manifest" href="<?= $faviconUrl('site.webmanifest') ?>">
   <link rel="stylesheet" href="<?= e(Response::url('/assets/style.css') . '?v=' . $styleVersion) ?>">
   <title><?= e($title) ?></title>
 
@@ -388,9 +413,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     .app-flash-stack{
+      position:fixed;
+      top:calc(var(--top-h) + 18px);
+      right:24px;
+      z-index:1300;
       display:grid;
       gap:10px;
-      margin-bottom:16px;
+      width:min(420px, calc(100vw - 32px));
+      pointer-events:none;
     }
 
     .app-flash{
@@ -403,6 +433,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       justify-content:space-between;
       gap:12px;
       background:#fff;
+      pointer-events:auto;
+      transition:opacity .22s ease, transform .22s ease;
+    }
+
+    .app-flash.is-removing{
+      opacity:0;
+      transform:translateY(-8px);
     }
 
     .app-flash-success{
@@ -467,6 +504,13 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     @media (max-width: 768px){
+      .app-flash-stack{
+        top:calc(var(--top-h) + 12px);
+        right:16px;
+        left:16px;
+        width:auto;
+      }
+
       .live-notice-stack{
         top:calc(var(--top-h) + 12px);
         right:16px;
@@ -718,6 +762,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
     .navitem:hover .ico{
       color:#fff;
+    }
+
+    .navitem.active:hover .ico{
+      color: var(--sb-active-text);
     }
 
     .navitem .lbl{
@@ -1395,6 +1443,19 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       height:16px;
     }
 
+    .topbar-brand-mark img{
+      display:block;
+      position:absolute;
+      inset:0;
+      width:26px;
+      height:26px;
+      margin:auto;
+      border-radius:8px;
+      object-fit:contain;
+      object-position:center;
+      background:#ffffff;
+    }
+
     .topbar-brand-copy{
       display:grid;
       gap:2px;
@@ -2030,7 +2091,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     @media (max-width: 980px){
       .sb{
         top:0; left:0; bottom:0;
-        padding-top:var(--top-h);
+        padding-top:var(--mobile-sidebar-offset, var(--top-h));
         border-radius:0 20px 20px 0;
         transform: translateX(-100%);
         width: var(--sb-w-open);
@@ -2076,11 +2137,9 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         right: auto;
         height:auto;
         min-height: var(--top-h);
-        padding:10px 12px;
         align-items:flex-start;
         flex-wrap:wrap;
         margin-bottom:12px;
-        border-radius:0 0 18px 18px;
       }
 
       .topbar::after{
@@ -2177,14 +2236,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         border:0;
         box-shadow:none;
         border-radius:0;
+        gap:8px;
       }
 
       .content{
         padding: 8px 12px 16px;
-      }
-
-      .topbar-right{
-        gap:8px;
       }
 
       .att-header-agency{
@@ -2213,6 +2269,722 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         width:100%;
       }
     }
+    /* Cleaner shared header */
+    .topbar{
+      min-height:68px;
+      gap:18px;
+      padding:10px 24px;
+      border-radius:0;
+      background:var(--chrome-surface-bg);
+      background-size:100vw 100vh;
+      background-position:0 0;
+      background-repeat:no-repeat;
+      border-bottom:1px solid rgba(255,255,255,.14);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.12),
+        0 8px 24px rgba(0,34,138,.18);
+    }
+
+    .topbar-left{
+      gap:12px;
+    }
+
+    .ptitle{
+      gap:12px;
+      align-items:center;
+    }
+
+    .topbar-brand-chip{
+      width:42px;
+      height:42px;
+      padding:0;
+      justify-content:center;
+      border-radius:14px;
+      max-width:42px;
+      background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+      color:#ffffff;
+    }
+
+    .topbar-brand-mark{
+      width:34px;
+      height:34px;
+      border-radius:12px;
+      background:rgba(255,255,255,.16);
+      border:1px solid rgba(255,255,255,.22);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+    }
+
+    .topbar-brand-copy{
+      display:none;
+    }
+
+    .topbar-title-panel{
+      padding:0;
+      border:0;
+      border-radius:0;
+      background:transparent;
+      box-shadow:none;
+      gap:3px;
+    }
+
+    .topbar-title-kicker{
+      color:rgba(255,255,255,.68);
+      font-size:10px;
+      letter-spacing:.12em;
+    }
+
+    .ptitle h1{
+      color:#ffffff;
+      font-size:clamp(22px, 1.7vw, 28px);
+      line-height:1.08;
+      letter-spacing:-.025em;
+      text-shadow:0 1px 2px rgba(0,0,0,.16);
+    }
+
+    .topbar-right{
+      padding:0;
+      gap:10px;
+      border:0;
+      border-radius:0;
+      background:transparent;
+      box-shadow:none;
+      flex-wrap:nowrap;
+    }
+
+    .topbar-filter-btn,
+    .att-topdrop > summary,
+    .chip-menu-btn{
+      min-height:42px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.18);
+      background:rgba(255,255,255,.12);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+    }
+
+    .topbar-filter-btn{
+      padding:0 14px;
+      font-size:13px;
+    }
+
+    .topbar-filter-btn svg,
+    .att-topdrop > summary svg,
+    .chip-menu-btn svg{
+      color:#ffffff;
+    }
+
+    .topbar-filter-btn.is-active svg{
+      color:inherit;
+    }
+
+    .topbar-filter-btn:hover,
+    .att-topdrop > summary:hover,
+    .att-topdrop[open] > summary,
+    .chip-menu-btn:hover,
+    .chip-menu-btn[aria-expanded="true"]{
+      background:rgba(255,255,255,.18);
+      border-color:rgba(255,255,255,.26);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+      transform:none;
+    }
+
+    .topbar-filter-btn.is-active{
+      background:rgba(255,255,255,.22);
+      color:#ffffff;
+      border-color:rgba(255,255,255,.32);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+    }
+
+    .chip-menu-avatar{
+      width:30px;
+      height:30px;
+      border-radius:10px;
+      background:rgba(255,255,255,.16);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+    }
+
+    .chip-menu-role{
+      color:#ffffff;
+      font-size:14px;
+    }
+
+    .chip-menu-hint{
+      color:rgba(255,255,255,.72);
+      font-size:9px;
+      letter-spacing:.08em;
+    }
+
+    .chip-menu-caret{
+      color:rgba(255,255,255,.72);
+    }
+
+    .att-header-agency label{
+      color:rgba(255,255,255,.72);
+    }
+
+    .toggle-btn{
+      border-color:rgba(255,255,255,.18);
+      background:rgba(255,255,255,.12);
+      color:#ffffff;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+    }
+
+    html[data-theme="dark"] .topbar{
+      background:var(--chrome-surface-bg-dark);
+      background-size:100vw 100vh;
+      background-position:0 0;
+      background-repeat:no-repeat;
+      border-bottom-color:rgba(255,255,255,.08);
+      box-shadow:0 8px 24px rgba(0,0,0,.28);
+    }
+
+    html[data-theme="dark"] .topbar-brand-chip,
+    html[data-theme="dark"] .topbar-filter-btn,
+    html[data-theme="dark"] .att-topdrop > summary,
+    html[data-theme="dark"] .chip-menu-btn,
+    html[data-theme="dark"] .toggle-btn{
+      background:#171f2c !important;
+      border-color:#2b3546 !important;
+      color:#e8edf5 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .topbar-brand-mark,
+    html[data-theme="dark"] .chip-menu-avatar{
+      background:#1d2b43 !important;
+      border-color:#334155 !important;
+      color:#8ecbff !important;
+    }
+
+    html[data-theme="dark"] .topbar-title-panel{
+      background:transparent !important;
+      border:0 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .topbar-title-kicker,
+    html[data-theme="dark"] .chip-menu-hint,
+    html[data-theme="dark"] .chip-menu-caret,
+    html[data-theme="dark"] .att-header-agency label{
+      color:#9aa7b8 !important;
+    }
+
+    html[data-theme="dark"] .ptitle h1,
+    html[data-theme="dark"] .chip-menu-role{
+      color:#f4f7fb !important;
+    }
+
+    @media (max-width:980px){
+      .topbar-right{
+        flex-wrap:wrap;
+      }
+    }
+
+    @media (max-width:640px){
+      .topbar{
+        display:grid;
+        grid-template-columns:1fr;
+        align-items:stretch;
+        gap:12px;
+        padding:12px;
+        min-height:0;
+      }
+
+      .topbar-left{
+        display:grid;
+        grid-template-columns:48px minmax(0, 1fr);
+        align-items:center;
+        gap:10px;
+        width:100%;
+      }
+
+      .toggle-btn{
+        display:grid;
+        width:48px;
+        height:48px;
+        border-radius:14px;
+      }
+
+      .ptitle{
+        display:grid;
+        grid-template-columns:44px minmax(0, 1fr);
+        align-items:center;
+        gap:10px;
+        width:100%;
+        min-width:0;
+      }
+
+      .topbar-brand-chip{
+        width:44px;
+        height:44px;
+        max-width:44px;
+        border-radius:14px;
+      }
+
+      .topbar-brand-mark{
+        width:34px;
+        height:34px;
+      }
+
+      .topbar-title-panel{
+        min-width:0;
+      }
+
+      .topbar-title-kicker{
+        display:block;
+        max-width:100%;
+        overflow:hidden;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+        font-size:9px;
+        letter-spacing:.11em;
+      }
+
+      .ptitle h1{
+        max-width:100%;
+        font-size:22px;
+        line-height:1.06;
+        white-space:normal;
+        overflow-wrap:anywhere;
+        text-wrap:balance;
+      }
+
+      .topbar-right{
+        display:grid;
+        grid-template-columns:1fr;
+        gap:10px;
+        width:100%;
+        min-width:0;
+      }
+
+      .topbar-filter-btn,
+      .att-topdrop,
+      .chip-menu{
+        width:100%;
+        min-width:0;
+      }
+
+      .topbar-filter-btn,
+      .att-topdrop > summary,
+      .chip-menu-btn{
+        width:100%;
+        min-height:48px;
+        justify-content:space-between;
+        border-radius:14px;
+        padding:0 14px;
+      }
+
+      .topbar-filter-btn{
+        justify-content:flex-start;
+      }
+
+      .topbar-filter-label{
+        display:inline-flex;
+      }
+
+      .chip-menu-btn{
+        display:grid;
+        grid-template-columns:34px minmax(0, 1fr) 18px;
+        gap:10px;
+        text-align:left;
+      }
+
+      .chip-menu-copy{
+        min-width:0;
+      }
+
+      .chip-menu-role,
+      .chip-menu-hint{
+        overflow:hidden;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+      }
+
+      .att-topdrop-panel,
+      .chip-menu .memenu{
+        left:0;
+        right:0;
+        width:100%;
+      }
+    }
+
+    /* Refined header and sidebar chrome */
+    :root{
+      --sb-w:86px;
+      --sb-w-open:300px;
+    }
+
+    .topbar{
+      min-height:72px;
+      padding:10px 22px 10px 18px;
+      border-radius:0 0 26px 26px;
+      background:
+        linear-gradient(135deg, rgba(37,99,235,.96), rgba(30,64,175,.96)),
+        radial-gradient(circle 320px at 0% 0%, rgba(255,255,255,.22), transparent 62%);
+      box-shadow:
+        0 16px 38px rgba(30,64,175,.22),
+        inset 0 1px 0 rgba(255,255,255,.18);
+    }
+
+    .topbar-left{
+      gap:12px;
+    }
+
+    .toggle-btn,
+    .topbar-brand-chip,
+    .topbar-filter-btn,
+    .chip-menu-btn,
+    .att-topdrop > summary{
+      border-radius:16px;
+      border-color:rgba(255,255,255,.20);
+      background:rgba(255,255,255,.12);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+      backdrop-filter:blur(14px);
+      -webkit-backdrop-filter:blur(14px);
+    }
+
+    .toggle-btn{
+      width:46px;
+      height:46px;
+      border-radius:15px;
+    }
+
+    .topbar-brand-chip{
+      width:50px;
+      height:50px;
+      flex:0 0 50px;
+      padding:0;
+      max-width:50px;
+      justify-content:center;
+    }
+
+    .topbar-brand-mark{
+      width:38px;
+      height:38px;
+      border-radius:13px;
+      background:linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.09));
+    }
+
+    .topbar-brand-copy strong{
+      font-size:10px;
+      letter-spacing:.11em;
+      line-height:1.18;
+    }
+
+    .topbar-brand-copy span{
+      font-size:11px;
+      color:rgba(255,255,255,.80);
+    }
+
+    .topbar-title-panel{
+      padding:0;
+      border:0;
+      background:transparent;
+      box-shadow:none;
+      gap:3px;
+    }
+
+    .topbar-title-kicker{
+      color:rgba(255,255,255,.70);
+      letter-spacing:.18em;
+      font-size:9px;
+    }
+
+    .ptitle h1{
+      font-size:clamp(23px, 2vw, 32px);
+      line-height:1.04;
+      letter-spacing:-.04em;
+      text-shadow:0 1px 0 rgba(15,23,42,.14);
+    }
+
+    .topbar-right{
+      gap:10px;
+      padding:0;
+      border:0;
+      background:transparent;
+      box-shadow:none;
+    }
+
+    .topbar-filter-btn,
+    .att-topdrop > summary{
+      min-height:46px;
+      padding:0 15px;
+      font-size:13px;
+      font-weight:900;
+    }
+
+    .topbar-filter-btn:hover,
+    .att-topdrop > summary:hover,
+    .att-topdrop[open] > summary,
+    .chip-menu-btn:hover,
+    .chip-menu-btn[aria-expanded="true"]{
+      background:rgba(255,255,255,.20);
+      border-color:rgba(255,255,255,.32);
+      transform:translateY(-1px);
+    }
+
+    .topbar-filter-btn.is-active{
+      background:#fff;
+      color:#0f3bb8;
+      border-color:#fff;
+    }
+
+    .chip-menu-btn{
+      min-height:50px;
+      padding:6px 10px 6px 7px;
+      gap:10px;
+      border-radius:16px;
+    }
+
+    .chip-menu-avatar{
+      width:38px;
+      height:38px;
+      border-radius:13px;
+      background:linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.08));
+      color:#fff;
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+    }
+
+    .chip-menu-role{
+      font-size:15px;
+      letter-spacing:-.01em;
+    }
+
+    .chip-menu-hint{
+      font-size:10px;
+      letter-spacing:.10em;
+    }
+
+    .sb{
+      width:86px;
+      border-radius:0 30px 30px 0;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0) 28%),
+        radial-gradient(circle 210px at -40px 0, rgba(125,211,252,.28), transparent 68%),
+        linear-gradient(180deg, #1d4ed8 0%, #1237b8 50%, #061b73 100%);
+      box-shadow:
+        0 20px 48px rgba(15,23,42,.20),
+        inset -1px 0 0 rgba(255,255,255,.10);
+    }
+
+    .sb.is-open{
+      width:300px;
+    }
+
+    .sb-nav{
+      padding:14px 16px 10px;
+      gap:7px;
+    }
+
+    .navgrp-title{
+      margin:8px 8px 5px;
+      color:rgba(255,255,255,.70);
+      letter-spacing:.16em;
+      font-size:11px;
+    }
+
+    .navitem,
+    .navdrop-toggle{
+      min-height:46px;
+      border-radius:15px;
+      color:rgba(255,255,255,.92);
+      background:transparent;
+      border:1px solid transparent;
+    }
+
+    .navitem:hover,
+    .navdrop-toggle:hover{
+      background:rgba(255,255,255,.13);
+      border-color:rgba(255,255,255,.14);
+      transform:translateY(-1px);
+    }
+
+    .navitem.active{
+      background:#fff;
+      color:#0f3bb8;
+      border-color:rgba(255,255,255,.82);
+      box-shadow:0 14px 30px rgba(15,23,42,.18);
+    }
+
+    .navitem .ico{
+      width:34px;
+      height:34px;
+      border-radius:12px;
+      display:grid;
+      place-items:center;
+      background:rgba(255,255,255,.10);
+      border:1px solid rgba(255,255,255,.10);
+      color:currentColor;
+      flex:0 0 auto;
+    }
+
+    .navitem.active .ico{
+      color:#0f3bb8;
+      background:#eff6ff;
+      border-color:#bfdbfe;
+    }
+
+    .navitem .lbl{
+      font-weight:900;
+      letter-spacing:-.01em;
+    }
+
+    .navsub{
+      margin:4px 0 4px 12px;
+      padding:5px;
+      border-left:1px solid rgba(255,255,255,.16);
+      background:rgba(15,23,42,.10);
+      border-radius:14px;
+    }
+
+    .sb-foot{
+      padding:10px 16px 14px;
+      border-top:1px solid rgba(255,255,255,.12);
+      background:linear-gradient(180deg, rgba(255,255,255,0), rgba(15,23,42,.10));
+    }
+
+    .collapse-btn{
+      border-radius:15px;
+      background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.16);
+      color:#fff;
+    }
+
+    .memenu{
+      border-radius:20px;
+      border:1px solid rgba(226,232,240,.9);
+      box-shadow:0 24px 58px rgba(15,23,42,.18);
+      overflow:hidden;
+    }
+
+    html[data-theme="dark"] .topbar{
+      background:
+        linear-gradient(135deg, rgba(30,41,59,.96), rgba(15,23,42,.98)),
+        radial-gradient(circle 300px at 0% 0%, rgba(93,183,255,.16), transparent 62%) !important;
+      box-shadow:0 16px 38px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.09) !important;
+    }
+
+    html[data-theme="dark"] .topbar-title-panel{
+      background:transparent !important;
+      border:0 !important;
+      box-shadow:none !important;
+    }
+
+    html[data-theme="dark"] .sb{
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0) 28%),
+        radial-gradient(circle 210px at -40px 0, rgba(93,183,255,.16), transparent 68%),
+        linear-gradient(180deg, #1e293b 0%, #111827 54%, #070b12 100%) !important;
+      box-shadow:0 20px 48px rgba(0,0,0,.30), inset -1px 0 0 rgba(255,255,255,.08) !important;
+    }
+
+    html[data-theme="dark"] .navitem.active{
+      background:#eaf2ff !important;
+      color:#1d4ed8 !important;
+    }
+
+    @media (max-width: 980px){
+      .topbar{
+        position:sticky;
+        padding:12px;
+        border-radius:0 0 24px 24px;
+        gap:10px;
+      }
+
+      .topbar-left{
+        width:100%;
+      }
+
+      .ptitle{
+        gap:10px;
+        width:100%;
+      }
+
+      .topbar-brand-chip{
+        flex:0 1 auto;
+        max-width:100%;
+      }
+
+      .topbar-title-panel{
+        min-width:180px;
+      }
+
+      .topbar-right{
+        width:100%;
+        justify-content:flex-start;
+        gap:8px;
+      }
+
+      .sb{
+        width:min(300px, calc(100vw - 34px));
+      }
+    }
+
+    @media (max-width: 640px){
+      .topbar{
+        padding:10px;
+      }
+
+      .toggle-btn{
+        width:54px;
+        height:54px;
+        border-radius:18px;
+      }
+
+      .topbar-brand-chip{
+        width:54px;
+        height:54px;
+        flex-basis:54px;
+        max-width:54px;
+        padding:0;
+      }
+
+      .topbar-brand-copy{
+        display:none;
+      }
+
+      .topbar-brand-mark{
+        width:40px;
+        height:40px;
+        border-radius:15px;
+      }
+
+      .topbar-title-panel{
+        flex:1 1 180px;
+        min-width:0;
+      }
+
+      .topbar-title-kicker{
+        font-size:8px;
+        letter-spacing:.14em;
+      }
+
+      .ptitle h1{
+        font-size:clamp(22px, 8vw, 34px);
+        line-height:1;
+      }
+
+      .topbar-filter-btn,
+      .att-topdrop > summary,
+      .chip-menu-btn{
+        min-height:48px;
+        border-radius:16px;
+      }
+
+      .chip-menu{
+        flex:1 1 100%;
+      }
+
+      .chip-menu-btn{
+        width:100%;
+        justify-content:flex-start;
+      }
+    }
   </style>
 </head>
 
@@ -2231,7 +3003,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <span class="tip"><?= e(dashboard_label($role)) ?></span>
         </a>
 
-        <?php if ($canManageEmployees || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
+        <?php if ($canManageEmployees || $canSeeCalendar || $canSeeAttendance || $canSeeTimekeeping || $canSeePayroll || $canSeePayrollAnalytics || $canSeeRates || $canSeeTaxes || $canSeePosition): ?>
           <?php if ($role === 'admin'): ?>
             <div class="navgrp-title">Management</div>
           <?php endif; ?>
@@ -2239,24 +3011,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($canManageEmployees): ?>
             <a class="navitem <?= (nav_active('/employees', $path) !== '' || nav_active('/manpower', $path) !== '') ? 'active' : '' ?>" href="<?= e(Response::url('/employees')) ?>">
               <span class="ico"><?= icon_svg('users') ?></span>
-              <span class="lbl">
-                <?php if ($showAgencyManpowerTools): ?>
-                  Employee
-                <?php elseif ($role === 'finance'): ?>
-                  Manpower Rates
-                <?php else: ?>
-                  Manpower Approval
-                <?php endif; ?>
-              </span>
-              <span class="tip">
-                <?php if ($showAgencyManpowerTools): ?>
-                  Employee
-                <?php elseif ($role === 'finance'): ?>
-                  Manpower Rates
-                <?php else: ?>
-                  Manpower Approval
-                <?php endif; ?>
-              </span>
+              <span class="lbl">Manpower Posting</span>
+              <span class="tip">Manpower Posting</span>
             </a>
           <?php endif; ?>
 
@@ -2279,8 +3035,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($canSeeTimekeeping): ?>
             <a class="navitem <?= ($timekeeping_open || $overtime_open) ? 'active' : '' ?>" href="<?= e(Response::url('/timekeeping')) ?>">
               <span class="ico"><?= icon_svg('calendar') ?></span>
-              <span class="lbl">Timekeeping</span>
-              <span class="tip">Timekeeping</span>
+              <span class="lbl">Manpower Posting Schedule</span>
+              <span class="tip">Manpower Posting Schedule</span>
             </a>
           <?php endif; ?>
 
@@ -2291,37 +3047,38 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                 <?php if ($role === 'treasury'): ?>
                   Payment Release
                 <?php elseif ($role === 'finance'): ?>
-                  Payroll Review
+                  Billing Review
                 <?php elseif ($role === 'operation'): ?>
-                  Payroll Monitoring
+                  Billing Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
-                  Final Payroll Approval
+                  Final Billing Approval
                 <?php else: ?>
-                  Payroll
+                  Billing
                 <?php endif; ?>
               </span>
               <span class="tip">
                 <?php if ($role === 'treasury'): ?>
                   Payment Release
                 <?php elseif ($role === 'finance'): ?>
-                  Payroll Review
+                  Billing Review
                 <?php elseif ($role === 'operation'): ?>
-                  Payroll Monitoring
+                  Billing Monitoring
                 <?php elseif ($role === 'bu_head'): ?>
-                  Final Payroll Approval
+                  Final Billing Approval
                 <?php else: ?>
-                  Payroll
+                  Billing
                 <?php endif; ?>
               </span>
             </a>
 
-            <?php if ($canSeePayrollAnalytics): ?>
-              <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
-                <span class="ico"><?= icon_svg('chart') ?></span>
-                <span class="lbl">Analytics &amp; Reports</span>
-                <span class="tip">Analytics &amp; Reports</span>
-              </a>
-            <?php endif; ?>
+          <?php endif; ?>
+
+          <?php if ($canSeePayrollAnalytics): ?>
+            <a class="navitem <?= $payroll_analytics_open ? 'active' : '' ?>" href="<?= e(Response::url('/payroll/analytics')) ?>">
+              <span class="ico"><?= icon_svg('chart') ?></span>
+              <span class="lbl">Analytics &amp; Reports</span>
+              <span class="tip">Analytics &amp; Reports</span>
+            </a>
           <?php endif; ?>
 
           <?php if ($canSeePosition): ?>
@@ -2335,8 +3092,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           <?php if ($canSeeRates): ?>
             <a class="navitem <?= nav_active('/rates', $path) ?>" href="<?= e(Response::url('/rates')) ?>">
               <span class="ico"><?= icon_svg('money') ?></span>
-              <span class="lbl">Payroll Rates</span>
-              <span class="tip">Payroll Rates</span>
+              <span class="lbl">Multipliers</span>
+              <span class="tip">Multipliers</span>
             </a>
           <?php endif; ?>
 
@@ -2430,14 +3187,16 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
           </button>
           <div class="ptitle">
             <a class="topbar-brand-chip" href="<?= e(Response::url('/')) ?>" title="<?= e(dashboard_label($role)) ?>">
-              <span class="topbar-brand-mark" aria-hidden="true"><?= icon_svg('clock') ?></span>
+              <span class="topbar-brand-mark" aria-hidden="true">
+                <img src="<?= e($brandLogoUrl) ?>" alt="">
+              </span>
               <span class="topbar-brand-copy">
                 <strong>TIMEKEEPING MANAGEMENT SYSTEM</strong>
                 <span><?= e(role_label($role)) ?></span>
               </span>
             </a>
             <div class="topbar-title-panel">
-              <span class="topbar-title-kicker">Current View</span>
+              <span class="topbar-title-kicker">Timekeeping Management System</span>
               <h1><?= e($title) ?></h1>
             </div>
           </div>
@@ -2484,6 +3243,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                   <a class="<?= $path === '/attendance' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance')) ?>">
                     <?= icon_svg('clock') ?> Attendance Overview
                   </a>
+                  <?php if ($role === 'admin'): ?>
+                  <a class="<?= $path === '/attendance/logs' ? 'active' : '' ?>" href="<?= e(Response::url('/attendance/logs')) ?>">
+                    <?= icon_svg('inbox') ?> Attendance Logs
+                  </a>
+                  <?php endif; ?>
                 <?php endif; ?>
 
                 <?php if ($canSeeOvertime): ?>
@@ -2510,7 +3274,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             <button id="meBtn" class="chip-menu-btn" type="button" aria-expanded="false" aria-controls="meMenu" aria-haspopup="menu" aria-label="Open account menu" title="Open account menu">
               <span class="chip-menu-avatar"><?= e(strtoupper(substr($u['name'] ?? role_label($role), 0, 1))) ?></span>
               <span class="chip-menu-copy">
-                <span class="chip-menu-role"><?= e(role_label($role)) ?></span>
+                <span class="chip-menu-role"><?= e(trim((string)($u['name'] ?? '')) !== '' ? (string)$u['name'] : role_label($role)) ?></span>
                 <span class="chip-menu-hint">Settings &amp; Logout</span>
               </span>
               <span class="chip-menu-caret" aria-hidden="true"><?= icon_svg('chevdown') ?></span>
@@ -2625,6 +3389,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  const topbar = document.querySelector('.topbar');
   const desktopMedia = window.matchMedia('(min-width: 981px)');
   const desktopHoverMedia = window.matchMedia('(min-width: 981px) and (hover: hover)');
   const sidebarScrollKey = 'jdn_sidebar_scroll_top';
@@ -2633,6 +3398,20 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
   function usesDesktopHoverSidebar(){
     return desktopHoverMedia.matches;
+  }
+
+  function syncMobileSidebarOffset(){
+    if (!sidebar) return;
+
+    if (desktopMedia.matches || !topbar) {
+      sidebar.style.removeProperty('--mobile-sidebar-offset');
+      return;
+    }
+
+    const topbarHeight = Math.max(0, Math.ceil(topbar.getBoundingClientRect().height));
+    if (topbarHeight > 0) {
+      sidebar.style.setProperty('--mobile-sidebar-offset', topbarHeight + 'px');
+    }
   }
 
   function applySidebarState(open){
@@ -2699,6 +3478,11 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   function restoreSidebarScroll(){
     if (!sidebarNav) return;
 
+    if (!desktopMedia.matches) {
+      sidebarNav.scrollTop = 0;
+      return;
+    }
+
     const savedScroll = getSavedSidebarScroll();
     if (savedScroll <= 0) return;
 
@@ -2710,6 +3494,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
   function initSidebar(){
     desktopHovering = false;
     desktopFocusWithin = false;
+    syncMobileSidebarOffset();
 
     if (usesDesktopHoverSidebar()) {
       syncDesktopHoverSidebar();
@@ -2720,6 +3505,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     }
 
     restoreSidebarScroll();
+    window.requestAnimationFrame(syncMobileSidebarOffset);
   }
 
   function toggleSidebar(forceOpen = null){
@@ -2737,6 +3523,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       : !sidebar.classList.contains('is-open');
 
     applySidebarState(open);
+
+    if (!desktopMedia.matches && open && sidebarNav) {
+      sidebarNav.scrollTop = 0;
+    }
 
     if (desktopMedia.matches) {
       saveDesktopState(open);
@@ -2840,6 +3630,14 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
     desktopHoverMedia.addListener(initSidebar);
   }
 
+  window.addEventListener('resize', syncMobileSidebarOffset, { passive: true });
+  window.addEventListener('orientationchange', syncMobileSidebarOffset, { passive: true });
+
+  if (topbar && typeof ResizeObserver === 'function') {
+    const topbarResizeObserver = new ResizeObserver(syncMobileSidebarOffset);
+    topbarResizeObserver.observe(topbar);
+  }
+
   initSidebar();
 })();
 
@@ -2878,14 +3676,56 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 })();
 
 (function(){
-  const closeButtons = document.querySelectorAll('.app-flash-close');
-  closeButtons.forEach(btn => {
-    btn.addEventListener('click', function(){
-      const box = btn.closest('[data-flash]');
-      if (box) {
-        box.remove();
+  function dismissFlash(box){
+    if (!box || !box.isConnected) return;
+    box.classList.add('is-removing');
+    window.setTimeout(function(){
+      if (box.isConnected) box.remove();
+    }, 240);
+  }
+
+  document.querySelectorAll('[data-flash]').forEach(function(box){
+    let remaining = 3000;
+    let startedAt = 0;
+    let timer = null;
+
+    function clearTimer(){
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = null;
       }
+    }
+
+    function startTimer(){
+      clearTimer();
+      startedAt = Date.now();
+      timer = window.setTimeout(function(){
+        dismissFlash(box);
+      }, remaining);
+    }
+
+    box.addEventListener('mouseenter', function(){
+      clearTimer();
+      remaining = Math.max(0, remaining - (Date.now() - startedAt));
     });
+
+    box.addEventListener('mouseleave', function(){
+      if (remaining <= 0) {
+        dismissFlash(box);
+        return;
+      }
+      startTimer();
+    });
+
+    const close = box.querySelector('.app-flash-close');
+    if (close) {
+      close.addEventListener('click', function(){
+        clearTimer();
+        dismissFlash(box);
+      });
+    }
+
+    startTimer();
   });
 })();
 
@@ -3037,7 +3877,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
       if (!window.fetch) return;
 
       if (pollLoading || document.hidden) {
-        schedulePoll(5000);
+        schedulePoll(15000);
         return;
       }
 
@@ -3065,53 +3905,17 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
         .catch(function(){})
         .finally(function(){
           pollLoading = false;
-          schedulePoll(5000);
+          schedulePoll(15000);
         });
     }
 
     function startPolling(immediate){
       window.clearTimeout(fallbackTimerId);
-      schedulePoll(immediate ? 0 : 5000);
+      schedulePoll(immediate ? 0 : 15000);
     }
 
     function connectStream(){
-      if (!('EventSource' in window)) {
-        startPolling(true);
-        return;
-      }
-
-      let source;
-      try {
-        source = new EventSource(streamUrl + buildQuery());
-      } catch (error) {
-        startPolling(true);
-        return;
-      }
-
-      fallbackTimerId = window.setTimeout(function(){
-        if (!hasFirstPayload) {
-          source.close();
-          startPolling(true);
-        }
-      }, 8000);
-
-      source.addEventListener('inbox', function(event){
-        window.clearTimeout(fallbackTimerId);
-
-        try {
-          applyPayload(JSON.parse(event.data));
-        } catch (error) {}
-      });
-
-      source.onerror = function(){
-        if (!hasFirstPayload) {
-          return;
-        }
-      };
-
-      window.addEventListener('beforeunload', function(){
-        source.close();
-      });
+      startPolling(true);
     }
 
     document.addEventListener('visibilitychange', function(){

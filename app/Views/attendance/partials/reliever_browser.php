@@ -137,11 +137,10 @@ if ($totalRequests <= 0) {
       </div>
 
       <div class="approval-browser-meta">
-        <span class="approval-badge"><?= e('Viewer Status: ' . $selectedStatusLabel) ?></span>
         <span class="approval-badge"><?= e('Viewing Dates: ' . $periodLabel) ?></span>
-        <span class="approval-badge"><?= e((string)$viewerRequestCount . ' of ' . (string)$totalRequests . ' shown') ?></span>
-        <span class="approval-badge primary"><?= e((string)$pendingCount) ?> Pending Review</span>
-        <span class="approval-badge muted"><?= e((string)$employeeCount) ?> Employees Loaded</span>
+        <span class="approval-badge"><?= e('Status: ' . $selectedStatusLabel) ?></span>
+        <span class="approval-badge"><?= e((string)$viewerRequestCount . ' of ' . (string)$totalRequests) ?> Shown</span>
+        <span class="approval-badge primary"><?= e((string)$pendingCount) ?> For Review</span>
       </div>
     </div>
 
@@ -149,8 +148,8 @@ if ($totalRequests <= 0) {
   </div>
 
   <div class="approval-browser-dashboard">
-    <a class="approval-browser-dashboard-card is-pending<?= is_role('bu_head', 'admin', 'security_head') && $pendingCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildRelieverStatusUrl('pending')) ?>" onclick="return openRelieverViewerModal('pending', 'Pending Requests')">
-      <div class="small">Pending Requests</div>
+    <a class="approval-browser-dashboard-card is-pending<?= is_role('bu_head', 'admin') && $pendingCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildRelieverStatusUrl('pending')) ?>" onclick="return openRelieverViewerModal('pending', 'Waiting for BU Head')">
+      <div class="small">Waiting for BU Head</div>
       <div class="approval-browser-dashboard-value"><?= e((string)$pendingCount) ?></div>
       <div class="small">Requests already filed and waiting for BU Head review.</div>
     </a>

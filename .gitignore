@@ -1,1 +1,34 @@
 .env
+
+# Local runtime state and authenticated sessions
+/app/storage/realtime_sync/
+/app/storage/sessions/
+/sess_*
+/.sessions/
+/.backups/
+# Local MySQL crash/recovery backups
+/.mysql-recovery-backup-*/
+
+# Generated QA reports, render artifacts, and temporary deployment packages
+/.beta_reports/
+/.docx_render_original/
+/.reports_pkg/
+/.prod_patch/
+/.prod_signflow_signature_fix/
+/outputs/
+/.deploy_latest_*.tgz
+/REPORTS_BETA_TESTING.docx
+/image.png
+/.envsmtpoffice
+
+# Database dumps, seeds, and local maintenance scripts
+/database/
+
+# User-uploaded employee, contract, payroll, and payment files
+/public/assets/uploads/
+
+# Local scratch/helper artifacts
+/Manpower
+/.codex_*
+/deploy_payload_*.tar.gz
+/security-pre-purge-*.bundle

@@ -2,10 +2,12 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\DB;
 use App\Models\Agency;
 use App\Models\Building;
 use App\Models\Employee;
 use App\Models\EmployeeBiometric;
+use App\Models\TaxSetting;
 use App\Services\AgencyContractNotificationService;
 
 final class AgenciesController extends BaseController {
@@ -24,6 +26,9 @@ final class AgenciesController extends BaseController {
 
     $agencies = Agency::all();
     $buildings = Building::all();
+    $taxSettings = TaxSetting::all();
+
+    $visibleAgencies = $this->filterAgencies($agencies, $agencySearch, $selectedBuildingId);
 
     $this->view('agencies/index', [
       'title' => 'Agencies',
@@ -33,8 +38,13 @@ final class AgenciesController extends BaseController {
         'active' => $hasAgencyFilter,
         'count' => $agencyFilterCount,
       ],
-      'agencies' => $this->filterAgencies($agencies, $agencySearch, $selectedBuildingId),
+      'agencies' => $visibleAgencies,
+      'contractFilesByAgency' => $this->agencyContractFilesByAgencyIds(array_map(
+        static fn(array $agency): int => (int)($agency['id'] ?? 0),
+        $visibleAgencies
+      )),
       'buildings' => $buildings, // REQUIRED for modal dropdown
+      'taxSettings' => $taxSettings,
       'agencySearch' => $agencySearch,
       'selectedBuildingId' => $selectedBuildingId,
       'hasAgencyFilter' => $hasAgencyFilter,
@@ -54,6 +64,8 @@ final class AgenciesController extends BaseController {
     $name = trim($_POST['name'] ?? '');
     $category = trim($_POST['category'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
+    $taxSettingId = (int)($_POST['tax_setting_id'] ?? 0);
+    $taxIncludeSubtotal = !empty($_POST['tax_include_subtotal']);
     $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
 
     if (empty($buildingIds)) {
@@ -73,6 +85,11 @@ final class AgenciesController extends BaseController {
 
     if ($agency_rate === '' || !is_numeric($agency_rate)) {
       flash_set('error', 'Agency rate is required.');
+      $this->redirect('/agencies');
+    }
+
+    if (!$this->taxSettingExists($taxSettingId)) {
+      flash_set('error', 'Please select a valid tax.');
       $this->redirect('/agencies');
     }
 
@@ -96,6 +113,8 @@ final class AgenciesController extends BaseController {
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,
+      'tax_setting_id'  => $taxSettingId,
+      'tax_include_subtotal' => $taxIncludeSubtotal,
       'contract_end_date' => $contractEndDate,
       'contract_path' => null,
       'contract_original_name' => null,
@@ -105,6 +124,7 @@ final class AgenciesController extends BaseController {
       try {
         $stored = $this->storeAgencyContractUpload($agencyId, $contractUpload);
         Agency::updateContract($agencyId, $stored['path'], $stored['original_name'], $contractEndDate);
+        $this->createAgencyContractFileRecords($agencyId, $stored, $contractEndDate);
       } catch (\Throwable $e) {
         flash_set('error', 'Agency was added, but the contract file could not be saved.');
         $this->redirect('/agencies');
@@ -135,6 +155,8 @@ final class AgenciesController extends BaseController {
     $name = trim($_POST['name'] ?? '');
     $category = trim($_POST['category'] ?? '');
     $agency_rate = trim($_POST['agency_rate'] ?? '');
+    $taxSettingId = (int)($_POST['tax_setting_id'] ?? 0);
+    $taxIncludeSubtotal = !empty($_POST['tax_include_subtotal']);
     $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
 
     if (empty($buildingIds)) {
@@ -154,6 +176,11 @@ final class AgenciesController extends BaseController {
 
     if ($agency_rate === '' || !is_numeric($agency_rate)) {
       flash_set('error', 'Agency rate is required.');
+      $this->redirect('/agencies');
+    }
+
+    if (!$this->taxSettingExists($taxSettingId)) {
+      flash_set('error', 'Please select a valid tax.');
       $this->redirect('/agencies');
     }
 
@@ -184,9 +211,10 @@ final class AgenciesController extends BaseController {
 
     if ($contractUpload !== null) {
       try {
-        $stored = $this->storeAgencyContractUpload($id, $contractUpload, $contractPath);
+        $stored = $this->storeAgencyContractUpload($id, $contractUpload);
         $contractPath = $stored['path'];
         $contractOriginalName = $stored['original_name'];
+        $this->createAgencyContractFileRecords($id, $stored, $contractEndDate);
       } catch (\Throwable $e) {
         flash_set('error', 'Contract file could not be saved.');
         $this->redirect('/agencies');
@@ -201,6 +229,8 @@ final class AgenciesController extends BaseController {
       'contact_person'  => trim($_POST['contact_person'] ?? ''),
       'contact_number'  => trim($_POST['contact_number'] ?? ''),
       'agency_rate'     => (float)$agency_rate,
+      'tax_setting_id'  => $taxSettingId,
+      'tax_include_subtotal' => $taxIncludeSubtotal,
       'contract_end_date' => $contractEndDate,
       'contract_path' => $contractPath !== '' ? $contractPath : null,
       'contract_original_name' => $contractOriginalName !== '' ? $contractOriginalName : null,
@@ -209,6 +239,107 @@ final class AgenciesController extends BaseController {
 
     flash_set('success', 'Updated.');
     $this->notifyAgencyContractIfNeeded($id);
+    $this->redirect('/agencies');
+  }
+
+  public function storeContract(): void {
+    Auth::requireRole('admin');
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    if ($agencyId <= 0) {
+      flash_set('error', 'Invalid agency.');
+      $this->redirect('/agencies');
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency) {
+      flash_set('error', 'Agency not found.');
+      $this->redirect('/agencies');
+    }
+
+    $contractEndDate = $this->normalizeContractEndDate($_POST['contract_end_date'] ?? null);
+    if ($contractEndDate === false) {
+      flash_set('error', 'Contract end date must be a valid date.');
+      $this->redirect('/agencies');
+    }
+
+    $uploadError = null;
+    $contractUpload = $this->validatedAgencyContractUpload($_FILES['contract_file'] ?? null, $uploadError);
+    if ($uploadError !== null) {
+      flash_set('error', $uploadError);
+      $this->redirect('/agencies');
+    }
+
+    if ($contractUpload === null) {
+      flash_set('error', 'Please choose a contract file to upload.');
+      $this->redirect('/agencies');
+    }
+
+    try {
+      $stored = $this->storeAgencyContractUpload($agencyId, $contractUpload);
+      Agency::updateContract($agencyId, $stored['path'], $stored['original_name'], $contractEndDate);
+      $this->createAgencyContractFileRecords($agencyId, $stored, $contractEndDate);
+    } catch (\Throwable $e) {
+      flash_set('error', 'Contract file could not be saved.');
+      $this->redirect('/agencies');
+    }
+
+    flash_set('success', 'Contract updated. Previous contracts were kept in history.');
+    $this->notifyAgencyContractIfNeeded($agencyId);
+    $this->redirect('/agencies');
+  }
+
+  public function deleteContract(): void {
+    Auth::requireRole('admin');
+
+    $agencyId = (int)($_POST['agency_id'] ?? 0);
+    $contractFileId = (int)($_POST['contract_file_id'] ?? 0);
+    $contractPath = trim((string)($_POST['contract_path'] ?? ''));
+
+    if ($agencyId <= 0 || ($contractFileId <= 0 && $contractPath === '')) {
+      flash_set('error', 'Invalid contract file.');
+      $this->redirect('/agencies');
+    }
+
+    $agency = Agency::find($agencyId);
+    if (!$agency) {
+      flash_set('error', 'Agency not found.');
+      $this->redirect('/agencies');
+    }
+
+    $this->ensureAgencyContractFilesTable();
+
+    if ($contractFileId > 0) {
+      $st = DB::pdo()->prepare("
+        SELECT file_path
+        FROM agency_contract_files
+        WHERE id = ? AND agency_id = ?
+        LIMIT 1
+      ");
+      $st->execute([$contractFileId, $agencyId]);
+      $storedPath = trim((string)($st->fetchColumn() ?: ''));
+      if ($storedPath !== '') {
+        $contractPath = $storedPath;
+      }
+    }
+
+    if ($contractPath === '') {
+      flash_set('error', 'Contract file could not be found.');
+      $this->redirect('/agencies');
+    }
+
+    if ($contractFileId > 0) {
+      $delete = DB::pdo()->prepare("DELETE FROM agency_contract_files WHERE id = ? AND agency_id = ?");
+      $delete->execute([$contractFileId, $agencyId]);
+    } else {
+      $delete = DB::pdo()->prepare("DELETE FROM agency_contract_files WHERE agency_id = ? AND file_path = ?");
+      $delete->execute([$agencyId, $contractPath]);
+    }
+
+    $this->deleteAgencyContractFile($contractPath);
+    $this->refreshCurrentAgencyContractAfterDelete($agencyId, $agency, $contractPath);
+
+    flash_set('success', 'Contract file removed.');
     $this->redirect('/agencies');
   }
 
@@ -277,6 +408,15 @@ final class AgenciesController extends BaseController {
     return $buildingIds;
   }
 
+  private function taxSettingExists(int $taxSettingId): bool {
+    if ($taxSettingId <= 0) {
+      return false;
+    }
+
+    $tax = TaxSetting::find($taxSettingId);
+    return !empty($tax['id']);
+  }
+
   private function normalizeContractEndDate($value) {
     $value = trim((string)$value);
     if ($value === '') {
@@ -310,7 +450,14 @@ final class AgenciesController extends BaseController {
     foreach ($files as $item) {
       $uploadError = (int)($item['error'] ?? UPLOAD_ERR_NO_FILE);
       if ($uploadError !== UPLOAD_ERR_OK) {
-        $error = 'Contract upload failed. Please try again.';
+        $error = match ($uploadError) {
+          UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The contract exceeds the server upload limit. Upload a file no larger than 15 MB.',
+          UPLOAD_ERR_PARTIAL => 'The contract was only partially uploaded. Please try again.',
+          UPLOAD_ERR_NO_TMP_DIR => 'Contract upload is unavailable because the server temporary directory is missing.',
+          UPLOAD_ERR_CANT_WRITE => 'Contract upload failed because the server could not write the temporary file.',
+          UPLOAD_ERR_EXTENSION => 'Contract upload was stopped by a server extension.',
+          default => 'Contract upload failed. Please try again.',
+        };
         return null;
       }
 
@@ -654,6 +801,162 @@ final class AgenciesController extends BaseController {
     }
 
     return $name !== '' ? $name : 'agency_contract';
+  }
+
+  private function ensureAgencyContractFilesTable(): void {
+    DB::pdo()->exec("
+      CREATE TABLE IF NOT EXISTS agency_contract_files (
+        id INT NOT NULL AUTO_INCREMENT,
+        agency_id INT NOT NULL,
+        file_path VARCHAR(255) NOT NULL,
+        original_name VARCHAR(255) DEFAULT NULL,
+        file_type VARCHAR(50) DEFAULT NULL,
+        contract_end_date DATE DEFAULT NULL,
+        uploaded_by INT DEFAULT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_agency_contract_files_agency (agency_id),
+        KEY idx_agency_contract_files_uploaded_by (uploaded_by)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    ");
+  }
+
+  private function agencyContractFilesByAgencyIds(array $agencyIds): array {
+    $agencyIds = array_values(array_unique(array_filter(array_map('intval', $agencyIds), static fn(int $id): bool => $id > 0)));
+    if (empty($agencyIds)) {
+      return [];
+    }
+
+    $this->ensureAgencyContractFilesTable();
+
+    $placeholders = implode(',', array_fill(0, count($agencyIds), '?'));
+    $st = DB::pdo()->prepare("
+      SELECT id, agency_id, file_path, original_name, file_type, contract_end_date, uploaded_by, created_at
+      FROM agency_contract_files
+      WHERE agency_id IN ({$placeholders})
+      ORDER BY created_at DESC, id DESC
+    ");
+    $st->execute($agencyIds);
+
+    $grouped = [];
+    foreach ($st->fetchAll() as $row) {
+      $agencyId = (int)($row['agency_id'] ?? 0);
+      if ($agencyId <= 0) {
+        continue;
+      }
+      if (!isset($grouped[$agencyId])) {
+        $grouped[$agencyId] = [];
+      }
+      $grouped[$agencyId][] = $row;
+    }
+
+    return $grouped;
+  }
+
+  private function createAgencyContractFileRecords(int $agencyId, array $stored, ?string $contractEndDate): void {
+    $this->ensureAgencyContractFilesTable();
+
+    $paths = $this->agencyContractPaths($stored['path'] ?? '');
+    $names = $this->agencyContractPaths($stored['original_name'] ?? '');
+    if (empty($paths)) {
+      return;
+    }
+
+    $st = DB::pdo()->prepare("
+      INSERT INTO agency_contract_files (agency_id, file_path, original_name, file_type, contract_end_date, uploaded_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, NOW())
+    ");
+
+    foreach ($paths as $index => $path) {
+      $name = trim((string)($names[$index] ?? ''));
+      $fileName = $name !== '' ? $name : basename(str_replace('\\', '/', $path));
+      $extension = strtolower((string)pathinfo($fileName, PATHINFO_EXTENSION));
+
+      $st->execute([
+        $agencyId,
+        $path,
+        $fileName,
+        $extension !== '' ? $extension : null,
+        $contractEndDate,
+        Auth::id() ? (int)Auth::id() : null,
+      ]);
+    }
+  }
+
+  private function refreshCurrentAgencyContractAfterDelete(int $agencyId, array $agency, string $deletedPath): void {
+    $currentPaths = $this->agencyContractPaths($agency['contract_path'] ?? '');
+    if (empty($currentPaths) || !in_array($deletedPath, $currentPaths, true)) {
+      return;
+    }
+
+    $currentNames = $this->agencyContractPaths($agency['contract_original_name'] ?? '');
+    $remainingPaths = [];
+    $remainingNames = [];
+
+    foreach ($currentPaths as $index => $path) {
+      if ($path === $deletedPath) {
+        continue;
+      }
+
+      $remainingPaths[] = $path;
+      $remainingNames[] = trim((string)($currentNames[$index] ?? ''));
+    }
+
+    if (!empty($remainingPaths)) {
+      Agency::updateContract(
+        $agencyId,
+        $this->contractValueFromStrings($remainingPaths),
+        $this->contractValueFromStrings($remainingNames),
+        $agency['contract_end_date'] ?? null
+      );
+      return;
+    }
+
+    $replacement = $this->latestAgencyContractFile($agencyId);
+    if ($replacement !== null) {
+      Agency::updateContract(
+        $agencyId,
+        (string)($replacement['file_path'] ?? ''),
+        (string)($replacement['original_name'] ?? ''),
+        !empty($replacement['contract_end_date']) ? (string)$replacement['contract_end_date'] : null
+      );
+      return;
+    }
+
+    Agency::updateContract($agencyId, null, null, null);
+  }
+
+  private function latestAgencyContractFile(int $agencyId): ?array {
+    $this->ensureAgencyContractFilesTable();
+
+    $st = DB::pdo()->prepare("
+      SELECT file_path, original_name, contract_end_date
+      FROM agency_contract_files
+      WHERE agency_id = ?
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1
+    ");
+    $st->execute([$agencyId]);
+    $row = $st->fetch();
+
+    return is_array($row) ? $row : null;
+  }
+
+  private function contractValueFromStrings(array $values): ?string {
+    $values = array_values(array_filter(array_map(
+      static fn($value): string => trim((string)$value),
+      $values
+    ), static fn(string $value): bool => $value !== ''));
+
+    if (empty($values)) {
+      return null;
+    }
+
+    if (count($values) === 1) {
+      return $values[0];
+    }
+
+    return json_encode($values, JSON_UNESCAPED_SLASHES) ?: null;
   }
 
   private function syncAgencyEmployeeBiometrics(int $agencyId): void {

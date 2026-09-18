@@ -616,6 +616,94 @@ function dash_icon(string $name): string {
     color:var(--muted);
   }
 
+  .main-grid.dashboard-workbench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-help-fab {
+    position: fixed;
+    right: clamp(18px, 3vw, 32px);
+    bottom: clamp(18px, 3vw, 32px);
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--primary, #2563eb);
+    color: #fff;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 18px 36px rgba(37, 99, 235, 0.32);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 9000;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  .dashboard-help-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 42px rgba(37, 99, 235, 0.38);
+  }
+
+  .dashboard-help-modal {
+    max-width: min(1120px, calc(100vw - 32px));
+    width: 100%;
+  }
+
+  .dashboard-help-modal .modal-body {
+    display: grid;
+    gap: 18px;
+    max-height: min(72vh, 760px);
+    overflow: auto;
+  }
+
+  .dashboard-help-modal .dashboard-help-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .main-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .dashboard-help-modal .panel,
+  .dashboard-help-modal .main-grid > .panel {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .dark-mode .dashboard-help-fab {
+    background: var(--primary, #4f8cff);
+    box-shadow: 0 18px 36px rgba(79, 140, 255, 0.28);
+  }
+
+  .dark-mode .dashboard-help-modal .panel,
+  .dark-mode .dashboard-help-modal .main-grid > .panel {
+    background: #151c28;
+    border-color: #273449;
+  }
+
+  @media (max-width: 900px) {
+    .dashboard-help-modal .dashboard-help-grid,
+    .dashboard-help-modal .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dashboard-help-fab {
+      right: 16px;
+      bottom: 16px;
+      width: 50px;
+      height: 50px;
+      font-size: 25px;
+    }
+  }
   .checklist{
     display:grid;
     gap:10px;
@@ -687,7 +775,7 @@ function dash_icon(string $name): string {
         <h1 class="bu-title"><?= e($greet) ?>, <?= e($displayName) ?></h1>
 
         <p class="bu-sub">
-          Monitor business-unit payroll activity, review attendance and manpower impact, and focus on payroll runs
+          Monitor business-unit billing activity, review attendance and manpower impact, and focus on billing runs
           that require BU Head oversight and approval before they move forward in the workflow.
         </p>
 
@@ -711,19 +799,19 @@ function dash_icon(string $name): string {
         <div class="hero-card">
           <div class="hero-card-label">Approval queue</div>
           <div class="hero-card-value"><?= e((string) $priorityQueue) ?></div>
-          <div class="hero-card-sub">Payroll runs plus overtime, day-off, and reliever requests waiting for BU Head review.</div>
+          <div class="hero-card-sub">Billing runs plus overtime, day-off, and reliever requests waiting for BU Head review.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Review signal</div>
           <div class="hero-card-value"><?= e($reviewSignal) ?></div>
-          <div class="hero-card-sub">Attendance oversight can support better payroll approval decisions.</div>
+          <div class="hero-card-sub">Attendance oversight can support better billing approval decisions.</div>
         </div>
 
         <div class="hero-card">
           <div class="hero-card-label">Visible records</div>
           <div class="hero-card-value"><?= e((string) $visibilityTotal) ?></div>
-          <div class="hero-card-sub">Combined manpower, attendance, and payroll records visible in this role view.</div>
+          <div class="hero-card-sub">Combined manpower, attendance, and billing records visible in this role view.</div>
         </div>
       </div>
     </div>
@@ -752,7 +840,7 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('clock') ?></div>
       </div>
       <div class="stat-desc">
-        Attendance records available for oversight and payroll-related validation.
+        Attendance records available for oversight and billing-related validation.
       </div>
     </a>
 
@@ -765,20 +853,20 @@ function dash_icon(string $name): string {
         <div class="stat-icon"><?= dash_icon('shield') ?></div>
       </div>
       <div class="stat-desc">
-        Payroll runs currently waiting for BU Head review, approval, and decision-making.
+        Billing runs currently waiting for BU Head review, approval, and decision-making.
       </div>
     </a>
 
     <a class="stat-card" href="<?= e(Response::url('/payroll')) ?>">
       <div class="stat-top">
         <div>
-          <div class="stat-label">Payroll Runs</div>
+          <div class="stat-label">Billing Runs</div>
           <div class="stat-value"><?= e((string) $payrollRuns) ?></div>
         </div>
         <div class="stat-icon"><?= dash_icon('money') ?></div>
       </div>
       <div class="stat-desc">
-        Overall payroll activity currently visible to BU Head users in the workflow.
+        Overall billing activity currently visible to BU Head users in the workflow.
       </div>
     </a>
 
@@ -822,7 +910,7 @@ function dash_icon(string $name): string {
     </a>
   </section>
 
-  <section class="main-grid">
+  <section class="main-grid dashboard-workbench-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
@@ -839,7 +927,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="quick-title">Review approval queue</h3>
               <div class="quick-text">
-                Open payroll items waiting for BU Head review and sign-off.
+                Open billing items waiting for BU Head review and sign-off.
               </div>
             </div>
           </a>
@@ -867,9 +955,9 @@ function dash_icon(string $name): string {
           <a class="quick-card" href="<?= e(Response::url('/payroll')) ?>">
             <div class="quick-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="quick-title">Track payroll movement</h3>
+              <h3 class="quick-title">Track billing movement</h3>
               <div class="quick-text">
-                Monitor payroll runs under your visibility from approval through onward processing.
+                Monitor billing runs under your visibility from approval through onward processing.
               </div>
             </div>
           </a>
@@ -879,7 +967,7 @@ function dash_icon(string $name): string {
           <div class="mini-box">
             <div class="mini-label">For Approval</div>
             <div class="mini-value"><?= e((string) $forBuApproval) ?></div>
-            <div class="mini-text">Payroll runs waiting for BU Head action and decision.</div>
+            <div class="mini-text">Billing runs waiting for BU Head action and decision.</div>
           </div>
 
           <div class="mini-box">
@@ -889,20 +977,36 @@ function dash_icon(string $name): string {
           </div>
 
           <div class="mini-box">
-            <div class="mini-label">Payroll Runs</div>
+            <div class="mini-label">Billing Runs</div>
             <div class="mini-value"><?= e((string) $payrollRuns) ?></div>
-            <div class="mini-text">Current payroll activity under your visibility.</div>
+            <div class="mini-text">Current billing activity under your visibility.</div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="panel">
+
+  </section>
+
+
+<button type="button" class="dashboard-help-fab" data-open-modal="buHeadDashboardHelpModal" aria-label="Open dashboard guide">?</button>
+<div class="modal-overlay" id="buHeadDashboardHelpModal" role="dialog" aria-modal="true" aria-hidden="true" data-modal-static="false">
+  <div class="modal dashboard-help-modal" aria-labelledby="buHeadDashboardHelpModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="buHeadDashboardHelpModalTitle">BU Head dashboard guide</h2>
+        <p>Approval queue, review workflow, and reminders in one place.</p>
+      </div>
+      <button type="button" class="modal-close" data-close-modal aria-label="Close dashboard guide">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="dashboard-help-grid">
+<div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Queue</div>
           <h2 class="panel-title">BU Head action queue</h2>
-          <p class="panel-sub">Priority payroll items that usually need BU Head attention and approval.</p>
+          <p class="panel-sub">Priority billing items that usually need BU Head attention and approval.</p>
         </div>
       </div>
 
@@ -911,9 +1015,9 @@ function dash_icon(string $name): string {
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('shield') ?></div>
             <div>
-              <h3 class="item-title">Payroll runs for BU approval</h3>
+              <h3 class="item-title">Billing runs for BU approval</h3>
               <div class="item-text">
-                Payroll runs waiting for BU Head review:
+                Billing runs waiting for BU Head review:
                 <b><?= e((string) $forBuApproval) ?></b>
               </div>
             </div>
@@ -922,9 +1026,9 @@ function dash_icon(string $name): string {
           <a class="list-item" href="<?= e(Response::url('/payroll')) ?>">
             <div class="list-icon"><?= dash_icon('money') ?></div>
             <div>
-              <h3 class="item-title">Total payroll runs tracked</h3>
+              <h3 class="item-title">Total billing runs tracked</h3>
               <div class="item-text">
-                Payroll runs currently visible in the system:
+                Billing runs currently visible in the system:
                 <b><?= e((string) $payrollRuns) ?></b>
               </div>
             </div>
@@ -935,7 +1039,7 @@ function dash_icon(string $name): string {
             <div>
               <h3 class="item-title">Attendance oversight</h3>
               <div class="item-text">
-                Attendance records that may affect payroll approval decisions:
+                Attendance records that may affect billing approval decisions:
                 <b><?= e((string) $attendanceRecords) ?></b>
               </div>
             </div>
@@ -948,15 +1052,14 @@ function dash_icon(string $name): string {
         </div>
       </div>
     </div>
-  </section>
-
-  <section class="main-grid">
+      </div>
+<section class="main-grid">
     <div class="panel">
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">Approval flow</div>
           <h2 class="panel-title">BU Head review workflow</h2>
-          <p class="panel-sub">A simple view of how BU Head users commonly review and approve payroll items.</p>
+          <p class="panel-sub">A simple view of how BU Head users commonly review and approve billing items.</p>
         </div>
       </div>
 
@@ -966,7 +1069,7 @@ function dash_icon(string $name): string {
             <div class="workflow-bullet"></div>
             <h3 class="workflow-title">1. Review manpower context</h3>
             <div class="workflow-text">
-              Start with employee and manpower visibility to understand the business-unit payroll scope.
+              Start with employee and manpower visibility to understand the business-unit billing scope.
             </div>
           </div>
 
@@ -980,9 +1083,9 @@ function dash_icon(string $name): string {
 
           <div class="workflow-step">
             <div class="workflow-bullet"></div>
-            <h3 class="workflow-title">3. Evaluate payroll runs for approval</h3>
+            <h3 class="workflow-title">3. Evaluate billing runs for approval</h3>
             <div class="workflow-text">
-              Focus on payroll items in the approval queue and verify that the records are ready for sign-off.
+              Focus on billing items in the approval queue and verify that the records are ready for sign-off.
             </div>
           </div>
 
@@ -990,7 +1093,7 @@ function dash_icon(string $name): string {
             <div class="workflow-bullet"></div>
             <h3 class="workflow-title">4. Approve and monitor movement</h3>
             <div class="workflow-text">
-              Approve qualified payroll runs and continue monitoring their movement through the downstream process.
+              Approve qualified billing runs and continue monitoring their movement through the downstream process.
             </div>
           </div>
         </div>
@@ -1011,8 +1114,8 @@ function dash_icon(string $name): string {
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Review payroll before approval</strong>
-              <span>Confirm payroll readiness, supporting records, and approval completeness before sign-off.</span>
+              <strong>Review billing before approval</strong>
+              <span>Confirm billing readiness, supporting records, and approval completeness before sign-off.</span>
             </div>
           </div>
 
@@ -1020,7 +1123,7 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Check attendance-related issues</strong>
-              <span>Review attendance exceptions and adjustments that may affect payroll approval decisions.</span>
+              <span>Review attendance exceptions and adjustments that may affect billing approval decisions.</span>
             </div>
           </div>
 
@@ -1028,19 +1131,22 @@ function dash_icon(string $name): string {
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
               <strong>Monitor manpower impact</strong>
-              <span>Stay aware of manpower changes that influence payroll cost, scope, and approval accuracy.</span>
+              <span>Stay aware of manpower changes that influence billing cost, scope, and approval accuracy.</span>
             </div>
           </div>
 
           <div class="check-item">
             <div class="check-mark"><?= dash_icon('check') ?></div>
             <div class="check-copy">
-              <strong>Track payroll movement after approval</strong>
-              <span>Follow approved payroll runs so the business unit maintains visibility beyond sign-off.</span>
+              <strong>Track billing movement after approval</strong>
+              <span>Follow approved billing runs so the business unit maintains visibility beyond sign-off.</span>
             </div>
           </div>
         </div>
       </div>
     </div>
   </section>
+    </div>
+  </div>
+</div>
 </div>

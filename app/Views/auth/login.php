@@ -9,6 +9,14 @@ if (function_exists('flash_get')) {
     $errorMessage = flash_get('error');
     $successMessage = flash_get('success');
 }
+
+$logoPath = __DIR__ . '/../../../public/logo.png';
+$logoVersion = is_file($logoPath) ? (string) filemtime($logoPath) : '1';
+$faviconPath = __DIR__ . '/../../../public/favicon/android-chrome-512x512.png';
+$faviconVersion = is_file($faviconPath) ? (string) filemtime($faviconPath) : '1';
+$recaptchaEnabled = isset($recaptchaEnabled) && $recaptchaEnabled;
+$recaptchaSiteKey = trim((string)($recaptchaSiteKey ?? ''));
+$recaptchaAction = trim((string)($recaptchaAction ?? 'login'));
 ?>
 
 <style>
@@ -72,80 +80,148 @@ body{
 }
 
 .auth-left{
-  padding:88px 78px;
+  padding:clamp(40px, 7vw, 88px);
   background:linear-gradient(180deg, var(--panel-blue-light), var(--panel-blue-dark));
-  color:#fff;
   display:flex;
   align-items:center;
+  justify-content:center;
   overflow:hidden;
 }
 
 .auth-left::before{
   content:"";
   position:absolute;
-  width:540px;
-  height:540px;
+  width:min(42vw, 540px);
+  height:min(42vw, 540px);
   border-radius:50%;
   top:-210px;
   right:-230px;
-  background:rgba(255,255,255,.96);
+  background:rgba(255,255,255,.1);
 }
 
 .auth-left::after{
   content:"";
   position:absolute;
-  width:280px;
-  height:280px;
+  width:min(24vw, 280px);
+  height:min(24vw, 280px);
   border-radius:50%;
   left:-95px;
   bottom:-115px;
-  background:linear-gradient(180deg, #1b84de, #0d57a1);
-  box-shadow:20px -10px 40px rgba(4,27,58,.2);
+  background:rgba(255,255,255,.08);
 }
 
-.auth-welcome{
-  max-width:430px;
+.auth-logo-card{
+  width:min(88%, 560px);
+  aspect-ratio:2.65 / 1;
   position:relative;
   z-index:1;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.75);
+  border-radius:clamp(20px, 2.2vw, 30px);
+  background:#fff;
+  box-shadow:0 28px 60px rgba(3,35,72,.24);
 }
 
-.auth-welcome h1{
-  margin:0 0 12px;
-  font-size:64px;
-  line-height:.95;
-  letter-spacing:.04em;
-  font-weight:900;
-}
-
-.auth-welcome h2{
-  margin:0 0 20px;
-  font-size:29px;
-  line-height:1.2;
-  font-weight:800;
-  letter-spacing:.08em;
-}
-
-.auth-welcome p{
-  margin:0;
-  font-size:18px;
-  line-height:1.75;
-  color:rgba(255,255,255,.82);
-}
-
-.auth-center-orb{
+.auth-logo{
   position:absolute;
-  width:210px;
-  height:210px;
-  border-radius:50%;
-  left:33%;
-  bottom:40px;
-  background:linear-gradient(180deg, #1e8bef, #0a4b8e);
-  box-shadow:0 18px 30px rgba(2,31,67,.3);
+  top:50%;
+  left:0;
+  width:100%;
+  height:auto;
+  display:block;
+  transform:translateY(-50%);
+}
+
+.auth-logo-symbol{
   z-index:2;
+  top:48%;
+  left:6.5%;
+  width:24.5%;
+  transform:translate(128%, -50%) scale(.72) rotate(-12deg);
+  transform-origin:50% 50%;
+  opacity:0;
+  animation:authClockIntro 2.4s cubic-bezier(.22, .9, .28, 1) .2s forwards;
+  will-change:transform, opacity;
+}
+
+.auth-logo-word{
+  z-index:1;
+  clip-path:inset(0 100% 0 27%);
+  opacity:0;
+  animation:authWordReveal 1.15s cubic-bezier(.22, .9, .28, 1) 1.35s forwards;
+  will-change:clip-path, transform, opacity;
+}
+
+@keyframes authClockIntro{
+  0%{
+    opacity:0;
+    transform:translate(128%, -50%) scale(.58) rotate(-18deg);
+  }
+  20%{
+    opacity:1;
+    transform:translate(128%, -50%) scale(1.06) rotate(3deg);
+  }
+  38%{
+    opacity:1;
+    transform:translate(128%, -50%) scale(1) rotate(0);
+  }
+  45%{
+    opacity:1;
+    transform:translate(128%, -50%) scale(1) rotate(0);
+    animation-timing-function:linear;
+  }
+  59%{
+    opacity:1;
+    transform:translate(96%, -50%) scale(1) rotate(-90deg);
+    animation-timing-function:linear;
+  }
+  73%{
+    opacity:1;
+    transform:translate(64%, -50%) scale(1) rotate(-180deg);
+    animation-timing-function:linear;
+  }
+  87%{
+    opacity:1;
+    transform:translate(32%, -50%) scale(1) rotate(-270deg);
+    animation-timing-function:linear;
+  }
+  100%{
+    opacity:1;
+    transform:translate(0, -50%) scale(1) rotate(-360deg);
+  }
+}
+
+@keyframes authWordReveal{
+  0%{
+    opacity:0;
+    clip-path:inset(0 100% 0 27%);
+    transform:translate(5%, -50%);
+  }
+  20%{
+    opacity:1;
+  }
+  100%{
+    opacity:1;
+    clip-path:inset(0 3% 0 27%);
+    transform:translate(0, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .auth-logo-symbol,
+  .auth-logo-word{
+    animation:none;
+    opacity:1;
+    transform:translate(0, -50%);
+  }
+
+  .auth-logo-word{
+    clip-path:inset(0 3% 0 27%);
+  }
 }
 
 .auth-right{
-  padding:92px 82px 56px;
+  padding:clamp(44px, 7vw, 92px) clamp(26px, 6vw, 82px) clamp(34px, 5vw, 56px);
   background:#ffffff;
   display:flex;
   align-items:center;
@@ -173,7 +249,7 @@ body{
 
 .auth-title{
   margin:0;
-  font-size:70px;
+  font-size:clamp(44px, 5vw, 70px);
   line-height:1.08;
   font-weight:900;
   color:#163355;
@@ -315,6 +391,20 @@ body{
   color:var(--muted);
 }
 
+.recaptcha-client-error{
+  display:none;
+  margin-top:12px;
+}
+
+.grecaptcha-badge{
+  visibility:visible !important;
+  opacity:1 !important;
+  z-index:2147483647 !important;
+  bottom:14px !important;
+  transition:right .38s cubic-bezier(.22, .8, .22, 1) !important;
+  will-change:right;
+}
+
 @media (max-width: 980px){
   .auth-shell{
     grid-template-columns:1fr;
@@ -326,8 +416,8 @@ body{
   }
 
   .auth-left{
-    min-height:280px;
-    padding:46px 34px 70px;
+    min-height:240px;
+    padding:42px 34px;
   }
 
   .auth-left::before{
@@ -337,12 +427,8 @@ body{
     right:-80px;
   }
 
-  .auth-center-orb{
-    width:128px;
-    height:128px;
-    left:auto;
-    right:22px;
-    bottom:-20px;
+  .auth-logo-card{
+    width:min(78%, 430px);
   }
 
   .auth-right{
@@ -361,7 +447,8 @@ body{
   }
 
   .auth-left{
-    padding:40px 24px 68px;
+    min-height:180px;
+    padding:28px 20px;
   }
 
   .auth-right{
@@ -377,16 +464,9 @@ body{
     font-size:18px;
   }
 
-  .auth-welcome h1{
-    font-size:48px;
-  }
-
-  .auth-welcome h2{
-    font-size:22px;
-  }
-
-  .auth-welcome p{
-    font-size:15px;
+  .auth-logo-card{
+    width:min(100%, 340px);
+    border-radius:18px;
   }
 
   .auth-options{
@@ -399,12 +479,19 @@ body{
 <div class="auth-wrapper">
   <div class="auth-shell">
     <div class="auth-left">
-      <div class="auth-welcome">
-        <h1>WELCOME</h1>
-        <h2>TIMEKEEPING MANAGEMENT SYSTEM</h2>
-        <p>Manage attendance, review records, and access timekeeping tools from one secure portal.</p>
+      <div class="auth-logo-card">
+        <img
+          class="auth-logo auth-logo-symbol"
+          src="<?= e(Response::url('/favicon/android-chrome-512x512.png') . '?v=' . $faviconVersion) ?>"
+          alt=""
+          aria-hidden="true"
+        >
+        <img
+          class="auth-logo auth-logo-word"
+          src="<?= e(Response::url('/logo.png') . '?v=' . $logoVersion) ?>"
+          alt="One TMS"
+        >
       </div>
-      <div class="auth-center-orb"></div>
     </div>
 
     <div class="auth-right">
@@ -424,8 +511,16 @@ body{
           </div>
         <?php endif; ?>
 
-        <form method="post" action="<?= e(Response::url('/login')) ?>">
+        <form
+          method="post"
+          action="<?= e(Response::url('/login')) ?>"
+          id="loginForm"
+          data-recaptcha-enabled="<?= $recaptchaEnabled ? '1' : '0' ?>"
+        >
           <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
+          <?php if ($recaptchaEnabled): ?>
+            <input type="hidden" name="g-recaptcha-response" id="recaptchaToken" value="">
+          <?php endif; ?>
 
           <div class="auth-field">
             <div class="auth-input-wrap">
@@ -453,10 +548,16 @@ body{
             </label>
           </div>
 
-          <button class="btn primary" type="submit">Sign in</button>
+          <button class="btn primary" type="submit" id="loginSubmitButton">Sign in</button>
+
+          <?php if ($recaptchaEnabled): ?>
+            <div class="alert error recaptcha-client-error" id="recaptchaClientError">
+              Security verification could not be completed. Please try again.
+            </div>
+          <?php endif; ?>
 
           <div class="auth-footer">
-            &copy; <?= date('Y') ?> Timekeeping Management System.
+            &copy; <?= date('Y') ?> One TMS.
           </div>
         </form>
       </div>
@@ -464,19 +565,96 @@ body{
   </div>
 </div>
 
+<?php if ($recaptchaEnabled && $recaptchaSiteKey !== ''): ?>
+<script src="https://www.google.com/recaptcha/api.js?render=<?= e(rawurlencode($recaptchaSiteKey)) ?>" async defer></script>
+<?php endif; ?>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var toggle = document.querySelector('[data-password-toggle]');
   var password = document.getElementById('password');
 
-  if (!toggle || !password) {
+  if (toggle && password) {
+    toggle.addEventListener('click', function () {
+      var isHidden = password.type === 'password';
+      password.type = isHidden ? 'text' : 'password';
+      toggle.textContent = isHidden ? 'Hide' : 'Show';
+    });
+  }
+
+  var loginForm = document.getElementById('loginForm');
+  if (!loginForm || loginForm.getAttribute('data-recaptcha-enabled') !== '1') {
     return;
   }
 
-  toggle.addEventListener('click', function () {
-    var isHidden = password.type === 'password';
-    password.type = isHidden ? 'text' : 'password';
-    toggle.textContent = isHidden ? 'Hide' : 'Show';
+  var siteKey = <?= json_encode($recaptchaSiteKey) ?>;
+  var actionName = <?= json_encode($recaptchaAction) ?>;
+  var tokenInput = document.getElementById('recaptchaToken');
+  var submitButton = document.getElementById('loginSubmitButton');
+  var clientError = document.getElementById('recaptchaClientError');
+  var submitting = false;
+
+  function initializeRecaptchaBadge(attempt) {
+    if (typeof grecaptcha !== 'undefined' && typeof grecaptcha.ready === 'function') {
+      grecaptcha.ready(function () {
+        document.documentElement.classList.add('recaptcha-ready');
+      });
+      return;
+    }
+
+    if (attempt < 30) {
+      window.setTimeout(function () {
+        initializeRecaptchaBadge(attempt + 1);
+      }, 200);
+    }
+  }
+
+  initializeRecaptchaBadge(0);
+
+  function showRecaptchaError() {
+    submitting = false;
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = 'Sign in';
+    }
+    if (clientError) {
+      clientError.style.display = 'block';
+    }
+  }
+
+  loginForm.addEventListener('submit', function (event) {
+    if (submitting) {
+      return;
+    }
+
+    event.preventDefault();
+    if (!siteKey || typeof grecaptcha === 'undefined' || !tokenInput) {
+      showRecaptchaError();
+      return;
+    }
+
+    submitting = true;
+    if (clientError) {
+      clientError.style.display = 'none';
+    }
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = 'Verifying...';
+    }
+
+    grecaptcha.ready(function () {
+      grecaptcha.execute(siteKey, {action: actionName})
+        .then(function (token) {
+          if (!token) {
+            showRecaptchaError();
+            return;
+          }
+
+          tokenInput.value = token;
+          HTMLFormElement.prototype.submit.call(loginForm);
+        })
+        .catch(showRecaptchaError);
+    });
   });
 });
 </script>

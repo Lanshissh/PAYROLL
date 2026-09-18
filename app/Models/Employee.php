@@ -13,17 +13,25 @@ final class Employee extends BaseModel
 
         $pdo = self::pdo();
 
-        try {
-            $pdo->exec("ALTER TABLE employees ADD COLUMN IF NOT EXISTS photo_path varchar(255) DEFAULT NULL AFTER hourly_rate");
-        } catch (\Throwable $e) {
-            $st = $pdo->query("SHOW COLUMNS FROM employees LIKE 'photo_path'");
-            $exists = $st ? $st->fetch() : false;
-            if (!$exists) {
-                $pdo->exec("ALTER TABLE employees ADD COLUMN photo_path varchar(255) DEFAULT NULL AFTER hourly_rate");
-            }
-        }
+        self::ensureColumn('photo_path', "photo_path varchar(255) DEFAULT NULL AFTER hourly_rate");
+        self::ensureColumn('agency_employee_id', "agency_employee_id varchar(100) DEFAULT NULL AFTER employee_no");
 
         self::$photoColumnReady = true;
+    }
+
+    private static function ensureColumn(string $column, string $definition): void
+    {
+        $pdo = self::pdo();
+
+        try {
+            $pdo->exec("ALTER TABLE employees ADD COLUMN IF NOT EXISTS {$definition}");
+        } catch (\Throwable $e) {
+            $st = $pdo->query("SHOW COLUMNS FROM employees LIKE " . $pdo->quote($column));
+            $exists = $st ? $st->fetch() : false;
+            if (!$exists) {
+                $pdo->exec("ALTER TABLE employees ADD COLUMN {$definition}");
+            }
+        }
     }
 
     public static function ensurePhotoSchema(): void
@@ -258,12 +266,13 @@ final class Employee extends BaseModel
 
         $st = self::pdo()->prepare("
             INSERT INTO employees
-            (agency_id, employee_no, first_name, last_name, position, daily_rate, hourly_rate, photo_path, biometrics_uid, status, created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,NOW())
+            (agency_id, employee_no, agency_employee_id, first_name, last_name, position, daily_rate, hourly_rate, photo_path, biometrics_uid, status, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())
         ");
         $st->execute([
             $normalized['agency_id'],
             $normalized['employee_no'],
+            $normalized['agency_employee_id'],
             $normalized['first_name'],
             $normalized['last_name'],
             $normalized['position'],
@@ -287,6 +296,7 @@ final class Employee extends BaseModel
             UPDATE employees SET
                 agency_id = ?,
                 employee_no = ?,
+                agency_employee_id = ?,
                 first_name = ?,
                 last_name = ?,
                 position = ?,
@@ -301,6 +311,7 @@ final class Employee extends BaseModel
         $st->execute([
             $normalized['agency_id'],
             $normalized['employee_no'],
+            $normalized['agency_employee_id'],
             $normalized['first_name'],
             $normalized['last_name'],
             $normalized['position'],
@@ -416,6 +427,45 @@ final class Employee extends BaseModel
         $st->execute([$uid, $id]);
     }
 
+    public static function biometricsUidAvailability(): array
+    {
+        $rows = self::pdo()->query("
+            SELECT biometrics_uid FROM employees
+            WHERE biometrics_uid IS NOT NULL AND TRIM(biometrics_uid) <> ''
+            UNION ALL
+            SELECT biometrics_uid FROM employee_biometrics
+            WHERE biometrics_uid IS NOT NULL AND TRIM(biometrics_uid) <> ''
+        ")->fetchAll();
+
+        $used = [];
+        foreach ($rows as $row) {
+            $uid = trim((string)($row['biometrics_uid'] ?? ''));
+            if (preg_match('/^\d+$/', $uid) !== 1) {
+                continue;
+            }
+
+            $uidNumber = (int)$uid;
+            if ($uidNumber > 0 && $uidNumber <= 65535) {
+                $used[$uidNumber] = true;
+            }
+        }
+
+        $nextUid = null;
+        for ($candidate = 1; $candidate <= 65535; $candidate++) {
+            if (!isset($used[$candidate])) {
+                $nextUid = $candidate;
+                break;
+            }
+        }
+
+        return [
+            'next_uid' => $nextUid,
+            'highest_uid' => $used !== [] ? max(array_keys($used)) : null,
+            'used_count' => count($used),
+            'generated_at' => date(DATE_ATOM),
+        ];
+    }
+
     private static function normalizePayload(array $d): array
     {
         $bio = $d['biometrics_uid'] ?? null;
@@ -430,6 +480,7 @@ final class Employee extends BaseModel
         $lastName = trim((string)($d['last_name'] ?? ''));
         $position = trim((string)($d['position'] ?? ''));
         $employeeNo = trim((string)($d['employee_no'] ?? ''));
+        $agencyEmployeeId = trim((string)($d['agency_employee_id'] ?? ''));
         $status = strtolower(trim((string)($d['status'] ?? 'active')));
 
         if (!in_array($status, ['active', 'inactive'], true)) {
@@ -439,6 +490,7 @@ final class Employee extends BaseModel
         return [
             'agency_id'     => (int)($d['agency_id'] ?? 0),
             'employee_no'   => $employeeNo,
+            'agency_employee_id' => $agencyEmployeeId === '' ? null : $agencyEmployeeId,
             'first_name'    => $firstName,
             'last_name'     => $lastName,
             'position'      => $position,

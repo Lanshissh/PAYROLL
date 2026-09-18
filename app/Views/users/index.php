@@ -483,16 +483,10 @@ $formatRoleLabel = static function (string $role): string {
   </div>
 
   <h1><?= e($pageTitle) ?></h1>
-  <p class="page-note">
-    This page is for system login accounts only. Employee accounts are removed. Employees are now managed as manpower records under agencies.
-  </p>
 
   <div class="actions page-top-actions">
     <button class="btn primary" id="tourAddUserBtn" type="button" data-open-modal="userCreateModal">
       + Add System User
-    </button>
-    <button class="btn btn-secondary" type="button" data-open-modal="usersFilterModal">
-      Filter
     </button>
   </div>
 
@@ -617,8 +611,8 @@ $formatRoleLabel = static function (string $role): string {
 
             <div class="form-group">
               <label class="form-label" for="create_user_email">Email</label>
-              <input class="form-input" type="email" id="create_user_email" name="email" placeholder="name@example.com">
-              <p class="form-help">Optional. Used for contact and future notifications.</p>
+              <input class="form-input" type="email" id="create_user_email" name="email" placeholder="name@example.com" required>
+              <p class="form-help">Required. The new user's temporary login credentials will be emailed here.</p>
             </div>
 
             <div class="form-group">

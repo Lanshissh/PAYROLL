@@ -40,9 +40,12 @@ $variantLabels = [
   'holiday-special'  => 'Special Holiday',
   'duty'             => 'Duty',
   'dayoff'           => 'Day Off',
-  'overtime-pending' => 'New Overtime',
-  'reliever'         => 'Reliever',
-  'change-dayoff'    => 'Change Day-Off',
+  'overtime-pending' => 'OT Pending',
+  'overtime-approved'=> 'OT Approved',
+  'reliever-pending' => 'Reliever Pending',
+  'reliever-approved'=> 'Reliever Approved',
+  'change-dayoff-pending'  => 'Day-Off Pending',
+  'change-dayoff-approved' => 'Day-Off Approved',
 ];
 ?>
 <style>
@@ -372,8 +375,11 @@ $variantLabels = [
 .ev-duty             { background:#2563eb; }
 .ev-dayoff           { background:#64748b; }
 .ev-overtime-pending { background:#ea580c; }
-.ev-reliever         { background:#0891b2; }
-.ev-change-dayoff    { background:#be123c; }
+.ev-overtime-approved{ background:#16a34a; }
+.ev-reliever-pending { background:#7c3aed; }
+.ev-reliever-approved{ background:#0891b2; }
+.ev-change-dayoff-pending  { background:#db2777; }
+.ev-change-dayoff-approved { background:#be123c; }
 
 /* ── Day-detail drawer ── */
 .calv3-drawer-mask{
@@ -497,6 +503,26 @@ $variantLabels = [
   color:var(--muted);
   line-height:1.55;
 }
+.calv3-ev-link{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  margin-top:9px;
+  padding:6px 10px;
+  border-radius:8px;
+  border:1px solid var(--border);
+  background:var(--bg-soft);
+  color:var(--accent);
+  font-size:11px;
+  font-weight:800;
+  text-decoration:none;
+}
+.calv3-ev-link:hover{
+  border-color:var(--accent);
+  background:var(--accent);
+  color:#fff;
+  text-decoration:none;
+}
 
 /* border-left colours */
 .calv3-ev-card.ev-holiday-regular  { border-left-color:#15803d; }
@@ -504,8 +530,11 @@ $variantLabels = [
 .calv3-ev-card.ev-duty             { border-left-color:#2563eb; }
 .calv3-ev-card.ev-dayoff           { border-left-color:#64748b; }
 .calv3-ev-card.ev-overtime-pending { border-left-color:#ea580c; }
-.calv3-ev-card.ev-reliever         { border-left-color:#0891b2; }
-.calv3-ev-card.ev-change-dayoff    { border-left-color:#be123c; }
+.calv3-ev-card.ev-overtime-approved{ border-left-color:#16a34a; }
+.calv3-ev-card.ev-reliever-pending { border-left-color:#7c3aed; }
+.calv3-ev-card.ev-reliever-approved{ border-left-color:#0891b2; }
+.calv3-ev-card.ev-change-dayoff-pending  { border-left-color:#db2777; }
+.calv3-ev-card.ev-change-dayoff-approved { border-left-color:#be123c; }
 
 .calv3-empty{
   padding:28px 16px;
@@ -678,6 +707,16 @@ html[data-theme="dark"] .calv3-ev-card:hover{
 }
 html[data-theme="dark"] .calv3-ev-title{ color:#f4f7fb !important; }
 html[data-theme="dark"] .calv3-ev-meta{ color:#9aa7b8 !important; }
+html[data-theme="dark"] .calv3-ev-link{
+  background:#101722 !important;
+  border-color:#2b3546 !important;
+  color:#8ecbff !important;
+}
+html[data-theme="dark"] .calv3-ev-link:hover{
+  background:var(--accent) !important;
+  border-color:var(--accent) !important;
+  color:#fff !important;
+}
 html[data-theme="dark"] .calv3-empty{
   border-color:#2b3546 !important;
   color:#9aa7b8 !important;
@@ -802,9 +841,12 @@ html[data-theme="dark"] .calv3-empty{
   <div class="calv3-legend">
     <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#2563eb;"></span>Duty</span>
     <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#64748b;"></span>Day Off</span>
-    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#ea580c;"></span>New OT</span>
-    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#0891b2;"></span>Reliever</span>
-    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#be123c;"></span>Change Day-Off</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#ea580c;"></span>OT Pending</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#16a34a;"></span>OT Approved</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#7c3aed;"></span>Reliever Pending</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#0891b2;"></span>Reliever Approved</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#db2777;"></span>Day-Off Pending</span>
+    <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#be123c;"></span>Day-Off Approved</span>
     <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#15803d;"></span>Regular Holiday</span>
     <span class="calv3-chip"><span class="calv3-chip-dot" style="background:#d97706;"></span>Special Holiday</span>
   </div>
@@ -854,8 +896,11 @@ html[data-theme="dark"] .calv3-empty{
                   'duty'             => '#2563eb',
                   'dayoff'           => '#64748b',
                   'overtime-pending' => '#ea580c',
-                  'reliever'         => '#0891b2',
-                  'change-dayoff'    => '#be123c',
+                  'overtime-approved'=> '#16a34a',
+                  'reliever-pending' => '#7c3aed',
+                  'reliever-approved'=> '#0891b2',
+                  'change-dayoff-pending'  => '#db2777',
+                  'change-dayoff-approved' => '#be123c',
                 ];
                 $seen = [];
                 foreach ($dateEventMap[$cellDate] as $ev) {
@@ -1034,12 +1079,18 @@ html[data-theme="dark"] .calv3-empty{
       var label   = variantLabels[variant] || variant;
       var metaLines = (item.meta || '').split(' | ').filter(Boolean);
       var metaHtml  = metaLines.map(function (l) { return '<span style="display:block;">' + esc(l) + '</span>'; }).join('');
+      var url = item.url || '';
+      var actionLabel = item.action_label || 'Open request queue';
+      var actionHtml = url
+        ? '<a class="calv3-ev-link" href="' + esc(url) + '">' + esc(actionLabel) + '</a>'
+        : '';
 
       html +=
         '<div class="calv3-ev-card ev-' + esc(variant) + '">' +
         '  <span class="calv3-ev-badge ev-' + esc(variant) + '">' + esc(label) + '</span>' +
         '  <div class="calv3-ev-title">' + esc(item.title || '') + '</div>' +
         (metaHtml ? '<div class="calv3-ev-meta">' + metaHtml + '</div>' : '') +
+        actionHtml +
         '</div>';
     });
 

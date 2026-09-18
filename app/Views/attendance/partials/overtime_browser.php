@@ -110,13 +110,13 @@ if ($totalRequests <= 0) {
   $otViewerReminder = [
     'tone' => 'declined',
     'title' => 'Some overtime requests were declined',
-    'body' => $declinedCount . ' request(s) were declined and will stay out of payroll.',
+    'body' => $declinedCount . ' request(s) were declined and will stay out of billing.',
   ];
 } else {
   $otViewerReminder = [
     'tone' => 'approved',
     'title' => 'Overtime requests are already approved',
-    'body' => $approvedCount . ' request(s) are approved and ready for payroll processing.',
+    'body' => $approvedCount . ' request(s) are approved and ready for billing processing.',
   ];
 }
 ?>
@@ -155,7 +155,7 @@ if ($totalRequests <= 0) {
       <div class="small">Requests that still need Agency submission before BU Head can review them.</div>
     </a>
 
-    <a class="ot-browser-dashboard-card is-review<?= is_role('bu_head', 'admin', 'security_head') && $pendingBuHeadCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildOvertimeStatusUrl('pending_bu_head')) ?>" onclick="return openOtViewerModal('pending_bu_head', 'Waiting for BU Head')">
+    <a class="ot-browser-dashboard-card is-review<?= is_role('bu_head', 'admin') && $pendingBuHeadCount > 0 ? ' has-alert' : '' ?>" href="<?= e($buildOvertimeStatusUrl('pending_bu_head')) ?>" onclick="return openOtViewerModal('pending_bu_head', 'Waiting for BU Head')">
       <div class="small">Waiting for BU Head</div>
       <div class="ot-browser-dashboard-value"><?= e((string)$pendingBuHeadCount) ?></div>
       <div class="small">Requests already routed and waiting for BU Head approval or decline.</div>
@@ -164,13 +164,19 @@ if ($totalRequests <= 0) {
     <a class="ot-browser-dashboard-card is-approved" href="<?= e($buildOvertimeStatusUrl('approved')) ?>" onclick="return openOtViewerModal('approved', 'Approved Requests')">
       <div class="small">Approved Requests</div>
       <div class="ot-browser-dashboard-value"><?= e((string)$approvedCount) ?></div>
-      <div class="small">Approved overtime that can move forward into payroll processing.</div>
+      <div class="small">Approved overtime that can move forward into billing processing.</div>
     </a>
 
     <a class="ot-browser-dashboard-card is-declined" href="<?= e($buildOvertimeStatusUrl('declined')) ?>" onclick="return openOtViewerModal('declined', 'Declined Requests')">
       <div class="small">Declined Requests</div>
       <div class="ot-browser-dashboard-value"><?= e((string)$declinedCount) ?></div>
-      <div class="small">Requests that were reviewed and declined, so they stay out of payroll.</div>
+      <div class="small">Requests that were reviewed and declined, so they stay out of billing.</div>
+    </a>
+
+    <a class="ot-browser-dashboard-card is-total" href="<?= e($buildOvertimeStatusUrl('')) ?>" onclick="return openOtViewerModal('', 'All Overtime Requests')">
+      <div class="small">Total Requests</div>
+      <div class="ot-browser-dashboard-value"><?= e((string)$totalRequests) ?></div>
+      <div class="small">All overtime requests currently visible inside this viewer scope.</div>
     </a>
   </div>
 

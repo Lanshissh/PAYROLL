@@ -34,8 +34,13 @@ final class ZKEnrollmentPushService
         $deviceTime = null;
         $workDate = date('Y-m-d');
         $employeesToRefresh = [];
-        $employeeUidIndex = self::buildEmployeeUidIndex();
-        $targetDevices = self::buildTargetDevices($sourceDeviceId);
+        $sourceBuildingId = (int)($sourceDevice['building_id'] ?? 0);
+        if ($sourceBuildingId <= 0) {
+            throw new \InvalidArgumentException('Enrollment device is not assigned to a building.');
+        }
+
+        $employeeUidIndex = self::buildEmployeeUidIndex($sourceDeviceId, $sourceBuildingId);
+        $targetDevices = self::buildTargetDevices($sourceDevice);
         $targetWrites = [];
         $targetDeviceCatalog = [];
 
@@ -57,10 +62,15 @@ final class ZKEnrollmentPushService
                     continue;
                 }
 
-                $matchedEmployees = $employeeUidIndex[$uid] ?? [];
-                if ($matchedEmployees === []) {
-                    $matchedEmployees = $employeeUidIndex[trim((string)($sourceUser['user_id'] ?? ''))] ?? [];
-                }
+                // The device's user_id is the business biometric ID stored in
+                // employees.biometrics_uid. The internal uid is only a slot on
+                // this particular terminal and can legitimately differ across
+                // devices. Prefer user_id so an internal slot collision cannot
+                // associate a fingerprint with another employee.
+                $sourceUserId = trim((string)($sourceUser['user_id'] ?? ''));
+                $matchedEmployees = $sourceUserId !== ''
+                    ? ($employeeUidIndex[$sourceUserId] ?? [])
+                    : ($employeeUidIndex[$uid] ?? []);
                 if ($matchedEmployees === []) {
                     $summary['skipped_unassigned']++;
                     $details[] = self::formatDetail('skipped_unassigned', null, $uid, null, 'UID is not assigned to an active employee.');
@@ -136,7 +146,7 @@ final class ZKEnrollmentPushService
         }
 
         foreach (array_keys($employeesToRefresh) as $employeeId) {
-            EmployeeBiometric::syncEmployeeAllActiveDeviceMappings((int)$employeeId);
+            EmployeeBiometric::syncEmployeeHomeDeviceMappings((int)$employeeId);
         }
 
         $summary['work_date'] = $workDate;
@@ -167,13 +177,32 @@ final class ZKEnrollmentPushService
                 $targetClient = ZKService::connectClient($targetIp, $targetPort);
                 ZKService::disableClient($targetClient);
 
+                $targetProfiles = ZKService::fetchUsersFromClient($targetClient);
+                $targetUidState = self::buildTargetUidState($targetProfiles);
+
                 foreach ($payloads as $payload) {
                     try {
+                        $targetPayload = $payload;
+                        $targetUserId = trim((string)($targetPayload['user']['user_id'] ?? ''));
+                        $sourceUid = (int)($targetPayload['user']['uid'] ?? 0);
+                        $targetUid = self::resolveTargetInternalUid(
+                            $targetUserId,
+                            $sourceUid,
+                            $targetUidState
+                        );
+                        $targetPayload['user']['uid'] = $targetUid;
+                        foreach ($targetPayload['templates'] as &$template) {
+                            $template['uid'] = $targetUid;
+                        }
+                        unset($template);
+
                         ZKService::writeUserEnrollmentToClient(
                             $targetClient,
-                            $payload['user'],
-                            $payload['templates']
+                            $targetPayload['user'],
+                            $targetPayload['templates']
                         );
+
+                        self::rememberTargetUid($targetUidState, $targetUid, $targetUserId);
 
                         $replicatedForTarget++;
                         $summary['replicated_writes']++;
@@ -215,12 +244,73 @@ final class ZKEnrollmentPushService
         return $summary;
     }
 
-    private static function buildEmployeeUidIndex(): array
+    /**
+     * Build a target-terminal UID catalogue. Internal UIDs are device-local;
+     * user IDs are the stable biometric IDs used by the application.
+     */
+    private static function buildTargetUidState(array $profiles): array
+    {
+        $state = [
+            'used' => [],
+            'by_user_id' => [],
+        ];
+
+        foreach ($profiles as $profile) {
+            $uid = (int)($profile['uid'] ?? 0);
+            $userId = trim((string)($profile['user_id'] ?? ''));
+            if ($uid <= 0) {
+                continue;
+            }
+
+            $state['used'][$uid] = $userId;
+            if ($userId !== '') {
+                $state['by_user_id'][strtolower($userId)] = $uid;
+            }
+        }
+
+        return $state;
+    }
+
+    private static function resolveTargetInternalUid(
+        string $userId,
+        int $sourceUid,
+        array $state
+    ): int {
+        $userIdKey = strtolower(trim($userId));
+        if ($userIdKey !== '' && isset($state['by_user_id'][$userIdKey])) {
+            return (int)$state['by_user_id'][$userIdKey];
+        }
+
+        if ($sourceUid > 0 && $sourceUid <= 65535 && !isset($state['used'][$sourceUid])) {
+            return $sourceUid;
+        }
+
+        // Keep the high UID range available for terminal administrators and
+        // firmware-reserved profiles. Normal enrollment slots use 1..64999.
+        for ($uid = 1; $uid < 65000; $uid++) {
+            if (!isset($state['used'][$uid])) {
+                return $uid;
+            }
+        }
+
+        throw new \RuntimeException('No free internal UID is available on the target biometrics device.');
+    }
+
+    private static function rememberTargetUid(array &$state, int $uid, string $userId): void
+    {
+        $state['used'][$uid] = $userId;
+        $userIdKey = strtolower(trim($userId));
+        if ($userIdKey !== '') {
+            $state['by_user_id'][$userIdKey] = $uid;
+        }
+    }
+
+    private static function buildEmployeeUidIndex(int $deviceId, int $buildingId): array
     {
         $index = [];
 
-        foreach (Employee::active() as $employee) {
-            $uid = trim((string)($employee['biometrics_uid'] ?? ''));
+        foreach (EmployeeBiometric::activeRosterForDevice($deviceId, $buildingId) as $employee) {
+            $uid = trim((string)($employee['device_biometrics_uid'] ?? ''));
             if ($uid === '') {
                 continue;
             }
@@ -235,9 +325,14 @@ final class ZKEnrollmentPushService
         return $index;
     }
 
-    private static function buildTargetDevices(int $sourceDeviceId): array
+    private static function buildTargetDevices(array $sourceDevice): array
     {
+        $sourceDeviceId = (int)($sourceDevice['id'] ?? 0);
         $devices = [];
+
+        if ($sourceDeviceId <= 0) {
+            return [];
+        }
 
         foreach (BiometricsDevice::all() as $device) {
             $deviceId = (int)($device['id'] ?? 0);
@@ -246,6 +341,10 @@ final class ZKEnrollmentPushService
             }
 
             if ((int)($device['is_active'] ?? 0) !== 1) {
+                continue;
+            }
+
+            if ((int)($device['building_id'] ?? 0) !== (int)($sourceDevice['building_id'] ?? 0)) {
                 continue;
             }
 
@@ -353,7 +452,7 @@ final class ZKEnrollmentPushService
         $deviceName = trim((string)($sourceDevice['device_name'] ?? 'Enrollment device'));
 
         return $deviceName . ' enrollment push completed. '
-            . 'Scope: all active devices. '
+            . 'Scope: other active devices in the same building. '
             . 'Push date: ' . (string)($summary['work_date'] ?? date('Y-m-d')) . '. '
             . 'Target devices: ' . (int)($summary['target_devices'] ?? 0) . '. '
             . 'Eligible employees: ' . (int)($summary['eligible_users'] ?? 0) . '. '

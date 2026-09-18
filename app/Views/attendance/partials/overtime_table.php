@@ -73,9 +73,10 @@ $statusLabel = static function (string $value): string {
           $displayReason = trim((string)($r['reason'] ?? ''));
           $displayRemarks = trim((string)($r['remarks'] ?? ''));
           $displayNote = $displayReason !== '' ? $displayReason : ($displayRemarks !== '' ? $displayRemarks : '-');
+          $reviewerName = trim((string)($r['reviewed_by_name'] ?? ''));
           $hasDutySchedule = (int)($r['has_duty_schedule'] ?? 1) === 1;
-          $canSubmit = is_role('agency','admin') && $st === 'pending';
-          $canReview = is_role('bu_head','admin','security_head') && $st === 'pending_bu_head';
+          $canSubmit = is_role('agency') && $st === 'pending';
+          $canReview = is_role('bu_head') && $st === 'pending_bu_head';
           $canApprove = $canReview && $hasDutySchedule;
         ?>
         <tr>
@@ -96,9 +97,20 @@ $statusLabel = static function (string $value): string {
             <span class="tk-badge <?= e($statusBadgeClass($st)) ?>"><?= e($statusLabel($st)) ?></span>
           </td>
           <td data-label="Reason / Remarks" class="ot-note-cell">
-            <?= e($displayNote) ?>
+            <?php if ($st === 'declined'): ?>
+              <?php if ($reviewerName !== ''): ?>
+                <div class="small ot-review-note">
+                  <strong>Rejected by:</strong> <?= e($reviewerName) ?>
+                </div>
+              <?php endif; ?>
+              <div class="small ot-review-note">
+                <strong>Rejection Reason:</strong> <?= e($displayRemarks !== '' ? $displayRemarks : '-') ?>
+              </div>
+            <?php else: ?>
+              <?= e($displayNote) ?>
+            <?php endif; ?>
 
-            <?php if ($displayRemarks !== '' && $displayRemarks !== $displayReason): ?>
+            <?php if ($st !== 'declined' && $displayRemarks !== '' && $displayRemarks !== $displayReason): ?>
               <div class="small ot-review-note">
                 <strong>Review Remarks:</strong> <?= e($displayRemarks) ?>
               </div>

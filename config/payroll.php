@@ -29,6 +29,6 @@ return [
 
   'rounding' => [
     'late_grace_minutes' => 0,
-    'ot_minimum_minutes' => 0,
+    'ot_minimum_minutes' => 60,
   ],
 ];

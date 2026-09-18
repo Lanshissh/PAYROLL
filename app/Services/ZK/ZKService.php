@@ -9,19 +9,33 @@ final class ZKService
         return $result['logs'];
     }
 
-    public static function fetchSyncData(string $ip, int $port = 4370): array
+    public static function fetchSyncData(string $ip, int $port = 4370, ?int $timeoutOverride = null): array
     {
         $logs = [];
         $latestLogTime = null;
         $deviceTime = null;
-        $client = self::connectClient($ip, $port);
+        $client = self::connectClient($ip, $port, $timeoutOverride);
         $clientMeta = self::describeClient($client);
 
         try {
+            // Attendance must be the first command on the fresh session. Some
+            // K40 TCP firmwares accept user/admin writes but do not answer the
+            // clock command; issuing getTime() first then poisons the socket
+            // and makes a working attendance download appear empty.
+            $deviceLogs = self::fetchLogsFromClient($client);
             $deviceTime = self::getDeviceTimeForClient($client);
-            self::disableClient($client);
+            if ($deviceTime === null && $deviceLogs === [] && method_exists($client, 'getLastErrorMessage')) {
+                $clientError = trim((string)$client->getLastErrorMessage());
+                if ($clientError !== '') {
+                    throw new \RuntimeException(
+                        'Connected to the ZKTeco device, but it did not respond to attendance commands. '
+                        . 'Check UDP/TCP port 4370 through the VPN/firewall or restart the terminal. '
+                        . 'Device response: ' . $clientError
+                    );
+                }
+            }
 
-            foreach (self::fetchLogsFromClient($client) as $row) {
+            foreach ($deviceLogs as $row) {
                 if (!is_array($row)) {
                     continue;
                 }
@@ -45,7 +59,6 @@ final class ZKService
                 ];
             }
         } finally {
-            self::enableClient($client);
             self::disconnectClient($client);
         }
 
@@ -108,17 +121,53 @@ final class ZKService
         return $result['clock_drift_minutes'];
     }
 
-    public static function connectClient(string $ip, int $port = 4370): object
+    public static function connectClient(string $ip, int $port = 4370, ?int $timeoutOverride = null): object
     {
-        $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
         if (!function_exists('socket_create')) {
             throw new \RuntimeException('PHP sockets extension is not enabled.');
         }
 
-        $timeout = (int)($_ENV['ZK_TIMEOUT'] ?? 60);
+        $timeout = $timeoutOverride ?? (int)($_ENV['ZK_TIMEOUT'] ?? 8);
         if ($timeout <= 0) {
-            $timeout = 60;
+            $timeout = 8;
         }
+        $timeout = min($timeout, 20);
+
+        $candidates = self::wanFailoverCandidates($ip);
+        $errors = [];
+        foreach ($candidates as $candidateIp) {
+            try {
+                return self::connectClientEndpoint($candidateIp, $port, $timeout);
+            } catch (\Throwable $error) {
+                $errors[] = $candidateIp . ': ' . trim($error->getMessage());
+            }
+        }
+
+        if (count($candidates) > 1) {
+            throw new \RuntimeException(
+                'Unable to connect to the ZKTeco device through any configured WAN endpoint. '
+                . implode(' | ', $errors)
+            );
+        }
+
+        throw new \RuntimeException($errors[0] ?? 'Unable to connect to the ZKTeco device.');
+    }
+
+    private static function connectClientEndpoint(string $ip, int $port, int $timeout): object
+    {
+        $password = (int)($_ENV['ZK_PASSWORD'] ?? 0);
+
+        $probeTimeout = min($timeout, 5);
+        $probe = @fsockopen($ip, $port, $errno, $errstr, $probeTimeout);
+        if (!$probe) {
+            $message = trim((string)$errstr);
+            throw new \RuntimeException(
+                'Unable to reach the ZKTeco device on TCP port ' . $port . '. '
+                . 'Check the device power, LAN/WAN route, MikroTik port forwarding, and firewall rules.'
+                . ($message !== '' ? ' Socket error: ' . $message : '')
+            );
+        }
+        fclose($probe);
 
         $udpProbe = null;
         if ($password === 0) {
@@ -166,6 +215,36 @@ final class ZKService
         throw new \RuntimeException('Unable to connect to the ZKTeco device via PHP socket library.');
     }
 
+    private static function wanFailoverCandidates(string $requestedIp): array
+    {
+        $requestedIp = trim($requestedIp);
+        $configured = self::configuredWanFailoverIps();
+        if (count($configured) < 2 || !in_array($requestedIp, $configured, true)) {
+            return [$requestedIp];
+        }
+
+        return array_merge(
+            [$requestedIp],
+            array_values(array_filter(
+                $configured,
+                static fn(string $candidate): bool => $candidate !== $requestedIp
+            ))
+        );
+    }
+
+    public static function configuredWanFailoverIps(): array
+    {
+        $configured = preg_split('/[\s,;]+/', trim((string)($_ENV['ZK_WAN_FAILOVER_IPS'] ?? '')));
+        if (!is_array($configured)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map('trim', $configured),
+            static fn(string $candidate): bool => filter_var($candidate, FILTER_VALIDATE_IP) !== false
+        )));
+    }
+
     public static function getDeviceTimeForClient(object $client): ?string
     {
         return self::safeGetDeviceTime($client);
@@ -200,13 +279,14 @@ final class ZKService
             }
 
             if (array_key_exists('uid', $row) || array_key_exists('time', $row)) {
-                $uid = trim((string)($row['uid'] ?? ''));
+                $recordUid = trim((string)($row['record_uid'] ?? $row['uid'] ?? ''));
+                $userId = trim((string)($row['user_id'] ?? $row['id'] ?? ''));
+                $uid = $userId !== '' ? $userId : $recordUid;
                 $timestamp = trim((string)($row['time'] ?? ''));
-                $recordUid = trim((string)($row['record_uid'] ?? $uid));
             } else {
                 $recordUid = trim((string)($row[0] ?? ''));
                 $userId = trim((string)($row[1] ?? ''));
-                $uid = $recordUid !== '' ? $recordUid : $userId;
+                $uid = $userId !== '' ? $userId : $recordUid;
                 $timestamp = trim((string)($row[3] ?? ''));
             }
 
@@ -313,6 +393,26 @@ final class ZKService
         $password = trim((string)($user['password'] ?? ''));
         $privilege = (int)($user['privilege'] ?? 0);
 
+        if (method_exists($client, 'setUserEnrollmentBuffered')) {
+            $bufferedUser = $user;
+            $bufferedUser['uid'] = $uid;
+            $bufferedUser['user_id'] = $userId;
+            $bufferedUser['name'] = $name;
+            $bufferedUser['password'] = $password;
+            $bufferedUser['privilege'] = $privilege;
+
+            if (!$client->setUserEnrollmentBuffered($bufferedUser, $templates)) {
+                $detail = method_exists($client, 'getLastErrorMessage')
+                    ? trim((string)$client->getLastErrorMessage())
+                    : '';
+                throw new \RuntimeException(
+                    'Unable to write the buffered fingerprint enrollment to the target device.'
+                    . ($detail !== '' ? ' ' . $detail : '')
+                );
+            }
+            return;
+        }
+
         if (!$client->setUser($uid, $userId, $name, $password, $privilege)) {
             throw new \RuntimeException('Unable to write the user profile to the target device.');
         }
@@ -321,6 +421,16 @@ final class ZKService
             $data = $template['data'] ?? null;
             if (!is_string($data) || $data === '') {
                 continue;
+            }
+
+            // Template packets contain the source terminal's internal UID in
+            // bytes 3-4. A collision-safe target may use a different internal
+            // UID, so rebind the packet without changing fingerprint payload.
+            if (strlen($data) >= 6) {
+                $data = substr($data, 0, 2)
+                    . chr($uid % 256)
+                    . chr(($uid >> 8) & 0xff)
+                    . substr($data, 4);
             }
 
             if (!$client->setUserTemplate($data)) {
@@ -396,6 +506,109 @@ final class ZKService
         }
 
         throw new \RuntimeException('No available numeric internal UID was found on the device.');
+    }
+
+    public static function updateEmployeeDisplayName(array $device, array $employee): array
+    {
+        $ip = trim((string)($device['ip_address'] ?? ''));
+        $port = (int)($device['port'] ?? 4370);
+        if ($ip === '' || $port <= 0) {
+            throw new \InvalidArgumentException('Biometrics device is missing required connection details.');
+        }
+
+        $employeeUid = trim((string)($employee['biometrics_uid'] ?? ''));
+        $employeeNo = trim((string)($employee['employee_no'] ?? ''));
+        $firstName = trim((string)($employee['first_name'] ?? ''));
+        $lastName = trim((string)($employee['last_name'] ?? ''));
+        $displayName = substr(trim($firstName . ' ' . $lastName), 0, 28);
+        if ($displayName === '') {
+            throw new \RuntimeException('The employee record has no name to send to the biometrics device.');
+        }
+
+        $client = self::connectClient($ip, $port);
+        $clientMeta = self::describeClient($client);
+
+        try {
+            self::disableClient($client);
+            $users = self::fetchUsersFromClient($client);
+            $matchesByUserId = [];
+            $matchesByInternalUid = [];
+            $matchesByEmployeeNo = [];
+
+            foreach ($users as $user) {
+                $deviceUid = (int)($user['uid'] ?? 0);
+                $deviceUserId = trim((string)($user['user_id'] ?? ''));
+                if ($deviceUid <= 0) {
+                    continue;
+                }
+
+                if ($employeeUid !== '' && $deviceUserId !== '' && strcasecmp($deviceUserId, $employeeUid) === 0) {
+                    $matchesByUserId[$deviceUid] = $user;
+                }
+
+                if (ctype_digit($employeeUid) && $deviceUid === (int)$employeeUid) {
+                    $matchesByInternalUid[$deviceUid] = $user;
+                }
+
+                if ($employeeNo !== '' && $deviceUserId !== '' && strcasecmp($deviceUserId, $employeeNo) === 0) {
+                    $matchesByEmployeeNo[$deviceUid] = $user;
+                }
+            }
+
+            $matches = $matchesByUserId !== []
+                ? $matchesByUserId
+                : ($matchesByInternalUid !== [] ? $matchesByInternalUid : $matchesByEmployeeNo);
+
+            if ($matches === []) {
+                throw new \RuntimeException('The employee is not enrolled on this device. Import users first so the biometrics ID can be matched.');
+            }
+
+            if (count($matches) !== 1) {
+                throw new \RuntimeException('More than one device profile matched this employee. The name was not changed.');
+            }
+
+            $existing = reset($matches);
+            $deviceUid = (int)($existing['uid'] ?? 0);
+            $deviceUserId = trim((string)($existing['user_id'] ?? ''));
+            if ($deviceUid <= 0 || $deviceUserId === '') {
+                throw new \RuntimeException('The matched device profile has an invalid UID or User ID. The name was not changed.');
+            }
+
+            if (!method_exists($client, 'setUser')) {
+                throw new \RuntimeException('This biometrics connection does not support name-only profile updates.');
+            }
+
+            $previousName = trim((string)($existing['name'] ?? ''));
+            $written = (bool)$client->setUser(
+                $deviceUid,
+                $deviceUserId,
+                $displayName,
+                trim((string)($existing['password'] ?? '')),
+                (int)($existing['privilege'] ?? 0)
+            );
+            if (!$written) {
+                throw new \RuntimeException('The biometrics device rejected the name-only update.');
+            }
+
+            if (method_exists($client, 'refreshData')) {
+                $client->refreshData();
+            }
+
+            $deviceTime = self::getDeviceTimeForClient($client);
+        } finally {
+            self::enableClient($client);
+            self::disconnectClient($client);
+        }
+
+        return [
+            'uid' => $deviceUid,
+            'user_id' => $deviceUserId,
+            'previous_name' => $previousName,
+            'display_name' => $displayName,
+            'device_time' => $deviceTime ?? null,
+            'library_class' => $clientMeta['library_class'] ?? '',
+            'connection_mode' => $clientMeta['connection_mode'] ?? '',
+        ];
     }
 
     public static function startFingerprintEnrollment(array $device, array $employee, int $uid, int $finger): array

@@ -3,6 +3,12 @@ namespace App\Services\ZK;
 
 final class ZKSdkUserAccessService
 {
+    public static function templateActionsAvailable(): bool
+    {
+        return is_file(__DIR__ . '/zk_user_template_access.ps1')
+            && is_file(self::powershellPath());
+    }
+
     public static function blockTemplates(array $device, string $deviceUserId, string $backupPath): array
     {
         return self::runTemplateAction($device, $deviceUserId, 'block', $backupPath);
@@ -32,10 +38,7 @@ final class ZKSdkUserAccessService
             throw new \RuntimeException('ZKTeco SDK user access helper was not found: ' . $helper);
         }
 
-        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
-        if ($powershell === '') {
-            $powershell = 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
-        }
+        $powershell = self::powershellPath();
 
         if (!is_file($powershell)) {
             throw new \RuntimeException('32-bit Windows PowerShell was not found: ' . $powershell);
@@ -87,10 +90,7 @@ final class ZKSdkUserAccessService
             throw new \RuntimeException('ZKTeco SDK user template helper was not found: ' . $helper);
         }
 
-        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
-        if ($powershell === '') {
-            $powershell = 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
-        }
+        $powershell = self::powershellPath();
 
         if (!is_file($powershell)) {
             throw new \RuntimeException('32-bit Windows PowerShell was not found: ' . $powershell);
@@ -138,11 +138,66 @@ final class ZKSdkUserAccessService
             throw new \RuntimeException('Unable to start the ZKTeco SDK user access helper.');
         }
 
-        $stdout = stream_get_contents($pipes[1]);
+        // Prevent PHP's max_execution_time from killing us during device I/O.
+        $prevTimeLimit = (int)ini_get('max_execution_time');
+        set_time_limit(300);
+
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $stdout   = '';
+        $stderr   = '';
+        $timeout  = 90; // seconds to wait for the PowerShell helper
+        $deadline = microtime(true) + $timeout;
+
+        while (true) {
+            $remaining = $deadline - microtime(true);
+            if ($remaining <= 0) {
+                proc_terminate($process);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                proc_close($process);
+                set_time_limit($prevTimeLimit);
+                throw new \RuntimeException(
+                    'ZKTeco SDK helper timed out after ' . $timeout . ' seconds. Device may be unreachable.'
+                );
+            }
+
+            $read    = [$pipes[1], $pipes[2]];
+            $write   = null;
+            $except  = null;
+            $tvSec   = (int)min($remaining, 5);
+            $tvUsec  = 0;
+
+            $changed = @stream_select($read, $write, $except, $tvSec, $tvUsec);
+            if ($changed === false) {
+                break;
+            }
+
+            foreach ($read as $pipe) {
+                $data = fread($pipe, 8192);
+                if ($data !== false && $data !== '') {
+                    if ($pipe === $pipes[1]) {
+                        $stdout .= $data;
+                    } else {
+                        $stderr .= $data;
+                    }
+                }
+            }
+
+            $status = proc_get_status($process);
+            if (!$status['running']) {
+                // Drain any remaining buffered output.
+                $stdout .= (string)stream_get_contents($pipes[1]);
+                $stderr .= (string)stream_get_contents($pipes[2]);
+                break;
+            }
+        }
+
         fclose($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
         fclose($pipes[2]);
         $exitCode = proc_close($process);
+        set_time_limit($prevTimeLimit);
 
         $output = trim(trim((string)$stdout) . "\n" . trim((string)$stderr));
         $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', $output) ?: [])));
@@ -164,6 +219,14 @@ final class ZKSdkUserAccessService
             'output' => $output,
             'fields' => self::parseFields($protocolLine),
         ];
+    }
+
+    private static function powershellPath(): string
+    {
+        $powershell = trim((string)($_ENV['ZK_SDK_POWERSHELL'] ?? ''));
+        return $powershell !== ''
+            ? $powershell
+            : 'C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe';
     }
 
     private static function parseFields(string $line): array

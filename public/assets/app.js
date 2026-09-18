@@ -1,7 +1,15 @@
 document.addEventListener('click', (e)=>{
   const el = e.target.closest('[data-confirm]');
   if(!el) return;
+  if(el.matches('form')) return;
   const msg = el.getAttribute('data-confirm') || 'Are you sure?';
+  if(!confirm(msg)) e.preventDefault();
+});
+
+document.addEventListener('submit', (e)=>{
+  const form = e.target.closest('form[data-confirm]');
+  if(!form) return;
+  const msg = form.getAttribute('data-confirm') || 'Are you sure?';
   if(!confirm(msg)) e.preventDefault();
 });
 

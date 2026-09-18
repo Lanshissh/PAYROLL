@@ -250,7 +250,7 @@ $holidayGroups = $holidayGroups ?? [];
 </style>
 
 <div class="actions page-top-actions">
-  <button class="btn primary" id="tourAddBuildingBtn" type="button" data-open-modal="buildingCreateModal">+ Add Building</button>
+  <button class="btn primary" type="button" data-open-modal="buildingCreateModal">+ Add Building</button>
 </div>
 
 <div class="modal-overlay building-filter-modal" id="buildingFilterModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="buildingFilterTitle" data-modal-static="false">
@@ -293,7 +293,7 @@ $holidayGroups = $holidayGroups ?? [];
       <span class="buildings-count-pill"><?= e((string)count($buildings)) ?> shown</span>
     </div>
   <!-- ✅ Wrap table for scroll fallback on small screens -->
-  <div class="table-wrap buildings-scroll buildings-table-compact" id="tourBuildingsTable">
+  <div class="table-wrap buildings-scroll buildings-table-compact">
     <table class="table responsive-table">
       <thead>
         <tr>
@@ -312,7 +312,7 @@ $holidayGroups = $holidayGroups ?? [];
           <td class="building-holiday-cell" data-label="Holiday Set"><?= e((string)($b['holiday_group_name'] ?? 'Holiday 1')) ?></td>
           <td data-label="Actions" class="actions row-actions">
             <button
-              class="btn tour-edit-btn"
+              class="btn"
               type="button"
               data-open-modal="buildingEditModal"
               data-id="<?= e((string)$b['id']) ?>"
@@ -323,7 +323,7 @@ $holidayGroups = $holidayGroups ?? [];
             <form method="post" action="<?= e(Response::url('/buildings/inactive')) ?>" data-confirm="Mark this building inactive?">
               <input type="hidden" name="_csrf" value="<?= e(CSRF::token()) ?>">
               <input type="hidden" name="id" value="<?= e((string)$b['id']) ?>">
-              <button class="btn danger tour-delete-btn" type="submit">Inactive</button>
+              <button class="btn danger" type="submit">Inactive</button>
             </form>
           </td>
         </tr>
@@ -339,41 +339,6 @@ $holidayGroups = $holidayGroups ?? [];
     </table>
   </div>
 </div>
-</div>
-
-<!-- Help Floating Button ( ? ) -->
-<button
-  type="button"
-  class="help-fab"
-  id="buildingsHelpFab"
-  aria-label="Buildings help"
-  title="How to use Buildings"
->?</button>
-
-<!-- ✅ Guided Tour Overlay (blur background with spotlight cut-out) -->
-<div class="tour-overlay" id="buildingsTour" aria-hidden="true" style="--hole-x: 0px; --hole-y: 0px; --hole-w: 0px; --hole-h: 0px; --hole-r: 14px;">
-  <div class="tour-spotlight" id="buildingsTourSpotlight" aria-hidden="true"></div>
-
-  <div class="tour-tooltip" id="buildingsTourTooltip" role="dialog" aria-modal="true" aria-labelledby="buildingsTourTitle">
-    <div class="tour-tooltip__header">
-      <h3 class="tour-tooltip__title" id="buildingsTourTitle">How to use Buildings</h3>
-      <button type="button" class="tour-x" id="buildingsTourExitTop" aria-label="Exit tour">✕</button>
-    </div>
-
-    <div class="tour-tooltip__body">
-      <div class="tour-tooltip__stepTitle" id="buildingsTourStepTitle">Step</div>
-      <div class="tour-tooltip__text" id="buildingsTourText"></div>
-      <div class="tour-tooltip__progress" id="buildingsTourProgress">Step 1 of 5</div>
-    </div>
-
-    <div class="tour-tooltip__footer">
-      <button class="btn" type="button" id="buildingsTourBack">Back</button>
-      <div class="tour-tooltip__footerRight">
-        <button class="btn" type="button" id="buildingsTourExit">Exit</button>
-        <button class="btn primary" type="button" id="buildingsTourNext">Next</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <!-- CREATE MODAL -->
@@ -482,250 +447,6 @@ $holidayGroups = $holidayGroups ?? [];
       return;
     }
 
-  });
-
-  // confirm inactive action
-  document.addEventListener('submit', function(e){
-    var form = e.target;
-    if(form && form.hasAttribute('data-confirm')){
-      var msg = form.getAttribute('data-confirm') || 'Are you sure?';
-      if(!confirm(msg)) e.preventDefault();
-    }
-  });
-
-  // ---------------------------------------
-  // ✅ Buildings Guided Tour (blur + spotlight cut-out)
-  // ---------------------------------------
-  var tour = {
-    isOpen: false,
-    current: 0,
-    steps: [],
-    overlay: document.getElementById('buildingsTour'),
-    spotlight: document.getElementById('buildingsTourSpotlight'),
-    tooltip: document.getElementById('buildingsTourTooltip'),
-    stepTitleEl: document.getElementById('buildingsTourStepTitle'),
-    textEl: document.getElementById('buildingsTourText'),
-    progressEl: document.getElementById('buildingsTourProgress'),
-    btnBack: document.getElementById('buildingsTourBack'),
-    btnNext: document.getElementById('buildingsTourNext'),
-    btnExit: document.getElementById('buildingsTourExit'),
-    btnExitTop: document.getElementById('buildingsTourExitTop'),
-    helpFab: document.getElementById('buildingsHelpFab')
-  };
-
-  function findFirst(sel){ return document.querySelector(sel); }
-
-  function buildTourSteps(){
-    tour.steps = [
-      {
-        title: "Step 1: Add a building",
-        text: "Click “+ Add Building” to open the form. Enter the building name, then click Save.",
-        getTarget: function(){ return document.getElementById('tourAddBuildingBtn'); }
-      },
-      {
-        title: "Step 2: View the building list",
-        text: "This table shows all buildings. On mobile, it becomes cards. Scroll if there are many records.",
-        getTarget: function(){ return document.getElementById('tourBuildingsTable'); }
-      },
-      {
-        title: "Step 3: Edit a building",
-        text: "Click Edit to rename a building, then click Update.",
-        getTarget: function(){ return findFirst('.tour-edit-btn'); }
-      },
-      {
-        title: "Step 4: Mark a building inactive",
-        text: "Click Inactive to remove a building from active selections without deleting its history.",
-        getTarget: function(){ return findFirst('.tour-delete-btn'); }
-      },
-      {
-        title: "Step 5: Help anytime",
-        text: "Click the “?” button anytime to re-open this guide.",
-        getTarget: function(){ return document.getElementById('buildingsHelpFab'); }
-      }
-    ];
-  }
-
-  function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
-
-  function openTour(){
-    if(!tour.overlay || !tour.tooltip || !tour.spotlight) return;
-
-    buildTourSteps();
-    tour.current = 0;
-    tour.isOpen = true;
-
-    tour.overlay.classList.add('is-open');
-    tour.overlay.setAttribute('aria-hidden', 'false');
-
-    renderTour();
-
-    window.addEventListener('resize', renderTour, {passive:true});
-    window.addEventListener('scroll', renderTour, {passive:true});
-
-    setTimeout(function(){ if(tour.btnNext) tour.btnNext.focus(); }, 0);
-  }
-
-  function closeTour(){
-    tour.isOpen = false;
-    if(!tour.overlay) return;
-
-    tour.overlay.classList.remove('is-open');
-    tour.overlay.setAttribute('aria-hidden', 'true');
-
-    // reset hole + spotlight
-    tour.overlay.style.setProperty('--hole-x', '0px');
-    tour.overlay.style.setProperty('--hole-y', '0px');
-    tour.overlay.style.setProperty('--hole-w', '0px');
-    tour.overlay.style.setProperty('--hole-h', '0px');
-
-    tour.spotlight.style.top = '0px';
-    tour.spotlight.style.left = '0px';
-    tour.spotlight.style.width = '0px';
-    tour.spotlight.style.height = '0px';
-
-    window.removeEventListener('resize', renderTour);
-    window.removeEventListener('scroll', renderTour);
-  }
-
-  function placeTooltip(rect){
-    var tip = tour.tooltip;
-    if(!tip) return;
-
-    tip.style.visibility = 'hidden';
-    tip.style.display = 'block';
-
-    var tipRect = tip.getBoundingClientRect();
-    var vw = window.innerWidth;
-    var vh = window.innerHeight;
-    var gap = 12;
-
-    var top = rect.bottom + gap;
-    if(top + tipRect.height > vh - 10){
-      top = rect.top - tipRect.height - gap;
-    }
-    top = clamp(top, 10, vh - tipRect.height - 10);
-
-    var left = rect.left;
-    if(left + tipRect.width > vw - 10){
-      left = vw - tipRect.width - 10;
-    }
-    left = clamp(left, 10, vw - tipRect.width - 10);
-
-    tip.style.top = top + 'px';
-    tip.style.left = left + 'px';
-
-    tip.style.visibility = 'visible';
-  }
-
-  function renderCutout(targetEl){
-    var pad = 10;
-    if(!tour.overlay || !tour.spotlight) return;
-
-    if(!targetEl){
-      var vw = window.innerWidth, vh = window.innerHeight;
-      var w = Math.min(520, vw - 40), h = 90;
-      var left = (vw - w)/2, top = (vh - h)/2;
-
-      tour.overlay.style.setProperty('--hole-x', left + 'px');
-      tour.overlay.style.setProperty('--hole-y', top + 'px');
-      tour.overlay.style.setProperty('--hole-w', w + 'px');
-      tour.overlay.style.setProperty('--hole-h', h + 'px');
-      tour.overlay.style.setProperty('--hole-r', '14px');
-
-      tour.spotlight.style.top = top + 'px';
-      tour.spotlight.style.left = left + 'px';
-      tour.spotlight.style.width = w + 'px';
-      tour.spotlight.style.height = h + 'px';
-
-      placeTooltip({top: top, left: left, bottom: top+h, right: left+w});
-      return;
-    }
-
-    try{ targetEl.scrollIntoView({behavior:'smooth', block:'center', inline:'center'}); }catch(_){}
-
-    var r = targetEl.getBoundingClientRect();
-    var x = Math.max(8, r.left - pad);
-    var y = Math.max(8, r.top - pad);
-    var w2 = Math.min(window.innerWidth - x - 8, r.width + pad*2);
-    var h2 = Math.min(window.innerHeight - y - 8, r.height + pad*2);
-
-    tour.overlay.style.setProperty('--hole-x', x + 'px');
-    tour.overlay.style.setProperty('--hole-y', y + 'px');
-    tour.overlay.style.setProperty('--hole-w', w2 + 'px');
-    tour.overlay.style.setProperty('--hole-h', h2 + 'px');
-    tour.overlay.style.setProperty('--hole-r', '14px');
-
-    tour.spotlight.style.top = y + 'px';
-    tour.spotlight.style.left = x + 'px';
-    tour.spotlight.style.width = w2 + 'px';
-    tour.spotlight.style.height = h2 + 'px';
-
-    placeTooltip({top: y, left: x, bottom: y+h2, right: x+w2});
-  }
-
-  function renderTour(){
-    if(!tour.isOpen) return;
-    var step = tour.steps[tour.current];
-    if(!step) return;
-
-    var target = step.getTarget ? step.getTarget() : null;
-
-    if(tour.stepTitleEl) tour.stepTitleEl.textContent = step.title || ('Step ' + (tour.current+1));
-    if(tour.textEl) tour.textEl.textContent = step.text || '';
-    if(tour.progressEl) tour.progressEl.textContent = 'Step ' + (tour.current+1) + ' of ' + tour.steps.length;
-
-    if(tour.btnBack) tour.btnBack.disabled = tour.current === 0;
-    if(tour.btnNext) tour.btnNext.textContent = (tour.current === tour.steps.length - 1) ? 'Finish' : 'Next';
-
-    renderCutout(target);
-  }
-
-  function nextStep(){
-    if(tour.current < tour.steps.length - 1){
-      tour.current++;
-      renderTour();
-    }else{
-      closeTour();
-    }
-  }
-
-  function prevStep(){
-    if(tour.current > 0){
-      tour.current--;
-      renderTour();
-    }
-  }
-
-  if(tour.helpFab){
-    tour.helpFab.addEventListener('click', function(){
-      if(tour.isOpen) return;
-      openTour();
-    });
-  }
-
-  if(tour.btnNext) tour.btnNext.addEventListener('click', nextStep);
-  if(tour.btnBack) tour.btnBack.addEventListener('click', prevStep);
-  if(tour.btnExit) tour.btnExit.addEventListener('click', closeTour);
-  if(tour.btnExitTop) tour.btnExitTop.addEventListener('click', closeTour);
-
-  // block clicks passing through
-  if(tour.overlay){
-    tour.overlay.addEventListener('click', function(e){
-      e.preventDefault();
-      e.stopPropagation();
-    });
-  }
-
-  document.addEventListener('keydown', function(e){
-    if(e.key === 'Escape'){
-      if(tour && tour.isOpen){
-        closeTour();
-      }
-    }
-    if(tour && tour.isOpen){
-      if(e.key === 'ArrowRight'){ nextStep(); }
-      if(e.key === 'ArrowLeft'){ prevStep(); }
-    }
   });
 })();
 </script>
